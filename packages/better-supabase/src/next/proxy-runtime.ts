@@ -2,8 +2,8 @@ import { after } from "next/server.js";
 
 import type { EventHub } from "../core/events.ts";
 import type { DbStats } from "../core/stats.ts";
-import type { CollectorView } from "./collector.ts";
-import type { NextOptions } from "./types.ts";
+import type { CollectorView, RequestLogOptions } from "./collector.ts";
+import type { NextDebugOptions, NextOptions } from "./types.ts";
 
 import { coldPending, recordCold } from "../core/cold-start.ts";
 import { flushEvents } from "../server/adapter.ts";
@@ -28,6 +28,34 @@ export interface ProxyRuntime {
   readonly flushAfter: () => void;
 }
 
+/** Runs the work after the response, or answers `false` outside a request. */
+const afterResponse = (work: () => void): boolean => {
+  try {
+    after(work);
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** `debug.log` as the collector's options, or `undefined` when it is off. */
+export function requestLog(
+  option: NextDebugOptions["log"],
+): RequestLogOptions | undefined {
+  if (option === undefined || option === false) {
+    return undefined;
+  }
+
+  return option === true
+    ? { defer: afterResponse }
+    : {
+        defer: afterResponse,
+        ...(option.slowMs === undefined ? {} : { slowMs: option.slowMs }),
+        ...(option.slowest === undefined ? {} : { slowest: option.slowest }),
+      };
+}
+
 export function proxyRuntime(
   betterSupabase: { readonly events: EventHub },
   options: Pick<NextOptions, "debug" | "devRoundTripBudget">,
@@ -42,12 +70,15 @@ export function proxyRuntime(
 
   const budget = debug?.budget ?? devBudget(watching && roundTrips);
 
+  const log = requestLog(debug?.log);
+
   const collector =
-    debug?.enabled || debug?.coldStart || watching
+    debug?.enabled || debug?.coldStart || watching || log
       ? sharedCollector({
           logger: betterSupabase.events.logger,
           warn: development,
           ...(budget ? { budget } : {}),
+          ...(log ? { log } : {}),
         })
       : undefined;
 

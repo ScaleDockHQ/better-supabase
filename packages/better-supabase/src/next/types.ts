@@ -196,6 +196,17 @@ export interface NextDebugOptions {
    * is new, and the first query logs one `bsb.cold` line.
    */
   readonly coldStart?: boolean;
+  /**
+   * Logs one `bsb.request` line per request once its response is done: the
+   * calls, waves and time, and the slowest calls with their wave. Use it where
+   * the stats header never reaches the browser, such as a page whose shell
+   * comes from the CDN, and search the platform's logs by the request id.
+   * `true` logs every request that made a call; `slowMs` only those whose calls
+   * took longer, and `slowest` sets how many calls the line names (3).
+   */
+  readonly log?:
+    | boolean
+    | { readonly slowMs?: number; readonly slowest?: number };
 }
 
 export interface ProxyOptions<C = unknown, P = unknown> {

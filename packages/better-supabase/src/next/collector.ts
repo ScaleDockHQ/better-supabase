@@ -47,7 +47,22 @@ export interface DbBudget {
   readonly verifications?: number;
 }
 
+/**
+ * `debug.log`: one `bsb.request` line per request once its response is done.
+ * `defer` runs the work after the response (Next's `after()`) and returns
+ * `false` outside a request, where the line is written once the request goes
+ * idle instead.
+ */
+export interface RequestLogOptions {
+  /** Only requests whose calls took longer than this, in milliseconds. */
+  readonly slowMs?: number;
+  /** How many of the slowest calls the line names. Defaults to 3. */
+  readonly slowest?: number;
+  readonly defer: (work: () => void) => boolean;
+}
+
 export interface CollectorOptions {
+  readonly log?: RequestLogOptions;
   readonly budget?: DbBudget;
   /** Warn when a render exceeds `budget`. */
   readonly warn?: boolean;
@@ -68,6 +83,10 @@ interface Entry {
   readonly created: number;
   readonly options: CollectorOptions;
   timer?: ReturnType<typeof setTimeout> | undefined;
+  /** Set when `defer` had no request to run after: log on idle instead. */
+  logOnIdle?: boolean;
+  /** The calls the last `bsb.request` line covered, so a line is never repeated. */
+  loggedCalls?: number;
 }
 
 class CollectedRecorder extends StatsRecorder {
@@ -120,6 +139,17 @@ export class StatsCollector {
 
     this.#entries.set(id, entry);
 
+    const { log } = entry.options;
+
+    if (
+      log &&
+      !log.defer(() => {
+        this.#log(id);
+      })
+    ) {
+      entry.logOnIdle = true;
+    }
+
     return entry.recorder;
   }
 
@@ -135,8 +165,9 @@ export class StatsCollector {
     }
 
     const { budget, warn, logger, idleMs } = entry.options;
+    const warns = warn === true && budget !== undefined;
 
-    if (!warn || !budget) {
+    if (!warns && entry.logOnIdle !== true) {
       return;
     }
 
@@ -146,9 +177,14 @@ export class StatsCollector {
 
     entry.timer = setTimeout(() => {
       entry.timer = undefined;
+
+      if (entry.logOnIdle === true) {
+        this.#log(id);
+      }
+
       const stats = entry.recorder.snapshot();
 
-      if (!overBudget(stats, budget)) {
+      if (!warns || !overBudget(stats, budget)) {
         return;
       }
 
@@ -157,6 +193,39 @@ export class StatsCollector {
         { requestId: id, ...stats },
       );
     }, idleMs ?? 250);
+  }
+
+  #log(id: string): void {
+    const entry = this.#entries.get(id);
+    const log = entry?.options.log;
+
+    if (!entry || !log) {
+      return;
+    }
+
+    const stats = entry.recorder.snapshot();
+
+    if (
+      stats.calls === 0 ||
+      stats.calls === entry.loggedCalls ||
+      (log.slowMs !== undefined && stats.ms < log.slowMs)
+    ) {
+      return;
+    }
+
+    entry.loggedCalls = stats.calls;
+
+    const slowest = slowestCalls(stats, log.slowest ?? 3);
+
+    entry.options.logger.info(requestLogLine(id, stats, slowest), {
+      adminCalls: stats.adminCalls,
+      calls: stats.calls,
+      ms: stats.ms,
+      requestId: id,
+      slowest,
+      tables: stats.tables,
+      waves: stats.waves,
+    });
   }
 
   #prune(): void {
@@ -201,6 +270,47 @@ export function sharedCollector(options: CollectorOptions): CollectorView {
     recorderFor: (id) => shared.recorderFor(id, options),
     get: (id) => shared.get(id),
   };
+}
+
+/** One of the slowest calls a `bsb.request` line names. */
+export interface SlowCall {
+  readonly name: string;
+  readonly ms: number;
+  readonly wave: number;
+}
+
+/** The `count` slowest calls of a request's trace, slowest first. */
+export function slowestCalls(stats: DbStats, count: number): SlowCall[] {
+  return (stats.trace ?? [])
+    .map((call) => ({
+      ms: Math.round((call.endMs - call.startMs) * 100) / 100,
+      name: call.name,
+      wave: call.wave,
+    }))
+    .toSorted((a, b) => b.ms - a.ms)
+    .slice(0, Math.max(0, count));
+}
+
+/**
+ * The text of a `bsb.request` line, for example `bsb.request vercel:fra1::abc:
+ * 7 calls in 4 waves, 412 ms; slowest: employees 180 ms (wave 2)`.
+ */
+export function requestLogLine(
+  id: string,
+  stats: DbStats,
+  slowest: readonly SlowCall[],
+): string {
+  const admin =
+    stats.adminCalls > 0 ? `, ${stats.adminCalls} with the service role` : "";
+
+  const named =
+    slowest.length > 0
+      ? `; slowest: ${slowest
+          .map((call) => `${call.name} ${call.ms} ms (wave ${call.wave})`)
+          .join(", ")}`
+      : "";
+
+  return `bsb.request ${id}: ${stats.calls} calls in ${stats.waves} waves, ${stats.ms} ms${admin}${named}`;
 }
 
 function overBudget(stats: DbStats, budget: DbBudget): boolean {
