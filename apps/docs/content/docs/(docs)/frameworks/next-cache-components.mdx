@@ -1124,6 +1124,37 @@ every runtime. Pages stream, so their numbers arrive on the `bsb.debugRoute()`
 response or in the log line; the proxy's document response carries the steps
 that ran before it.
 
+### One log line per request
+
+A page whose shell comes from the CDN streams the rest of its response, so the
+stats header and the `bsb-request-id` header never reach the browser. Set
+`debug.log` to write the totals to the log instead, once the response is done:
+
+```ts title="src/lib/supabase/server.ts"
+export const bsb = createNext(betterSupabase, {
+  debug: { log: { slowMs: 200 } },
+});
+```
+
+```txt
+bsb.request vercel:fra1::abc12-1795887688335: 7 calls in 4 waves, 412 ms; slowest: employees 180 ms (wave 2), employee_weeks_summaries 120 ms (wave 4), approval_requests 64 ms (wave 3)
+```
+
+The line names the request id that the proxy forwards, so a search for it in
+the platform's logs finds the page. Its fields are also passed to the logger:
+`requestId`, `calls`, `waves`, `ms`, `adminCalls`, `tables` and `slowest`.
+
+| Option    | What it does                                                      |
+| --------- | ----------------------------------------------------------------- |
+| `true`    | Logs every request that made a database call                      |
+| `slowMs`  | Logs only requests whose calls took longer, in milliseconds       |
+| `slowest` | How many of the slowest calls the line names, with their wave (3) |
+
+Each wave is one more sequential round trip, so a page with many waves gains
+the most from loading its data in one read set. The option turns on the request
+stats outside development, the same as `debug.enabled`, and writes after the
+response through Next's `after()`.
+
 ### What each stage costs
 
 A customer page that reads the customer list, its notes and tags behind
