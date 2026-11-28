@@ -1131,6 +1131,11 @@ stats header and the `bsb-request-id` header never reach the browser. Set
 `debug.log` to write the totals to the log instead, once the response is done:
 
 ```ts title="src/lib/supabase/server.ts"
+import "server-only";
+import { createNext } from "better-supabase/next";
+
+import { betterSupabase } from "./index";
+
 export const bsb = createNext(betterSupabase, {
   debug: { log: { slowMs: 200 } },
 });
