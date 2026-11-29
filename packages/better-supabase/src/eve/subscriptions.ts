@@ -94,7 +94,7 @@ export type EmitSubscription = (
  * The second argument of an eve channel route, as far as the relay reads it. A
  * route reaches `emit` at `experimental.subscriptions`.
  */
-export interface SubscriptionRouteArgs {
+export interface RelayRouteInput {
   readonly experimental: {
     readonly subscriptions: { readonly emit: EmitSubscription };
   };
@@ -138,7 +138,7 @@ export interface SupabaseSubscriptions {
     readonly path: "/subscriptions";
     readonly handler: (
       request: Request,
-      args: SubscriptionRouteArgs,
+      args: RelayRouteInput,
     ) => Promise<Response>;
   };
   /** The same relay, for an eve schedule that already holds `emit`. */

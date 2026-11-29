@@ -185,9 +185,9 @@ export type {
 
 export type {
   EmitSubscription,
+  RelayRouteInput,
   SubscriptionAuthorization,
   SubscriptionFormat,
-  SubscriptionRouteArgs,
   SubscriptionScope,
   SupabaseSubscriptionEvent,
   SupabaseSubscriptions,

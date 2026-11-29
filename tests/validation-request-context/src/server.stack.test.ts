@@ -118,7 +118,9 @@ async function signIn(): Promise<Session & { remove: () => Promise<void> }> {
     id: data.user.id,
     accessToken: session.session.access_token,
     cookies,
-    remove: async () => void (await admin.auth.admin.deleteUser(data.user.id)),
+    remove: async () => {
+      await admin.auth.admin.deleteUser(data.user.id);
+    },
   };
 }
 
