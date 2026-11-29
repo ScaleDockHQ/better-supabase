@@ -56,7 +56,7 @@ drain the queue from your own route instead, pass
 
 ## Dynamic schedules
 
-eve's `defineDynamicSchedules` (from `eve/experimental/schedules`) lets
+eve's `defineDynamicSchedules` (from `eve/schedules`) lets
 members and the model create, list, update, pause and delete schedules while
 the agent runs, with eve's management tools, `scope`, approvals and its
 `auth` check of the creator before each run. `queueScheduleProvider` stores
@@ -85,7 +85,7 @@ export const scheduleRuns = createQueue({
 
 ```ts title="agent/schedules/requests.ts"
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
-import { defineDynamicSchedules } from "eve/experimental/schedules";
+import { defineDynamicSchedules } from "eve/schedules";
 import * as v from "valibot";
 
 import eve from "../channels/eve";
@@ -222,7 +222,7 @@ and records each occurrence in `ai_task_runs` with its status and error, and its
 `notifier` tells the task's user when a run fails.
 
 ```ts title="agent/schedules/tasks.ts"
-import { defineSchedule } from "eve/experimental/schedules";
+import { defineSchedule } from "eve/schedules";
 import { aiScheduleDispatch } from "better-supabase/eve";
 
 import { createAiSchedules } from "better-supabase/blocks/ai-schedules";

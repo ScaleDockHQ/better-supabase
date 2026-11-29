@@ -10,7 +10,7 @@ verifies the delivery, looks up the subscription's tenant, and writes the event
 to the [outbox](/docs/blocks/outbox), so your handlers, workflows and webhooks
 see it like any other event. A redelivery is written once.
 
-`@vercel/connect` (`>=2.9.5 <3`) is an optional peer. You pass its
+`@vercel/connect` (`>=2.9.6 <3`) is an optional peer. You pass its
 `experimental_verifyMcpEvent` in, so the entry imports nothing at load time.
 
 ## The subscriptions table
