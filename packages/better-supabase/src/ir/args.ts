@@ -136,13 +136,12 @@ type RelationFilter<M extends AnyModels, R> = R extends {
         readonly table: infer X extends keyof M;
         readonly nullable: infer N;
       }
-    ?
-        | WhereInput<M, X>
-        | (N extends true ? null : never)
-        | {
-            readonly is?: WhereInput<M, X> | (N extends true ? null : never);
-            readonly isNot?: WhereInput<M, X> | (N extends true ? null : never);
-          }
+    ? | WhereInput<M, X>
+      | (N extends true ? null : never)
+      | {
+          readonly is?: WhereInput<M, X> | (N extends true ? null : never);
+          readonly isNot?: WhereInput<M, X> | (N extends true ? null : never);
+        }
     : never;
 
 export type WhereInput<M extends AnyModels, T extends keyof M> = {

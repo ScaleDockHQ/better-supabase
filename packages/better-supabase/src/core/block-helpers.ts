@@ -373,9 +373,7 @@ export function foundRow<T>(
 }
 
 /** A `timestamptz` from jsonb or `pg`, or `undefined` for null. */
-export const optionalInstant = (
-  value: unknown,
-): Temporal.Instant | undefined =>
+export const optionalInstant = (value: unknown): Temporal.Instant | undefined =>
   value === null || value === undefined
     ? undefined
     : value instanceof Date || typeof value === "string"

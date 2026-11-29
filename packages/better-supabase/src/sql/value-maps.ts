@@ -328,12 +328,7 @@ export function valueMethods(input: {
       mapsLabel(mapOf(table, logical), label),
     );
 
-  const cast: BlockSqlValueMethods["cast"] = (
-    table,
-    logical,
-    value,
-    invalid,
-  ) =>
+  const cast: BlockSqlValueMethods["cast"] = (table, logical, value, invalid) =>
     tables[table]?.mappable?.includes(logical) === true &&
     mapOf(table, logical) === undefined
       ? value

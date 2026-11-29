@@ -229,9 +229,7 @@ export const hooksSubpathOf = (binding: FrameworkBinding): string =>
   binding.hooksSubpath ?? binding.name;
 
 /** The specifier of a binding's server adapter, or undefined. */
-export const serverImportOf = (
-  binding: FrameworkBinding,
-): string | undefined =>
+export const serverImportOf = (binding: FrameworkBinding): string | undefined =>
   binding.serverSubpath === undefined
     ? undefined
     : `better-supabase/${binding.serverSubpath}`;

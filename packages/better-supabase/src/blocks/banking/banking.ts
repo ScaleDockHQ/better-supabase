@@ -660,13 +660,10 @@ export function createBanking<
           ),
       ),
     getTransaction: (transactionId) =>
-      call(
-        "get_bank_transaction",
-        { transaction_id: transactionId },
-        (value) =>
-          value === null
-            ? undefined
-            : transactionOf(value, "get_bank_transaction"),
+      call("get_bank_transaction", { transaction_id: transactionId }, (value) =>
+        value === null
+          ? undefined
+          : transactionOf(value, "get_bank_transaction"),
       ),
     suggestMatches: (transactionId) =>
       call("suggest_bank_matches", { transaction_id: transactionId }, (value) =>

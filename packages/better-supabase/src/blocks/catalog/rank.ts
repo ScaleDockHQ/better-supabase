@@ -52,9 +52,7 @@ export function catalogRankKey(
     return rankBetweenResult(rank);
   }
 
-  const bound = (
-    value: string | null | undefined,
-  ): number | null | undefined =>
+  const bound = (value: string | null | undefined): number | null | undefined =>
     value === null || value === undefined
       ? null
       : WHOLE_RANK.test(value)

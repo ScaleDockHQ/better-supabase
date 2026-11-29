@@ -25,9 +25,7 @@ function handRolled(
   };
 }
 
-const nameCheck = (
-  value: unknown,
-): StandardSchemaV1.Result<{ name: string }> =>
+const nameCheck = (value: unknown): StandardSchemaV1.Result<{ name: string }> =>
   typeof value === "object" &&
   value !== null &&
   typeof (value as { name?: unknown }).name === "string"
