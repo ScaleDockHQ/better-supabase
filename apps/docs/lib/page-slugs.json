@@ -305,6 +305,7 @@
   "eve/memory",
   "eve/schedules",
   "eve/sessions",
+  "eve/subscriptions",
   "eve/tools",
   "eve/world",
   "examples",

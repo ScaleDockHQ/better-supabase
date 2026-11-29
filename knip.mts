@@ -203,17 +203,6 @@ const config: KnipConfig = {
       // make Turbo build them first.
       ignoreDependencies: ["better-supabase"],
     },
-    // The eve app under agent/ and the World it loads by name resolve these
-    // packages at run time; no file of the suite imports them.
-    "tests/eve-world": {
-      ignoreDependencies: [
-        "@workflow/world",
-        "@workflow/world-postgres",
-        "better-supabase",
-        "temporal-polyfill",
-        "workflow",
-      ],
-    },
     // The suite runs `next` inside apps/examples/nextjs, which declares it.
     "tests/next-durable-cache": { ignoreBinaries: ["next"] },
     "tests/types/shared": { entry: ["*.ts"] },

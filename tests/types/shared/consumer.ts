@@ -131,7 +131,9 @@ export async function reads(): Promise<void> {
 
   if (!result.ok) {
     const error: DbError = result.error;
-    void error.kind;
+
+    // The read keeps `kind` on the error this file compiles against.
+    new Set<string>().add(error.kind);
   }
 
   // @ts-expect-error unknown column

@@ -150,6 +150,40 @@ describe("supabaseSubscriptions", () => {
       ),
     ).resolves.toMatchObject({ status: 401 });
 
+    const accepted = supabaseSubscriptions({
+      outbox: {
+        register: () => AsyncResult.ok(0),
+        consume: async ({ handler }) => {
+          await handler([
+            event({ id: "skip-tenant", type: "deal.updated", tenant: null }),
+            event({ id: "skip-type", type: "other.updated" }),
+          ]);
+
+          return { delivered: 0 };
+        },
+      },
+      ...options,
+      secret: "relay-secret",
+      format: () => "",
+    });
+
+    await expect(
+      accepted.definition.onEvent({
+        auth: auth("org-1"),
+        event: { name: "deal.updated", id: "e1", data: { id: "row-1" } },
+        subscription: { event: "deal.updated", input: { tenant: "org-1" } },
+      }),
+    ).resolves.toBeNull();
+
+    await expect(
+      accepted.relayRoute.handler(
+        new Request("https://eve.example/subscriptions", {
+          headers: { authorization: "Bearer relay-secret" },
+        }),
+        { experimental: { subscriptions: { emit: async () => false } } },
+      ),
+    ).resolves.toMatchObject({ status: 204 });
+
     expect(calls).toEqual([
       {
         type: "deal.updated",

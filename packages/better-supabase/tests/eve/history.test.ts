@@ -134,4 +134,89 @@ describe("sessionHistory", () => {
 
     expect(await sessionHistory(chats, "s")).toEqual([]);
   });
+
+  it("skips a bad file, a system turn and an unfinished tool, and reports a failed tool", async () => {
+    const chats = chatsWith(
+      AsyncResult.ok([
+        { id: "0", role: "system", parts: [{ type: "text", text: "hidden" }] },
+        {
+          id: "1",
+          role: "user",
+          parts: [
+            { type: "file", mediaType: "image/png", url: "not a url" },
+            {
+              type: "file",
+              mediaType: "image/png",
+              url: "https://files.example/b.png",
+            },
+          ],
+        },
+        {
+          id: "2",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-call",
+              toolCallId: "c1",
+              toolName: "lookup",
+              input: "raw",
+            },
+            {
+              type: "tool-result",
+              toolCallId: "c1",
+              toolName: "lookup",
+              isError: true,
+              output: "missing",
+            },
+            {
+              type: "tool-call",
+              toolCallId: "c2",
+              toolName: "other",
+              input: { q: 1 },
+            },
+            {
+              type: "tool-result",
+              toolCallId: "c2",
+              toolName: "other",
+              isError: true,
+              output: { n: 1 },
+            },
+          ],
+        },
+      ]),
+    );
+
+    expect(await sessionHistory(chats, "s", { leafId: "2" })).toEqual([
+      {
+        id: "1",
+        role: "user",
+        parts: [
+          {
+            type: "file",
+            mediaType: "image/png",
+            data: new URL("https://files.example/b.png"),
+          },
+        ],
+      },
+      {
+        id: "2",
+        role: "assistant",
+        parts: [
+          { type: "tool", name: "lookup", error: "missing" },
+          {
+            type: "tool",
+            name: "other",
+            input: { q: 1 },
+            error: "The tool call failed.",
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("throws when the chat read fails for another reason", async () => {
+    const chats = chatsWith(AsyncResult.err(dbError("unexpected", "down")));
+
+    await expect(sessionHistory(chats, "s")).rejects.toThrow("down");
+  });
 });
