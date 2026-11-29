@@ -49,7 +49,7 @@ describe("block wiring", () => {
 
     const cost = (): number => {
       const before = scans;
-      void blocks.serviceBlocks(admin).consumer;
+      Object.is(blocks.serviceBlocks(admin).consumer, undefined);
 
       return scans - before;
     };

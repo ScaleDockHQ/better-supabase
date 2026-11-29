@@ -244,7 +244,7 @@ describe("block instances on db", () => {
       string | undefined
     >();
     // @ts-expect-error not an instance
-    void db.leadscoring;
+    Object.is(db.leadscoring, undefined);
     expectTypeOf(db.$api("ping")).toEqualTypeOf<AsyncResult<unknown>>();
     expectTypeOf(db.$api("ping", {}, { returns: VALUE })).toEqualTypeOf<
       AsyncResult<{ readonly rows: readonly unknown[] }>
@@ -253,7 +253,7 @@ describe("block instances on db", () => {
       AsyncResult<unknown>
     >();
     // @ts-expect-error a definition without blocks has no $api
-    void createSupabase(schema).connect(executor, {}).$api;
+    Object.is(createSupabase(schema).connect(executor, {}).$api, undefined);
   });
 });
 

@@ -227,10 +227,7 @@ export function quoteKit(ctx: BlockSqlContext, n: QuoteNames): QuoteKit {
   const present = (logical: string, value: string): string | undefined =>
     has(logical) ? value : undefined;
 
-  const assign = (
-    logical: string,
-    value: (column: string) => string,
-  ): string =>
+  const assign = (logical: string, value: (column: string) => string): string =>
     has(logical) ? `\n      ${q(logical)} = ${value(q(logical))},` : "";
 
   const valueLines = (

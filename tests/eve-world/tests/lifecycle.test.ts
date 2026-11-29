@@ -63,7 +63,20 @@ describe("eve dev on the Supabase World keeps its state in Postgres", () => {
       const id = await client.create(title);
       await client.waitFor(id, "turn.settled");
 
-      expect(await runsOf(pool, id, title)).toHaveLength(1);
+      const runs = await runsOf(pool, id, title);
+
+      expect(runs).toHaveLength(1);
+
+      // `$eve.session` is not on the run at start. The title is, and it is
+      // how runsOf finds this row.
+      const stamped = await pool.query<{ version: string | null }>(
+        `select attributes->>'$eve.stream_version' as version
+         from workflow.workflow_runs
+         where id = $1`,
+        [runs[0]?.id],
+      );
+      expect(stamped.rows[0]?.version).toEqual(expect.any(String));
+      expect(stamped.rows[0]?.version).not.toBe("");
       expect(existsSync(LOCAL_WORLD_DIR)).toBe(false);
     } finally {
       await server.stop();

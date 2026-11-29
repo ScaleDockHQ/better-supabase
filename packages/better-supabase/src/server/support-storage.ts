@@ -449,9 +449,8 @@ function delimited(entries: readonly Row[], prefix: string): Row[] {
 const text = (value: unknown): string | undefined =>
   typeof value === "string" ? value : undefined;
 
-const metadataOf = (
-  value: unknown,
-): Readonly<Record<string, unknown>> | null => (isRecord(value) ? value : null);
+const metadataOf = (value: unknown): Readonly<Record<string, unknown>> | null =>
+  isRecord(value) ? value : null;
 
 function listEntryOf(row: Row): StorageListEntry {
   return {

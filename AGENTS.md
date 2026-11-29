@@ -137,7 +137,7 @@ fails on an ADR the index does not link.
 | `@supabase/pg-delta`              | 1.0.0-alpha.61 | `db diff` plans with its library (ADR 1171)                 |
 | `@supabase/pg-topo`               | 1.0.0-alpha.8  | pg-delta's peer (ADR 1171)                                  |
 | `@supabase/pg-parser`             | 0.1.7          | reads SQL, 0.x (ADR 1171)                                   |
-| `oxc-parser`                      | 0.159.0        | reads TypeScript, 0.x (ADR 1171)                            |
+| `oxc-parser`                      | 0.160.0        | reads TypeScript, 0.x (ADR 1171)                            |
 | `typescript` (`ts71` catalog)     | 7.1.0-beta     | `tests/types/ts-7.1` and the type benchmark (ADR 0097)      |
 
 Move each to its stable release when it ships, and update this list.

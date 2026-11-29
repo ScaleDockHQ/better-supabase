@@ -368,13 +368,10 @@ export function entityPageMessageKeys(
 ): readonly string[] {
   const { name } = entry;
 
-  const form = [entry.schemas?.input, entry.schemas?.change].flatMap(
-    (schema) =>
-      schema === undefined
-        ? []
-        : entityFormFields(schema).map(
-            (field) => `${name}.fields.${field.name}`,
-          ),
+  const form = [entry.schemas?.input, entry.schemas?.change].flatMap((schema) =>
+    schema === undefined
+      ? []
+      : entityFormFields(schema).map((field) => `${name}.fields.${field.name}`),
   );
 
   return [

@@ -119,9 +119,7 @@ const APPROVAL_RANK = {
   denied: 3,
 } as const;
 
-const approvalType = (
-  status: ToolApprovalStatus,
-): keyof typeof APPROVAL_RANK =>
+const approvalType = (status: ToolApprovalStatus): keyof typeof APPROVAL_RANK =>
   status === undefined
     ? "not-applicable"
     : typeof status === "string"

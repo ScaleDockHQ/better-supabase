@@ -15,7 +15,7 @@ pnpm better-supabase add workflow-sdk ai-chat memory knowledge credentials inbox
 pnpm better-supabase add approvals queue
 ```
 
-`eve` is an optional peer (`>=1.3.0 <2`). The entry types eve structurally
+`eve` is an optional peer (`>=1.6.0 <2`). The entry types eve structurally
 and imports nothing from it at load time; the memory provider loads
 `eve/tools` the first time it builds its tools. eve runs on Node, so the
 entry is Node-only, like the World. The inbox channel also needs `chat`
@@ -47,7 +47,9 @@ entry is Node-only, like the World. The inbox channel also needs `chat`
 | `persistSessions`                     | `defineHook({ events })`                        | wakes the session sync when eve records an event (wake-only)                              |
 | `createSessionSync`                   | the `eve_session_sync` queue                    | projects sessions into `ai_chats`, `ai_messages` and `ai_runs` from a cursor              |
 | `sweepSessions`                       | an eve schedule                                 | queues the sync for sessions the triggers missed                                          |
-| `sessionHistory`                      | a session on a new eve version                  | returns a synced session's messages in eve's `history` shape                              |
+| `sessionHistory`                      | a session on a new eve version                  | returns a synced session's messages in eve's `history` shape, parts by default            |
+| `capEveParts`                         | a composer that sends to eve                    | keeps a message at eve's 64-part limit                                                    |
+| `supabaseSubscriptions`               | `defineChannel({ experimental.subscriptions })` | relays outbox row events to the sessions subscribed to a tenant                           |
 | `openSessions`, `endStrandedSessions` | a deploy script                                 | lists and ends sessions a new eve version can't resume                                    |
 | `routeInbox`                          | `chatSdkChannel()` over `inboxAdapter`          | hands inbox conversations in bot mode to eve, with the contact as principal               |
 | `inboxConnectionWebhook`              | a route per channel connection                  | verifies each request with its connection's credential and stores the event               |
@@ -57,17 +59,18 @@ entry is Node-only, like the World. The inbox channel also needs `chat`
 
 ## Guide
 
-| Page                                 | Covers                                                                          |
-| ------------------------------------ | ------------------------------------------------------------------------------- |
-| [The World](/docs/eve/world)         | delivery modes, `vercel-queue`, connection modes, the key ring, purge, versions |
-| [Sign-in](/docs/eve/auth)            | `supabaseAuth`, bearer tokens and the memberships claim                         |
-| [Tools](/docs/eve/tools)             | `supabaseTool` under row-level security and permission scopes                   |
-| [Approvals](/docs/eve/approvals)     | `approvalPolicy`, `strictestApproval` and approval scopes                       |
-| [Schedules](/docs/eve/schedules)     | queue schedules, dynamic schedules, the ai-schedules mirror                     |
-| [Connections](/docs/eve/connections) | MCP and OpenAPI tokens                                                          |
-| [Memory](/docs/eve/memory)           | recall and file memory                                                          |
-| [Sessions](/docs/eve/sessions)       | the projection, sync, sweep, history and upgrades                               |
-| [Inbox](/docs/eve/inbox)             | the inbox as an eve channel                                                     |
+| Page                                     | Covers                                                                          |
+| ---------------------------------------- | ------------------------------------------------------------------------------- |
+| [The World](/docs/eve/world)             | delivery modes, `vercel-queue`, connection modes, the key ring, purge, versions |
+| [Sign-in](/docs/eve/auth)                | `supabaseAuth`, bearer tokens and the memberships claim                         |
+| [Tools](/docs/eve/tools)                 | `supabaseTool` under row-level security and permission scopes                   |
+| [Approvals](/docs/eve/approvals)         | `approvalPolicy`, `strictestApproval` and approval scopes                       |
+| [Schedules](/docs/eve/schedules)         | queue schedules, dynamic schedules, the ai-schedules mirror                     |
+| [Connections](/docs/eve/connections)     | MCP and OpenAPI tokens                                                          |
+| [Memory](/docs/eve/memory)               | recall and file memory                                                          |
+| [Sessions](/docs/eve/sessions)           | the projection, sync, sweep, history and upgrades                               |
+| [Subscriptions](/docs/eve/subscriptions) | outbox row events delivered to a subscribed session                             |
+| [Inbox](/docs/eve/inbox)                 | the inbox as an eve channel                                                     |
 
 The [eve example](/docs/examples) wires all of them into a Next.js app. The
 breaking changes of this line are in
@@ -89,7 +92,7 @@ breaking changes of this line are in
 - `queueSchedules` starts the sessions from the eve schedule's own task, so
   a drain is bounded by `budgetMs` (50 seconds by default). Jobs left over
   wait for the next minute.
-- The tested range starts at eve 1.2.0, which peers on `@vercel/connect` 2.9
-  and bundles Workflow 5.7 (ADRs 1023 and 1097).
+- The tested range starts at eve 1.6.0, which peers on `@vercel/connect` 2.9
+  and bundles Workflow 5.8 (ADRs 1023, 1097 and 1270).
 - `vercel-queue` delivery, the Vercel build and the live inbox channel have not
   run against real services (see `docs/agents/eve.md` in the repository).

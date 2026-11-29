@@ -142,6 +142,127 @@ describe("syncSession", () => {
     expect(store.cursorOf("sess_1")).toBe(6);
   });
 
+  it("projects history and file parts, and stores the full error", async () => {
+    const { chats, calls } = fakeChats();
+
+    const events = [
+      admitted,
+      at(2, "turn.started", { turnId: "t1" }, "t1"),
+      at(
+        3,
+        "delivery.consumed",
+        {
+          deliveryId: "d1",
+          parts: [
+            { kind: "text", text: "now" },
+            {
+              kind: "file",
+              mediaType: "image/png",
+              url: "https://files.example/a.png",
+              filename: "a.png",
+            },
+            { kind: "file", mediaType: "image/png", unavailable: true },
+          ],
+          history: [
+            {
+              id: "old",
+              role: "user",
+              text: "",
+              parts: [{ type: "text", text: "earlier" }],
+            },
+            {
+              role: "assistant",
+              text: "",
+              parts: [
+                {
+                  type: "tool",
+                  name: "lookup",
+                  input: { q: "a" },
+                  output: { n: 1 },
+                },
+              ],
+            },
+          ],
+        },
+        "t1",
+      ),
+      at(
+        4,
+        "turn.settled",
+        {
+          outcome: "failed",
+          error: {
+            name: "TurnFailedError",
+            code: "model",
+            message: "boom",
+            id: "err_1",
+            hint: "Retry",
+          },
+        },
+        "t1",
+      ),
+      at(5, "session.ended", {
+        outcome: "completed",
+        error: { code: "x", message: "y" },
+      }),
+    ];
+
+    await syncSession(
+      {
+        store: memoryStore(),
+        chats,
+        read: reader(events),
+        resolve: () => target,
+      },
+      "sess_1",
+    );
+
+    const appended = calls.filter((call) => call.fn === "messages.appendUser");
+
+    expect(appended[0]?.args[0]).toMatchObject({
+      message: { id: "old", parts: [{ type: "text", text: "earlier" }] },
+    });
+    expect(appended[1]?.args[0]).toMatchObject({
+      message: {
+        id: "t1:d1",
+        parts: [
+          { type: "text", text: "now" },
+          {
+            type: "file",
+            url: "https://files.example/a.png",
+            mediaType: "image/png",
+            filename: "a.png",
+          },
+        ],
+      },
+    });
+    expect(
+      calls.find((call) => call.fn === "messages.saveAssistant")?.args[0],
+    ).toMatchObject({
+      message: {
+        id: "t1:d1:h1",
+        parts: [
+          expect.objectContaining({ type: "tool-call", toolName: "lookup" }),
+          expect.objectContaining({ type: "tool-result", output: { n: 1 } }),
+        ],
+      },
+    });
+    expect(
+      calls.find((call) => call.fn === "runs.release")?.args[0],
+    ).toMatchObject({
+      error: "model: boom",
+      usage: {
+        errorInfo: {
+          name: "TurnFailedError",
+          code: "model",
+          message: "boom",
+          id: "err_1",
+          hint: "Retry",
+        },
+      },
+    });
+  });
+
   it("hands each reply, never an interim part, to reply with a stable key", async () => {
     const { chats } = fakeChats();
     const reply = vi.fn();

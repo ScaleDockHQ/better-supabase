@@ -215,11 +215,7 @@ function tables(ctx: BlockSqlContext): string {
   const opt = (logical: string, column: string, line: () => string): string =>
     ctx.has(logical, column) ? `\n  ${line()},` : "";
 
-  const added = (
-    logical: string,
-    column: string,
-    line: () => string,
-  ): string =>
+  const added = (logical: string, column: string, line: () => string): string =>
     ctx.has(logical, column)
       ? `\nalter table ${ctx.table(logical)} add column if not exists ${line()};`
       : "";

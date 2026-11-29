@@ -42,13 +42,12 @@ export async function generatedLibraryNotices(
       return library === undefined || range === undefined
         ? []
         : [
-            installedVersion(library, config.root).then(
-              (installed): string[] =>
-                installed !== undefined && satisfies(installed, range) === false
-                  ? [
-                      `Notice: the ${generator.name}() generator writes code for ${library} ${range}, and ${library} ${installed} is installed. The generated files may not type-check or run; install a version in range.`,
-                    ]
-                  : [],
+            installedVersion(library, config.root).then((installed): string[] =>
+              installed !== undefined && satisfies(installed, range) === false
+                ? [
+                    `Notice: the ${generator.name}() generator writes code for ${library} ${range}, and ${library} ${installed} is installed. The generated files may not type-check or run; install a version in range.`,
+                  ]
+                : [],
             ),
           ];
     }),

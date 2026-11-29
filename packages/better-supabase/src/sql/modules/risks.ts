@@ -385,11 +385,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
 }
 
 /** A subject type of another block, after its renames when it's installed. */
-const typeOf = (
-  own: BlockSqlContext,
-  module: string,
-  entity: string,
-): string =>
+const typeOf = (own: BlockSqlContext, module: string, entity: string): string =>
   own.installed(module) ? entityType(own.of(module).resolved, entity) : entity;
 
 const CONTRIBUTES: BlockContributes = {

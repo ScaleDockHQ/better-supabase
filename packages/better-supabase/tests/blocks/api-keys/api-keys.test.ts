@@ -518,11 +518,11 @@ describe("API keys in a server", () => {
       .get(
         "/keys/who",
         bsb.handler(async (_c, ctx) => {
-          void ctx.db;
+          Object.is(ctx.db, undefined);
           let client = "available";
 
           try {
-            void ctx.db.$client;
+            Object.is(ctx.db.$client, undefined);
           } catch {
             client = "unavailable";
           }
@@ -530,7 +530,7 @@ describe("API keys in a server", () => {
           let supabase = "available";
 
           try {
-            void ctx.supabase;
+            Object.is(ctx.supabase, undefined);
           } catch {
             supabase = "unavailable";
           }

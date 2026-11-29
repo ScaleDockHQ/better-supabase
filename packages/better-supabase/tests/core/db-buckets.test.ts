@@ -56,8 +56,8 @@ describe("db.$buckets", () => {
       BucketClient<"{userId}/avatar-{version}.{ext}", "avatars", ImageVariant>
     >();
     // @ts-expect-error not registered
-    void db.$buckets.other;
+    Object.is(db.$buckets.other, undefined);
     // @ts-expect-error a definition without buckets has no $buckets
-    void createSupabase(schema).connect(executor).$buckets;
+    Object.is(createSupabase(schema).connect(executor).$buckets, undefined);
   });
 });

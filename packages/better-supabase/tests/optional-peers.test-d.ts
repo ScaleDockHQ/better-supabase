@@ -37,14 +37,16 @@ import type {
   ProvidedArgumentValue,
 } from "eve/connections";
 import type { SessionAuthContext } from "eve/context";
+import type { ChannelSubscriptionsDefinition } from "eve/experimental/channels";
+import type { ScheduleProvider as ExperimentalScheduleProvider } from "eve/experimental/schedules";
+import type { StreamEventHooks } from "eve/hooks";
+import type { MemoryProvider } from "eve/memory";
 import type {
   DefinedDynamicSchedules,
   ScheduleProvider as EveScheduleProviderContract,
   ScheduleProviderContext,
-} from "eve/experimental/schedules";
-import type { StreamEventHooks } from "eve/hooks";
-import type { MemoryProvider } from "eve/memory";
-import type { ScheduleRunHandler } from "eve/schedules";
+  ScheduleRunHandler,
+} from "eve/schedules";
 import type { Approval, ApprovalConfiguration } from "eve/tools/approval";
 import type {
   Adapter,
@@ -89,6 +91,7 @@ import type {
   queueSchedules,
   supabaseJwtAuth,
   supabaseMemory,
+  supabaseSubscriptions,
   tenantArgument,
 } from "../src/eve/index.ts";
 import type {
@@ -282,6 +285,10 @@ describe("structurally typed optional peers", () => {
     expectTypeOf<
       ReturnType<typeof queueDynamicSchedules>
     >().toExtend<ScheduleRunHandler>();
+    expectTypeOf<ExperimentalScheduleProvider>().toExtend<EveScheduleProviderContract>();
+    expectTypeOf<
+      ReturnType<typeof supabaseSubscriptions>["definition"]
+    >().toExtend<ChannelSubscriptionsDefinition>();
   });
 
   it("a PowerSync database has what syncWithAuth drives", () => {

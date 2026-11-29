@@ -100,7 +100,12 @@ await endStrandedSessions({
 
 `endStrandedSessions` marks the sessions `stranded`, so the sync writes their
 last state, and `dryRun: true` only lists them. `sessionHistory(chats, sessionId)`
-returns a synced session's text messages in eve's `history` shape, to seed a
-session on the new version with what the old one said. `approvals.cancel(id,
-{ reason })` records why an approval was cancelled, for example when its
-session ended.
+returns a synced session's messages in eve's `history` shape, to seed a
+session on the new version with what the old one said. The default is `parts`:
+text, a user file (`data` is a URL) and a completed tool call (`output` or
+`error`). `include: "text"` keeps the earlier `{ id, role, text }` shape.
+`capEveParts` stops a composer at eve's 64-part limit. A failed turn stores
+eve's error (`code`, `message`, and `name`, `id` and `hint` when eve sent
+them) on the run's `usage.errorInfo`, and a `session.ended` that carries an
+error marks the session `failed`. `approvals.cancel(id, { reason })` records
+why an approval was cancelled, for example when its session ended.

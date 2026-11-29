@@ -1,7 +1,7 @@
 import type { SessionAuthContext } from "eve/context";
 
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
-import { defineDynamicSchedules } from "eve/experimental/schedules";
+import { defineDynamicSchedules } from "eve/schedules";
 import * as v from "valibot";
 
 import eve from "../channels/eve";

@@ -1,5 +1,6 @@
 import type { AiChat } from "../blocks/ai-chat/ai-chat.ts";
 import type { AiRunStepStatus } from "../blocks/ai-chat/durable.ts";
+import type { AiMessagePart } from "../blocks/ai-chat/message.ts";
 import type { Usage } from "../blocks/usage/usage.ts";
 import type { AsyncResult } from "../core/result.ts";
 import type { FinalRunState } from "../core/run-state.ts";
@@ -181,16 +182,137 @@ export function sessionChatId(sessionId: string): Promise<string> {
 const approvalIdOf = (sessionId: string, interactionId: string) =>
   stableUuid(`eve-approval:${sessionId}:${interactionId}`);
 
-const userText = (parts: unknown): string =>
+const textOf = (part: unknown): string | undefined => {
+  const kind = str(part, "kind") ?? str(part, "type");
+  const text = str(part, "text");
+
+  return kind === "text" && text !== undefined && text.length > 0
+    ? text
+    : undefined;
+};
+
+/** A file part eve recorded with a public URL. `unavailable` files have none. */
+const fileOf = (part: unknown): AiMessagePart | undefined => {
+  const kind = str(part, "kind") ?? str(part, "type");
+  const url = str(part, "url");
+  const mediaType = str(part, "mediaType");
+
+  if (
+    kind !== "file" ||
+    url === undefined ||
+    mediaType === undefined ||
+    pick(part, "unavailable") === true
+  ) {
+    return undefined;
+  }
+
+  const filename = str(part, "filename");
+
+  return {
+    type: "file",
+    url,
+    mediaType,
+    ...(filename === undefined ? {} : { filename }),
+  };
+};
+
+const userParts = (parts: unknown): AiMessagePart[] =>
   Array.isArray(parts)
-    ? parts
-        .flatMap((part: unknown) =>
-          str(part, "kind") === "text" && typeof str(part, "text") === "string"
-            ? [str(part, "text") ?? ""]
-            : [],
-        )
-        .join("\n")
-    : "";
+    ? parts.flatMap((part: unknown) => {
+        const text = textOf(part);
+        const file = fileOf(part);
+
+        if (text !== undefined) {
+          return [{ type: "text", text }];
+        }
+
+        return file === undefined ? [] : [file];
+      })
+    : [];
+
+/**
+ * The fields of eve's `ErrorInfo` a reader needs to rebuild `TurnFailedError`
+ * and `SessionFailedError`. Stored on the run's `usage` because `ai_runs` has
+ * no metadata column, and the usage meters ignore a non-numeric key.
+ */
+const errorInfo = (
+  value: unknown,
+): Readonly<Record<string, string>> | undefined => {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  const info: Record<string, string> = {};
+
+  for (const key of ["name", "code", "message", "id", "hint"] as const) {
+    const found = value[key];
+
+    if (typeof found === "string" && found.length > 0) {
+      info[key] = found;
+    }
+  }
+
+  return info["code"] === undefined && info["message"] === undefined
+    ? undefined
+    : info;
+};
+
+const importedParts = (entry: unknown, idBase: string): AiMessagePart[] => {
+  const parts = pick(entry, "parts");
+
+  if (!Array.isArray(parts)) {
+    const text = str(entry, "text");
+
+    return text !== undefined && text.length > 0
+      ? [{ type: "text", text }]
+      : [];
+  }
+
+  const out: AiMessagePart[] = [];
+
+  for (const [index, part] of parts.entries()) {
+    const text = textOf(part);
+
+    if (text !== undefined) {
+      out.push({ type: "text", text });
+      continue;
+    }
+
+    const file = fileOf(part);
+
+    if (file !== undefined) {
+      out.push(file);
+      continue;
+    }
+
+    if (str(part, "type") !== "tool") {
+      continue;
+    }
+
+    const name = str(part, "name") ?? "tool";
+    const toolCallId = `${idBase}:t${index}`;
+    const input = pick(part, "input");
+    const error = str(part, "error");
+
+    out.push(
+      {
+        type: "tool-call",
+        toolCallId,
+        toolName: name,
+        input: isRecord(input) ? input : {},
+      },
+      {
+        type: "tool-result",
+        toolCallId,
+        toolName: name,
+        output: error ?? pick(part, "output"),
+        ...(error === undefined ? {} : { isError: true }),
+      },
+    );
+  }
+
+  return out;
+};
 
 const stepStatus = (outcome: string | undefined): AiRunStepStatus => {
   if (outcome === "completed") {
@@ -345,7 +467,11 @@ export function createSessionSync(options: SyncSessionsOptions): SessionSync {
 
       for (const event of events) {
         if (event.type === "session.ended") {
-          status = str(event.data, "outcome") === "failed" ? "failed" : "ended";
+          status =
+            str(event.data, "outcome") === "failed" ||
+            isRecord(pick(event.data, "error"))
+              ? "failed"
+              : "ended";
         }
       }
 
@@ -462,6 +588,49 @@ export function createSessionSync(options: SyncSessionsOptions): SessionSync {
       return steps.find((candidate) => candidate.key === key)?.detail;
     };
 
+    const appendHistory = async (
+      entry: unknown,
+      index: number,
+      turnId: string,
+      deliveryId: string,
+    ): Promise<void> => {
+      const role = str(entry, "role");
+      const id = str(entry, "id") ?? `${turnId}:${deliveryId}:h${index}`;
+      const parts = importedParts(entry, id);
+
+      if ((role !== "user" && role !== "assistant") || parts.length === 0) {
+        return;
+      }
+
+      if (role === "user") {
+        await chats.messages
+          .appendUser({ chatId, message: { id, role, parts } })
+          .orThrow();
+
+        return;
+      }
+
+      const chat = await chats.chats.get(chatId).orThrow();
+
+      if (chat.leafId === undefined) {
+        return;
+      }
+
+      await chats.messages
+        .saveAssistant({
+          chatId,
+          message: { id, role, parts },
+          options: {
+            parentId: chat.leafId,
+            status: "complete",
+            format: "eve",
+            native: entry,
+            runId: await runOf(turnId),
+          },
+        })
+        .orThrow();
+    };
+
     for (const event of events) {
       const { data } = event;
       const turnId = event.scope?.turnId ?? str(data, "turnId");
@@ -511,18 +680,27 @@ export function createSessionSync(options: SyncSessionsOptions): SessionSync {
         }
 
         case "delivery.consumed": {
-          const text = userText(pick(data, "parts"));
           const deliveryId = str(data, "deliveryId");
 
-          if (text.length > 0 && turnId !== undefined && deliveryId) {
+          if (turnId === undefined || deliveryId === undefined) {
+            break;
+          }
+
+          const history = pick(data, "history");
+
+          if (Array.isArray(history)) {
+            for (const [index, entry] of history.entries()) {
+              await appendHistory(entry, index, turnId, deliveryId);
+            }
+          }
+
+          const parts = userParts(pick(data, "parts"));
+
+          if (parts.length > 0) {
             await chats.messages
               .appendUser({
                 chatId,
-                message: {
-                  id: `${turnId}:${deliveryId}`,
-                  role: "user",
-                  parts: [{ type: "text", text }],
-                },
+                message: { id: `${turnId}:${deliveryId}`, role: "user", parts },
               })
               .orThrow();
           }
@@ -835,16 +1013,18 @@ export function createSessionSync(options: SyncSessionsOptions): SessionSync {
           }
 
           const error = pick(data, "error");
+          const info = errorInfo(error);
 
           await chats.runs
             .release({
               chatId,
               streamId: streamOf(sessionId, turnId),
               status,
-              ...(error === undefined
+              ...(info === undefined
                 ? {}
                 : {
-                    error: `${str(error, "code") ?? "error"}: ${str(error, "message") ?? ""}`,
+                    error: `${info["code"] ?? "error"}: ${info["message"] ?? ""}`,
+                    usage: { errorInfo: info },
                   }),
             })
             .orThrow();
