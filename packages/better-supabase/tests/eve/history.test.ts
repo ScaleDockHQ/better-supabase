@@ -30,8 +30,89 @@ describe("sessionHistory", () => {
     );
 
     expect(await sessionHistory(chats, "s")).toEqual([
+      { id: "1", role: "user", parts: [{ type: "text", text: "hi" }] },
+      { id: "3", role: "assistant", parts: [{ type: "text", text: "hello" }] },
+    ]);
+  });
+
+  it("keeps the text-only shape when include is text", async () => {
+    const chats = chatsWith(
+      AsyncResult.ok([
+        message("1", "user", "hi"),
+        message("3", "assistant", "hello"),
+      ]),
+    );
+
+    expect(await sessionHistory(chats, "s", { include: "text" })).toEqual([
       { id: "1", role: "user", text: "hi" },
       { id: "3", role: "assistant", text: "hello" },
+    ]);
+  });
+
+  it("emits a file and a completed tool call as parts", async () => {
+    const chats = chatsWith(
+      AsyncResult.ok([
+        {
+          id: "1",
+          role: "user",
+          parts: [
+            { type: "text", text: "see" },
+            {
+              type: "file",
+              mediaType: "image/png",
+              url: "https://files.example/a.png",
+              filename: "a.png",
+            },
+          ],
+        },
+        {
+          id: "2",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-call",
+              toolCallId: "c1",
+              toolName: "lookup",
+              input: { q: "a" },
+            },
+            {
+              type: "tool-result",
+              toolCallId: "c1",
+              toolName: "lookup",
+              output: { n: 1 },
+            },
+            {
+              type: "tool-call",
+              toolCallId: "c2",
+              toolName: "missing",
+              input: {},
+            },
+          ],
+        },
+      ]),
+    );
+
+    expect(await sessionHistory(chats, "s")).toEqual([
+      {
+        id: "1",
+        role: "user",
+        parts: [
+          { type: "text", text: "see" },
+          {
+            type: "file",
+            mediaType: "image/png",
+            filename: "a.png",
+            data: new URL("https://files.example/a.png"),
+          },
+        ],
+      },
+      {
+        id: "2",
+        role: "assistant",
+        parts: [
+          { type: "tool", name: "lookup", input: { q: "a" }, output: { n: 1 } },
+        ],
+      },
     ]);
   });
 
@@ -44,7 +125,7 @@ describe("sessionHistory", () => {
     );
 
     expect(await sessionHistory(chats, "s", { limit: 1 })).toEqual([
-      { id: "2", role: "assistant", text: "b" },
+      { id: "2", role: "assistant", parts: [{ type: "text", text: "b" }] },
     ]);
   });
 

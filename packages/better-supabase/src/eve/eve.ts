@@ -131,7 +131,13 @@ export {
   syncSession,
 } from "./sync.ts";
 
-export { sessionHistory } from "./history.ts";
+export {
+  capEveParts,
+  EVE_MAX_MESSAGE_PARTS,
+  sessionHistory,
+} from "./history.ts";
+
+export { supabaseSubscriptions } from "./subscriptions.ts";
 
 export { supabaseSkillScopes } from "./skills.ts";
 
@@ -167,7 +173,26 @@ export type {
   SyncSessionStatus,
 } from "./sync.ts";
 
-export type { EveHistoryMessage, SessionHistoryOptions } from "./history.ts";
+export type {
+  EveHistoryAssistantPart,
+  EveHistoryFilePart,
+  EveHistoryMessage,
+  EveHistoryTextPart,
+  EveHistoryToolPart,
+  EveHistoryUserPart,
+  SessionHistoryOptions,
+} from "./history.ts";
+
+export type {
+  EmitSubscription,
+  SubscriptionAuthorization,
+  SubscriptionFormat,
+  SubscriptionRouteArgs,
+  SubscriptionScope,
+  SupabaseSubscriptionEvent,
+  SupabaseSubscriptions,
+  SupabaseSubscriptionsOptions,
+} from "./subscriptions.ts";
 
 export type {
   EndStrandedSessionsOptions,

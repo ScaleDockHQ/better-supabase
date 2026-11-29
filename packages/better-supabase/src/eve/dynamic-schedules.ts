@@ -77,8 +77,9 @@ export interface EveScheduleProviderContext {
 }
 
 /**
- * Eve's `ScheduleProvider` from `eve/experimental/schedules`, typed
- * structurally so this entry never imports eve.
+ * Eve's `ScheduleProvider` from `eve/schedules` (the
+ * `eve/experimental/schedules` path still exports it). Typed structurally so
+ * this entry never imports eve.
  */
 export interface EveScheduleProvider {
   readonly kind: string;

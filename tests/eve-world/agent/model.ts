@@ -58,7 +58,20 @@ export const scriptedModel = new MockLanguageModelV4({
     const tool = summarizing ? undefined : /tool:(\w+)/u.exec(text)?.[1];
 
     if (tool) {
-      const input = tool === "echo" ? { word: "ping" } : { id: "rec_1" };
+      const input =
+        tool === "echo"
+          ? { word: "ping" }
+          : tool === "eve__subscribe"
+            ? {
+                source: "supabase",
+                event: "deal.updated",
+                input: {
+                  tenant: "00000000-0000-4000-8000-000000000001",
+                  subject: "deal/row-1",
+                },
+                ttlMs: null,
+              }
+            : { id: "rec_1" };
 
       return {
         stream: convertArrayToReadableStream([
