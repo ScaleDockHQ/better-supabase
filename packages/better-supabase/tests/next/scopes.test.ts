@@ -109,7 +109,7 @@ describe("private-cache scopes", () => {
       expect(ctx.auth.kind).toBe("user");
 
       if (island % 3 === 0) {
-        void ctx.db.customers;
+        Object.is(ctx.db.customers, undefined);
       }
     }
 

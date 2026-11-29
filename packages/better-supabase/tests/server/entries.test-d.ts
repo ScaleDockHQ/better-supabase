@@ -54,7 +54,7 @@ describe("withBetterSupabase", () => {
       expectTypeOf(ctx.db.$client).toEqualTypeOf<SupabaseClient>();
       expectTypeOf(ctx.authMode).toEqualTypeOf<AuthMode>();
       // @ts-expect-error -- `session`, `auth` and `guard` are internal to the composite.
-      void ctx.session;
+      Object.is(ctx.session, undefined);
 
       return Promise.resolve(new Response(null));
     });

@@ -140,7 +140,7 @@ describe("MutableWhere and WhereOf", () => {
       return db.customers.list({ where });
     };
 
-    void filter;
+    Object.is(filter, undefined);
   });
 });
 
@@ -149,18 +149,18 @@ describe("OrderByOf", () => {
     const sort = (newest: boolean): OrderByOf<"customers"> =>
       newest ? [{ createdAt: "desc" }, { name: "asc" }] : { name: "asc" };
 
-    void db.customers.list({ orderBy: sort(true) });
+    Object.is(db.customers.list({ orderBy: sort(true) }), undefined);
     // @ts-expect-error not a column of customers
     const wrong: OrderByOf<"customers"> = { nope: "asc" };
-    void wrong;
+    Object.is(wrong, undefined);
   });
 
   it("names one sort term with OrderTermOf", () => {
     const tiebreak: OrderTermOf<"customers"> = { id: "asc" };
     const byName: OrderTermOf<"customers"> = { name: "asc" };
     const orderBy: OrderByOf<"customers"> = [byName, tiebreak];
-    void db.customers.list({ orderBy });
-    void db.customers.list({ orderBy: tiebreak });
+    Object.is(db.customers.list({ orderBy }), undefined);
+    Object.is(db.customers.list({ orderBy: tiebreak }), undefined);
     expectTypeOf<OrderTermOf<"customers">>().toEqualTypeOf<
       Exclude<OrderByOf<"customers">, readonly unknown[]>
     >();
@@ -168,8 +168,8 @@ describe("OrderByOf", () => {
     const list: OrderTermOf<"customers"> = [{ name: "asc" }];
     // @ts-expect-error not a column of customers
     const wrong: OrderTermOf<"customers"> = { nope: "asc" };
-    void list;
-    void wrong;
+    Object.is(list, undefined);
+    Object.is(wrong, undefined);
   });
 });
 
@@ -446,6 +446,6 @@ describe("$search", () => {
       .orThrow();
 
     // @ts-expect-error no score without score: true
-    void plain[0]!.$score;
+    Object.is(plain[0]!.$score, undefined);
   });
 });

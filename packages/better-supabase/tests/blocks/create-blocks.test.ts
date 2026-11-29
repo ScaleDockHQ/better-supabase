@@ -508,7 +508,7 @@ describe("createBlocks", () => {
     const loop = defineBlock({
       name: "loop",
       create: (options: { readonly files?: AiFiles }): Notifier => {
-        void options.files;
+        Object.is(options.files, undefined);
 
         return { send: vi.fn() };
       },
@@ -520,7 +520,7 @@ describe("createBlocks", () => {
     const files = defineBlock({
       name: "files",
       create: (options: { readonly notifier?: Notifier }): AiFiles => {
-        void options.notifier;
+        Object.is(options.notifier, undefined);
 
         return fakeFiles;
       },

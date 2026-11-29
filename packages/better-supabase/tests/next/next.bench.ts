@@ -40,8 +40,8 @@ async function before(): Promise<void> {
     clearKeyCaches();
     server.sessions.clear();
     const ctx = await server.context(request());
-    void ctx.supabase;
-    void ctx.db;
+    Object.is(ctx.supabase, undefined);
+    Object.is(ctx.db, undefined);
   }
 }
 
@@ -50,7 +50,7 @@ async function after(): Promise<void> {
     const ctx = await server.context(request());
 
     if (readsData(island)) {
-      void ctx.db;
+      Object.is(ctx.db, undefined);
     }
   }
 }

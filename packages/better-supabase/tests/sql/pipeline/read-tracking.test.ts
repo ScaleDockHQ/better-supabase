@@ -165,8 +165,8 @@ describe("createReadTracker", () => {
 
   it("keeps one read per path and kind", () => {
     const tracker = track({ a: 1 }, (view) => {
-      void view["a"];
-      void view["a"];
+      Object.is(view["a"], undefined);
+      Object.is(view["a"], undefined);
     });
 
     expect(

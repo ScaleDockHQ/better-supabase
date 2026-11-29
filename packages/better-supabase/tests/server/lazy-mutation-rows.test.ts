@@ -44,7 +44,7 @@ async function writeWith(
             name: "listener",
             afterMutation: (event) => {
               if (readRows) {
-                void event.rows.length;
+                Object.is(event.rows.length, undefined);
               }
             },
           }),

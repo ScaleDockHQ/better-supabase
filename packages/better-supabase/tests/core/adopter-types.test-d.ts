@@ -121,7 +121,7 @@ describe("page counts", () => {
     const bare = await db.customers.page({ size: 10, after: null }).orThrow();
 
     // @ts-expect-error a cursor page has no total without withCount
-    void bare.total;
+    Object.is(bare.total, undefined);
   });
 });
 
