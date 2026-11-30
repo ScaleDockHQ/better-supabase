@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,7 +14,7 @@ import {
   PROVIDER_DOCTOR_RULES,
   providerFindings,
 } from "../../../src/cli/doctor/provider-doctor.ts";
-import { RULES } from "../../../src/cli/doctor/rules.ts";
+import { RULES, runRules } from "../../../src/cli/doctor/rules.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
 import { snapshotFixture as fixture } from "../fixtures/library.ts";
 
@@ -95,6 +96,83 @@ describe("BS705 check", () => {
     const [missing] = await runRule(["bs-no-such-command-xyz"]);
 
     expect(missing?.message).toContain("ENOENT");
+  });
+});
+
+describe("BS705 in runRules", () => {
+  let root: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), "better-supabase-provider-start-"));
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it("reads the run runRules started instead of running the command again", async () => {
+    const given = [{ message: "started", target: "PD1" }];
+
+    const found = await PROVIDER_DOCTOR_RULES[0]!.check({
+      config: {
+        root: process.cwd(),
+        authorization: { doctor: { command: ["bs-no-such-command-xyz"] } },
+      },
+      providerDoctor: Promise.resolve(given),
+    } as unknown as DoctorContext);
+
+    expect(found).toBe(given);
+  });
+
+  it("starts the provider's doctor before the rules that come first", async () => {
+    const marker = join(root, "started");
+    const script = `require("node:fs").writeFileSync(${JSON.stringify(marker)}, ""); console.log(JSON.stringify([{ code: "PD1", message: "m" }]))`;
+
+    const waitsForMarker = {
+      code: "BS000",
+      severity: "info" as const,
+      title: "Waits for the provider's doctor",
+      description: "",
+      check: async () => {
+        for (let tries = 0; tries < 200 && !existsSync(marker); tries += 1) {
+          await new Promise((done) => {
+            setTimeout(done, 25);
+          });
+        }
+
+        return existsSync(marker) ? [{ message: "the provider started" }] : [];
+      },
+    };
+
+    const config = resolveConfig(
+      {
+        // SAFETY: only the fields doctor reads are set.
+        authorization: {
+          apiVersion: 1,
+          name: "stub",
+          functions: {},
+          doctor: { command: [process.execPath, "-e", script] },
+        },
+      } as never,
+      root,
+    );
+
+    const findings = await runRules(
+      {
+        config,
+        snapshot: await parseSnapshot(fixture),
+        configToml: undefined,
+        envFiles: [],
+        gitignore: "",
+        sources: [],
+      },
+      [waitsForMarker, ...RULES.filter((rule) => rule.code === "BS705")],
+    );
+
+    expect(findings.map((finding) => [finding.code, finding.message])).toEqual([
+      ["BS000", "the provider started"],
+      ["BS705", "m"],
+    ]);
   });
 });
 

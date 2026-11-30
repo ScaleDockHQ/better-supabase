@@ -11,6 +11,7 @@ function run(
   command: readonly string[],
   cwd: string,
   timeoutMs: number,
+  signal: AbortSignal | undefined,
 ): Promise<{ readonly stdout: string } | { readonly failure: string }> {
   const [file, ...args] = command;
 
@@ -22,7 +23,12 @@ function run(
     execFile(
       file,
       args,
-      { cwd, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 },
+      {
+        cwd,
+        timeout: timeoutMs,
+        maxBuffer: 16 * 1024 * 1024,
+        ...(signal ? { signal } : {}),
+      },
       (error, stdout) => {
         // A provider doctor exits non-zero when it has findings, so the output
         // decides; only a missing or empty output is a failure.
@@ -98,8 +104,9 @@ export function providerFindings(stdout: string): FindingInput[] | undefined {
   return found;
 }
 
-async function providerDoctor(
+export async function providerDoctor(
   context: Parameters<Rule["check"]>[0],
+  signal?: AbortSignal,
 ): Promise<FindingInput[]> {
   const doctor = context.config.authorization?.doctor;
   const command = doctor?.command;
@@ -112,6 +119,7 @@ async function providerDoctor(
     command,
     context.config.root,
     doctor?.timeoutMs ?? DEFAULT_PROVIDER_DOCTOR_TIMEOUT_MS,
+    signal,
   );
 
   if ("failure" in result) {
@@ -140,6 +148,6 @@ export const PROVIDER_DOCTOR_RULES: readonly Rule[] = [
     title: "The authorization provider's doctor reports a finding",
     description:
       "When `authorization.doctor.command` is set, doctor runs it in the project root (for at most `authorization.doctor.timeoutMs`, 60000 by default; a timeout is a finding that names the setting) and reads `{ findings: [{ code, severity?, title?, message, target?, help? }] }` from its output. Each finding is reported under BS705 with the provider's code first in its target, and the baseline can accept it like any other finding.",
-    check: providerDoctor,
+    check: (context) => context.providerDoctor ?? providerDoctor(context),
   },
 ];

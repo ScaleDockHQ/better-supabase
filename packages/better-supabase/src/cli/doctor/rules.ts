@@ -69,7 +69,7 @@ import { PLAIN_SECRET_RULES } from "./plain-secrets.ts";
 import { POLICY_RULES } from "./policies.ts";
 import { PRACTICE_RULES } from "./practices.ts";
 import { primeDoctorFacts } from "./prime.ts";
-import { PROVIDER_DOCTOR_RULES } from "./provider-doctor.ts";
+import { PROVIDER_DOCTOR_RULES, providerDoctor } from "./provider-doctor.ts";
 import { REALTIME_RULES } from "./realtime.ts";
 import { receiverIsNotClient } from "./receiver-types.ts";
 import { appliesTo, RLS_RULES } from "./rls.ts";
@@ -194,6 +194,7 @@ export interface DoctorContext {
   readonly functionFiles?: readonly TextFile[];
   /** Codes of the rules in this run, so a rule can defer to another. */
   readonly codes?: readonly string[];
+  readonly providerDoctor?: Promise<FindingInput[]>;
   /** The SQL files the schema reader rejected, set by `runRules` (BS731). */
   readonly schemaReadErrors?: readonly SchemaReadError[];
   /** Better-supabase's peers and the versions the project installs (BS601). */
@@ -1152,14 +1153,35 @@ export async function runRules(
   rules: readonly Rule[] = RULES,
 ): Promise<Finding[]> {
   const findings: Finding[] = [];
-  const schemaReadErrors = await primeDoctorFacts(context);
+  const stop = new AbortController();
 
-  const scoped = {
-    ...context,
-    codes: rules.map((rule) => rule.code),
-    schemaReadErrors,
-  };
+  const provider = rules.some((rule) => rule.code === "BS705")
+    ? providerDoctor(context, stop.signal)
+    : undefined;
 
+  try {
+    const schemaReadErrors = await primeDoctorFacts(context);
+
+    const scoped = {
+      ...context,
+      codes: rules.map((rule) => rule.code),
+      schemaReadErrors,
+      ...(provider ? { providerDoctor: provider } : {}),
+    };
+
+    await checkAll(scoped, rules, findings);
+  } finally {
+    stop.abort();
+  }
+
+  return findings;
+}
+
+async function checkAll(
+  context: DoctorContext,
+  rules: readonly Rule[],
+  findings: Finding[],
+): Promise<void> {
   for (const rule of rules) {
     const help = `${DOCS_URL}#${rule.code.toLowerCase()}`;
     const skipped = skippedForMetadata(context.snapshot, rule, help);
@@ -1169,7 +1191,7 @@ export async function runRules(
       continue;
     }
 
-    for (const input of await rule.check(scoped)) {
+    for (const input of await rule.check(context)) {
       findings.push({
         code: rule.code,
         severity: rule.severity,
@@ -1179,6 +1201,4 @@ export async function runRules(
       });
     }
   }
-
-  return findings;
 }

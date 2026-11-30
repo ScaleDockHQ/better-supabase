@@ -1,8 +1,13 @@
-import type { Comment, ParseResult, Program } from "oxc-parser";
+import type { Comment, ParseResult, ParserOptions, Program } from "oxc-parser";
 
-import { parseSync } from "oxc-parser";
+import { parseSync, rawTransferSupported } from "oxc-parser";
 
 import { CliError } from "../core/errors.ts";
+
+const OPTIONS: ParserOptions & { readonly experimentalRawTransfer?: true } =
+  rawTransferSupported()
+    ? { sourceType: "module", experimentalRawTransfer: true }
+    : { sourceType: "module" };
 
 /** One parsed TypeScript module: the tree, its comments and the text. */
 export interface ParsedModule {
@@ -11,15 +16,63 @@ export interface ParsedModule {
   readonly text: string;
 }
 
+const NEWLINES = new Map<string, readonly number[]>();
+const NEWLINES_CACHE_SIZE = 16;
+
+function newlinesOf(text: string): readonly number[] {
+  let newlines = NEWLINES.get(text);
+
+  if (newlines === undefined) {
+    if (NEWLINES.size >= NEWLINES_CACHE_SIZE) {
+      NEWLINES.clear();
+    }
+
+    const found: number[] = [];
+
+    for (
+      let at = text.indexOf("\n");
+      at !== -1;
+      at = text.indexOf("\n", at + 1)
+    ) {
+      found.push(at);
+    }
+
+    newlines = found;
+    NEWLINES.set(text, newlines);
+  }
+
+  return newlines;
+}
+
 /** The 1-based line and column of `offset` in `text`. */
 export function lineColumn(
   text: string,
   offset: number,
 ): { readonly line: number; readonly column: number } {
-  const before = text.slice(0, offset);
-  const line = before.split("\n").length;
+  if (!Number.isInteger(offset) || offset < 0) {
+    const before = text.slice(0, offset);
 
-  return { line, column: offset - before.lastIndexOf("\n") };
+    return {
+      line: before.split("\n").length,
+      column: offset - before.lastIndexOf("\n"),
+    };
+  }
+
+  const newlines = newlinesOf(text);
+  let low = 0;
+  let high = newlines.length;
+
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+
+    if ((newlines[middle] ?? 0) < offset) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+
+  return { line: low + 1, column: offset - (newlines[low - 1] ?? -1) };
 }
 
 /**
@@ -28,7 +81,7 @@ export function lineColumn(
  * it cannot read.
  */
 export function parseModule(text: string, path: string): ParsedModule {
-  const parsed = parseSync(path, text, { sourceType: "module" });
+  const parsed = parseSync(path, text, OPTIONS);
   const [first] = parsed.errors;
 
   if (first !== undefined) {
@@ -83,11 +136,11 @@ export function parseSource(text: string): ParseResult {
     return known;
   }
 
-  const typescript = parseSync("source.ts", text, { sourceType: "module" });
+  const typescript = parseSync("source.ts", text, OPTIONS);
   let result = typescript;
 
   if (typescript.errors.length > 0) {
-    const tsx = parseSync("source.tsx", text, { sourceType: "module" });
+    const tsx = parseSync("source.tsx", text, OPTIONS);
     result = tsx.errors.length < typescript.errors.length ? tsx : typescript;
   }
 

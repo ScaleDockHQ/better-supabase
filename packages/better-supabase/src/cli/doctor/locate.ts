@@ -50,7 +50,13 @@ export function locate(
           )
         : new RegExp(`create\\s+policy\\s+${name}`, "i");
 
+  const named = new RegExp(escape(object.name), "i");
+
   for (const file of files) {
+    if (!named.test(file.text)) {
+      continue;
+    }
+
     const line = lineOf(file.text, pattern);
 
     if (line) {

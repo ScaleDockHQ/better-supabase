@@ -7,7 +7,12 @@ import type { AnyCommand, CliValues } from "../core/command.ts";
 import type { CommandResult } from "../core/io.ts";
 import type { DoctorPhase } from "../doctor/format.ts";
 import type { OpenLive } from "../doctor/live-source.ts";
-import type { DoctorContext, Finding, TextFile } from "../doctor/rules.ts";
+import type {
+  DoctorContext,
+  Finding,
+  Location,
+  TextFile,
+} from "../doctor/rules.ts";
 import type { CliEnv } from "../env.ts";
 import type { Snapshot } from "../introspect/types.ts";
 import type { Paint } from "../style.ts";
@@ -810,12 +815,21 @@ export async function runDoctor(
     await opened.close();
   }
 
+  const locations = new Map<string, Location | undefined>();
+
   const located: Finding[] = ran.map((finding) => {
     if (finding.location || !finding.object) {
       return finding;
     }
 
-    const location = locate(sql, finding.object);
+    const { kind, schema, name, table } = finding.object;
+    const key = JSON.stringify([kind, schema, name, table]);
+
+    if (!locations.has(key)) {
+      locations.set(key, locate(sql, finding.object));
+    }
+
+    const location = locations.get(key);
 
     return location ? { ...finding, location } : finding;
   });
