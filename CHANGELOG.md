@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.94.0 (2026-11-30)
+
+- `bsb.bootstrap()` is now `bsb.currentUser()`: it returns the signed-in user with their session state, authorization version and the app function's data. This is a breaking rename with no alias. The SQL wrappers (`bootstrap_<rpc>`) and the sessions block's `bootstrap` option keep their names for now.
+
+  | Old                                                                                 | New                                                                                       |
+  | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+  | `bsb.bootstrap(options)`                                                            | `bsb.currentUser(options)`                                                                |
+  | `Bootstrap`, `UserBootstrap`                                                        | `CurrentUser`, `SignedInCurrentUser`                                                      |
+  | `BootstrapOptions`, `BootstrapCallOptions`                                          | `CurrentUserOptions`, `CurrentUserCallOptions`                                            |
+  | `BootstrapPermissions`, `expandBootstrapPermissions`, `compactBootstrapPermissions` | `CurrentUserPermissions`, `expandCurrentUserPermissions`, `compactCurrentUserPermissions` |
+  | `ExpoBootstrapOptions`                                                              | `ExpoCurrentUserOptions`                                                                  |
+- `bsb.kept()` is now `bsb.durableCached()`, because the old name said nothing about what it does: it caches a read in a store that outlives requests and deploys. This is a breaking rename with no alias.
+
+  | Old                                                         | New                                                                                 |
+  | ----------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+  | `bsb.kept(fn, options)`                                     | `bsb.durableCached(fn, options)`                                                    |
+  | `createNext({ kept: { store, onSkip } })`                   | `createNext({ durableCache: { store, onSkip } })`                                   |
+  | `bsb.cached({ keep })`                                      | `bsb.cached({ durableReads })`                                                      |
+  | `bsb.bootstrap({ kept })`                                   | `bsb.bootstrap({ durable })`                                                        |
+  | `KeptStore`, `KeptLease`, `KEPT_LIMITS`                     | `DurableCacheStore`, `DurableCacheLease`, `DURABLE_CACHE_LIMITS`                    |
+  | `memoryKeptStore`, `postgresKeptStore`, `postgresKeptLease` | `memoryDurableCacheStore`, `postgresDurableCacheStore`, `postgresDurableCacheLease` |
+  | `KeptOptions`, `KeptFunction`, `KeepReadsOptions`           | `DurableCachedOptions`, `DurableCachedFunction`, `DurableReadsOptions`              |
+  | stats kind `"kept"`, `keptHits`                             | `"durable"`, `durableHits`                                                          |
+
+  Store keys now start with `durable:`, so entries written before the upgrade miss once and refill.
+- With `selfDecideWhenTopOfChain`, the expenses and leave blocks now let a requester who holds the approve permission and has no active manager up their reporting chain decide their own expense or leave request, even while other approvers can decide it too. The earlier rule, where the owner decides only when nobody else can, still applies, and a claim filed for someone else stays with the other approvers. The audit summary of a self-decided expense now reads "approved an expense as its owner or creator (self-decided)".
+
 ## 0.93.0 (2026-11-29)
 
 - eve 1.6 is the peer floor (`>=1.6.0 <2`). `@vercel/sandbox` 5 is in range (`>=4.1.0 <6`, so eve's bundled 4.x still fits) and `@supabase/mcp-server-supabase` 0.21 is the catalog pin.

@@ -1,5 +1,36 @@
 # better-supabase
 
+## 0.94.0
+
+### Minor Changes
+
+- [#1198](https://github.com/ScaleDockHQ/better-supabase/pull/1198) [`0f09509`](https://github.com/ScaleDockHQ/better-supabase/commit/0f095092dd8f7e309ced21bfb86625dcf67df1ef) Thanks [@martijn00](https://github.com/martijn00)! - `bsb.bootstrap()` is now `bsb.currentUser()`: it returns the signed-in user with their session state, authorization version and the app function's data. This is a breaking rename with no alias. The SQL wrappers (`bootstrap_<rpc>`) and the sessions block's `bootstrap` option keep their names for now.
+  
+  | Old                                                                                 | New                                                                                       |
+  | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+  | `bsb.bootstrap(options)`                                                            | `bsb.currentUser(options)`                                                                |
+  | `Bootstrap`, `UserBootstrap`                                                        | `CurrentUser`, `SignedInCurrentUser`                                                      |
+  | `BootstrapOptions`, `BootstrapCallOptions`                                          | `CurrentUserOptions`, `CurrentUserCallOptions`                                            |
+  | `BootstrapPermissions`, `expandBootstrapPermissions`, `compactBootstrapPermissions` | `CurrentUserPermissions`, `expandCurrentUserPermissions`, `compactCurrentUserPermissions` |
+  | `ExpoBootstrapOptions`                                                              | `ExpoCurrentUserOptions`                                                                  |
+
+- [#1196](https://github.com/ScaleDockHQ/better-supabase/pull/1196) [`00b69d6`](https://github.com/ScaleDockHQ/better-supabase/commit/00b69d683f4887cac698266a3cb941ece2db6ab0) Thanks [@martijn00](https://github.com/martijn00)! - `bsb.kept()` is now `bsb.durableCached()`, because the old name said nothing about what it does: it caches a read in a store that outlives requests and deploys. This is a breaking rename with no alias.
+  
+  | Old                                                         | New                                                                                 |
+  | ----------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+  | `bsb.kept(fn, options)`                                     | `bsb.durableCached(fn, options)`                                                    |
+  | `createNext({ kept: { store, onSkip } })`                   | `createNext({ durableCache: { store, onSkip } })`                                   |
+  | `bsb.cached({ keep })`                                      | `bsb.cached({ durableReads })`                                                      |
+  | `bsb.bootstrap({ kept })`                                   | `bsb.bootstrap({ durable })`                                                        |
+  | `KeptStore`, `KeptLease`, `KEPT_LIMITS`                     | `DurableCacheStore`, `DurableCacheLease`, `DURABLE_CACHE_LIMITS`                    |
+  | `memoryKeptStore`, `postgresKeptStore`, `postgresKeptLease` | `memoryDurableCacheStore`, `postgresDurableCacheStore`, `postgresDurableCacheLease` |
+  | `KeptOptions`, `KeptFunction`, `KeepReadsOptions`           | `DurableCachedOptions`, `DurableCachedFunction`, `DurableReadsOptions`              |
+  | stats kind `"kept"`, `keptHits`                             | `"durable"`, `durableHits`                                                          |
+  
+  Store keys now start with `durable:`, so entries written before the upgrade miss once and refill.
+
+- [#1199](https://github.com/ScaleDockHQ/better-supabase/pull/1199) [`f107d51`](https://github.com/ScaleDockHQ/better-supabase/commit/f107d51cbedc9936785260ce2346f2de52359f8c) Thanks [@mick340](https://github.com/mick340)! - With `selfDecideWhenTopOfChain`, the expenses and leave blocks now let a requester who holds the approve permission and has no active manager up their reporting chain decide their own expense or leave request, even while other approvers can decide it too. The earlier rule, where the owner decides only when nobody else can, still applies, and a claim filed for someone else stays with the other approvers. The audit summary of a self-decided expense now reads "approved an expense as its owner or creator (self-decided)".
+
 ## 0.93.0
 
 ### Minor Changes
