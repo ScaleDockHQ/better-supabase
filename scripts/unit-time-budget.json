@@ -2360,6 +2360,7 @@
       "packages/better-supabase/tests/sql/modules/shipments-over-app.test.ts > shipments over the app's tables > creates, labels and tracks a shipment in enum status columns": 9028,
       "packages/better-supabase/tests/sql/modules/sla-escalations.test.ts > sla escalations in Postgres > fires each step once, reassigns the owner and rejects bad ladders": 8604,
       "packages/better-supabase/tests/sql/modules/sso-over-app.test.ts > sso over the app's tables > verifies domains and registers providers without the token or the app's columns": 8118,
+      "packages/better-supabase/tests/sql/modules/tasks-adopt.test.ts > tasks over an app table with its own states > creates, closes and reopens work items through the value map": 10174,
       "packages/better-supabase/tests/sql/modules/tasks-over-app.test.ts > tasks over the app's tables > archives and removes a set of work items in one statement each": 8425,
       "packages/better-supabase/tests/sql/modules/tasks-over-app.test.ts > tasks over the app's tables > creates, updates, closes and lists work items in enum state columns": 11705,
       "packages/better-supabase/tests/sql/modules/tasks-over-app.test.ts > tasks over the app's tables > refuses a field the app's table has no column for": 8251,
