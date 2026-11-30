@@ -67,11 +67,13 @@ export type ExpensesSqlOptions = {
   readonly deciderMany?: string;
   /**
    * With `standaloneApprovals`, the owner decides their own expense's approval
-   * request when nobody else can: they hold the approve permission (or the
-   * decider accepts them), no other active member holds it, and no active
-   * manager with a login can decide it (`approver: "manager"`, or anyone up the
-   * chain with a `decider`), as in the leave block. The policy's approvers must
-   * be the approve permission, the manager or the decider. Default `false`.
+   * request when they hold the approve permission and have no active manager
+   * with a login up their reporting chain (with the employees block's tables),
+   * or when nobody else can: they hold the approve permission (or the decider
+   * accepts them), no other active member holds it, and no active manager with
+   * a login can decide it (`approver: "manager"`, or anyone up the chain with a
+   * `decider`), as in the leave block. The policy's approvers must be the
+   * approve permission, the manager or the decider. Default `false`.
    */
   readonly selfDecideWhenTopOfChain?: boolean;
   /**

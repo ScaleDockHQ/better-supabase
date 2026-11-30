@@ -383,7 +383,7 @@ $$;`,
     ).resolves.toBeUndefined();
   });
 
-  it("lets a requester decide their own leave only when nobody else can", async () => {
+  it("lets a requester decide their own leave at the top of the chain or when nobody else can", async () => {
     await expect(
       run(
         `do $$
@@ -400,7 +400,9 @@ begin
   insert into better_supabase.memberships (organization_id, user_id, role) values ('${TENANT}', '${HR}', 'member');
   insert into better_supabase.employees (id, tenant_id, user_id, name, manager_id) values ('${HR_EMPLOYEE}', '${TENANT}', '${HR}', 'Hannah', null);
   insert into public.approvers values ('${HR}');
-  ${refusedOwn(HR, "'2099-03-16', '2099-03-17'", "HR without a manager decided her own leave while Carol can approve")}
+  ${decidesOwn(HR, "'2099-03-16', '2099-03-17'", "HR without a manager could not decide her own leave while Carol can approve")}
+  update better_supabase.employees set manager_id = '${CAROL_EMPLOYEE}' where id = '${HR_EMPLOYEE}';
+  ${refusedOwn(HR, "'2099-03-18', '2099-03-19'", "HR with a manager decided her own leave while Carol can approve")}
   update better_supabase.memberships set disabled_at = now() where user_id = '${HR}';
   ${decidesOwn(CAROL, "'2099-03-23', '2099-03-24'", "Carol could not decide her own leave with the other approver disabled")}
   delete from public.approvers where user_id = '${HR}';

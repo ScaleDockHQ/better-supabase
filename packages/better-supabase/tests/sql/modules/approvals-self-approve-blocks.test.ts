@@ -8,6 +8,7 @@ import { liteStack } from "../../../src/testing/lite.ts";
 const TENANT = "11111111-1111-4111-8111-111111111111";
 const ALICE = "22222222-2222-4222-8222-222222222222";
 const CAROL = "66666666-6666-4666-8666-666666666666";
+const DAVE = "77777777-7777-4777-8777-777777777777";
 const ALICE_EMPLOYEE = "44444444-4444-4444-8444-444444444444";
 const CAROL_EMPLOYEE = "55555555-5555-4555-8555-555555555555";
 
@@ -65,6 +66,20 @@ insert into better_supabase.employees (id, tenant_id, user_id, name, manager_id)
   ('${CAROL_EMPLOYEE}', '${TENANT}', '${CAROL}', 'Carol', null),
   ('${ALICE_EMPLOYEE}', '${TENANT}', '${ALICE}', 'Alice', '${CAROL_EMPLOYEE}');
 `;
+
+const TOP = `
+create or replace function better_supabase.can(scope text, scope_id uuid, permission text)
+returns boolean language sql stable as $$
+  select permission not like '%.approve' or auth.uid() in ('${CAROL}'::uuid, '${ALICE}'::uuid, '${DAVE}'::uuid)
+$$;
+create or replace function better_supabase.can_user(member uuid, scope text, scope_id uuid, permission text)
+returns boolean language sql stable as $$
+  select permission not like '%.approve' or member in ('${CAROL}'::uuid, '${ALICE}'::uuid, '${DAVE}'::uuid)
+$$;
+insert into auth.users (id) values ('${DAVE}') on conflict do nothing;
+insert into better_supabase.memberships (organization_id, user_id, role)
+  values ('${TENANT}', '${DAVE}', 'member') on conflict do nothing;
+${EMPLOYEES}`;
 
 const as = (user: string): string =>
   `perform set_config('request.jwt.claims', '{"sub":"${user}","role":"authenticated"}', true);
@@ -154,6 +169,111 @@ begin
   end if;
 end;
 $$;`,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("lets an expense owner at the top of the chain approve their own claim while others can", async () => {
+    await expect(
+      run(
+        ["employees", "expenses"],
+        {
+          expenses: {
+            tables: { reports: null, lines: null },
+            options: {
+              standaloneApprovals: true,
+              selfDecideWhenTopOfChain: true,
+            },
+          },
+        },
+        `do $$
+declare
+  v_expense uuid;
+  v_approval uuid;
+begin
+  ${as(CAROL)}
+  v_expense := (better_supabase.create_expense('${TENANT}', '2099-03-02', 1250, 'EUR') ->> 'id')::uuid;
+  perform better_supabase.submit_expense(v_expense);
+  select id into v_approval from better_supabase.approval_requests where subject_type = 'expense' and subject_id = v_expense::text;
+  if not better_supabase.expense_self_decides(v_expense)
+    or not better_supabase.approval_eligible(v_approval)
+    or v_approval <> all (select better_supabase.approval_eligible_ids('${TENANT}')) then
+    raise exception 'the top of the chain can''t decide their own claim';
+  end if;
+  ${as(DAVE)}
+  if not better_supabase.approval_eligible(v_approval) then
+    raise exception 'another approver can''t decide the top of the chain''s claim';
+  end if;
+  ${as(CAROL)}
+  perform better_supabase.decide_approval(v_approval, 'approved');
+  if better_supabase.get_expense(v_expense) ->> 'status' <> 'approved' then
+    raise exception 'the expense is %', better_supabase.get_expense(v_expense) ->> 'status';
+  end if;
+  ${as(ALICE)}
+  v_expense := (better_supabase.create_expense('${TENANT}', '2099-03-02', 900, 'EUR') ->> 'id')::uuid;
+  perform better_supabase.submit_expense(v_expense);
+  select id into v_approval from better_supabase.approval_requests where subject_type = 'expense' and subject_id = v_expense::text;
+  if better_supabase.expense_self_decides(v_expense)
+    or better_supabase.approval_eligible(v_approval)
+    or v_approval = any (array(select better_supabase.approval_eligible_ids_in(array['${TENANT}'::uuid]))) then
+    raise exception 'an approver with a manager decides their own claim';
+  end if;
+  ${as(CAROL)}
+  v_expense := (better_supabase.create_expense('${TENANT}', '2099-03-02', 700, 'EUR', null, null, null, '${ALICE}') ->> 'id')::uuid;
+  if better_supabase.expense_self_decides(v_expense) then
+    raise exception 'the creator of a claim for someone else decides it while others can';
+  end if;
+end;
+$$;`,
+        TOP,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("lets a leave requester at the top of the chain approve their own leave while others can", async () => {
+    await expect(
+      run(
+        ["employees", "leave"],
+        { leave: { options: { selfDecideWhenTopOfChain: true } } },
+        `do $$
+declare
+  v_type uuid;
+  v_id uuid;
+  v_approval uuid;
+begin
+  ${as(CAROL)}
+  v_type := (better_supabase.upsert_leave_type('${TENANT}', 'holiday', 'Holiday', 'days', true, false) ->> 'id')::uuid;
+  if not better_supabase.leave_self_decides('${TENANT}') then
+    raise exception 'the top of the chain doesn''t decide their own leave';
+  end if;
+  v_id := (better_supabase.request_leave('${TENANT}', v_type, '2099-03-02', '2099-03-03') ->> 'id')::uuid;
+  v_approval := (select r.approval_id from better_supabase.leave_requests r where r.id = v_id);
+  if not better_supabase.leave_request_self_decides(v_id)
+    or not better_supabase.approval_eligible(v_approval) then
+    raise exception 'the top of the chain can''t decide their own leave';
+  end if;
+  ${as(DAVE)}
+  if not better_supabase.approval_eligible(v_approval) then
+    raise exception 'another approver can''t decide the top of the chain''s leave';
+  end if;
+  ${as(CAROL)}
+  perform better_supabase.decide_approval(v_approval, 'approved');
+  if (select r.approved_at is null from better_supabase.leave_requests r where r.id = v_id) then
+    raise exception 'the self approval did not book the leave';
+  end if;
+  ${as(ALICE)}
+  if better_supabase.leave_self_decides('${TENANT}') then
+    raise exception 'an approver with a manager decides their own leave';
+  end if;
+  v_id := (better_supabase.request_leave('${TENANT}', v_type, '2099-04-06', '2099-04-07') ->> 'id')::uuid;
+  v_approval := (select r.approval_id from better_supabase.leave_requests r where r.id = v_id);
+  if better_supabase.leave_request_self_decides(v_id)
+    or better_supabase.approval_eligible(v_approval) then
+    raise exception 'an approver with a manager decides their own leave';
+  end if;
+end;
+$$;`,
+        TOP,
       ),
     ).resolves.toBeUndefined();
   });

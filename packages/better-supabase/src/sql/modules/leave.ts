@@ -24,7 +24,11 @@ import {
   updateExtraColumns,
   conflict,
 } from "../shared.ts";
-import { managerMatch, otherDecider } from "./approvals-tenant.ts";
+import {
+  hasActiveManager,
+  managerMatch,
+  otherDecider,
+} from "./approvals-tenant.ts";
 import { appFunction, deciderCall, managerDecides } from "./direct-approver.ts";
 import { leaveBalanceFunctions, unpostTaken } from "./leave-balances.ts";
 import {
@@ -435,12 +439,26 @@ revoke execute on function ${fn("leave_approval_decided")}(uuid, text, text, uui
     chain: decider !== "",
   });
 
+  const above = hasActiveManager(ctx, {
+    requester: owner.requester("v_row"),
+    tenant: `v_row.${q("tenant")}`,
+    ...(ctx.has("requests", "employee")
+      ? { employee: `v_row.${q("employee")}::text` }
+      : {}),
+  });
+
+  const ownAbove = hasActiveManager(ctx, {
+    requester: "auth.uid()",
+    tenant: "leave_self_decides.tenant",
+  });
+
   const selfDecides =
     top === ""
       ? ""
       : `
 -- Whether the caller decides their own leave in the tenant: they hold the
--- approve permission and nobody else can decide it. Apps show the rule with it.
+-- approve permission, and nobody else can decide it or they have no active
+-- manager up their reporting chain. Apps show the rule with it.
 create or replace function ${fn("leave_self_decides")}(tenant ${ctx.idType})
 returns boolean
 language sql
@@ -448,13 +466,14 @@ stable
 security definer
 set search_path = ''
 as $$
-  select auth.uid() is not null and coalesce(${ctx.can("tenant", "leave_self_decides.tenant", approve)}, false) and not ${ownTop ?? "true"}
+  select auth.uid() is not null and coalesce(${ctx.can("tenant", "leave_self_decides.tenant", approve)}, false) and (not ${ownTop ?? "true"} or not ${ownAbove ?? "true"})
 $$;
 ${userGrant(`${fn("leave_self_decides")}(${ctx.idType})`)}
 
 -- Whether the caller decides this leave request as its requester: they hold the
--- approve permission and nobody else can decide it. decide_leave_request uses
--- it, and apps show the rule with it.
+-- approve permission, and nobody else can decide it or they have no active
+-- manager up their reporting chain. decide_leave_request uses it, and apps
+-- show the rule with it.
 create or replace function ${fn("leave_request_self_decides")}(request_id uuid)
 returns boolean
 language sql
@@ -463,7 +482,7 @@ security definer
 set search_path = ''
 as $$
   select coalesce((
-    select coalesce(${owner.requester("v_row")} = auth.uid(), false) and coalesce(${ctx.can("tenant", `v_row.${q("tenant")}`, approve)}, false) and not ${top}
+    select coalesce(${owner.requester("v_row")} = auth.uid(), false) and coalesce(${ctx.can("tenant", `v_row.${q("tenant")}`, approve)}, false) and (not ${top} or not ${above ?? "true"})
     from ${requests} v_row where v_row.${q("id")} = leave_request_self_decides.request_id
   ), false)
 $$;
@@ -472,7 +491,7 @@ ${userGrant(`${fn("leave_request_self_decides")}(uuid)`)}
 
   const decide = `${selfDecides}
 -- Approves or rejects a pending request without the approvals block, as the
--- service role or an approver who didn't ask; approval books the leave.${manager ? "\n-- The requester's manager decides as well (options.approver)." : ""}${decider ? "\n-- So does a caller the app's options.decider function accepts." : ""}${top ? "\n-- A requester with the approve permission decides their own request when\n-- nobody else can decide it (options.selfDecideWhenTopOfChain)." : ""}
+-- service role or an approver who didn't ask; approval books the leave.${manager ? "\n-- The requester's manager decides as well (options.approver)." : ""}${decider ? "\n-- So does a caller the app's options.decider function accepts." : ""}${top ? "\n-- A requester with the approve permission decides their own request when\n-- nobody else can decide it or no active manager is above them\n-- (options.selfDecideWhenTopOfChain)." : ""}
 drop function if exists ${fn("decide_leave_request")}(uuid, boolean, text);
 create or replace function ${fn("decide_leave_request")}(request_id uuid, approved boolean, note text default null, decided_by uuid default null)
 returns jsonb

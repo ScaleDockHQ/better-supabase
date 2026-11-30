@@ -82,7 +82,8 @@ export type LeaveSqlOptions = {
   readonly deciderMany?: string;
   /**
    * With `approvals: false`, a requester who holds the approve permission
-   * decides their own request through `decide_leave_request` when nobody else
+   * decides their own request through `decide_leave_request` when they have no
+   * active manager with a login up their reporting chain, or when nobody else
    * can: no other active member holds the permission, and no active manager
    * with a login can decide it (`approver: "manager"`, or anyone up the chain
    * with a `decider`). Needs the employees block. Default `false`.
