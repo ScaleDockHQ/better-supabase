@@ -21,7 +21,7 @@ import {
   userGrant,
   updateExtraColumns,
 } from "../shared.ts";
-import { otherDecider } from "./approvals-tenant.ts";
+import { hasActiveManager, otherDecider } from "./approvals-tenant.ts";
 import {
   appFunction,
   deciderCall,
@@ -258,7 +258,7 @@ export function expenseStandaloneSql(ctx: BlockSqlContext): string {
 
   const selfAudit = (verb: string) =>
     ({
-      summary: `case when v_self then ${sqlString(`${verb} an expense nobody else could decide (self-decided)`)} else ${sqlString(`${verb} an expense`)} end`,
+      summary: `case when v_self then ${sqlString(`${verb} an expense as its owner or creator (self-decided)`)} else ${sqlString(`${verb} an expense`)} end`,
       keys: "'selfDecided', v_self",
     }) as const;
 
@@ -375,6 +375,16 @@ export function expenseStandaloneSql(ctx: BlockSqlContext): string {
       : undefined;
 
     return other === undefined ? "false" : `not ${other}`;
+  };
+
+  const topSelf = (row: string): string => {
+    const above = ctx.flag("selfDecideWhenTopOfChain", false)
+      ? hasActiveManager(ctx, managerArgs(row))
+      : undefined;
+
+    return above === undefined
+      ? "false"
+      : `(coalesce(auth.uid() = ${owner.requester(row)}, false) and coalesce(${ctx.can("tenant", `${row}.${e("tenant")}`, approve)}, false) and not ${above})`;
   };
 
   // The approvals queue leaves the creator out while someone else can decide.
@@ -705,7 +715,8 @@ $$;
 ${userGrant(`${fn("purge_expense")}(uuid)`)}
 
 -- The service role names the user it decides for in decided_by. The owner or
--- creator decides only when nobody else can (ADR 1090); the audit entry says so.
+-- creator decides only when nobody else can (ADR 1090), and the owner at the
+-- top of the chain (options.selfDecideWhenTopOfChain); the audit entry says so.
 drop function if exists ${fn("decide_expense")}(uuid, boolean, text);
 create or replace function ${fn("decide_expense")}(expense_id uuid, approved boolean, note text default null, decided_by uuid default null)
 returns jsonb
@@ -726,7 +737,7 @@ begin${load("decide_expense.expense_id")}
   end if;
   v_decider := coalesce(decide_expense.decided_by, auth.uid());
   v_self := ${selfOf("v_row", "v_decider")};
-  if v_self and not ${nobodyElse("v_row", creatorOf("v_row"))} then
+  if v_self and not ${nobodyElse("v_row", creatorOf("v_row"))} and not ${topSelf("v_row")} then
     ${forbidden("not allowed to decide this expense: its owner or creator decides only when nobody else can")}
   end if;
   if ${status("v_row")} in ('approved', 'rejected', 'reimbursed') then
@@ -841,7 +852,7 @@ as $$
 declare
   v_row ${table}%rowtype;${required === undefined ? "" : "\n  v_needed boolean;"}
 begin${load("reopen_expense.expense_id")}
-  if not (${SERVICE_CALLER} or (${decides("v_row")} and (not ${selfOf("v_row", "auth.uid()")} or ${nobodyElse("v_row", creatorOf("v_row"))}))) then
+  if not (${SERVICE_CALLER} or (${decides("v_row")} and (not ${selfOf("v_row", "auth.uid()")} or ${nobodyElse("v_row", creatorOf("v_row"))} or ${topSelf("v_row")}))) then
     ${forbidden("not allowed to reopen this expense")}
   end if;
   if nullif(trim(reopen_expense.reason), '') is null then
@@ -917,12 +928,14 @@ as $$
   from ${table} v_row${deciderMany === undefined ? "" : `, (select ${deciderMany("expense_self_decides_many.expense_ids")} as bsb_ids) bsb_decided`}
   where v_row.${e("id")} = any (expense_self_decides_many.expense_ids)
     and auth.uid() is not null
-    and ${selfOf("v_row", "auth.uid()")} and ${decides("v_row", deciderMany === undefined ? undefined : ` or coalesce(v_row.${e("id")} = any (bsb_decided.bsb_ids), false)`)} and ${nobodyElse("v_row", creatorOf("v_row"))}
+    and ((${selfOf("v_row", "auth.uid()")} and ${decides("v_row", deciderMany === undefined ? undefined : ` or coalesce(v_row.${e("id")} = any (bsb_decided.bsb_ids), false)`)} and ${nobodyElse("v_row", creatorOf("v_row"))}) or ${topSelf("v_row")})
 $$;
 ${userGrant(`${fn("expense_self_decides_many")}(uuid[])`)}
 
 -- Whether the caller decides this expense as its owner or creator: they may
--- decide it and nobody else can. Apps show the rule with it.
+-- decide it and nobody else can, or, with options.selfDecideWhenTopOfChain,
+-- they own it, hold the approve permission and have no active manager up
+-- their reporting chain. Apps show the rule with it.
 create or replace function ${fn("expense_self_decides")}(expense_id uuid)
 returns boolean
 language sql

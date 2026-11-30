@@ -265,6 +265,21 @@ export function otherDecider(
     )`;
 }
 
+export function hasActiveManager(
+  ctx: BlockSqlContext,
+  args: {
+    readonly requester: string;
+    readonly tenant: string;
+    readonly employee?: string;
+  },
+): string | undefined {
+  const employees = employeesOf(ctx);
+
+  return employees === undefined
+    ? undefined
+    : `exists ${chainMembers(employees, args.requester, args.tenant, args.employee)}`;
+}
+
 /** The users of the active managers up the requester's reporting chain. */
 function chainMembers(
   employees: NonNullable<ReturnType<typeof employeesOf>>,

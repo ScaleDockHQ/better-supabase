@@ -441,7 +441,9 @@ export interface Expenses<F extends object = Record<never, never>> {
   }): AsyncResult<Expense<F>>;
   /**
    * Whether the caller decides this expense as its owner or creator, which
-   * `decideExpense` allows only when nobody else can decide it.
+   * `decideExpense` allows only when nobody else can decide it or, with
+   * `options.selfDecideWhenTopOfChain`, when they own it, hold the approve
+   * permission and have no active manager up their reporting chain.
    */
   expenseSelfDecides(expenseId: string): AsyncResult<boolean>;
   /**

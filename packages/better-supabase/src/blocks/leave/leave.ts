@@ -396,13 +396,15 @@ export interface Leave<F extends object = Record<never, never>> {
   }): AsyncResult<LeaveRequest<F>>;
   /**
    * Whether the caller decides their own leave in the organization: they hold
-   * `leave.approve` and nobody else can decide it. Needs
+   * `leave.approve`, and nobody else can decide it or they have no active
+   * manager up their reporting chain. Needs
    * `options.selfDecideWhenTopOfChain`.
    */
   selfDecides(organizationId: string): AsyncResult<boolean>;
   /**
    * Whether the caller decides this request as its requester, the rule `decide`
-   * applies: they hold `leave.approve` and nobody else can decide it. Needs
+   * applies: they hold `leave.approve`, and nobody else can decide it or they
+   * have no active manager up their reporting chain. Needs
    * `options.selfDecideWhenTopOfChain`.
    */
   requestSelfDecides(requestId: string): AsyncResult<boolean>;
