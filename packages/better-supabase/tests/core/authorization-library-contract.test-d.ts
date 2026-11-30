@@ -24,10 +24,10 @@ import type { AccessTopicPolicy } from "../../src/realtime/index.ts";
 import type { AnyFunctions, AnyModels } from "../../src/schema/types.ts";
 import type {
   ApprovalOptions,
-  BootstrapPermissions,
-  BootstrapPermissionsCompact,
-  BootstrapPermissionsFull,
-  BootstrapPermissionsWire,
+  CurrentUserPermissions,
+  CurrentUserPermissionsCompact,
+  CurrentUserPermissionsFull,
+  CurrentUserPermissionsWire,
   AuthorizationCallKind,
   AuthorizationChange,
   AuthorizationContext,
@@ -263,10 +263,10 @@ describe("authorization library contract", () => {
     expectTypeOf<Contract.SessionSnapshot>().toEqualTypeOf<SessionSnapshot>();
     expectTypeOf<Contract.ApprovalOptions>().toEqualTypeOf<ApprovalOptions>();
     expectTypeOf<Contract.BlockTables>().toEqualTypeOf<BlockTables>();
-    expectTypeOf<Contract.BootstrapPermissions>().toEqualTypeOf<BootstrapPermissions>();
-    expectTypeOf<Contract.BootstrapPermissionsWire>().toEqualTypeOf<BootstrapPermissionsWire>();
-    expectTypeOf<Contract.BootstrapPermissionsFull>().toEqualTypeOf<BootstrapPermissionsFull>();
-    expectTypeOf<Contract.BootstrapPermissionsCompact>().toEqualTypeOf<BootstrapPermissionsCompact>();
+    expectTypeOf<Contract.CurrentUserPermissions>().toEqualTypeOf<CurrentUserPermissions>();
+    expectTypeOf<Contract.CurrentUserPermissionsWire>().toEqualTypeOf<CurrentUserPermissionsWire>();
+    expectTypeOf<Contract.CurrentUserPermissionsFull>().toEqualTypeOf<CurrentUserPermissionsFull>();
+    expectTypeOf<Contract.CurrentUserPermissionsCompact>().toEqualTypeOf<CurrentUserPermissionsCompact>();
     expectTypeOf<
       Contract.McpOptions<AnyModels, AnyFunctions, never>
     >().toEqualTypeOf<McpOptions<AnyModels, AnyFunctions, never>>();

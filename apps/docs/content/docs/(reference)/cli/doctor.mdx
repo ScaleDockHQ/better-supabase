@@ -2937,7 +2937,7 @@ awaits at least three repository, block client or `$rpc` calls in one
 `Promise.all`. They run in parallel, but each is its own request to
 PostgREST. A read set compiles the same reads into one stable database
 function, so the page waits on one round trip: `defineReadSet(db, "name", ...)`
-and `db.$many(readSet, params)`, or `bsb.bootstrap` for a page's first load.
+and `db.$many(readSet, params)`, or `bsb.currentUser` for a page's first load.
 A record page can send the same bindings through `read_batch`, which
 `bsb.record(type).get` calls. The finding prints the read set that replaces
 the reads: the same calls on the builder `s`, keyed by table, and the
@@ -3371,11 +3371,11 @@ provider's own rows, so an import has to run them.
 
 ### BS613
 
-**Info: an extra Auth call follows `bootstrap`.** `auth.getUser()` or `auth.getClaims()` next to a bootstrap call. Since 0.44, `Bootstrap.endReason` says why a session ended without a second Auth call.
+**Info: an extra Auth call follows `currentUser`.** `auth.getUser()` or `auth.getClaims()` next to a `bsb.currentUser()` call. Since 0.44, `CurrentUser.endReason` says why a session ended without a second Auth call.
 
 ### BS614
 
-**Info: the authorization version is seeded by hand after `bootstrap`.** The bootstrap already seeds the live version.
+**Info: the authorization version is seeded by hand after `currentUser`.** `bsb.currentUser()` already seeds the live version.
 
 ### BS615
 

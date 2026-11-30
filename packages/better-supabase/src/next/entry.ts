@@ -132,11 +132,11 @@ export function applyCacheEntry<C, P>(input: CacheEntryScope<C, P>): void {
 }
 
 /**
- * What `bsb.bootstrap()` does with an ended session, or with a caller without a
- * user session under `require: "user"` (`signedOut`): the entry isn't kept, and
- * the caller goes to `redirect` with the reason, when the call names one.
+ * What `bsb.currentUser()` does with an ended session, or with a caller without
+ * a user session under `require: "user"` (`signedOut`): the entry isn't kept,
+ * and the caller goes to `redirect` with the reason, when the call names one.
  */
-export function endBootstrap<R extends { readonly endReason: string | null }>(
+export function endCurrentUser<R extends { readonly endReason: string | null }>(
   result: R,
   options: {
     readonly redirect?: string | undefined;
@@ -150,7 +150,7 @@ export function endBootstrap<R extends { readonly endReason: string | null }>(
 ): R {
   if (signedOut && options.redirect === undefined) {
     throw new TypeError(
-      'better-supabase: bsb.bootstrap({ require: "user" }) needs redirect',
+      'better-supabase: bsb.currentUser({ require: "user" }) needs redirect',
     );
   }
 

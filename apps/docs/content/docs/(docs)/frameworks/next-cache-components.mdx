@@ -440,7 +440,7 @@ out of the runtime prefetch (`"navigation"`) or the shell (`"prefetch"`):
 const { db } = await bsb.cached({ tables: ["customers"], stage: "navigation" });
 ```
 
-`bsb.bootstrap()` takes the same two options. The gates throw inside a
+`bsb.currentUser()` takes the same two options. The gates throw inside a
 `"use cache"` scope, and a Next.js build without Cache Components and Partial
 Prefetching has none. In both cases `stage` is skipped, the read still runs,
 and development logs it once.
@@ -527,7 +527,7 @@ its own copy; doctor reports that as [BS608](/docs/cli/doctor#bs608).
 
 ### One database call per page
 
-`bsb.bootstrap()` reads the session check, the authorization version and the
+`bsb.currentUser()` reads the session check, the authorization version and the
 page's data in one query. Name your function in the sessions block, which
 generates a `better_supabase.bootstrap_<name>(args jsonb)` wrapper that runs
 it as the caller:
@@ -541,7 +541,7 @@ blocks: {
 ```ts title="src/features/home/home-queries.ts"
 export async function getHome(organizationId: string) {
   "use cache: private";
-  return bsb.bootstrap<HomeData>({
+  return bsb.currentUser<HomeData>({
     rpc: "home",
     tenant: organizationId,
     redirect: "/sign-in",
@@ -551,7 +551,7 @@ export async function getHome(organizationId: string) {
 
 When the sessions block has an API schema (`blocks.sessions.api` or
 `sql.api`), the wrapper is also in that schema, and `gen` records it so
-`bsb.bootstrap()` calls it there. Set `bootstrapSchema` in `createNext()` or
+`bsb.currentUser()` calls it there. Set `currentUserSchema` in `createNext()` or
 `schema` on the call to pick another one.
 
 ### Load a read set with the session check
@@ -573,7 +573,7 @@ blocks: {
 ```
 
 ```ts
-const boot = await bsb.bootstrap({
+const boot = await bsb.currentUser({
   rpc: "home",
   readSet: customerHub,
   params: { organizationId },
@@ -600,7 +600,7 @@ or `?reason=user_banned` for a banned user. `endReason` says which, and
 Since the wrapper checks the session, the proxy can skip its own Auth call:
 `proxy({ verifySession: "bootstrap" })`. A Server Component can't clear
 cookies, so the proxy clears them on the next request this process serves,
-such as the redirect to `/sign-in`. `bsb.bootstrap()` takes
+such as the redirect to `/sign-in`. `bsb.currentUser()` takes
 `scope: "remote"` and `key` like `bsb.cached()`.
 
 `require: "user"` with `redirect` sends a caller without a user session (signed

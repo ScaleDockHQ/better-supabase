@@ -5,7 +5,7 @@ import type {
   AuthzSubjectSeed,
   AuthzVersionCache,
 } from "../core/authorizer.ts";
-import type { BootstrapPermissions } from "../core/bootstrap-permissions.ts";
+import type { CurrentUserPermissions } from "../core/current-user-permissions.ts";
 import type { Executor } from "../core/executor.ts";
 import type {
   InferReadSetParams,
@@ -18,15 +18,15 @@ import type { SchemaMeta } from "../schema/types.ts";
 import { sessionCacheKey, snapshotOf } from "../auth/snapshot.ts";
 import { tenantOf, toSession } from "../auth/view.ts";
 import { bindAuthorizer } from "../core/authorizer.ts";
-import { expandBootstrapPermissions } from "../core/bootstrap-permissions.ts";
 import { TEAM_IDS_TRUNCATED_CLAIM } from "../core/claim-names.ts";
 import { claimsOf } from "../core/claims.ts";
+import { expandCurrentUserPermissions } from "../core/current-user-permissions.ts";
 import { DbException, dbError } from "../core/errors.ts";
 import { isRecord } from "../core/guards.ts";
 import { authorizeCaller } from "./kit.ts";
 
 /** One `bootstrap_<rpc>` call: the parts every adapter takes. */
-export interface BootstrapCallOptions<S extends ReadSet = ReadSet> {
+export interface CurrentUserCallOptions<S extends ReadSet = ReadSet> {
   /**
    * The name in `blocks.sessions.options.bootstrap`; the call runs
    * `bootstrap_<rpc>` in the sessions schema (its API schema when there is
@@ -36,7 +36,7 @@ export interface BootstrapCallOptions<S extends ReadSet = ReadSet> {
   /** Passed to the app's function as its one `jsonb` argument. */
   readonly args?: Readonly<Record<string, unknown>>;
   /**
-   * The schema to call. Defaults to `ServerOptions.bootstrapSchema`, then the
+   * The schema to call. Defaults to `ServerOptions.currentUserSchema`, then the
    * schema `gen` records for the sessions block, else `better_supabase`.
    */
   readonly schema?: string;
@@ -46,7 +46,7 @@ export interface BootstrapCallOptions<S extends ReadSet = ReadSet> {
    * A read set to run with the session check, in the same query. It must be
    * listed in `blocks.sessions.options.bootstrap[rpc].readSets`. When another
    * call of the same request already ran the wrapper, only the read set runs.
-   * The answer is `Bootstrap.reads`.
+   * The answer is `CurrentUser.reads`.
    */
   readonly readSet?: S;
   /** The read set's parameters. */
@@ -54,7 +54,7 @@ export interface BootstrapCallOptions<S extends ReadSet = ReadSet> {
 }
 
 /** What a bootstrap call returns: plain data, safe across a cache boundary. */
-export interface Bootstrap<
+export interface CurrentUser<
   C = unknown,
   P = unknown,
   T = unknown,
@@ -104,11 +104,11 @@ export interface Bootstrap<
   /**
    * The caller's permissions, when the provider sets
    * `authorization.functions.bootstrapPermissions`: expanded from either wire
-   * form (`BootstrapPermissionsWire`). Null when the provider returns none, or
-   * a value this version does not understand (another `apiVersion`, a damaged
-   * bitset), so the page falls back to its authorizer.
+   * form (`CurrentUserPermissionsWire`). Null when the provider returns none,
+   * or a value this version does not understand (another `apiVersion`, a
+   * damaged bitset), so the page falls back to its authorizer.
    */
-  readonly permissions?: BootstrapPermissions | null;
+  readonly permissions?: CurrentUserPermissions | null;
   /**
    * The token's `team_ids` is not the user's whole team list (the hook set
    * `team_ids_truncated`), so a team check must ask the database. False when
@@ -131,7 +131,7 @@ export interface Access<Ctx, C = unknown, P = unknown, Ref = string> {
  * One bootstrap wrapper's answer: the session flag, the authz versions, the
  * tenant and the data.
  */
-export interface BootstrapRow {
+export interface CurrentUserRow {
   readonly sessionActive: boolean;
   /** The wrapper's `end_reason` when the session isn't active. */
   readonly endReason: SessionRejection | null;
@@ -158,12 +158,12 @@ export interface BootstrapRow {
 }
 
 /**
- * The schema a bootstrap call targets: the call's, then `bootstrapSchema`, then
- * the one `gen` recorded, else `better_supabase`.
+ * The schema a bootstrap call targets: the call's, then `currentUserSchema`,
+ * then the one `gen` recorded, else `better_supabase`.
  */
-export function bootstrapSchema(
+export function currentUserSchema(
   call: { readonly schema?: string | undefined },
-  options: { readonly bootstrapSchema?: string | undefined },
+  options: { readonly currentUserSchema?: string | undefined },
   owner: {
     readonly meta: {
       readonly bootstrap?: { readonly schema: string } | undefined;
@@ -172,17 +172,17 @@ export function bootstrapSchema(
 ): string {
   return (
     call.schema ??
-    options.bootstrapSchema ??
+    options.currentUserSchema ??
     owner.meta.bootstrap?.schema ??
     "better_supabase"
   );
 }
 
 /** A caller without a session: no wrapper call, nothing to cache. */
-function signedOutBootstrap<C, P, R>(
+function signedOutCurrentUser<C, P, R>(
   view: AuthSession<C, P>,
   tenant: string | undefined,
-): Bootstrap<C, P, never, R> {
+): CurrentUser<C, P, never, R> {
   return {
     session: view,
     tenant: tenant ?? null,
@@ -197,18 +197,18 @@ function signedOutBootstrap<C, P, R>(
 }
 
 /** Calls `<schema>.bootstrap_<rpc>(args)` and checks the row it returns. */
-async function runBootstrap(
+async function runCurrentUser(
   executor: Executor,
   schema: string,
   rpc: string,
   args: Readonly<Record<string, unknown>>,
   readSet?: { readonly name: string; readonly params: unknown },
-): Promise<BootstrapRow> {
+): Promise<CurrentUserRow> {
   if (!executor.rpc) {
     throw new DbException(
       dbError(
         "unsupported",
-        "bsb.bootstrap() needs an executor that calls functions",
+        "bsb.currentUser() needs an executor that calls functions",
       ),
     );
   }
@@ -229,7 +229,7 @@ async function runBootstrap(
 }
 
 /** The wrapper's jsonb, checked: a row the wrapper didn't write throws. */
-function bootstrapRow(value: unknown): BootstrapRow {
+function bootstrapRow(value: unknown): CurrentUserRow {
   if (!isRecord(value) || typeof value["session_active"] !== "boolean") {
     throw new DbException(
       dbError("unexpected", "The bootstrap wrapper returned no session_active"),
@@ -289,9 +289,9 @@ function versionOf(value: unknown): number | null {
     : null;
 }
 
-/** What `bootstrapWith` needs from the server. */
-export interface BootstrapDeps {
-  readonly schema: (call: BootstrapCallOptions) => string;
+/** What `currentUserWith` needs from the server. */
+export interface CurrentUserDeps {
+  readonly schema: (call: CurrentUserCallOptions) => string;
   readonly evictSession: (userId: string) => Promise<void>;
   readonly versions: AuthzVersionCache | undefined;
   /**
@@ -307,20 +307,20 @@ export interface BootstrapDeps {
  * Shares one wrapper call among the callers with the same key, such as the
  * loaders of one page.
  */
-export type BootstrapMemo = ((
+export type CurrentUserMemo = ((
   key: string,
-  run: () => Promise<BootstrapRow>,
-) => Promise<BootstrapRow>) & {
+  run: () => Promise<CurrentUserRow>,
+) => Promise<CurrentUserRow>) & {
   /** Whether a call with `key` is already memoized. */
   readonly has?: (key: string) => boolean;
 };
 
 /** A memo over `calls`: the first call for a key runs, the rest share it. */
-export function mapBootstrapMemo(
-  calls: Map<string, Promise<BootstrapRow>>,
-): BootstrapMemo {
+export function mapCurrentUserMemo(
+  calls: Map<string, Promise<CurrentUserRow>>,
+): CurrentUserMemo {
   return Object.assign(
-    (key: string, run: () => Promise<BootstrapRow>) => {
+    (key: string, run: () => Promise<CurrentUserRow>) => {
       let call = calls.get(key);
 
       if (!call) {
@@ -334,8 +334,8 @@ export function mapBootstrapMemo(
   );
 }
 
-/** What `bootstrapWith` needs from the context's `db` to run a read set. */
-export interface BootstrapDb {
+/** What `currentUserWith` needs from the context's `db` to run a read set. */
+export interface CurrentUserDb {
   readonly $executor: Executor;
   $many(
     readSet: ReadSet,
@@ -353,17 +353,17 @@ export interface BootstrapDb {
  * no call. A row with `session_active` false evicts the user; an active one
  * seeds the version cache with the live version.
  */
-export async function bootstrapWith<C, P, T, S extends ReadSet = ReadSet>(
-  deps: BootstrapDeps,
+export async function currentUserWith<C, P, T, S extends ReadSet = ReadSet>(
+  deps: CurrentUserDeps,
   ctx: {
     readonly auth: AuthState<C, P>;
-    readonly db: BootstrapDb;
+    readonly db: CurrentUserDb;
     readonly support?: { readonly session: { readonly id: string } };
   },
-  call: BootstrapCallOptions<S>,
+  call: CurrentUserCallOptions<S>,
   tenant: string | undefined,
-  memo: BootstrapMemo,
-): Promise<Bootstrap<C, P, T, ReadSetResult<S>>> {
+  memo: CurrentUserMemo,
+): Promise<CurrentUser<C, P, T, ReadSetResult<S>>> {
   const view = toSession(ctx.auth);
   const snapshot = snapshotOf(ctx.auth);
   const support = ctx.support?.session.id;
@@ -374,7 +374,7 @@ export async function bootstrapWith<C, P, T, S extends ReadSet = ReadSet>(
       : `support:${support}`;
 
   if (view.kind !== "user" || !session) {
-    return signedOutBootstrap(view, tenant);
+    return signedOutCurrentUser(view, tenant);
   }
 
   const schema = deps.schema(call);
@@ -384,7 +384,7 @@ export async function bootstrapWith<C, P, T, S extends ReadSet = ReadSet>(
   const params: Readonly<Record<string, unknown>> = call.params ?? {};
   const setKey = set && `${shellKey}|rs:${set.name}|${JSON.stringify(params)}`;
 
-  let row: BootstrapRow;
+  let row: CurrentUserRow;
   // A read set the wrapper didn't run, because the shell was already memoized.
   let separate = false;
 
@@ -396,7 +396,7 @@ export async function bootstrapWith<C, P, T, S extends ReadSet = ReadSet>(
       separate = true;
     } else {
       const first = memo(shellKey, () =>
-        runBootstrap(ctx.db.$executor, schema, call.rpc, args, {
+        runCurrentUser(ctx.db.$executor, schema, call.rpc, args, {
           name: set.name,
           params,
         }),
@@ -406,7 +406,7 @@ export async function bootstrapWith<C, P, T, S extends ReadSet = ReadSet>(
     }
   } else {
     row = await memo(shellKey, () =>
-      runBootstrap(ctx.db.$executor, schema, call.rpc, args),
+      runCurrentUser(ctx.db.$executor, schema, call.rpc, args),
     );
   }
 
@@ -462,7 +462,7 @@ export async function bootstrapWith<C, P, T, S extends ReadSet = ReadSet>(
         : row.subjectTenant
       : null,
     permissions: row.sessionActive
-      ? (expandBootstrapPermissions(row.permissions) ?? null)
+      ? (expandCurrentUserPermissions(row.permissions) ?? null)
       : null,
     teamIdsTruncated:
       ctx.auth.kind === "user" &&
@@ -535,11 +535,11 @@ export function accessOf<
   };
 }
 
-/** A per-Request memo of bootstrap calls, for `server.bootstrapFor`. */
-function requestBootstrapMemo(): (request: Request) => BootstrapMemo {
-  const calls = new WeakMap<Request, Map<string, Promise<BootstrapRow>>>();
+/** A per-Request memo of bootstrap calls, for `server.currentUserFor`. */
+function requestCurrentUserMemo(): (request: Request) => CurrentUserMemo {
+  const calls = new WeakMap<Request, Map<string, Promise<CurrentUserRow>>>();
 
-  const byKeyOf = (request: Request): Map<string, Promise<BootstrapRow>> => {
+  const byKeyOf = (request: Request): Map<string, Promise<CurrentUserRow>> => {
     let byKey = calls.get(request);
 
     if (!byKey) {
@@ -552,7 +552,7 @@ function requestBootstrapMemo(): (request: Request) => BootstrapMemo {
 
   return (request) =>
     Object.assign(
-      (key: string, run: () => Promise<BootstrapRow>) => {
+      (key: string, run: () => Promise<CurrentUserRow>) => {
         const byKey = byKeyOf(request);
         let call = byKey.get(key);
 
@@ -567,8 +567,8 @@ function requestBootstrapMemo(): (request: Request) => BootstrapMemo {
     );
 }
 
-/** The server methods `bootstrapFor` and `accessFor` run on. */
-export interface BootstrapServer<Ctx, Snapshot> {
+/** The server methods `currentUserFor` and `accessFor` run on. */
+export interface CurrentUserServer<Ctx, Snapshot> {
   readonly authorizer: AnyAuthorizer | undefined;
   readonly versions: AuthzVersionCache | undefined;
   evictSession(userId: string): Promise<void>;
@@ -584,29 +584,29 @@ export interface BootstrapServer<Ctx, Snapshot> {
 }
 
 /**
- * `bootstrapFor` and `accessFor` for a server. `server` is read on each call,
+ * `currentUserFor` and `accessFor` for a server. `server` is read on each call,
  * so the server object can be built after them.
  */
-export function serverBootstrap<
-  Ctx extends { readonly auth: AuthState<C, P>; readonly db: BootstrapDb },
+export function serverCurrentUser<
+  Ctx extends { readonly auth: AuthState<C, P>; readonly db: CurrentUserDb },
   C,
   P,
   Snapshot extends { readonly authzVersion: number | null },
 >(
   owner: { readonly meta: SchemaMeta },
-  options: { readonly bootstrapSchema?: string | undefined },
-  server: () => BootstrapServer<Ctx, Snapshot>,
+  options: { readonly currentUserSchema?: string | undefined },
+  server: () => CurrentUserServer<Ctx, Snapshot>,
 ): {
-  readonly bootstrapFor: <T, S extends ReadSet = ReadSet>(
+  readonly currentUserFor: <T, S extends ReadSet = ReadSet>(
     request: Request,
-    call: BootstrapCallOptions<S>,
-  ) => Promise<Bootstrap<C, P, T, ReadSetResult<S>>>;
+    call: CurrentUserCallOptions<S>,
+  ) => Promise<CurrentUser<C, P, T, ReadSetResult<S>>>;
   readonly accessFor: (
     source: Request | Snapshot | null,
     options?: AccessForOptions<C, P>,
   ) => Promise<Access<Ctx, C, P>>;
 } {
-  const memo = requestBootstrapMemo();
+  const memo = requestCurrentUserMemo();
   const claims = claimsOf(owner.meta);
   const tenantClaim = claims.tenant;
 
@@ -617,14 +617,14 @@ export function serverBootstrap<
     tenant === undefined ? {} : { tenant };
 
   return {
-    bootstrapFor: async (request, call) => {
+    currentUserFor: async (request, call) => {
       const target = server();
       const ctx = await target.context(request, scoped(call.tenant));
       const tenant = call.tenant ?? tenantOf(toSession(ctx.auth), tenantClaim);
 
-      return bootstrapWith(
+      return currentUserWith(
         {
-          schema: (options_) => bootstrapSchema(options_, options, owner),
+          schema: (options_) => currentUserSchema(options_, options, owner),
           evictSession: (userId) => target.evictSession(userId),
           versions: target.versions,
           teamIdsTruncatedClaim,
@@ -642,27 +642,30 @@ export function serverBootstrap<
         source instanceof Request ? await target.snapshot(source) : source;
 
       const tenant =
-        accessOptions.tenant ?? accessOptions.bootstrap?.tenant ?? undefined;
+        accessOptions.tenant ?? accessOptions.currentUser?.tenant ?? undefined;
 
       const ctx = await target.contextFromSession(snapshot, scoped(tenant));
 
       return accessOf(ctx, {
         tenant: tenant ?? tenantOf(toSession(ctx.auth), tenantClaim) ?? null,
         authzVersion:
-          accessOptions.bootstrap?.authzVersion ??
+          accessOptions.currentUser?.authzVersion ??
           snapshot?.authzVersion ??
           null,
         authorizer: target.authorizer,
-        subject: accessOptions.bootstrap?.subject,
-        subjectTenant: accessOptions.bootstrap?.subjectTenant ?? null,
+        subject: accessOptions.currentUser?.subject,
+        subjectTenant: accessOptions.currentUser?.subjectTenant ?? null,
       });
     },
   };
 }
 
 export interface AccessForOptions<C = unknown, P = unknown> {
-  /** The bootstrap result the page loaded: its tenant and live version. */
-  readonly bootstrap?: Bootstrap<C, P>;
-  /** The active tenant. Defaults to the bootstrap's, then the token's claim. */
+  /**
+   * The `bsb.currentUser()` result the page loaded: its tenant and live
+   * version.
+   */
+  readonly currentUser?: CurrentUser<C, P>;
+  /** The active tenant. Defaults to the current user's, then the token's claim. */
   readonly tenant?: string;
 }

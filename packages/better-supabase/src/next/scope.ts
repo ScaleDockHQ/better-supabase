@@ -11,7 +11,7 @@ import type {
 } from "./types.ts";
 
 import { err } from "../core/result.ts";
-import { accessOf } from "../server/bootstrap.ts";
+import { accessOf } from "../server/current-user.ts";
 import { interrupt } from "./control-flow.ts";
 
 const notFound = (message: string): DbError => ({

@@ -595,7 +595,7 @@ describe("buildModel claims", () => {
 describe("buildModel bootstrap", () => {
   const bootstrap = { home: "public.home_data" };
 
-  it("records the sessions block's API schema for bsb.bootstrap()", async () => {
+  it("records the sessions block's API schema for bsb.currentUser()", async () => {
     const viaSql = await model(() => ({}), {
       database: { sql: { api: "api" } },
       blocks: { sessions: { options: { bootstrap } } },

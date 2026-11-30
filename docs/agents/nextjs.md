@@ -194,7 +194,7 @@ cache fails with `Could not resolve "better-supabase/blocks/..."`.
   menus there make their own calls, so the page's budget (one token
   verification, one `bootstrap_islands` call) would fail. Keep new budget
   pages outside it too.
-- `bsb.bootstrap()` calls the wrapper in the schema `gen` records for the
+- `bsb.currentUser()` calls the wrapper in the schema `gen` records for the
   sessions block (`meta.bootstrap.schema`: its `api`, then `sql.api`), so the
   example reaches `api.bootstrap_islands` without options. Run `gen` after
   changing the sessions block's `api` or `schema`, or the call keeps the old
@@ -358,7 +358,7 @@ Build: add `stage?: "prefetch" | "navigation"` to `CachedOptions` in
   "prefetch"` awaits `prefetch()`, in the calling component, before
   `applyEntry` runs and never inside the `"use cache"` scope (the gates throw in
   one).
-- `bsb.bootstrap` takes the same option.
+- `bsb.currentUser` takes the same option.
 - Without Cache Components or Partial Prefetching the option is a no-op that
   logs once in development.
 - Add `life?: CachedLife | "max"` so an app names the profile instead of

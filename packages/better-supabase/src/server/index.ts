@@ -313,16 +313,16 @@ export type {
 
 export {
   BOOTSTRAP_PERMISSIONS_API_VERSION,
-  compactBootstrapPermissions,
-  expandBootstrapPermissions,
-} from "../core/bootstrap-permissions.ts";
+  compactCurrentUserPermissions,
+  expandCurrentUserPermissions,
+} from "../core/current-user-permissions.ts";
 
 export type {
-  BootstrapPermissions,
-  BootstrapPermissionsCompact,
-  BootstrapPermissionsFull,
-  BootstrapPermissionsWire,
-} from "../core/bootstrap-permissions.ts";
+  CurrentUserPermissions,
+  CurrentUserPermissionsCompact,
+  CurrentUserPermissionsFull,
+  CurrentUserPermissionsWire,
+} from "../core/current-user-permissions.ts";
 
 export { safeRedirectPath } from "../auth/sign-in.ts";
 
@@ -433,9 +433,9 @@ export { shareGuard } from "./tenant-share.ts";
 export type {
   Access,
   AccessForOptions,
-  Bootstrap,
-  BootstrapCallOptions,
-} from "./bootstrap.ts";
+  CurrentUser,
+  CurrentUserCallOptions,
+} from "./current-user.ts";
 
 export type { TagOptions } from "../core/tags.ts";
 

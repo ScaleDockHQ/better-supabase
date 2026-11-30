@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  compactBootstrapPermissions,
-  expandBootstrapPermissions,
-} from "../../src/core/bootstrap-permissions.ts";
+  compactCurrentUserPermissions,
+  expandCurrentUserPermissions,
+} from "../../src/core/current-user-permissions.ts";
 
 const tenants = (count: number, keys: number) =>
   Object.fromEntries(
@@ -16,7 +16,7 @@ const tenants = (count: number, keys: number) =>
     ]),
   );
 
-describe("expandBootstrapPermissions", () => {
+describe("expandCurrentUserPermissions", () => {
   it("reads the full form, with or without a form field", () => {
     const wire = {
       apiVersion: 1,
@@ -24,19 +24,17 @@ describe("expandBootstrapPermissions", () => {
       platform: ["admin.all"],
     };
 
-    expect(expandBootstrapPermissions(wire)).toEqual({
+    expect(expandCurrentUserPermissions(wire)).toEqual({
       apiVersion: 1,
       tenants: { t1: ["a.read", "a.write"], t2: [] },
       platform: ["admin.all"],
     });
-    expect(expandBootstrapPermissions({ ...wire, form: "full" })).toEqual(
-      expandBootstrapPermissions(wire),
+    expect(expandCurrentUserPermissions({ ...wire, form: "full" })).toEqual(
+      expandCurrentUserPermissions(wire),
     );
-    expect(expandBootstrapPermissions({ apiVersion: 1, tenants: {} })).toEqual({
-      apiVersion: 1,
-      tenants: {},
-      platform: [],
-    });
+    expect(
+      expandCurrentUserPermissions({ apiVersion: 1, tenants: {} }),
+    ).toEqual({ apiVersion: 1, tenants: {}, platform: [] });
   });
 
   it("round-trips the compact form, including the platform keys", () => {
@@ -56,7 +54,7 @@ describe("expandBootstrapPermissions", () => {
       platform: ["a.read", "i.read"],
     };
 
-    const compact = compactBootstrapPermissions(full);
+    const compact = compactCurrentUserPermissions(full);
 
     expect(compact.form).toBe("compact");
     expect(compact.keys).toEqual([
@@ -70,7 +68,7 @@ describe("expandBootstrapPermissions", () => {
       "h.read",
       "i.read",
     ]);
-    expect(expandBootstrapPermissions(compact)).toEqual({
+    expect(expandCurrentUserPermissions(compact)).toEqual({
       apiVersion: 1,
       ...full,
     });
@@ -79,7 +77,7 @@ describe("expandBootstrapPermissions", () => {
   it("reads a standard base64 bitset with padding, as Postgres encode() writes it", () => {
     // bits 0 and 2 of three keys: byte 0b00000101 = 0x05 = "BQ==".
     expect(
-      expandBootstrapPermissions({
+      expandCurrentUserPermissions({
         apiVersion: 1,
         form: "compact",
         keys: ["a", "b", "c"],
@@ -92,7 +90,7 @@ describe("expandBootstrapPermissions", () => {
     const keys = Array.from({ length: 500 }, (_, index) => `k${index}`);
     const held = keys.filter((_, index) => index % 2 === 0);
 
-    const compact = compactBootstrapPermissions({
+    const compact = compactCurrentUserPermissions({
       tenants: { t1: held, t2: keys },
       platform: [],
     });
@@ -114,13 +112,13 @@ describe("expandBootstrapPermissions", () => {
     expect(encoded.length).toBeGreaterThan(76);
     expect(encoded).not.toContain("\n");
 
-    const expanded = expandBootstrapPermissions({
+    const expanded = expandCurrentUserPermissions({
       ...compact,
       tenants: { t1: wrapped(encoded) },
     });
 
     expect(expanded?.tenants["t1"]?.toSorted()).toEqual(held.toSorted());
-    expect(expandBootstrapPermissions(compact)?.tenants["t1"]).toEqual(
+    expect(expandCurrentUserPermissions(compact)?.tenants["t1"]).toEqual(
       expanded?.tenants["t1"],
     );
   });
@@ -151,7 +149,7 @@ describe("expandBootstrapPermissions", () => {
       compact({ t: "AAA=" }),
       compact({ t: "AA" }, "nope"),
     ]) {
-      expect(expandBootstrapPermissions(value)).toBeUndefined();
+      expect(expandCurrentUserPermissions(value)).toBeUndefined();
     }
   });
 });
@@ -162,7 +160,7 @@ describe("compact size", () => {
     const fullBytes = JSON.stringify(full).length;
 
     const compactBytes = JSON.stringify(
-      compactBootstrapPermissions(full),
+      compactCurrentUserPermissions(full),
     ).length;
 
     // Recorded in ADR 0524.
@@ -175,8 +173,8 @@ describe("compact size", () => {
     expect(compactBytes).toBeLessThan(fullBytes / 5);
     const sorted = (keys: readonly string[]) => keys.toSorted();
 
-    const expanded = expandBootstrapPermissions(
-      compactBootstrapPermissions(full),
+    const expanded = expandCurrentUserPermissions(
+      compactCurrentUserPermissions(full),
     );
 
     expect(

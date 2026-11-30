@@ -1,8 +1,8 @@
 import "server-only";
-import type { Bootstrap } from "better-supabase/next";
+import type { CurrentUser } from "better-supabase/next";
 
 import { tenantOf, toSession } from "better-supabase/next";
-import { expandBootstrapPermissions } from "better-supabase/server";
+import { expandCurrentUserPermissions } from "better-supabase/server";
 import { cacheLife, cacheTag } from "next/cache";
 import * as v from "valibot";
 
@@ -32,18 +32,18 @@ export interface ShellData {
   readonly permissions: unknown;
 }
 
-export type ShellBootstrap = Bootstrap<Claims, Profile, ShellData>;
+export type ShellBootstrap = CurrentUser<Claims, Profile, ShellData>;
 
 /**
  * The one call the page shell makes: organizations, profile, pending approvals
  * and permissions. Call it as the first statement of a cache function, like
- * `bsb.cached()`: React's `cache()` inside `bsb.bootstrap` runs the call once
+ * `bsb.cached()`: React's `cache()` inside `bsb.currentUser` runs the call once
  * per request, whichever reader asks first.
  */
 export function bootShell(
   tags: readonly string[] = [],
 ): Promise<ShellBootstrap> {
-  return bsb.bootstrap<ShellData>({ rpc: "shell", tags });
+  return bsb.currentUser<ShellData>({ rpc: "shell", tags });
 }
 
 /**
@@ -54,7 +54,7 @@ export function shellKeys(
   shell: ShellBootstrap,
   tenant: string,
 ): readonly string[] | undefined {
-  const expanded = expandBootstrapPermissions(shell.data?.permissions);
+  const expanded = expandCurrentUserPermissions(shell.data?.permissions);
 
   return expanded?.tenants[tenant];
 }
@@ -129,7 +129,7 @@ const durableCachedShell = bsb.durableCached(
 
 /**
  * The shell's one call, read through the durable cache entry above and held as
- * one private entry. React's `cache()` in `bsb.bootstrap` does not span
+ * one private entry. React's `cache()` in `bsb.currentUser` does not span
  * separate `'use cache: private'` scopes, so three readers that each called
  * `bootShell` made three calls; they read this entry instead. A hard load, a
  * second user of the organization and a load after a restart read the durable

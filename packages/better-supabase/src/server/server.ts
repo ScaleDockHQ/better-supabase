@@ -49,8 +49,8 @@ import {
 import { credentialProviderOf } from "../credentials/provider.ts";
 import { ACCOUNT_PARTS, accountClient } from "./account-parts.ts";
 import { serverAudit } from "./audit.ts";
-import { bootstrapSchema, serverBootstrap } from "./bootstrap.ts";
 import { createClients } from "./clients.ts";
+import { currentUserSchema, serverCurrentUser } from "./current-user.ts";
 import { delegationCap, ticketSubject } from "./delegation.ts";
 import { withServerContext } from "./entries/context.ts";
 import { CALL, callOf, registerCore, shareCore } from "./entries/core.ts";
@@ -153,7 +153,7 @@ export function createServer<
     lite,
   });
 
-  const schema = bootstrapSchema({}, options, betterSupabase);
+  const schema = currentUserSchema({}, options, betterSupabase);
 
   const accountTransport = (): AccountTransport =>
     accountClient(options.postgres?.admin, serviceClient, schema);
@@ -776,7 +776,7 @@ export function createServer<
         ),
     });
 
-  const boot = serverBootstrap<
+  const boot = serverCurrentUser<
     ServerContext<M, F, E, C, P, B>,
     C,
     P,
@@ -784,7 +784,7 @@ export function createServer<
   >(betterSupabase, options, () => server);
 
   const server: BetterServer<M, F, E, C, P, B, V> = {
-    bootstrapFor: boot.bootstrapFor,
+    currentUserFor: boot.currentUserFor,
     accessFor: boot.accessFor,
     get env() {
       return env();

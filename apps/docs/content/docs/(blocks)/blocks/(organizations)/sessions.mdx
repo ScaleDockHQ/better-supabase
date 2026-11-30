@@ -40,7 +40,7 @@ const { sessions, count, currentId } = await db.$blocks.sessions
 
 ## Why a session ended
 
-`Bootstrap.endReason` is `"user_banned"` or `"session_not_found"` when `sessionActive` is false, and `null` otherwise. It is required, so code that reads it needs no fallback. A bootstrap wrapper generated before 0.44 returns no `end_reason`, and the call fails with an error that tells the app to run `sql upgrade` and apply the migration.
+`CurrentUser.endReason` is `"user_banned"` or `"session_not_found"` when `sessionActive` is false, and `null` otherwise. It is required, so code that reads it needs no fallback. A bootstrap wrapper generated before 0.44 returns no `end_reason`, and the call fails with an error that tells the app to run `sql upgrade` and apply the migration.
 
 ## Block clients for the service role
 

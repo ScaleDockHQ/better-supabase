@@ -14,7 +14,7 @@ import type { BetterSupabase } from "../core/define.ts";
 import type { ReadSet, ReadSetResult } from "../core/read-set.ts";
 import type { DbStats } from "../core/stats.ts";
 import type { AnyFunctions, AnyModels } from "../schema/types.ts";
-import type { BootstrapRow } from "../server/bootstrap.ts";
+import type { CurrentUserRow } from "../server/current-user.ts";
 import type {
   ActionResult,
   AuthorizeOptions,
@@ -28,8 +28,8 @@ import type {
 } from "../server/server-types.ts";
 import type { AuthFlowDeps } from "./sign-in.ts";
 import type {
-  Bootstrap,
-  BootstrapOptions,
+  CurrentUser,
+  CurrentUserOptions,
   BetterNext,
   CachedOptions,
   CacheScope,
@@ -58,10 +58,10 @@ import { adapterBase } from "../server/adapter-base.ts";
 import { bearerRequest, handle } from "../server/adapter.ts";
 import {
   accessOf,
-  bootstrapSchema,
-  bootstrapWith,
-  mapBootstrapMemo,
-} from "../server/bootstrap.ts";
+  currentUserSchema,
+  currentUserWith,
+  mapCurrentUserMemo,
+} from "../server/current-user.ts";
 import { serverCore } from "../server/entries/core.ts";
 import { withExtra } from "../server/extra.ts";
 import {
@@ -102,7 +102,7 @@ import { timeFirst } from "./cold-start.ts";
 import { debugRoute, logActionStats, requestIdOf } from "./collector.ts";
 import { interrupt, rethrowNextControlFlow } from "./control-flow.ts";
 import { durableCacheBinding } from "./durable-cache.ts";
-import { applyCacheEntry, awaitStage, endBootstrap } from "./entry.ts";
+import { applyCacheEntry, awaitStage, endCurrentUser } from "./entry.ts";
 import { incomingRequest } from "./incoming-request.ts";
 import { proxyHandler } from "./proxy-handler.ts";
 import { proxyRuntime } from "./proxy-runtime.ts";
@@ -607,7 +607,9 @@ export function createNext<
   };
 
   /** The bootstrap calls of one request, by session key, schema, rpc and args. */
-  const bootstrapCalls = cache(() => new Map<string, Promise<BootstrapRow>>());
+  const bootstrapCalls = cache(
+    () => new Map<string, Promise<CurrentUserRow>>(),
+  );
 
   const tenantShare = tenantShareFor({
     meta: betterSupabase.meta,
@@ -655,23 +657,23 @@ export function createNext<
 
   const scoped = scopeMembers(() => next, current, options, base.authorizer);
 
-  const bootstrapImpl = async <T, S extends ReadSet = ReadSet>(
-    bootstrapOptions: BootstrapOptions<Extract<keyof M, string>, S>,
-  ): Promise<Bootstrap<C, P, T, ReadSetResult<S>>> => {
-    await awaitStage(bootstrapOptions.stage, stageWarn);
+  const currentUserImpl = async <T, S extends ReadSet = ReadSet>(
+    currentUserOptions: CurrentUserOptions<Extract<keyof M, string>, S>,
+  ): Promise<CurrentUser<C, P, T, ReadSetResult<S>>> => {
+    await awaitStage(currentUserOptions.stage, stageWarn);
 
-    const { ctx, view, scope, tenant } = await scopeOf(bootstrapOptions);
+    const { ctx, view, scope, tenant } = await scopeOf(currentUserOptions);
     const calls = bootstrapCalls();
 
     const readMemo = durable.durableMemo(
       { ctx, view, scope, tenant },
-      bootstrapOptions,
-      mapBootstrapMemo(calls),
+      currentUserOptions,
+      mapCurrentUserMemo(calls),
     );
 
-    const result = await bootstrapWith<C, P, T, S>(
+    const result = await currentUserWith<C, P, T, S>(
       {
-        schema: (call) => bootstrapSchema(call, options, betterSupabase),
+        schema: (call) => currentUserSchema(call, options, betterSupabase),
         evictSession,
         versions: base.versions,
         onEnded: (token, reason) => {
@@ -682,25 +684,28 @@ export function createNext<
         },
       },
       ctx,
-      bootstrapOptions,
+      currentUserOptions,
       tenant,
       readMemo,
     );
 
     if (result.session.kind === "user" && !result.sessionActive) {
-      return endBootstrap(result, bootstrapOptions);
+      return endCurrentUser(result, currentUserOptions);
     }
 
-    if (bootstrapOptions.require === "user" && result.session.kind !== "user") {
-      return endBootstrap(result, bootstrapOptions, true);
+    if (
+      currentUserOptions.require === "user" &&
+      result.session.kind !== "user"
+    ) {
+      return endCurrentUser(result, currentUserOptions, true);
     }
 
     const recorded =
-      betterSupabase.meta.bootstrap?.tables?.[bootstrapOptions.rpc] ?? [];
+      betterSupabase.meta.bootstrap?.tables?.[currentUserOptions.rpc] ?? [];
 
     applyEntry(ctx, view, scope, result.tenant ?? undefined, {
-      ...bootstrapOptions,
-      tables: [...new Set([...(bootstrapOptions.tables ?? []), ...recorded])],
+      ...currentUserOptions,
+      tables: [...new Set([...(currentUserOptions.tables ?? []), ...recorded])],
     });
 
     return result;
@@ -828,8 +833,8 @@ export function createNext<
     phase: recording.inPhase,
 
     // SAFETY: under `require: "user"` with `redirect`, a caller without an
-    // active user session redirects before `bootstrapImpl` returns.
-    bootstrap: bootstrapImpl as BetterNext<
+    // active user session redirects before `currentUserImpl` returns.
+    currentUser: currentUserImpl as BetterNext<
       M,
       F,
       E,
@@ -838,7 +843,7 @@ export function createNext<
       PermissionRef<A>,
       B,
       V
-    >["bootstrap"],
+    >["currentUser"],
 
     async getAccess(source, accessOptions = {}) {
       const boot = source && "session" in source ? source : undefined;

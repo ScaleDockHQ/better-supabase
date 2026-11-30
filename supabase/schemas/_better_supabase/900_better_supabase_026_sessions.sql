@@ -1,6 +1,6 @@
 -- better-supabase module: sessions
 -- @bsb-block sessions@1 managed
--- @bsb-hash sha256:ae42b2755cdf53166ab41bfd9c797e391bc94d9898d4ceeb46139068e24998ba
+-- @bsb-hash sha256:c01942ccf943c5d4f24a7535156dab76d02abb5c8fc8a52a50a5b627dab384db
 -- session_active() for restrictive policies: false once the caller's session was signed out or expired, or the user was banned or deleted, so revoked access tokens stop working before they expire. options.policies writes the policy on every table.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -560,7 +560,7 @@ $$;
 revoke execute on function better_supabase.caller_authz_version() from public, anon;
 grant execute on function better_supabase.caller_authz_version() to authenticated;
 
--- blocks['sessions'].options.bootstrap: bsb.bootstrap({ rpc }) calls these.
+-- blocks['sessions'].options.bootstrap: bsb.currentUser({ rpc }) calls these.
 -- Each checks the session and returns the caller's authorization version
 -- (the live one when the database keeps it, and the token's) with the app
 -- function's data, so a cache miss is one query.

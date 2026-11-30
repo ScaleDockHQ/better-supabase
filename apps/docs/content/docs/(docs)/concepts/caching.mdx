@@ -247,7 +247,7 @@ the rest.
 
 ### Keep a bootstrap answer
 
-`bsb.bootstrap({ rpc, durable: true })` keeps the wrapper's answer (data, reads,
+`bsb.currentUser({ rpc, durable: true })` keeps the wrapper's answer (data, reads,
 subject and permissions) per user, session and tenant. A write to a table the
 wrapper reads expires it. A signed-out caller makes no call and nothing is
 stored, including under `require: "user"`. A session that ended is served from

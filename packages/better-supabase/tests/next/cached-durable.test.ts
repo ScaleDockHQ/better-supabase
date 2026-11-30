@@ -195,7 +195,7 @@ describe("bsb.cached({ durableReads })", () => {
     mocks.headers = new Headers();
 
     const boot = (bsb: ReturnType<typeof make>) =>
-      bsb.bootstrap({
+      bsb.currentUser({
         rpc: "app",
         durable: true,
         require: "user",
@@ -216,7 +216,7 @@ describe("bsb.cached({ durableReads })", () => {
       }),
     );
 
-    const row = await make(store).bootstrap({ rpc: "app", durable: true });
+    const row = await make(store).currentUser({ rpc: "app", durable: true });
 
     expect(row.data).toEqual({ name: "Alice" });
     expect(dataCalls()).toBe(1);
@@ -236,7 +236,7 @@ describe("bsb.cached({ durableReads })", () => {
     );
 
     const boot = async (bsb: ReturnType<typeof make>) =>
-      bsb.bootstrap({ rpc: "app", durable: true });
+      bsb.currentUser({ rpc: "app", durable: true });
 
     const first = await boot(make(store));
     const second = await boot(make(store));

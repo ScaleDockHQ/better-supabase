@@ -356,10 +356,10 @@ describe("createExpo bootstrap, getAccess and cached", () => {
 
     // Expo wraps the request in a new ImmutableRequest for each loader.
     const [layout, page] = await Promise.all([
-      bsb.bootstrap(immutable("https://app.test/team", headers), {
+      bsb.currentUser(immutable("https://app.test/team", headers), {
         rpc: "home",
       }),
-      bsb.bootstrap(immutable("https://app.test/team", headers), {
+      bsb.currentUser(immutable("https://app.test/team", headers), {
         rpc: "home",
       }),
     ]);
@@ -369,7 +369,7 @@ describe("createExpo bootstrap, getAccess and cached", () => {
     expect(rpcCalls).toBe(1);
     expect(seed).toHaveBeenCalledWith(USER, 9);
 
-    await bsb.bootstrap(immutable("https://app.test/team", headers), {
+    await bsb.currentUser(immutable("https://app.test/team", headers), {
       rpc: "home",
       args: { page: 2 },
     });

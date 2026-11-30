@@ -142,7 +142,7 @@ function parallelReads(context: Parameters<Rule["check"]>[0]): FindingInput[] {
       const line = file.text.slice(0, wave.start).split("\n").length;
 
       findings.push({
-        message: `${file.path} awaits ${wave.reads} database reads in one Promise.all. They run in parallel, but each is its own request. Load them in one call with a read set, with read_batch (what bsb.record(type).get uses for a record page), or with bsb.bootstrap for a page's first load. The read set that replaces them:\n${readSetFor(file.path, wave.entries)}`,
+        message: `${file.path} awaits ${wave.reads} database reads in one Promise.all. They run in parallel, but each is its own request. Load them in one call with a read set, with read_batch (what bsb.record(type).get uses for a record page), or with bsb.currentUser for a page's first load. The read set that replaces them:\n${readSetFor(file.path, wave.entries)}`,
         target: keys.get(wave.start)!,
         location: { file: file.path, line },
       });

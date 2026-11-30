@@ -254,12 +254,12 @@ export interface FunctionShare {
   readonly permissions: readonly string[];
 }
 
-/** `SchemaMeta.bootstrap`: the schema `bsb.bootstrap()` calls by default. */
+/** `SchemaMeta.bootstrap`: the schema `bsb.currentUser()` calls by default. */
 export interface BootstrapMeta {
   readonly schema: string;
   /**
    * The tables each `bootstrap_<rpc>` payload reads, declared on the entry's
-   * `tables` or derived from its function body. `bsb.bootstrap({ rpc })` tags
+   * `tables` or derived from its function body. `bsb.currentUser({ rpc })` tags
    * its cache entry with them, so `bsb:<table>@<tenant>` invalidation reaches
    * it.
    */
