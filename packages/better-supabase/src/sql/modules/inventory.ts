@@ -475,6 +475,7 @@ create table if not exists ${t("levels")} (
   primary key (${lv("variant")}, ${lv("location")})
 );
 create index if not exists stock_levels_location_idx on ${t("levels")} (${lv("location")});
+create index if not exists stock_levels_tenant_idx on ${t("levels")} (${lv("tenant")}, ${lv("variant")});
 ${lockTable(t("levels"), { read: true })}
 ${read("levels")}
 

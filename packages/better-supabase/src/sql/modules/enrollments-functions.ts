@@ -9,6 +9,7 @@ import {
 } from "../list-template.ts";
 import {
   fail,
+  notDistinct,
   NOTHING,
   pageSize,
   SERVICE_CALLER,
@@ -411,7 +412,7 @@ declare
   v_was text;
 begin
   select * into v_row from ${enrollments} x
-  where x.${e("tenant")} is not distinct from enrollment_ensure.tenant and x.${e("program")} = enrollment_ensure.program
+  where ${notDistinct(`x.${e("tenant")}`, "enrollment_ensure.tenant")} and x.${e("program")} = enrollment_ensure.program
     and x.${e("subjectType")} = enrollment_ensure.subject_type and x.${e("subjectId")} = enrollment_ensure.subject_id
   for update;
   if v_row.${e("id")} is null then
@@ -421,7 +422,7 @@ begin
     returning * into v_row;
     if v_row.${e("id")} is null then
       select * into v_row from ${enrollments} x
-      where x.${e("tenant")} is not distinct from enrollment_ensure.tenant and x.${e("program")} = enrollment_ensure.program
+      where ${notDistinct(`x.${e("tenant")}`, "enrollment_ensure.tenant")} and x.${e("program")} = enrollment_ensure.program
         and x.${e("subjectType")} = enrollment_ensure.subject_type and x.${e("subjectId")} = enrollment_ensure.subject_id;
       return v_row.${e("id")};
     end if;${emit("enrollment.created", "v_row")}

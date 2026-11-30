@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:cfd018baec50c552bd47221fb738bb1ca04018c0b00a797f4dad9fb773658877
+-- @bsb-hash sha256:a88f21cdd9f93d153f3d38053421771d093db10485e9a349ce38f281e519b941
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -47,6 +47,7 @@ create table "better_supabase"."stock_levels" (
   primary key ("variant_id", "location_id")
 );
 create index stock_levels_location_idx on "better_supabase"."stock_levels" ("location_id");
+create index stock_levels_tenant_idx on "better_supabase"."stock_levels" ("tenant_id", "variant_id");
 alter table "better_supabase"."stock_levels" enable row level security;
 revoke all on "better_supabase"."stock_levels" from public, anon, authenticated;
 grant select on "better_supabase"."stock_levels" to authenticated;
@@ -5639,7 +5640,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:491be8508dd955a4682cf28ebb81e62bdb0f4d4b2bf3d8c5f18e908057a2590f
+-- @bsb-hash sha256:f147fba42f65a60d83f4fa1e833ee7befb3f79f1922351c6e92c9ae0c47be40b
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5685,6 +5686,7 @@ create table "better_supabase"."stock_levels" (
   primary key ("variant_id", "location_id")
 );
 create index stock_levels_location_idx on "better_supabase"."stock_levels" ("location_id");
+create index stock_levels_tenant_idx on "better_supabase"."stock_levels" ("tenant_id", "variant_id");
 alter table "better_supabase"."stock_levels" enable row level security;
 revoke all on "better_supabase"."stock_levels" from public, anon, authenticated;
 grant select on "better_supabase"."stock_levels" to authenticated;
@@ -10992,7 +10994,7 @@ as $$
   from "better_supabase"."ledger_transactions" y
   join "better_supabase"."ledger_entries" e on e."transaction_id" = y."id"
   join "better_supabase"."ledger_accounts" a on a."id" = e."account_id" and a."kind" = 'stock_value'
-  where y."id"::text = source_id and e."amount" <> 0
+  where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."ledger_transactions")."id") and e."amount" <> 0
   limit 1
 $$;
 revoke execute on function "better_supabase"."accounting_stock_movement_lines"(text) from public, anon, authenticated;
@@ -11344,7 +11346,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:ea42525276d4f6b2715fe222d6b925707328658bb5dac6185a046cf0253b1cb7
+-- @bsb-hash sha256:0c20fd056cae4fe585fe51a395e986603d749576f2e8432e86061af8d41bc2cb
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11395,6 +11397,7 @@ create table "app_private"."stock_levels" (
   primary key ("variant_id", "location_id")
 );
 create index stock_levels_location_idx on "app_private"."stock_levels" ("location_id");
+create index stock_levels_tenant_idx on "app_private"."stock_levels" ("tenant_id", "variant_id");
 alter table "app_private"."stock_levels" enable row level security;
 revoke all on "app_private"."stock_levels" from public, anon, authenticated;
 grant select on "app_private"."stock_levels" to authenticated;
@@ -16987,7 +16990,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:ab3a7f9c468976a418f9336166a927b938337174bc31956b1ba17eed894b8fca
+-- @bsb-hash sha256:c7be27aa4d3da1cbbe7c18424428c9f1283992a498f4784140dcbd6f54910c05
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17033,6 +17036,7 @@ create table "better_supabase"."stock_levels" (
   primary key ("variant_id", "location_id")
 );
 create index stock_levels_location_idx on "better_supabase"."stock_levels" ("location_id");
+create index stock_levels_tenant_idx on "better_supabase"."stock_levels" ("tenant_id", "variant_id");
 alter table "better_supabase"."stock_levels" enable row level security;
 revoke all on "better_supabase"."stock_levels" from public, anon, authenticated;
 grant select on "better_supabase"."stock_levels" to authenticated;
@@ -23227,7 +23231,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:9ad6c71d4c7c435620cb479ec5c70718b1608ccfa12d67dc532a54865b8cd36a
+-- @bsb-hash sha256:ba8a75c0787db258c08b3e2b163ca3e9d73aca3cc8d53b4c2b982159798d1c2c
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -23267,6 +23271,7 @@ alter table "better_supabase"."stock_levels" add column if not exists "reorder_p
 alter table "better_supabase"."stock_levels" add column if not exists "reorder_quantity" numeric(20, 6) constraint bsb_stock_levels_reorder_quantity check ("reorder_quantity" > 0);
 alter table "better_supabase"."stock_levels" add column if not exists "updated_at" timestamptz not null default now();
 create index if not exists stock_levels_location_idx on "better_supabase"."stock_levels" ("location_id");
+create index if not exists stock_levels_tenant_idx on "better_supabase"."stock_levels" ("tenant_id", "variant_id");
 alter table "better_supabase"."stock_levels" enable row level security;
 grant select on "better_supabase"."stock_levels" to authenticated;
 grant all on "better_supabase"."stock_levels" to service_role;
@@ -28803,7 +28808,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:5ff171f25adfcf997570ea9c83248b6eca62680a41b3f4bb18776c0df0d066d4
+-- @bsb-hash sha256:51658f44d766c5b62ad24f499cca05fafbb98d425e7627a7069e3e5ba3e11b48
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -28849,6 +28854,7 @@ create table "better_supabase"."stock_levels" (
   primary key ("variant_id", "location_id")
 );
 create index stock_levels_location_idx on "better_supabase"."stock_levels" ("location_id");
+create index stock_levels_tenant_idx on "better_supabase"."stock_levels" ("org_id", "variant_id");
 alter table "better_supabase"."stock_levels" enable row level security;
 revoke all on "better_supabase"."stock_levels" from public, anon, authenticated;
 grant select on "better_supabase"."stock_levels" to authenticated;

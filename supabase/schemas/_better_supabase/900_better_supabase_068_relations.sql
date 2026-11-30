@@ -1,6 +1,6 @@
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:e07be5b196aeada6371eabdb2ea1a99b84ba300503fc0f02d03a4094aca2c689
+-- @bsb-hash sha256:25c1de23c7777a8d11ecb8ecbcd31ecdf6bfefeb3fab9f72db31d6095ac46a37
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -21,6 +21,8 @@ create table "better_supabase"."relations" (
 );
 create index relations_target_idx on "better_supabase"."relations" ("tenant_id", "target_type", "target_id", "kind");
 create index relations_source_idx on "better_supabase"."relations" ("tenant_id", "source_type", "source_id", "kind");
+create index relations_source_lookup_idx on "better_supabase"."relations" ("source_type", "source_id", "kind");
+create index relations_target_lookup_idx on "better_supabase"."relations" ("target_type", "target_id", "kind");
 alter table "better_supabase"."relations" enable row level security;
 revoke all on "better_supabase"."relations" from public, anon, authenticated;
 grant select on "better_supabase"."relations" to authenticated;

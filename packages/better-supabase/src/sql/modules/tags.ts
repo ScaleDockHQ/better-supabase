@@ -236,7 +236,7 @@ function untagBody(
       const tagCol = link.columns["tag"] ?? "tag";
 
       return `    when ${sqlString(link.type)} then
-      delete from ${link.qualified} l where l.${sqlIdent(subject)}::text = untag.subject_id and l.${sqlIdent(tagCol)} = untag.tag_id;`;
+      delete from ${link.qualified} l where l.${sqlIdent(subject)} = better_supabase.try_column_type(untag.subject_id, (null::${link.qualified}).${sqlIdent(subject)}) and l.${sqlIdent(tagCol)} = untag.tag_id;`;
     })
     .join("\n");
 
@@ -817,7 +817,7 @@ function subjectTagIds(
       const tagCol = link.columns["tag"] ?? "tag";
 
       return `    when ${sqlString(link.type)} then
-      select array_agg(l.${sqlIdent(tagCol)}) into v_ids from ${link.qualified} l where l.${sqlIdent(subject)}::text = subject_tags.subject_id;`;
+      select array_agg(l.${sqlIdent(tagCol)}) into v_ids from ${link.qualified} l where l.${sqlIdent(subject)} = better_supabase.try_column_type(subject_tags.subject_id, (null::${link.qualified}).${sqlIdent(subject)});`;
     })
     .join("\n");
 

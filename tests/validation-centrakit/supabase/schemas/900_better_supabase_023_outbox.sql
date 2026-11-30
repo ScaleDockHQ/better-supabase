@@ -1,10 +1,11 @@
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:df3f737a9015e8e9e0880b4fec713ceed1ce30a9b398146b9307b44ca5c21e91
+-- @bsb-hash sha256:692350334cb0339c714edea3321fe40a7446cfb09fd0778451f92346575c5397
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
+-- centrakit.workflow_events already has an index on (position), so this block adds none.
 create table "better_supabase"."outbox_consumers" (
   "name" text primary key,
   -- The last event passed, ordered by (transaction id, position). Without
@@ -87,7 +88,7 @@ begin
   end if;
   if key is not null then
     select e."id"::text into found_id from "centrakit"."workflow_events" e
-    where e."idempotency_key" = key and e."organization_id" is not distinct from tenant::uuid;
+    where e."idempotency_key" = key and (e."organization_id" = tenant::uuid or (e."organization_id" is null and tenant::uuid is null));
     if found_id is not null then
       return found_id;
     end if;
@@ -99,7 +100,7 @@ begin
   if found_id is null then
     -- Another transaction emitted the same key first.
     select e."id"::text into found_id from "centrakit"."workflow_events" e
-    where e."idempotency_key" = key and e."organization_id" is not distinct from tenant::uuid;
+    where e."idempotency_key" = key and (e."organization_id" = tenant::uuid or (e."organization_id" is null and tenant::uuid is null));
   end if;
   return found_id;
 end;

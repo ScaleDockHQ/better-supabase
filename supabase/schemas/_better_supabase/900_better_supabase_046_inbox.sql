@@ -1,6 +1,6 @@
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:e6d7fc39b13088ee2ad1ddb60f7229ed491397d898f36e88bb159ea33f012e4c
+-- @bsb-hash sha256:dad9ec6cb65506d37c6fb877ca738ec1413d6bcffe81221bf1effa2bd48816cb
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -316,7 +316,7 @@ begin
     select (case when write then coalesce(better_supabase.can('tenant', v."tenant_id", 'inbox.reply'), false) else coalesce(better_supabase.can('tenant', v."tenant_id", 'inbox.read'), false) end)
       or exists (select 1 from "better_supabase"."people" p where p."id" = v."contact_id" and p."user_id" = (select auth.uid()))
     from "better_supabase"."inbox_conversations" v
-    where v."id"::text = inbox_conversation_allowed.conversation
+    where v."id" = better_supabase.try_column_type(inbox_conversation_allowed.conversation, (null::"better_supabase"."inbox_conversations")."id")
   ), false);
 end;
 $$;
@@ -2773,7 +2773,7 @@ as $$
     order by y."created_at", y."id"
     limit least(greatest(coalesce(max, 50), 1), 500)
   ) x
-  join "better_supabase"."inbox_message_details" d on d."message_id"::text = x."subject_id";
+  join "better_supabase"."inbox_message_details" d on d."message_id" = better_supabase.try_column_type(x."subject_id", (null::"better_supabase"."inbox_message_details")."message_id");
 $$;
 revoke execute on function "better_supabase"."pending_inbox_files"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."pending_inbox_files"(integer) to service_role;
@@ -3263,7 +3263,7 @@ as $$
 begin
   return exists (
     select 1 from "better_supabase"."attachments" a
-    join "better_supabase"."messages" m on a."subject_type" = 'message' and m."id"::text = a."subject_id"
+    join "better_supabase"."messages" m on a."subject_type" = 'message' and m."id" = better_supabase.try_column_type(a."subject_id", (null::"better_supabase"."messages")."id")
     join "better_supabase"."inbox_message_details" d on d."message_id" = m."id"
     where a."bucket" = inbox_file_allowed.bucket and a."object_path" = inbox_file_allowed.object_name
       and a."status" = 'clean'

@@ -177,7 +177,7 @@ export function consentsSql(ctx: BlockSqlContext): ConsentsSql {
 
     return `from ${relations.table("relations")} r
       where ${r("kind")} = ${sqlString(REPRESENTS)} and ${r("sourceType")} = ${person}
-        and ${r("tenant")}::text = (${tenant})::text
+        and ${r("tenant")} = better_supabase.try_column_type((${tenant})::text, (null::${relations.table("relations")}).${relations.col("relations", "tenant")})
         and ${r("targetType")} = ${type} and ${r("targetId")} = (${id})::text
         and ${act ? `${r("data")} ->> 'authority' = 'act'` : `${r("data")} ->> 'authority' in ('inform', 'act')`}
         and ${representationActive(r("data"))}`;

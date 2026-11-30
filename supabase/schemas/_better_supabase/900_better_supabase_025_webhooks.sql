@@ -1,6 +1,6 @@
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@8 managed
--- @bsb-hash sha256:0f382fd4b6dfce4d570cfd85c6566a280096ee7f11b46477293a380c50a4151e
+-- @bsb-hash sha256:77d029636371101bf47a0023226375ded01d65f16898863f2053ad048787f10d
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -169,7 +169,7 @@ begin
   select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."tenant_id", publish_webhook_event.event_id::text, publish_webhook_event.subject
   from "better_supabase"."webhook_endpoints" d
   where d."enabled"
-    and d."tenant_id" is not distinct from publish_webhook_event.tenant
+    and (d."tenant_id" = publish_webhook_event.tenant or (d."tenant_id" is null and publish_webhook_event.tenant is null))
     and d."event_types" && patterns
     and (case when d."created_by" is not null then coalesce(better_supabase.can_user(d."created_by", 'tenant', d."tenant_id", v_permission), false) else (case when "better_supabase"."default_service_principal"(d."tenant_id") is not null then coalesce(better_supabase.can_user("better_supabase"."default_service_principal"(d."tenant_id"), 'tenant', d."tenant_id", v_permission), false) else (publish_webhook_event.read_permission is null or coalesce(d."permissions" && v_held, false)) end) end)
   on conflict ("endpoint_id", "event_id") where "event_id" is not null do nothing;

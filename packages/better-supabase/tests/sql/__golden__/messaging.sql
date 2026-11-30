@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:804e91d7c8d705790fd9e46b52207e7ed3afa955123db6d5b2152f0452315c95
+-- @bsb-hash sha256:81f2b1415f85716fa723f5c13fae58efdad5fc8fc547890f13bea766655619eb
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -29,6 +29,7 @@ create table "better_supabase"."conversations" (
   constraint bsb_conversations_check1 check ("access" <> 'subject' or "subject_type" is not null)
 );
 create unique index messaging_conversations_subject_idx on "better_supabase"."conversations" ("tenant_id", "subject_type", "subject_id") where "kind" = 'subject';
+create index messaging_conversations_subject_lookup_idx on "better_supabase"."conversations" ("subject_type", "subject_id") where "kind" = 'subject';
 create unique index messaging_conversations_member_key_idx on "better_supabase"."conversations" ("tenant_id", "kind", "member_key") where "member_key" is not null;
 create index messaging_conversations_list_idx on "better_supabase"."conversations" ("tenant_id", "last_message_at" desc nulls last, "id");
 alter table "better_supabase"."conversations" enable row level security;
@@ -2012,7 +2013,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:e029ca5b2bd48c90240791f5f0afe23d0cc182170d7aca6fbacceee41b8eb8d2
+-- @bsb-hash sha256:d26b556e897d2075770110bf31982658ec232a9a96eccfd66d614bfcc5ea2ec5
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2040,6 +2041,7 @@ create table "better_supabase"."conversations" (
   constraint bsb_conversations_check1 check ("access" <> 'subject' or "subject_type" is not null)
 );
 create unique index messaging_conversations_subject_idx on "better_supabase"."conversations" ("tenant_id", "subject_type", "subject_id") where "kind" = 'subject';
+create index messaging_conversations_subject_lookup_idx on "better_supabase"."conversations" ("subject_type", "subject_id") where "kind" = 'subject';
 create unique index messaging_conversations_member_key_idx on "better_supabase"."conversations" ("tenant_id", "kind", "member_key") where "member_key" is not null;
 create index messaging_conversations_list_idx on "better_supabase"."conversations" ("tenant_id", "last_message_at" desc nulls last, "id");
 alter table "better_supabase"."conversations" enable row level security;
@@ -3595,7 +3597,7 @@ begin
         and ((a."subject_type" = v_conv."subject_type" and a."subject_id" = v_conv."subject_id")
           or (a."subject_type" = 'message' and exists (
             select 1 from "better_supabase"."messages" m
-            where m."id"::text = a."subject_id" and m."conversation_id" = v_conv."id")))
+            where m."id" = better_supabase.try_column_type(a."subject_id", (null::"better_supabase"."messages")."id") and m."conversation_id" = v_conv."id")))
     ) then
       raise exception 'anchor the message to a file on this record or in this conversation' using errcode = '22023', hint = 'MESSAGING_ANCHOR_INVALID';
     end if;
@@ -4322,7 +4324,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:bc76fe0012b27ef4f7c9b93e72fd08496cee08d232da7506da5b52a70cc4d566
+-- @bsb-hash sha256:c9791d1002e82b11b5a14a9056bf6081168730380b2b77f231d49df862a2a51d
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4355,6 +4357,7 @@ create table "app_private"."conversations" (
   constraint bsb_conversations_check1 check ("access" <> 'subject' or "subject_type" is not null)
 );
 create unique index messaging_conversations_subject_idx on "app_private"."conversations" ("tenant_id", "subject_type", "subject_id") where "kind" = 'subject';
+create index messaging_conversations_subject_lookup_idx on "app_private"."conversations" ("subject_type", "subject_id") where "kind" = 'subject';
 create unique index messaging_conversations_member_key_idx on "app_private"."conversations" ("tenant_id", "kind", "member_key") where "member_key" is not null;
 create index messaging_conversations_list_idx on "app_private"."conversations" ("tenant_id", "last_message_at" desc nulls last, "id");
 alter table "app_private"."conversations" enable row level security;
@@ -6338,7 +6341,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:9bf701dc32e0149022a9e8e78f4593a6bd14b0d2ab31f040c6de50e431195ba2
+-- @bsb-hash sha256:6d5ea89898963613bef06b3d61f3de6acdbd6f12638f1d199f3462a626733b4c
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6366,6 +6369,7 @@ create table "better_supabase"."conversations" (
   constraint bsb_conversations_check1 check ("access" <> 'subject' or "subject_type" is not null)
 );
 create unique index messaging_conversations_subject_idx on "better_supabase"."conversations" ("tenant_id", "subject_type", "subject_id") where "kind" = 'subject';
+create index messaging_conversations_subject_lookup_idx on "better_supabase"."conversations" ("subject_type", "subject_id") where "kind" = 'subject';
 create unique index messaging_conversations_member_key_idx on "better_supabase"."conversations" ("tenant_id", "kind", "member_key") where "member_key" is not null;
 create index messaging_conversations_list_idx on "better_supabase"."conversations" ("tenant_id", "last_message_at" desc nulls last, "id");
 alter table "better_supabase"."conversations" enable row level security;
@@ -8632,7 +8636,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:b7ae25b395292ec66b4c3de0cfeaa05316c62d9a348df3cd0ed59d987104d6e4
+-- @bsb-hash sha256:5fb5fa0ead02362f61d4676e8e2f4b29e672b26dead8b548cdc9d544a9737550
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8657,6 +8661,7 @@ alter table "better_supabase"."conversations" add column if not exists "archived
 alter table "better_supabase"."conversations" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."conversations" add column if not exists "updated_at" timestamptz not null default now();
 create unique index if not exists messaging_conversations_subject_idx on "better_supabase"."conversations" ("tenant_id", "subject_type", "subject_id") where "kind" = 'subject';
+create index if not exists messaging_conversations_subject_lookup_idx on "better_supabase"."conversations" ("subject_type", "subject_id") where "kind" = 'subject';
 create unique index if not exists messaging_conversations_member_key_idx on "better_supabase"."conversations" ("tenant_id", "kind", "member_key") where "member_key" is not null;
 create index if not exists messaging_conversations_list_idx on "better_supabase"."conversations" ("tenant_id", "last_message_at" desc nulls last, "id");
 alter table "better_supabase"."conversations" enable row level security;
@@ -10628,7 +10633,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_129_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:6bcf4f8acde769e338aa71cb289d52fef434aff32b57221dc71de1d0ddc7305c
+-- @bsb-hash sha256:f487ddee6bb4675b63c7e92498c5f82c0887e5432956898c278f84d4123b4636
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10656,6 +10661,7 @@ create table "better_supabase"."conversations" (
   constraint bsb_conversations_check1 check ("access" <> 'subject' or "subject_type" is not null)
 );
 create unique index messaging_conversations_subject_idx on "better_supabase"."conversations" ("org_id", "subject_type", "subject_id") where "kind" = 'subject';
+create index messaging_conversations_subject_lookup_idx on "better_supabase"."conversations" ("subject_type", "subject_id") where "kind" = 'subject';
 create unique index messaging_conversations_member_key_idx on "better_supabase"."conversations" ("org_id", "kind", "member_key") where "member_key" is not null;
 create index messaging_conversations_list_idx on "better_supabase"."conversations" ("org_id", "last_message_at" desc nulls last, "id");
 alter table "better_supabase"."conversations" enable row level security;

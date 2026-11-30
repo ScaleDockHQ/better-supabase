@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:4256b20291adcd3e17b067976873d15717db01bec85d8814ae64d5cee8ddb60b
+-- @bsb-hash sha256:8bfb506b25cbd4b3d27677ffe72f0af5e23c9a8fae566b5c56aed813734e9987
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -46,6 +46,7 @@ create table "better_supabase"."stock_levels" (
   primary key ("variant_id", "location_id")
 );
 create index stock_levels_location_idx on "better_supabase"."stock_levels" ("location_id");
+create index stock_levels_tenant_idx on "better_supabase"."stock_levels" ("tenant_id", "variant_id");
 alter table "better_supabase"."stock_levels" enable row level security;
 revoke all on "better_supabase"."stock_levels" from public, anon, authenticated;
 grant select on "better_supabase"."stock_levels" to authenticated;
@@ -5353,7 +5354,7 @@ as $$
   from "better_supabase"."ledger_transactions" y
   join "better_supabase"."ledger_entries" e on e."transaction_id" = y."id"
   join "better_supabase"."ledger_accounts" a on a."id" = e."account_id" and a."kind" = 'stock_value'
-  where y."id"::text = source_id and e."amount" <> 0
+  where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."ledger_transactions")."id") and e."amount" <> 0
   limit 1
 $$;
 revoke execute on function "better_supabase"."accounting_stock_movement_lines"(text) from public, anon, authenticated;

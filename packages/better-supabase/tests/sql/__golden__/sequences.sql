@@ -1314,7 +1314,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@2 managed
--- @bsb-hash sha256:ca3dd12a00aba2f651decff42b9bdc50ad5425d9b21c9d8a76a056a2b0c53eb5
+-- @bsb-hash sha256:9e45913b05c9ee040713c12291c4c5d200fce0bb803f589a33ad6814955f7251
 -- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2115,7 +2115,7 @@ begin
   if enroll_in_sequence.subject_type = 'person' then
     select y."email", y."name" into v_email, v_label
     from "better_supabase"."people" y
-    where y."id"::text = enroll_in_sequence.subject_id and y."tenant_id" = v_sequence."tenant_id";
+    where y."id" = better_supabase.try_column_type(enroll_in_sequence.subject_id, (null::"better_supabase"."people")."id") and y."tenant_id" = v_sequence."tenant_id";
     if not found then
       raise exception 'no such person in this organization' using errcode = '22023', hint = 'SEQUENCE_INVALID';
     end if;

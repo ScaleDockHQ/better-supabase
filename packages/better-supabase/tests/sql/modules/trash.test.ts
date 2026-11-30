@@ -56,7 +56,7 @@ describe("trash module", () => {
     });
 
     expect(sql).toContain(
-      `where c."project_id"::text = trash_cascade.subject_id`,
+      `where c."project_id" = better_supabase.try_column_type(trash_cascade.subject_id, (null::"app"."tasks")."project_id")`,
     );
     expect(sql).toContain(`and c."removed_at" is null`);
     expect(sql).toContain(`o."slug" = s."slug"`);

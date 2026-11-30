@@ -1,6 +1,6 @@
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:2fdec2bedef74812086c1fe5bceaaecf021fa2ed42dce2a689bf791e3921190d
+-- @bsb-hash sha256:215853cbdac1982d1825224726e39d71757eb3bb6e4054e2eeaa00c742d8c06a
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -944,7 +944,7 @@ as $$
       jsonb_build_object('role', 'revenue', 'credit', y."amount"::text))
   )
   from "better_supabase"."lease_charges" y join "better_supabase"."leases" v on v."id" = y."lease_id"
-  where y."id"::text = source_id and y."amount" <> 0
+  where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."lease_charges")."id") and y."amount" <> 0
 $$;
 revoke execute on function "better_supabase"."accounting_lease_rent_lines"(text) from public, anon, authenticated;
 
@@ -968,12 +968,12 @@ as $$
       jsonb_build_object('role', 'receivable', 'credit', p.amount::text, 'partyId', v."party_id"))
   )
   from "better_supabase"."ledger_transactions" y
-  join "better_supabase"."leases" v on v."id"::text = y."reference_id"
+  join "better_supabase"."leases" v on v."id" = better_supabase.try_column_type(y."reference_id", (null::"better_supabase"."leases")."id")
   cross join lateral (
     select sum(e."amount") as amount from "better_supabase"."ledger_entries" e
     where e."transaction_id" = y."id" and e."amount" > 0
   ) p
-  where y."id"::text = source_id and y."reference_type" = 'leases' and y."kind" = 'lease.payment'
+  where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."ledger_transactions")."id") and y."reference_type" = 'leases' and y."kind" = 'lease.payment'
     and p.amount <> 0
 $$;
 revoke execute on function "better_supabase"."accounting_lease_payment_lines"(text) from public, anon, authenticated;

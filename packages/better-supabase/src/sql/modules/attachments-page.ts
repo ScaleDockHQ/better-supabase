@@ -8,7 +8,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
-import { fail, withExtraFields } from "../shared.ts";
+import { fail, notDistinct, withExtraFields } from "../shared.ts";
 
 /** What `attachmentPageSql` reads from the attachments module. */
 export interface AttachmentPageParts {
@@ -51,7 +51,7 @@ export function attachmentPageSql(
     from: t,
     alias: "x",
     where: [
-      `x.${c("tenant")} is not distinct from page_attachments.tenant`,
+      notDistinct(`x.${c("tenant")}`, "page_attachments.tenant"),
       filterAny("subjectType", `x.${c("subjectType")}`),
       filterAny("subjectId", `x.${c("subjectId")}`),
       filterAny("status", `x.${c("status")}::text`),

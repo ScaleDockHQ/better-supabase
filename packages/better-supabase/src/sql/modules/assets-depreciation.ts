@@ -502,7 +502,7 @@ export function assetAccountingSources(
       jsonb_build_object('role', 'accumulated_depreciation', 'credit', y.${d("amount")}::text))
   )
   from ${depreciations} y join ${assets} a on a.${s("id")} = y.${d("asset")}
-  where y.${d("id")}::text = source_id`,
+  where y.${d("id")} = better_supabase.try_column_type(source_id, (null::${depreciations}).${d("id")})`,
     },
     {
       source: "asset_disposal",
@@ -529,7 +529,7 @@ export function assetAccountingSources(
       a.${s("disposalAmount")} + coalesce(sum(y.${d("amount")}), 0) - a.${s("acquisitionCost")} as result
     from ${depreciations} y where y.${d("asset")} = a.${s("id")}
   ) q
-  where a.${s("id")}::text = source_id and a.${s("disposedOn")} is not null and a.${s("acquisitionCost")} is not null`,
+  where a.${s("id")} = better_supabase.try_column_type(source_id, (null::${assets}).${s("id")}) and a.${s("disposedOn")} is not null and a.${s("acquisitionCost")} is not null`,
     },
   ];
 }

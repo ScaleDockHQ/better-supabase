@@ -118,7 +118,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from ${checks} x where x."id"::text = due_check_updated_at.subject_id
+  select x."updated_at" from ${checks} x where x."id" = better_supabase.try_column_type(due_check_updated_at.subject_id, (null::${checks})."id")
 $$;
 ${serviceGrant(`${fn("due_check_updated_at")}(text)`)}
 `;

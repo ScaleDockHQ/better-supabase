@@ -1,6 +1,6 @@
 -- better-supabase module: onboarding
 -- @bsb-block onboarding@2 managed
--- @bsb-hash sha256:0a0c2a62ba10a5a03bdcf4cf9d45dc461ed47ad6078a01f3d05c4ef82bbfbd53
+-- @bsb-hash sha256:3249b6746f3de74f1f8515e49a470bf44423d9e440b2456dd5af2e55a1300073
 -- Onboarding checklists per user or organization, run as enrollment programs: the completed steps, completed by hand or by an outbox event type. Organization checklists check onboarding.read and onboarding.complete.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -45,7 +45,7 @@ begin
     from "better_supabase"."enrollments" x
     join "better_supabase"."enrollment_steps" y on y."enrollment_id" = x."id"
     where x."program" = 'onboarding:' || onboarding_progress.checklist
-    and x."tenant_id" is not distinct from (case when v_scope = 'organization' then onboarding_progress.tenant end)
+    and (x."tenant_id" = (case when v_scope = 'organization' then onboarding_progress.tenant end) or (x."tenant_id" is null and (case when v_scope = 'organization' then onboarding_progress.tenant end) is null))
     and x."subject_type" = v_scope
     and x."subject_id" = (case when v_scope = 'organization' then onboarding_progress.tenant::text else auth.uid()::text end)
   );
@@ -111,7 +111,7 @@ begin
     raise exception 'You may not change this organization''s onboarding' using errcode = '42501', hint = 'ONBOARDING_FORBIDDEN';
   end if;
   select x."id" into v_id from "better_supabase"."enrollments" x where x."program" = 'onboarding:' || reset_onboarding_step.checklist
-    and x."tenant_id" is not distinct from (case when v_scope = 'organization' then reset_onboarding_step.tenant end)
+    and (x."tenant_id" = (case when v_scope = 'organization' then reset_onboarding_step.tenant end) or (x."tenant_id" is null and (case when v_scope = 'organization' then reset_onboarding_step.tenant end) is null))
     and x."subject_type" = v_scope
     and x."subject_id" = (case when v_scope = 'organization' then reset_onboarding_step.tenant::text else auth.uid()::text end);
   if v_id is null then

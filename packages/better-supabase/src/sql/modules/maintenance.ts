@@ -284,6 +284,7 @@ create table if not exists ${parts} (
   foreign key (${s("tenant")}, ${s("plan")}) references ${plans} (${p("tenant")}, ${p("id")}) on delete cascade
 );
 create index if not exists ${name("parts", "plan_idx")} on ${parts} (${s("tenant")}, ${s("plan")});
+create index if not exists ${name("parts", "plan_lookup_idx")} on ${parts} (${s("plan")});
 ${lockTable(parts, { read: true })}
 ${readPolicy("parts", s("tenant"))}
 

@@ -1,6 +1,6 @@
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@8 managed
--- @bsb-hash sha256:0d8e6eb8e1bbcf0dc270e0becc23e06a406edd604f7f4ac79c1bf11b09adc13a
+-- @bsb-hash sha256:fa92abec976035c6e6c06bf04270818d6f3516001d60d789ba947439cab942c6
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -79,7 +79,7 @@ begin
   select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."organization_id", publish_webhook_event.event_id::uuid
   from "centrakit"."webhook_destinations" d
   where d."enabled"
-    and d."organization_id" is not distinct from publish_webhook_event.tenant
+    and (d."organization_id" = publish_webhook_event.tenant or (d."organization_id" is null and publish_webhook_event.tenant is null))
     and d."event_kinds" && patterns
     and (case when d."created_by" is not null then d."organization_id"::text in (select t.id::text from centrakit.authz_organization_ids_with_for(d."created_by", v_permission) as t(id)) else publish_webhook_event.read_permission is null end)
   on conflict ("destination_id", "event_id") where "event_id" is not null do nothing;

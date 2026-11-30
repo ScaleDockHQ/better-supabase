@@ -41,7 +41,7 @@ export function inventoryAccountingSources(
   from ${ledger.table("transactions")} y
   join ${ledger.table("entries")} e on e.${le("transaction")} = y.${tx("id")}
   join ${ledger.table("accounts")} a on a.${la("id")} = e.${le("account")} and a.${la("kind")} = 'stock_value'
-  where y.${tx("id")}::text = source_id and e.${le("amount")} <> 0
+  where y.${tx("id")} = better_supabase.try_column_type(source_id, (null::${ledger.table("transactions")}).${tx("id")}) and e.${le("amount")} <> 0
   limit 1`,
     },
   ];

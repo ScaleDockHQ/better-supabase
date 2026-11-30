@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@8 managed
--- @bsb-hash sha256:6b34732266a65738e00e3d14e680ef93916474c9429848ffd58305040cb366d0
+-- @bsb-hash sha256:65a8fd75f31061d40ad54ee5545b2753a0362891b65e08050ff1cf5868ebfc52
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -152,7 +152,7 @@ begin
   select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."tenant_id", publish_webhook_event.event_id::text, publish_webhook_event.subject
   from "better_supabase"."webhook_endpoints" d
   where d."enabled"
-    and d."tenant_id" is not distinct from publish_webhook_event.tenant
+    and (d."tenant_id" = publish_webhook_event.tenant or (d."tenant_id" is null and publish_webhook_event.tenant is null))
     and d."event_types" && patterns
     and (case when d."created_by" is not null then false else (publish_webhook_event.read_permission is null or coalesce(d."permissions" && v_held, false)) end)
   on conflict ("endpoint_id", "event_id") where "event_id" is not null do nothing;
@@ -771,7 +771,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@8 managed
--- @bsb-hash sha256:f96f6e478261c4f2b4283cac42a83b5c90dc972b13d4589e312d08d305501a92
+-- @bsb-hash sha256:0f04bf94d9495e6117652554dc8e62145b8b239afa69014a287faa2fa27517ff
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -940,7 +940,7 @@ begin
   select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."tenant_id", publish_webhook_event.event_id::text, publish_webhook_event.subject
   from "better_supabase"."webhook_endpoints" d
   where d."enabled"
-    and d."tenant_id" is not distinct from publish_webhook_event.tenant
+    and (d."tenant_id" = publish_webhook_event.tenant or (d."tenant_id" is null and publish_webhook_event.tenant is null))
     and d."event_types" && patterns
     and (case when d."created_by" is not null then coalesce(better_supabase.can_user(d."created_by", 'tenant', d."tenant_id", v_permission), false) else (case when "better_supabase"."default_service_principal"(d."tenant_id") is not null then coalesce(better_supabase.can_user("better_supabase"."default_service_principal"(d."tenant_id"), 'tenant', d."tenant_id", v_permission), false) else (publish_webhook_event.read_permission is null or coalesce(d."permissions" && v_held, false)) end) end)
   on conflict ("endpoint_id", "event_id") where "event_id" is not null do nothing;
@@ -1629,7 +1629,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@8 managed
--- @bsb-hash sha256:6fe9dbc93835fedd4f2c401161aba6c1dc702084b5338ed14ac60147718f9534
+-- @bsb-hash sha256:89d579875615f13c28cd6b81a5de3ce20bd943fb098e5e13839f71b17a3739bd
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1785,7 +1785,7 @@ begin
   select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."tenant_id", publish_webhook_event.event_id::text, publish_webhook_event.subject
   from "app_private"."webhook_endpoints" d
   where d."enabled"
-    and d."tenant_id" is not distinct from publish_webhook_event.tenant
+    and (d."tenant_id" = publish_webhook_event.tenant or (d."tenant_id" is null and publish_webhook_event.tenant is null))
     and d."event_types" && patterns
     and (case when d."created_by" is not null then false else (publish_webhook_event.read_permission is null or coalesce(d."permissions" && v_held, false)) end)
   on conflict ("endpoint_id", "event_id") where "event_id" is not null do nothing;
@@ -2404,7 +2404,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@8 managed
--- @bsb-hash sha256:aa03b3e261c7a25b112e9e75ba87744f98beb9d4ee94323da40474e1e88860cc
+-- @bsb-hash sha256:38a701c088a6da6091cef06aa291a24078b6cefd63d36260e54cc047c594539d
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2555,7 +2555,7 @@ begin
   select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."tenant_id", publish_webhook_event.event_id::text, publish_webhook_event.subject
   from "better_supabase"."webhook_endpoints" d
   where d."enabled"
-    and d."tenant_id" is not distinct from publish_webhook_event.tenant
+    and (d."tenant_id" = publish_webhook_event.tenant or (d."tenant_id" is null and publish_webhook_event.tenant is null))
     and d."event_types" && patterns
     and (case when d."created_by" is not null then false else (publish_webhook_event.read_permission is null or coalesce(d."permissions" && v_held, false)) end)
   on conflict ("endpoint_id", "event_id") where "event_id" is not null do nothing;
@@ -3317,7 +3317,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@8 managed
--- @bsb-hash sha256:f8948b02d74cf6d440032a612c0a6a4c205f90c601c923a85dccae5589cc2573
+-- @bsb-hash sha256:0ece6bf84031051f4045360a92b639ec84ed2d163d148ca478b2a6c6ca827083
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3456,7 +3456,7 @@ begin
   select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."tenant_id", publish_webhook_event.event_id::text
   from "better_supabase"."webhook_endpoints" d
   where d."enabled"
-    and d."tenant_id" is not distinct from publish_webhook_event.tenant
+    and (d."tenant_id" = publish_webhook_event.tenant or (d."tenant_id" is null and publish_webhook_event.tenant is null))
     and d."event_types" && patterns
     and (case when d."created_by" is not null then false else publish_webhook_event.read_permission is null end)
   on conflict ("endpoint_id", "event_id") where "event_id" is not null do nothing;
@@ -4071,7 +4071,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@8 managed
--- @bsb-hash sha256:efd2315379ce14afef0ed001caa9fd4bcf9aa08255894e042cad2cb49236d483
+-- @bsb-hash sha256:79917b508c059fac1f5ef31b6d4cf4aa86e89d4a49b4774def80a3c10ca2f182
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4222,7 +4222,7 @@ begin
   select d."id", publish_webhook_event.event_type, coalesce(publish_webhook_event.payload, '{}'), d."org_id", publish_webhook_event.event_id::text, publish_webhook_event.subject
   from "better_supabase"."webhook_endpoints" d
   where d."enabled"
-    and d."org_id" is not distinct from publish_webhook_event.tenant
+    and (d."org_id" = publish_webhook_event.tenant or (d."org_id" is null and publish_webhook_event.tenant is null))
     and d."event_types" && patterns
     and (case when d."created_by" is not null then false else (publish_webhook_event.read_permission is null or coalesce(d."permissions" && v_held, false)) end)
   on conflict ("endpoint_id", "event_id") where "event_id" is not null do nothing;

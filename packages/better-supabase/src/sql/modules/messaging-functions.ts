@@ -418,7 +418,7 @@ function messageFunctions(q: MessagingSql): string {
         and ((a.${a("subjectType")} = v_conv.${cv("subjectType")} and a.${a("subjectId")} = v_conv.${cv("subjectId")})
           or (a.${a("subjectType")} = ${message} and exists (
             select 1 from ${t("messages")} m
-            where m.${ms("id")}::text = a.${a("subjectId")} and m.${ms("conversation")} = v_conv.${cv("id")})))
+            where m.${ms("id")} = better_supabase.try_column_type(a.${a("subjectId")}, (null::${t("messages")}).${ms("id")}) and m.${ms("conversation")} = v_conv.${cv("id")})))
     ) then
       ${fail("MESSAGING_ANCHOR_INVALID", "anchor the message to a file on this record or in this conversation", "22023")}
     end if;`;

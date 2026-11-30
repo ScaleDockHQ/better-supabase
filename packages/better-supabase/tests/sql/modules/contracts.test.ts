@@ -53,7 +53,7 @@ describe("contracts module", () => {
     const sql = sqlOf({ subjects: { customer: { table: "customers" } } });
 
     expect(sql).toContain(
-      `when 'customer' then exists (select 1 from "public"."customers" s where s."id"::text = v_row."counterparty_id"`,
+      `when 'customer' then exists (select 1 from "public"."customers" s where s."id" = better_supabase.try_column_type(v_row."counterparty_id"`,
     );
     expect(sql).toContain(
       "case subject_table when 'public.customers' then array['customer']",

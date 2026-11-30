@@ -30,7 +30,7 @@ export function manufacturingAccountingSources(
       jsonb_build_object('role', 'expense', 'credit', x.${po("laborCost")}::text))
   )
   from ${ctx.table("orders")} x
-  where x.${po("id")}::text = source_id and x.${po("status")} = 'done' and x.${po("laborCost")} > 0`,
+  where x.${po("id")} = better_supabase.try_column_type(source_id, (null::${ctx.table("orders")}).${po("id")}) and x.${po("status")} = 'done' and x.${po("laborCost")} > 0`,
     },
   ];
 }

@@ -223,8 +223,8 @@ security definer
 set search_path = ''
 as $$
   select coalesce(
-    (select x.${co("updatedAt")} from ${t("companies")} x where x.${co("id")}::text = party_updated_at.subject_id),
-    (select x.${pe("updatedAt")} from ${t("people")} x where x.${pe("id")}::text = party_updated_at.subject_id))
+    (select x.${co("updatedAt")} from ${t("companies")} x where x.${co("id")} = better_supabase.try_column_type(party_updated_at.subject_id, (null::${t("companies")}).${co("id")})),
+    (select x.${pe("updatedAt")} from ${t("people")} x where x.${pe("id")} = better_supabase.try_column_type(party_updated_at.subject_id, (null::${t("people")}).${pe("id")})))
 $$;
 ${serviceGrant(`${fn("party_updated_at")}(text)`)}
 ${linkTarget(ctx, names)}
@@ -492,8 +492,8 @@ security definer
 set search_path = ''
 as $$
   select x.${li("createdAt")} from ${t("links")} x
-  where x.${li("company")}::text = split_part(party_contact_updated_at.subject_id, ':', 1)
-    and x.${li("person")}::text = split_part(party_contact_updated_at.subject_id, ':', 2)
+  where x.${li("company")} = better_supabase.try_column_type(split_part(party_contact_updated_at.subject_id, ':', 1), (null::${t("links")}).${li("company")})
+    and x.${li("person")} = better_supabase.try_column_type(split_part(party_contact_updated_at.subject_id, ':', 2), (null::${t("links")}).${li("person")})
 $$;
 ${serviceGrant(`${fn("party_contact_updated_at")}(text)`)}
 `;
@@ -552,7 +552,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x.${ch("updatedAt")} from ${t("channels")} x where x.${ch("id")}::text = contact_method_updated_at.subject_id
+  select x.${ch("updatedAt")} from ${t("channels")} x where x.${ch("id")} = better_supabase.try_column_type(contact_method_updated_at.subject_id, (null::${t("channels")}).${ch("id")})
 $$;
 ${serviceGrant(`${fn("contact_method_updated_at")}(text)`)}
 `;
@@ -635,7 +635,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x.${lo("updatedAt")} from ${t("locations")} x where x.${lo("id")}::text = party_location_updated_at.subject_id
+  select x.${lo("updatedAt")} from ${t("locations")} x where x.${lo("id")} = better_supabase.try_column_type(party_location_updated_at.subject_id, (null::${t("locations")}).${lo("id")})
 $$;
 ${serviceGrant(`${fn("party_location_updated_at")}(text)`)}
 `;
@@ -690,7 +690,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x.${ba("updatedAt")} from ${t("bankAccounts")} x where x.${ba("id")}::text = party_bank_account_updated_at.subject_id
+  select x.${ba("updatedAt")} from ${t("bankAccounts")} x where x.${ba("id")} = better_supabase.try_column_type(party_bank_account_updated_at.subject_id, (null::${t("bankAccounts")}).${ba("id")})
 $$;
 ${serviceGrant(`${fn("party_bank_account_updated_at")}(text)`)}
 

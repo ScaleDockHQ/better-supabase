@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:823c5ce6c09909ec87ae4f479261b1c71a1b08b5ed3c31efbb5091dd7979dc78
+-- @bsb-hash sha256:ac9dbfb642f728c0cac99f63449138d40047b4881e2d61852e1afdff598fd4d9
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. unreported_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -136,8 +136,8 @@ begin
   update "better_supabase"."usage_quotas" q
   set "limit" = quota_limit, "period" = coalesce(period, 'month')
   where q."meter" = meter
-    and q."tenant_id" is not distinct from tenant
-    and q."plan" is not distinct from plan;
+    and (q."tenant_id" = tenant or (q."tenant_id" is null and tenant is null))
+    and (q."plan" = plan or (q."plan" is null and plan is null));
   if not found then
     insert into "better_supabase"."usage_quotas" ("tenant_id", "plan", "meter", "limit", "period")
     values (tenant, plan, meter, quota_limit, coalesce(period, 'month'));
@@ -159,8 +159,8 @@ begin
   end if;
   delete from "better_supabase"."usage_quotas" q
   where q."meter" = meter
-    and q."tenant_id" is not distinct from tenant
-    and q."plan" is not distinct from plan;
+    and (q."tenant_id" = tenant or (q."tenant_id" is null and tenant is null))
+    and (q."plan" = plan or (q."plan" is null and plan is null));
   return found;
 end
 $$;
@@ -879,7 +879,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:786dcae9aae97a31e0c4a0dc11b3b834a8243433a8f8a4f9a560df2092644fc4
+-- @bsb-hash sha256:a01ed8080d545b35cf35fc3aeefc80d1f7cae3b93c78c40e1c9de330667a0554
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. unreported_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1035,8 +1035,8 @@ begin
   update "better_supabase"."usage_quotas" q
   set "limit" = quota_limit, "period" = coalesce(period, 'month')
   where q."meter" = meter
-    and q."tenant_id" is not distinct from tenant
-    and q."plan" is not distinct from plan;
+    and (q."tenant_id" = tenant or (q."tenant_id" is null and tenant is null))
+    and (q."plan" = plan or (q."plan" is null and plan is null));
   if not found then
     insert into "better_supabase"."usage_quotas" ("tenant_id", "plan", "meter", "limit", "period")
     values (tenant, plan, meter, quota_limit, coalesce(period, 'month'));
@@ -1058,8 +1058,8 @@ begin
   end if;
   delete from "better_supabase"."usage_quotas" q
   where q."meter" = meter
-    and q."tenant_id" is not distinct from tenant
-    and q."plan" is not distinct from plan;
+    and (q."tenant_id" = tenant or (q."tenant_id" is null and tenant is null))
+    and (q."plan" = plan or (q."plan" is null and plan is null));
   return found;
 end
 $$;
@@ -1954,7 +1954,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:7af9fb45e857f1c8e72a96bcb5d32013ac76f6cac68e6d716ee986d399f5c193
+-- @bsb-hash sha256:53fde02c27c6eb47d7afa419df16be07be6f3ee7f1de5c761346b811bf2bb4b8
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. unreported_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2094,8 +2094,8 @@ begin
   update "app_private"."usage_quotas" q
   set "limit" = quota_limit, "period" = coalesce(period, 'month')
   where q."meter" = meter
-    and q."tenant_id" is not distinct from tenant
-    and q."plan" is not distinct from plan;
+    and (q."tenant_id" = tenant or (q."tenant_id" is null and tenant is null))
+    and (q."plan" = plan or (q."plan" is null and plan is null));
   if not found then
     insert into "app_private"."usage_quotas" ("tenant_id", "plan", "meter", "limit", "period")
     values (tenant, plan, meter, quota_limit, coalesce(period, 'month'));
@@ -2117,8 +2117,8 @@ begin
   end if;
   delete from "app_private"."usage_quotas" q
   where q."meter" = meter
-    and q."tenant_id" is not distinct from tenant
-    and q."plan" is not distinct from plan;
+    and (q."tenant_id" = tenant or (q."tenant_id" is null and tenant is null))
+    and (q."plan" = plan or (q."plan" is null and plan is null));
   return found;
 end
 $$;
@@ -2837,7 +2837,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:e49057f46066774bc4802218027479e4cb767ffb841aa8ff3ec3f4900cca94c4
+-- @bsb-hash sha256:655be38561bf033bee81749581b9b415ccb8cfe3cb93631124800d02fce72f3f
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. unreported_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2972,8 +2972,8 @@ begin
   update "better_supabase"."usage_quotas" q
   set "limit" = quota_limit, "period" = coalesce(period, 'month')
   where q."meter" = meter
-    and q."tenant_id" is not distinct from tenant
-    and q."plan" is not distinct from plan;
+    and (q."tenant_id" = tenant or (q."tenant_id" is null and tenant is null))
+    and (q."plan" = plan or (q."plan" is null and plan is null));
   if not found then
     insert into "better_supabase"."usage_quotas" ("tenant_id", "plan", "meter", "limit", "period")
     values (tenant, plan, meter, quota_limit, coalesce(period, 'month'));
@@ -2995,8 +2995,8 @@ begin
   end if;
   delete from "better_supabase"."usage_quotas" q
   where q."meter" = meter
-    and q."tenant_id" is not distinct from tenant
-    and q."plan" is not distinct from plan;
+    and (q."tenant_id" = tenant or (q."tenant_id" is null and tenant is null))
+    and (q."plan" = plan or (q."plan" is null and plan is null));
   return found;
 end
 $$;
@@ -3921,7 +3921,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:cea0f3d3afd284eadfdc6a62af39c61fa0c34d74a708bc1250143ed525b5fbb2
+-- @bsb-hash sha256:44346545e7ece3a2b5d624e8e332a5c87a60d2d3c8cefd9b9c46e4ec95c22c2c
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. unreported_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4041,7 +4041,7 @@ begin
   end if;
   -- The app's period column can be an enum, which a text value can't be assigned to.
   execute format(
-    'update "better_supabase"."usage_quotas" q set "limit" = $1, "period" = %L where q."meter" = $2 and q."tenant_id" is not distinct from $3 and q."plan" is not distinct from $4',
+    'update "better_supabase"."usage_quotas" q set "limit" = $1, "period" = %L where q."meter" = $2 and (q."tenant_id" = $3 or (q."tenant_id" is null and $3 is null)) and (q."plan" = $4 or (q."plan" is null and $4 is null))',
     coalesce(period, 'month')
   ) using quota_limit, meter, tenant, plan;
   get diagnostics changed = row_count;
@@ -4068,8 +4068,8 @@ begin
   end if;
   delete from "better_supabase"."usage_quotas" q
   where q."meter" = meter
-    and q."tenant_id" is not distinct from tenant
-    and q."plan" is not distinct from plan;
+    and (q."tenant_id" = tenant or (q."tenant_id" is null and tenant is null))
+    and (q."plan" = plan or (q."plan" is null and plan is null));
   return found;
 end
 $$;
@@ -4788,7 +4788,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:2f59a73a152d2d021b30b5ded418ee6d977b891d2099a8b64c9bd90b7779d17b
+-- @bsb-hash sha256:b9f4d8731a228bca7ca5b7ebce53c03b2a61764f905fde60b49fac6615d1a49c
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. unreported_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4923,8 +4923,8 @@ begin
   update "better_supabase"."usage_quotas" q
   set "limit" = quota_limit, "period" = coalesce(period, 'month')
   where q."meter" = meter
-    and q."org_id" is not distinct from tenant
-    and q."plan" is not distinct from plan;
+    and (q."org_id" = tenant or (q."org_id" is null and tenant is null))
+    and (q."plan" = plan or (q."plan" is null and plan is null));
   if not found then
     insert into "better_supabase"."usage_quotas" ("org_id", "plan", "meter", "limit", "period")
     values (tenant, plan, meter, quota_limit, coalesce(period, 'month'));
@@ -4946,8 +4946,8 @@ begin
   end if;
   delete from "better_supabase"."usage_quotas" q
   where q."meter" = meter
-    and q."org_id" is not distinct from tenant
-    and q."plan" is not distinct from plan;
+    and (q."org_id" = tenant or (q."org_id" is null and tenant is null))
+    and (q."plan" = plan or (q."plan" is null and plan is null));
   return found;
 end
 $$;

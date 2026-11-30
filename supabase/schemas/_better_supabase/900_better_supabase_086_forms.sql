@@ -1,6 +1,6 @@
 -- better-supabase module: forms
 -- @bsb-block forms@2 managed
--- @bsb-hash sha256:35d0d14f3f8020ce2510e121e6a345246027b5066a3b2913bafa6d55762b8278
+-- @bsb-hash sha256:838ed2c90cee3ee010982bc5c9e2ff4247bc110308ff6fda1b8e32890d5174cd
 -- Forms with numbered versions (steps and show or skip logic), a JSON Schema 2020-12 per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -65,6 +65,7 @@ create table "better_supabase"."form_submissions" (
   constraint bsb_form_submissions_check check (("subject_type" is null) = ("subject_id" is null))
 );
 create index "form_submissions_form_idx" on "better_supabase"."form_submissions" ("form_id", "created_at" desc);
+create index "form_submissions_tenant_idx" on "better_supabase"."form_submissions" ("tenant_id", "created_at" desc);
 create index "form_submissions_version_idx" on "better_supabase"."form_submissions" ("version_id");
 create index "form_submissions_respondent_idx" on "better_supabase"."form_submissions" ("respondent_id") where "respondent_id" is not null;
 create index "form_submissions_subject_idx" on "better_supabase"."form_submissions" ("subject_type", "subject_id") where "subject_type" is not null;

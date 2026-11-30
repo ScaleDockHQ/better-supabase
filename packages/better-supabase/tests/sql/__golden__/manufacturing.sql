@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
--- @bsb-hash sha256:f859e6819458caaebbc828a65e013488187ce09bb07b5d20fd8aa087a965aad0
+-- @bsb-hash sha256:a93bcbcfbd1201b4047f268bb5a2253f5b2fd9b8274b764ac2f7810fe1ae1324
 -- Versioned bills of materials with routings on work centers, production orders numbered MO-2026-0001 that allocate and consume components and receive the output at component plus work center cost through inventory, lot genealogy and recall, and material requirements that suggest purchase and production orders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -109,6 +109,7 @@ create table "better_supabase"."bom_components" (
   foreign key ("tenant_id", "bom_id") references "better_supabase"."boms" ("tenant_id", "id") on delete cascade
 );
 create index "bom_components_parent_idx" on "better_supabase"."bom_components" ("tenant_id", "bom_id", "position");
+create index "bom_components_parent_lookup_idx" on "better_supabase"."bom_components" ("bom_id", "position");
 create index "bom_components_variant_idx" on "better_supabase"."bom_components" ("variant_id");
 create index "bom_components_operation_idx" on "better_supabase"."bom_components" ("operation_id") where "operation_id" is not null;
 alter table "better_supabase"."bom_components" enable row level security;
@@ -218,6 +219,7 @@ create table "better_supabase"."production_consumptions" (
   foreign key ("tenant_id", "order_id") references "better_supabase"."production_orders" ("tenant_id", "id") on delete cascade
 );
 create index "production_consumptions_parent_idx" on "better_supabase"."production_consumptions" ("tenant_id", "order_id", "created_at");
+create index "production_consumptions_parent_lookup_idx" on "better_supabase"."production_consumptions" ("order_id", "variant_id");
 create index "production_consumptions_variant_idx" on "better_supabase"."production_consumptions" ("variant_id");
 create index "production_consumptions_lot_idx" on "better_supabase"."production_consumptions" ("lot_id") where "lot_id" is not null;
 create index "production_consumptions_movement_idx" on "better_supabase"."production_consumptions" ("movement_id");
@@ -2583,7 +2585,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
--- @bsb-hash sha256:643c9f65c9a876571937ee2ea8d511709230de7ac824501184642eb4746e6c65
+-- @bsb-hash sha256:d6d6f3301a75755e1a3413c9585e4980d2d263f671ce4003a1ec12fe4e7334b5
 -- Versioned bills of materials with routings on work centers, production orders numbered MO-2026-0001 that allocate and consume components and receive the output at component plus work center cost through inventory, lot genealogy and recall, and material requirements that suggest purchase and production orders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2691,6 +2693,7 @@ create table "better_supabase"."bom_components" (
   foreign key ("tenant_id", "bom_id") references "better_supabase"."boms" ("tenant_id", "id") on delete cascade
 );
 create index "bom_components_parent_idx" on "better_supabase"."bom_components" ("tenant_id", "bom_id", "position");
+create index "bom_components_parent_lookup_idx" on "better_supabase"."bom_components" ("bom_id", "position");
 create index "bom_components_variant_idx" on "better_supabase"."bom_components" ("variant_id");
 create index "bom_components_operation_idx" on "better_supabase"."bom_components" ("operation_id") where "operation_id" is not null;
 alter table "better_supabase"."bom_components" enable row level security;
@@ -2800,6 +2803,7 @@ create table "better_supabase"."production_consumptions" (
   foreign key ("tenant_id", "order_id") references "better_supabase"."production_orders" ("tenant_id", "id") on delete cascade
 );
 create index "production_consumptions_parent_idx" on "better_supabase"."production_consumptions" ("tenant_id", "order_id", "created_at");
+create index "production_consumptions_parent_lookup_idx" on "better_supabase"."production_consumptions" ("order_id", "variant_id");
 create index "production_consumptions_variant_idx" on "better_supabase"."production_consumptions" ("variant_id");
 create index "production_consumptions_lot_idx" on "better_supabase"."production_consumptions" ("lot_id") where "lot_id" is not null;
 create index "production_consumptions_movement_idx" on "better_supabase"."production_consumptions" ("movement_id");
@@ -5095,7 +5099,7 @@ as $$
       jsonb_build_object('role', 'expense', 'credit', x."labor_cost"::text))
   )
   from "better_supabase"."production_orders" x
-  where x."id"::text = source_id and x."status" = 'done' and x."labor_cost" > 0
+  where x."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."production_orders")."id") and x."status" = 'done' and x."labor_cost" > 0
 $$;
 revoke execute on function "better_supabase"."accounting_production_order_lines"(text) from public, anon, authenticated;
 
@@ -5258,7 +5262,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
--- @bsb-hash sha256:964b4ea94b11ae9ccc7a074440d818ff7f686b65281bfeb3da8dd8943a1e63e2
+-- @bsb-hash sha256:a2e039e185e8b2abebb224870b184355a843ed5205cf8ca31bba00f9d142f015
 -- Versioned bills of materials with routings on work centers, production orders numbered MO-2026-0001 that allocate and consume components and receive the output at component plus work center cost through inventory, lot genealogy and recall, and material requirements that suggest purchase and production orders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5371,6 +5375,7 @@ create table "app_private"."bom_components" (
   foreign key ("tenant_id", "bom_id") references "app_private"."boms" ("tenant_id", "id") on delete cascade
 );
 create index "bom_components_parent_idx" on "app_private"."bom_components" ("tenant_id", "bom_id", "position");
+create index "bom_components_parent_lookup_idx" on "app_private"."bom_components" ("bom_id", "position");
 create index "bom_components_variant_idx" on "app_private"."bom_components" ("variant_id");
 create index "bom_components_operation_idx" on "app_private"."bom_components" ("operation_id") where "operation_id" is not null;
 alter table "app_private"."bom_components" enable row level security;
@@ -5480,6 +5485,7 @@ create table "app_private"."production_consumptions" (
   foreign key ("tenant_id", "order_id") references "app_private"."production_orders" ("tenant_id", "id") on delete cascade
 );
 create index "production_consumptions_parent_idx" on "app_private"."production_consumptions" ("tenant_id", "order_id", "created_at");
+create index "production_consumptions_parent_lookup_idx" on "app_private"."production_consumptions" ("order_id", "variant_id");
 create index "production_consumptions_variant_idx" on "app_private"."production_consumptions" ("variant_id");
 create index "production_consumptions_lot_idx" on "app_private"."production_consumptions" ("lot_id") where "lot_id" is not null;
 create index "production_consumptions_movement_idx" on "app_private"."production_consumptions" ("movement_id");
@@ -7845,7 +7851,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
--- @bsb-hash sha256:97323e3ef779eb0a66f198b2263fafcf8b2080348ff70c150e2205367ae32129
+-- @bsb-hash sha256:74383462a930a7c1da02e3b5edbb18188daee176068bae41a8d97fce7b9b2c20
 -- Versioned bills of materials with routings on work centers, production orders numbered MO-2026-0001 that allocate and consume components and receive the output at component plus work center cost through inventory, lot genealogy and recall, and material requirements that suggest purchase and production orders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7953,6 +7959,7 @@ create table "better_supabase"."bom_components" (
   foreign key ("tenant_id", "bom_id") references "better_supabase"."boms" ("tenant_id", "id") on delete cascade
 );
 create index "bom_components_parent_idx" on "better_supabase"."bom_components" ("tenant_id", "bom_id", "position");
+create index "bom_components_parent_lookup_idx" on "better_supabase"."bom_components" ("bom_id", "position");
 create index "bom_components_variant_idx" on "better_supabase"."bom_components" ("variant_id");
 create index "bom_components_operation_idx" on "better_supabase"."bom_components" ("operation_id") where "operation_id" is not null;
 alter table "better_supabase"."bom_components" enable row level security;
@@ -8062,6 +8069,7 @@ create table "better_supabase"."production_consumptions" (
   foreign key ("tenant_id", "order_id") references "better_supabase"."production_orders" ("tenant_id", "id") on delete cascade
 );
 create index "production_consumptions_parent_idx" on "better_supabase"."production_consumptions" ("tenant_id", "order_id", "created_at");
+create index "production_consumptions_parent_lookup_idx" on "better_supabase"."production_consumptions" ("order_id", "variant_id");
 create index "production_consumptions_variant_idx" on "better_supabase"."production_consumptions" ("variant_id");
 create index "production_consumptions_lot_idx" on "better_supabase"."production_consumptions" ("lot_id") where "lot_id" is not null;
 create index "production_consumptions_movement_idx" on "better_supabase"."production_consumptions" ("movement_id");
@@ -10660,7 +10668,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
--- @bsb-hash sha256:b7131503f4fe5d4d90e6dc6359cc52490f8a4148c5f64f84bdcfbaf4b6da870b
+-- @bsb-hash sha256:f9528100e769b50ac52d32fd17e93514036b80a528bd023cdb4914b4e0a380ba
 -- Versioned bills of materials with routings on work centers, production orders numbered MO-2026-0001 that allocate and consume components and receive the output at component plus work center cost through inventory, lot genealogy and recall, and material requirements that suggest purchase and production orders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10746,6 +10754,7 @@ alter table "better_supabase"."bom_components" add column if not exists "quantit
 alter table "better_supabase"."bom_components" add column if not exists "scrap_bps" integer not null default 0 constraint bsb_bom_components_scrap_bps_check check ("scrap_bps" >= 0 and "scrap_bps" <= 10000);
 alter table "better_supabase"."bom_components" add column if not exists "operation_id" uuid references "better_supabase"."bom_operations" ("id") on delete set null;
 create index if not exists "bom_components_parent_idx" on "better_supabase"."bom_components" ("tenant_id", "bom_id", "position");
+create index if not exists "bom_components_parent_lookup_idx" on "better_supabase"."bom_components" ("bom_id", "position");
 create index if not exists "bom_components_variant_idx" on "better_supabase"."bom_components" ("variant_id");
 create index if not exists "bom_components_operation_idx" on "better_supabase"."bom_components" ("operation_id") where "operation_id" is not null;
 alter table "better_supabase"."bom_components" enable row level security;
@@ -10835,6 +10844,7 @@ alter table "better_supabase"."production_consumptions" add column if not exists
 alter table "better_supabase"."production_consumptions" add column if not exists "created_by" uuid;
 alter table "better_supabase"."production_consumptions" add column if not exists "created_at" timestamptz not null default now();
 create index if not exists "production_consumptions_parent_idx" on "better_supabase"."production_consumptions" ("tenant_id", "order_id", "created_at");
+create index if not exists "production_consumptions_parent_lookup_idx" on "better_supabase"."production_consumptions" ("order_id", "variant_id");
 create index if not exists "production_consumptions_variant_idx" on "better_supabase"."production_consumptions" ("variant_id");
 create index if not exists "production_consumptions_lot_idx" on "better_supabase"."production_consumptions" ("lot_id") where "lot_id" is not null;
 create index if not exists "production_consumptions_movement_idx" on "better_supabase"."production_consumptions" ("movement_id");
@@ -13195,7 +13205,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
--- @bsb-hash sha256:3625dc812708f53a8ea139f4fbc9512c4346ebc04614e97ae0488d4705d91494
+-- @bsb-hash sha256:5da44d5a149737def8f8210c02bb7abeb5b23433e682901c327f71065bf02471
 -- Versioned bills of materials with routings on work centers, production orders numbered MO-2026-0001 that allocate and consume components and receive the output at component plus work center cost through inventory, lot genealogy and recall, and material requirements that suggest purchase and production orders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13303,6 +13313,7 @@ create table "better_supabase"."bom_components" (
   foreign key ("org_id", "bom_id") references "better_supabase"."boms" ("org_id", "id") on delete cascade
 );
 create index "bom_components_parent_idx" on "better_supabase"."bom_components" ("org_id", "bom_id", "position");
+create index "bom_components_parent_lookup_idx" on "better_supabase"."bom_components" ("bom_id", "position");
 create index "bom_components_variant_idx" on "better_supabase"."bom_components" ("variant_id");
 create index "bom_components_operation_idx" on "better_supabase"."bom_components" ("operation_id") where "operation_id" is not null;
 alter table "better_supabase"."bom_components" enable row level security;
@@ -13412,6 +13423,7 @@ create table "better_supabase"."production_consumptions" (
   foreign key ("org_id", "order_id") references "better_supabase"."production_orders" ("org_id", "id") on delete cascade
 );
 create index "production_consumptions_parent_idx" on "better_supabase"."production_consumptions" ("org_id", "order_id", "created_at");
+create index "production_consumptions_parent_lookup_idx" on "better_supabase"."production_consumptions" ("order_id", "variant_id");
 create index "production_consumptions_variant_idx" on "better_supabase"."production_consumptions" ("variant_id");
 create index "production_consumptions_lot_idx" on "better_supabase"."production_consumptions" ("lot_id") where "lot_id" is not null;
 create index "production_consumptions_movement_idx" on "better_supabase"."production_consumptions" ("movement_id");

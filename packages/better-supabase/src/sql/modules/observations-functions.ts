@@ -5,6 +5,7 @@ import {
   extraFieldsArg,
   extraFieldsJson,
   fail,
+  notDistinct,
   raise,
   SERVICE_CALLER,
   serviceGrant,
@@ -675,7 +676,7 @@ begin
     ${definitionInvalid("only a components definition has components")}
   end if;
   select * into v_old from ${definitions} x
-  where x.${d("tenant")} is not distinct from upsert_observation_definition.tenant and x.${d("key")} = upsert_observation_definition.key;
+  where ${notDistinct(`x.${d("tenant")}`, "upsert_observation_definition.tenant")} and x.${d("key")} = upsert_observation_definition.key;
   if found and v_old.${d("valueType")} <> v_type and exists (select 1 from ${observations} x where x.${o("definition")} = v_old.${d("id")}) then
     ${definitionInvalid("the value type can't change once observations use the definition")}
   end if;

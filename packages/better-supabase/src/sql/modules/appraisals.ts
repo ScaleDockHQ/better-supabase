@@ -340,6 +340,7 @@ create table if not exists ${calibrations} (
   foreign key (${c("tenant")}, ${c("appraisal")}) references ${appraisals} (${a("tenant")}, ${a("id")}) on delete cascade
 );
 create index if not exists ${name("calibrations", "parent_idx")} on ${calibrations} (${c("tenant")}, ${c("appraisal")}, ${c("calibratedAt")});
+create index if not exists ${name("calibrations", "parent_lookup_idx")} on ${calibrations} (${c("appraisal")}, ${c("calibratedAt")});
 ${lockTable(calibrations, { read: true })}
 ${readPolicy("calibrations", c("tenant"))}
 

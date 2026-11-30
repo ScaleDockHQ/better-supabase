@@ -1,6 +1,6 @@
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
--- @bsb-hash sha256:7291d2f99f55274241762d70a6faaa78a1a19637915e3ffecac0b08960eb4e27
+-- @bsb-hash sha256:62f0f1884a62d73aec6453ffd4a21f98efd6560f348b5114f402ceef1617bc99
 -- Cases per organization: nonconformities, complaints, incidents, near misses, observations, improvements, change requests and audit findings of tenant-editable kinds, numbered per kind, each kind on its own pipeline, with a root cause, containment and corrective actions as work items, an effectiveness check, public intake through forms, and a close guard that refuses to close while a blocker remains.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1031,7 +1031,7 @@ begin
   end if;
   if v_kind."requires_revisions" and exists (
     select 1 from "better_supabase"."relations" r
-    join "better_supabase"."drive_nodes" n on n."id"::text = r."target_id"
+    join "better_supabase"."drive_nodes" n on n."id" = better_supabase.try_column_type(r."target_id", (null::"better_supabase"."drive_nodes")."id")
     where r."kind" = 'affects'
       and r."source_type" = 'case'
       and r."source_id" = case_blockers_of.target."id"::text

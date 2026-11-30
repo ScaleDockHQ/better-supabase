@@ -236,6 +236,25 @@ function watchTrigger(
     return query;
   };
 
+  // Both rows carry the subject's tenant column: matching it too lets the
+  // subject table's tenant-leading index on the `via` column serve the lookup.
+  const tenantColumn =
+    subject.config.tenant === false
+      ? undefined
+      : (subject.config.tenant ?? "organization_id");
+
+  const tenantType =
+    tenantColumn === undefined
+      ? undefined
+      : columnType(`${subject.schema}.${subject.table}`, tenantColumn);
+
+  const sameTenant = (row: "old" | "new"): string =>
+    tenantColumn !== undefined &&
+    tenantType !== undefined &&
+    columnType(watched.table, tenantColumn) === tenantType
+      ? ` and s.${sqlIdent(tenantColumn)} = ${row}.${sqlIdent(tenantColumn)}`
+      : "";
+
   const refresh = (row: "old" | "new"): string => {
     if (watched.via === undefined && hops.length === 0) {
       return `perform ${enqueue}(${sqlString(subject.type)}, ${row}.${key}::text);`;
@@ -253,7 +272,7 @@ function watchTrigger(
               `${subject.type} watch ${watched.table}.${watched.key}`,
               subject,
               notes,
-            )}`
+            )}${sameTenant(row)}`
           : `select s.${subject.id}::text from ${subject.qualified} s where ${typedIn(
               `s.${sqlIdent(watched.via)}`,
               columnType(`${subject.schema}.${subject.table}`, watched.via),

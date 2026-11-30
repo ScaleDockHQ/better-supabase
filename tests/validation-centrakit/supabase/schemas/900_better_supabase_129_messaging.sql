@@ -1,6 +1,6 @@
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:dd93e1a804382146bf8ebec20616e91316a53a345a12d3ae517188b642a7c44e
+-- @bsb-hash sha256:e35bffbd1189999181dbde3be1400c5552124408497ecd37c38aaf14ef09599e
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -28,6 +28,7 @@ create table "better_supabase"."conversations" (
   constraint bsb_conversations_check1 check ("access" <> 'subject' or "subject_type" is not null)
 );
 create unique index messaging_conversations_subject_idx on "better_supabase"."conversations" ("tenant_id", "subject_type", "subject_id") where "kind" = 'subject';
+create index messaging_conversations_subject_lookup_idx on "better_supabase"."conversations" ("subject_type", "subject_id") where "kind" = 'subject';
 create unique index messaging_conversations_member_key_idx on "better_supabase"."conversations" ("tenant_id", "kind", "member_key") where "member_key" is not null;
 create index messaging_conversations_list_idx on "better_supabase"."conversations" ("tenant_id", "last_message_at" desc nulls last, "id");
 alter table "better_supabase"."conversations" enable row level security;
@@ -1569,7 +1570,7 @@ begin
         and ((a."subject_type" = v_conv."subject_type" and a."subject_id" = v_conv."subject_id")
           or (a."subject_type" = 'message' and exists (
             select 1 from "better_supabase"."messages" m
-            where m."id"::text = a."subject_id" and m."conversation_id" = v_conv."id")))
+            where m."id" = better_supabase.try_column_type(a."subject_id", (null::"better_supabase"."messages")."id") and m."conversation_id" = v_conv."id")))
     ) then
       raise exception 'anchor the message to a file on this record or in this conversation' using errcode = '22023', hint = 'MESSAGING_ANCHOR_INVALID';
     end if;

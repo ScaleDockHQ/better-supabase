@@ -429,6 +429,8 @@ function build(ctx: BlockSqlContext): string {
 );
 create index if not exists ${ctx.naming.rename("relations_target_idx")} on ${relations} (${tenant}, ${targetType}, ${targetId}, ${kind});
 create index if not exists ${ctx.naming.rename("relations_source_idx")} on ${relations} (${tenant}, ${sourceType}, ${sourceId}, ${kind});
+create index if not exists ${ctx.naming.rename("relations_source_lookup_idx")} on ${relations} (${sourceType}, ${sourceId}, ${kind});
+create index if not exists ${ctx.naming.rename("relations_target_lookup_idx")} on ${relations} (${targetType}, ${targetId}, ${kind});
 ${lockTable(relations, { read: true })}
 `
     : "";

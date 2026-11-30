@@ -1,6 +1,6 @@
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:2594fec88c0bad48f7de2f2fec83ecd0cd9fe353d7eb8ac34df777a83b6a63df
+-- @bsb-hash sha256:d971310ea79905eacb28a44ed9cba3a068438c4b5e63e55c489709592b2044a0
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1386,7 +1386,7 @@ as $$
       || jsonb_build_array(jsonb_build_object('role', 'payable', 'credit', (select coalesce(sum(y."amount"), 0) from "better_supabase"."expense_lines" y where y."report_id" = v."id")::text, 'partyId', v."user_id"::text))
   )
   from "better_supabase"."expense_reports" v
-  where v."id"::text = source_id and v."cancelled_at" is null and v."approved_at" is not null
+  where v."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."expense_reports")."id") and v."cancelled_at" is null and v."approved_at" is not null
 $$;
 revoke execute on function "better_supabase"."accounting_expense_report_lines"(text) from public, anon, authenticated;
 
@@ -1410,7 +1410,7 @@ as $$
       jsonb_build_object('role', 'bank', 'credit', (select coalesce(sum(y."amount"), 0) from "better_supabase"."expense_lines" y where y."report_id" = v."id")::text))
   )
   from "better_supabase"."expense_reports" v
-  where v."id"::text = source_id and v."cancelled_at" is null and v."reimbursed_at" is not null
+  where v."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."expense_reports")."id") and v."cancelled_at" is null and v."reimbursed_at" is not null
 $$;
 revoke execute on function "better_supabase"."accounting_expense_reimbursement_lines"(text) from public, anon, authenticated;
 

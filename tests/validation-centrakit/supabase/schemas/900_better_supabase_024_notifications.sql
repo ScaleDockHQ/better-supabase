@@ -1,6 +1,6 @@
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:d99680b83d8a822499b9623b0d1fef76cde00224d12466e08c925b601f84ca26
+-- @bsb-hash sha256:9b037149f68c7df415f2b5b175aba674b1346b74fbfe6e588d41aed405aa0df9
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -309,7 +309,7 @@ begin
     if coalesce((notification ->> 'watchers')::boolean, true) then
       v_recipients := v_recipients || array(
         select s."user_id" from "centrakit"."notification_subscriptions" s
-        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and s."organization_id" is not distinct from v_tenant
+        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and (s."organization_id" = v_tenant or (s."organization_id" is null and v_tenant is null))
           and (s."level" = 'all' or (v_activity = 'participating' and s."level" = 'participating'))
       );
     end if;
@@ -317,7 +317,7 @@ begin
       select x from unnest(v_recipients) x
       where not exists (
         select 1 from "centrakit"."notification_subscriptions" s
-        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and s."organization_id" is not distinct from v_tenant
+        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and (s."organization_id" = v_tenant or (s."organization_id" is null and v_tenant is null))
           and s."level" = 'ignore' and s."user_id" = x
       )
     );

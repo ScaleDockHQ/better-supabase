@@ -78,7 +78,7 @@ describe("subjects module", () => {
       `when 'read' then coalesce(better_supabase.can_user(can_subject_for.member, 'tenant', s."organization_id", 'tasks.read'), false)`,
     );
     expect(sql).toMatch(
-      /when 'note' then\s+return exists \(\s+select 1 from "public"."notes" s\s+where s."id"::text = can_subject_for.subject_id\s+and false/,
+      /when 'note' then\s+return exists \(\s+select 1 from "public"."notes" s\s+where s."id" = better_supabase\.try_column_type\(can_subject_for\.subject_id, \(null::"public"\."notes"\)\."id"\)\s+and false/,
     );
     expect(sql).toContain(
       `grant execute on function "better_supabase"."can_subject_for"(uuid, text, text, text) to service_role;`,
@@ -95,10 +95,10 @@ describe("subjects module", () => {
       .join("\n");
 
     expect(sql).toContain(
-      `where s."id"::text = subject_title.subject_id and s."trashed_at" is null);`,
+      `where s."id" = better_supabase.try_column_type(subject_title.subject_id, (null::"public"."docs")."id") and s."trashed_at" is null);`,
     );
     expect(sql).toContain(
-      `where s."id"::text = can_subject.subject_id and s."trashed_at" is null`,
+      `where s."id" = better_supabase.try_column_type(can_subject.subject_id, (null::"public"."docs")."id") and s."trashed_at" is null`,
     );
   });
 

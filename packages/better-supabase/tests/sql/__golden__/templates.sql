@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:60d2c08bbf03ceeda0132b3159fac27bb16c70b789ebbdd1199801d39325f544
+-- @bsb-hash sha256:df3d5238801ade6b18de6854f2fe0dc91f21fdb3135c286db998bc6fce37b339
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -932,7 +932,7 @@ begin
   end if;
   if set_default_template.on_default then
     update "better_supabase"."templates" x set "is_default" = false, "updated_at" = now()
-    where x."tenant_id" is not distinct from v_row."tenant_id"
+    where (x."tenant_id" = v_row."tenant_id" or (x."tenant_id" is null and v_row."tenant_id" is null))
       and x."type" = v_row."type" and x."language" = v_row."language"
       and x."is_default" and x."id" <> v_row."id";
   end if;
@@ -1373,7 +1373,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:45c672638337e0dae27354fce156a2a1dfef6dd1f22d55202b9d5951cfa40f8c
+-- @bsb-hash sha256:6405a0d77dc345e193a49990aaa4dd87445b54229191cd80a97bcbd47a6daee7
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2370,7 +2370,7 @@ begin
   end if;
   if set_default_template.on_default then
     update "better_supabase"."templates" x set "is_default" = false, "updated_at" = now()
-    where x."tenant_id" is not distinct from v_row."tenant_id"
+    where (x."tenant_id" = v_row."tenant_id" or (x."tenant_id" is null and v_row."tenant_id" is null))
       and x."type" = v_row."type" and x."language" = v_row."language"
       and x."is_default" and x."id" <> v_row."id";
   end if;
@@ -3323,7 +3323,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:aaa647d127d6746da0fc023bc564ed7970adbf1a3b9d57d137750283a430281d
+-- @bsb-hash sha256:5e4b0c84f7644988fc93377b3336b359f6dce7e94cf99c74bec3ef881470930a
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4259,7 +4259,7 @@ begin
   end if;
   if set_default_template.on_default then
     update "app_private"."templates" x set "is_default" = false, "updated_at" = now()
-    where x."tenant_id" is not distinct from v_row."tenant_id"
+    where (x."tenant_id" = v_row."tenant_id" or (x."tenant_id" is null and v_row."tenant_id" is null))
       and x."type" = v_row."type" and x."language" = v_row."language"
       and x."is_default" and x."id" <> v_row."id";
   end if;
@@ -4700,7 +4700,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:d54300e134219dfa852cdf41bdf482ef3e1ca7b1599e4a57e8b99e43fd25e901
+-- @bsb-hash sha256:919bc7e7af32498368a3217fd9dd8e10883eb7367e2022fa1229ec1312423d64
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5631,7 +5631,7 @@ begin
   end if;
   if set_default_template.on_default then
     update "better_supabase"."templates" x set "is_default" = false, "updated_at" = now()
-    where x."tenant_id" is not distinct from v_row."tenant_id"
+    where (x."tenant_id" = v_row."tenant_id" or (x."tenant_id" is null and v_row."tenant_id" is null))
       and x."type" = v_row."type" and x."language" = v_row."language"
       and x."is_default" and x."id" <> v_row."id";
   end if;
@@ -6236,7 +6236,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:98ceb843748d558efed0d4feb5d47be825f0f92a3a5ee795a26b704449067120
+-- @bsb-hash sha256:6a4f844bba26a7abb92958013adaf4046a88de54abd06ba8d1de265cbb3bae8b
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7159,7 +7159,7 @@ begin
   end if;
   if set_default_template.on_default then
     update "better_supabase"."templates" x set "is_default" = false, "updated_at" = now()
-    where x."tenant_id" is not distinct from v_row."tenant_id"
+    where (x."tenant_id" = v_row."tenant_id" or (x."tenant_id" is null and v_row."tenant_id" is null))
       and x."type" = v_row."type" and x."language" = v_row."language"
       and x."is_default" and x."id" <> v_row."id";
   end if;
@@ -7600,7 +7600,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:7454a85abe52697bfa2ccd3b661c38cb4f4030e3b213a3e463d45c4716ffb7e9
+-- @bsb-hash sha256:688f83666c9d9544fd52f9ba3937dd79c5cc55ed1fc04d6d72f6fa7c9c6896af
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8531,7 +8531,7 @@ begin
   end if;
   if set_default_template.on_default then
     update "better_supabase"."templates" x set "is_default" = false, "updated_at" = now()
-    where x."org_id" is not distinct from v_row."org_id"
+    where (x."org_id" = v_row."org_id" or (x."org_id" is null and v_row."org_id" is null))
       and x."type" = v_row."type" and x."language" = v_row."language"
       and x."is_default" and x."id" <> v_row."id";
   end if;

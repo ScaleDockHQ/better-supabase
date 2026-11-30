@@ -9,7 +9,13 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
-import { fail, SERVICE_CALLER, serviceGrant, userGrant } from "../shared.ts";
+import {
+  fail,
+  notDistinct,
+  SERVICE_CALLER,
+  serviceGrant,
+  userGrant,
+} from "../shared.ts";
 import { subjectTenant } from "../subject-check-sql.ts";
 import { consentsSql, LEGAL_BASES, PURPOSE_KEY } from "./consents-sql.ts";
 
@@ -122,7 +128,7 @@ begin
     ${invalid("valid_months is between 1 and 1200")}
   end if;
   select * into v_row from ${purposes} x
-  where x.${p("tenant")} is not distinct from upsert_consent_purpose.tenant
+  where ${notDistinct(`x.${p("tenant")}`, "upsert_consent_purpose.tenant")}
     and x.${p("key")} = v_key and x.${p("version")} = v_version
   for update;
   if found then

@@ -332,7 +332,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x.${c("updatedAt")} from ${q.codes} x where x.${c("id")}::text = tax_code_updated_at.subject_id
+  select x.${c("updatedAt")} from ${q.codes} x where x.${c("id")} = better_supabase.try_column_type(tax_code_updated_at.subject_id, (null::${q.codes}).${c("id")})
 $$;
 ${serviceGrant(`${fn("tax_code_updated_at")}(text)`)}
 

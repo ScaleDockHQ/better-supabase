@@ -1,6 +1,6 @@
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:3d036c54e09d0dbd4dffa6d297cf50d6795e12747e7ad20524ee0eaaaeec55fa
+-- @bsb-hash sha256:fd6412b3583e0f1ac03d707e7f8bb36143cc58d67443bc27a2e9584b0ab20001
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -163,6 +163,7 @@ create table "better_supabase"."bank_matches" (
   foreign key ("tenant_id", "transaction_id") references "better_supabase"."bank_transactions" ("tenant_id", "id") on delete cascade
 );
 create index "bank_matches_parent_idx" on "better_supabase"."bank_matches" ("tenant_id", "transaction_id");
+create index "bank_matches_transaction_idx" on "better_supabase"."bank_matches" ("transaction_id");
 create index "bank_matches_target_idx" on "better_supabase"."bank_matches" ("target_type", "target_id");
 alter table "better_supabase"."bank_matches" enable row level security;
 revoke all on "better_supabase"."bank_matches" from public, anon, authenticated;
@@ -229,6 +230,7 @@ create table "better_supabase"."payment_batch_items" (
   foreign key ("tenant_id", "batch_id") references "better_supabase"."payment_batches" ("tenant_id", "id") on delete cascade
 );
 create index "payment_batch_items_parent_idx" on "better_supabase"."payment_batch_items" ("tenant_id", "batch_id");
+create index "payment_batch_items_batch_idx" on "better_supabase"."payment_batch_items" ("batch_id", "status");
 -- A bill sits in at most one live batch.
 create index "payment_batch_items_invoice_idx" on "better_supabase"."payment_batch_items" ("invoice_id");
 create unique index "payment_batch_items_invoice_key" on "better_supabase"."payment_batch_items" ("invoice_id") where "status" in ('open', 'posted');
@@ -2254,7 +2256,7 @@ as $$
   join "better_supabase"."bank_accounts" z on z."id" = x."account_id"
   join "better_supabase"."bank_rules" y on y."id" = x."rule_id"
   left join "better_supabase"."accounting_journals" w on w."id" = z."journal_id"
-  where x."id"::text = source_id and x."status" = 'matched' and y."account_id" is not null
+  where x."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."bank_transactions")."id") and x."status" = 'matched' and y."account_id" is not null
 $$;
 revoke execute on function "better_supabase"."accounting_bank_transaction_lines"(text) from public, anon, authenticated;
 

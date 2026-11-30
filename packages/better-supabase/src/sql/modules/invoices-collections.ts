@@ -802,7 +802,7 @@ export function partyPaymentSource(
     join ${ledger.table("accounts")} a on a.${la("id")} = e.${le("account")}
     where e.${le("transaction")} = y.${tx("id")} and a.${la("code")} = ${cashCode(`(y.${tx("metadata")} ->> 'currency')`)}
   ) p
-  where y.${tx("id")}::text = source_id and y.${tx("referenceType")} = 'invoices'
+  where y.${tx("id")} = better_supabase.try_column_type(source_id, (null::${ledger.table("transactions")}).${tx("id")}) and y.${tx("referenceType")} = 'invoices'
     and y.${tx("metadata")} ? 'partyId' and not y.${tx("metadata")} ? 'invoiceId' and p.amount <> 0`,
     },
   ];

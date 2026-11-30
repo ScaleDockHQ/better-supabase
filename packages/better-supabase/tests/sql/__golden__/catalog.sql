@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:2d52e465a9cd0a2798245115772823ba2649500f73e26d69b0ece38118e1b8da
+-- @bsb-hash sha256:ae6151d88f831540dadc2c06e566380d5b047248c46c65faedcdf7502e6aa365
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1055,7 +1055,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."products" x where x."id"::text = product_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."products" x where x."id" = better_supabase.try_column_type(product_updated_at.subject_id, (null::"better_supabase"."products")."id")
 $$;
 revoke execute on function "better_supabase"."product_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."product_updated_at"(text) to service_role;
@@ -4001,7 +4001,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:410703fa389b44320aa1e5989e4427ae1cdfb50bcc5bccf431e93bac8ea0707d
+-- @bsb-hash sha256:cc8dcf070a80a28c0ecee14e32f47794705655c057cbb79a8727d5acde985e34
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5083,7 +5083,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."products" x where x."id"::text = product_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."products" x where x."id" = better_supabase.try_column_type(product_updated_at.subject_id, (null::"better_supabase"."products")."id")
 $$;
 revoke execute on function "better_supabase"."product_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."product_updated_at"(text) to service_role;
@@ -8243,7 +8243,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:de01b2de3f4248cab7852d71e5b263ec338a9e863c4865f98657c12dc6ef7b89
+-- @bsb-hash sha256:a3fd2478d81d788d713d6dc0b08cc599a10eddda3b9915124cc18e9c6e46f5c7
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9302,7 +9302,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "app_private"."products" x where x."id"::text = product_updated_at.subject_id
+  select x."updated_at" from "app_private"."products" x where x."id" = better_supabase.try_column_type(product_updated_at.subject_id, (null::"app_private"."products")."id")
 $$;
 revoke execute on function "app_private"."product_updated_at"(text) from public, anon, authenticated;
 grant execute on function "app_private"."product_updated_at"(text) to service_role;
@@ -12248,7 +12248,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:8611ec1172fa28f74c4a56045ce7a8c9a319bb08a56a6a1c2d894e17a7244944
+-- @bsb-hash sha256:c1f287a792271e109586f785ad9585231ed792cf60fa68c23a3d257dde0b123b
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13302,7 +13302,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."products" x where x."id"::text = product_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."products" x where x."id" = better_supabase.try_column_type(product_updated_at.subject_id, (null::"better_supabase"."products")."id")
 $$;
 revoke execute on function "better_supabase"."product_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."product_updated_at"(text) to service_role;
@@ -16975,7 +16975,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:b266db952025c8c668b6257e5bfe3e6fc1ddb6f2b5aa12cdc7fb673126725adb
+-- @bsb-hash sha256:a1b3b90fa0b97bd19f4f7f7eff01edbc77f766f640b7575e61eeb3ea408be227
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17993,7 +17993,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."products" x where x."id"::text = product_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."products" x where x."id" = better_supabase.try_column_type(product_updated_at.subject_id, (null::"better_supabase"."products")."id")
 $$;
 revoke execute on function "better_supabase"."product_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."product_updated_at"(text) to service_role;
@@ -20939,7 +20939,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:0757367bfc66950a273967b8877d1595e323998bde7ee4784a7f1a9be29b4033
+-- @bsb-hash sha256:73069195d342668deeb5f402126baf3fe05061cb8d0c30b260b26e5b15daee51
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -21993,7 +21993,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."products" x where x."id"::text = product_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."products" x where x."id" = better_supabase.try_column_type(product_updated_at.subject_id, (null::"better_supabase"."products")."id")
 $$;
 revoke execute on function "better_supabase"."product_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."product_updated_at"(text) to service_role;

@@ -1,6 +1,6 @@
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:22be7447d50d78556137d61400cc4c7bf7f8c52d4369d49ab2555e241621c242
+-- @bsb-hash sha256:aef4729556a9268cea7d4a09df196ca08e73267bb71822851565d93151d695a8
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -237,6 +237,7 @@ create table "better_supabase"."funding_deliveries" (
   foreign key ("tenant_id", "award_id") references "better_supabase"."funding_awards" ("tenant_id", "id") on delete cascade
 );
 create index "funding_deliveries_award_idx" on "better_supabase"."funding_deliveries" ("tenant_id", "award_id", "delivered_on");
+create index "funding_deliveries_award_lookup_idx" on "better_supabase"."funding_deliveries" ("award_id", "delivered_on");
 create index "funding_deliveries_status_idx" on "better_supabase"."funding_deliveries" ("tenant_id", "status", "delivered_on");
 create index "funding_deliveries_claim_line_idx" on "better_supabase"."funding_deliveries" ("claim_line_id");
 create unique index "funding_deliveries_source_idx" on "better_supabase"."funding_deliveries" ("tenant_id", "source_type", "source_id") where "source_id" is not null;
@@ -745,13 +746,13 @@ begin
   end if;
   if v_source = 'time_entry' and not exists (
     select 1 from "better_supabase"."time_entries" x
-    where x."id"::text = v_source_id and x."tenant_id" = v_award."tenant_id"
+    where x."id" = better_supabase.try_column_type(v_source_id, (null::"better_supabase"."time_entries")."id") and x."tenant_id" = v_award."tenant_id"
   ) then
     raise exception 'the time entry isn''t in this organization' using errcode = '22023', hint = 'FUNDING_INVALID';
   end if;
   if v_source = 'booking' and not exists (
     select 1 from "better_supabase"."bookings" x
-    where x."id"::text = v_source_id and x."tenant_id" = v_award."tenant_id"
+    where x."id" = better_supabase.try_column_type(v_source_id, (null::"better_supabase"."bookings")."id") and x."tenant_id" = v_award."tenant_id"
   ) then
     raise exception 'the booking isn''t in this organization' using errcode = '22023', hint = 'FUNDING_INVALID';
   end if;

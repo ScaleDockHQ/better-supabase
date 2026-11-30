@@ -1323,6 +1323,16 @@ export const fail = (
 export const conflict = (code: string, message: string): string =>
   raise(message, "PT409", code);
 
+/**
+ * `column is not distinct from value` written so an index on `column` can serve
+ * it: Postgres never uses an index for `is not distinct from`, so a filter on a
+ * nullable tenant column that way reads the whole table. Use it in `where` and
+ * `on` only. As a boolean expression it yields null where `is not distinct
+ * from` yields false, which `where` treats the same.
+ */
+export const notDistinct = (column: string, value: string): string =>
+  `(${column} = ${value} or (${column} is null and ${value} is null))`;
+
 /** The hex SHA-256 of a `text` expression, as tokens and codes are stored. */
 export const sha256HexSql = (value: string): string =>
   `encode(extensions.digest(${value}, 'sha256'), 'hex')`;

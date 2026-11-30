@@ -265,7 +265,7 @@ function childrenCase(list: readonly Trashable[], cascade: string): string {
 
         return `      for v_child in
         select c.${sqlIdent(target.subject.id ?? "id")}::text from ${qualifiedTable(target.subject.table)} c
-        where c.${sqlIdent(child.column)}::text = trash_cascade.subject_id
+        where c.${sqlIdent(child.column)} = better_supabase.try_column_type(trash_cascade.subject_id, (null::${qualifiedTable(target.subject.table)}).${sqlIdent(child.column)})
           and c.${tenantColumn(target.subject)} = trash_cascade.tenant
           and c.${sqlIdent(target.deletedAt)} is null
       loop

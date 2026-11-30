@@ -196,7 +196,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x.${p("updatedAt")} from ${products} x where x.${p("id")}::text = product_updated_at.subject_id
+  select x.${p("updatedAt")} from ${products} x where x.${p("id")} = better_supabase.try_column_type(product_updated_at.subject_id, (null::${products}).${p("id")})
 $$;
 ${serviceGrant(`${fn("product_updated_at")}(text)`)}
 ${categoryTarget(ctx)}

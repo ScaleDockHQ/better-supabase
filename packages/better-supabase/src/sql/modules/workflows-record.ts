@@ -4,6 +4,7 @@ import { sqlString } from "../../core/template.ts";
 import {
   extraFieldsArg,
   fail,
+  notDistinct,
   serviceGrant,
   writeExtraColumns,
 } from "../shared.ts";
@@ -173,7 +174,7 @@ begin${
   if idempotency_key is not null then
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('workflow_run_key'), pg_catalog.hashtext(coalesce(tenant::text, '') || ':' || idempotency_key));
     select x.${cr("id")} into v_id from ${r} x
-    where x.${cr("tenant")} is not distinct from tenant
+    where ${notDistinct(`x.${cr("tenant")}`, "tenant")}
       and x.${cr("idempotencyKey")} = idempotency_key
       and not (x.${cr("engine")} = engine and x.${cr("externalId")} = external_id);
     if found then

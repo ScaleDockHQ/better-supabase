@@ -720,7 +720,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_032_guests.sql
 -- better-supabase module: guests
 -- @bsb-block guests@1 managed
--- @bsb-hash sha256:7785301c2eea27214d7178cc9179e572b8edda45dc7ed7f391fc717008f245dc
+-- @bsb-hash sha256:af7baac443cf13273a4146ea4e9b91911c82ee9a3d04788cf8b6c099ddc60aa0
 -- People outside the organization (clients, contractors) invited by email who read, comment on and upload to the records they are granted, and see the invoices and bookings of the party they act for. Never members, never through an authorization library.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1058,8 +1058,8 @@ begin
     raise exception 'expires_at must be in the future' using errcode = '22023', hint = 'GUEST_EXPIRES_IN_PAST';
   end if;
   if (case grant_guest_access.subject_type
-      when 'invoice' then (select s."tenant_id"::text from "better_supabase"."invoices" s where s."id"::text = grant_guest_access.subject_id)
-      when 'booking' then (select s."tenant_id"::text from "better_supabase"."bookings" s where s."id"::text = grant_guest_access.subject_id)
+      when 'invoice' then (select s."tenant_id"::text from "better_supabase"."invoices" s where s."id" = better_supabase.try_column_type(grant_guest_access.subject_id, (null::"better_supabase"."invoices")."id"))
+      when 'booking' then (select s."tenant_id"::text from "better_supabase"."bookings" s where s."id" = better_supabase.try_column_type(grant_guest_access.subject_id, (null::"better_supabase"."bookings")."id"))
       else null::text
     end) is distinct from v_guest."tenant_id"::text then
     raise exception 'the record does not exist in this organization' using errcode = 'P0002', hint = 'GUEST_SUBJECT_NOT_FOUND';
@@ -1400,8 +1400,8 @@ as $$
 #variable_conflict use_column
 declare
   v_tenant text := (case list_guest_grants.subject_type
-      when 'invoice' then (select s."tenant_id"::text from "better_supabase"."invoices" s where s."id"::text = list_guest_grants.subject_id)
-      when 'booking' then (select s."tenant_id"::text from "better_supabase"."bookings" s where s."id"::text = list_guest_grants.subject_id)
+      when 'invoice' then (select s."tenant_id"::text from "better_supabase"."invoices" s where s."id" = better_supabase.try_column_type(list_guest_grants.subject_id, (null::"better_supabase"."invoices")."id"))
+      when 'booking' then (select s."tenant_id"::text from "better_supabase"."bookings" s where s."id" = better_supabase.try_column_type(list_guest_grants.subject_id, (null::"better_supabase"."bookings")."id"))
       else null::text
     end);
 begin

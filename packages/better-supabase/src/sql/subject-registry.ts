@@ -539,14 +539,18 @@ export function subjectColumns(
   return columns;
 }
 
-/** `s.<id> = <value>` on the id column's own type when the registry gives it. */
+/**
+ * `s.<id> = <value>` on the id column's own type: the registry's `idType`, or
+ * the column's type read from the table, so an index on the id column serves
+ * the match. Text that is not a valid id matches no row.
+ */
 export function registeredIdMatches(
   subject: RegisteredSubject,
   value: string,
   alias = "s",
 ): string {
   return subject.config.idType === undefined
-    ? `${alias}.${subject.id}::text = ${value}`
+    ? `${alias}.${subject.id} = better_supabase.try_column_type(${value}, (null::${subject.qualified}).${subject.id})`
     : `${alias}.${subject.id} = (${value})::${subject.config.idType}`;
 }
 

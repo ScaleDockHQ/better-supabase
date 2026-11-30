@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:8197dd008ea98f9487e536b5d5c01540ff3056bfa68de9034cfe7fe8c4cb7463
+-- @bsb-hash sha256:2448279d6c89182e2b6d83b5104409941733a53e5d06f1687b54d21ae7e8bcca
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -424,7 +424,7 @@ begin
     raise exception 'only a components definition has components' using errcode = '22023', hint = 'OBSERVATION_DEFINITION_INVALID';
   end if;
   select * into v_old from "better_supabase"."observation_definitions" x
-  where x."tenant_id" is not distinct from upsert_observation_definition.tenant and x."key" = upsert_observation_definition.key;
+  where (x."tenant_id" = upsert_observation_definition.tenant or (x."tenant_id" is null and upsert_observation_definition.tenant is null)) and x."key" = upsert_observation_definition.key;
   if found and v_old."value_type" <> v_type and exists (select 1 from "better_supabase"."observations" x where x."definition_id" = v_old."id") then
     raise exception 'the value type can''t change once observations use the definition' using errcode = '22023', hint = 'OBSERVATION_DEFINITION_INVALID';
   end if;
@@ -1567,7 +1567,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:0035752094a05dcc56e7f567e94a12140625c048eab4c85c82132a359fafda7d
+-- @bsb-hash sha256:9866d2cfc8894ba13eef983857cb6c12e7d96c4973dfc779277272c7bd4094a1
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2027,7 +2027,7 @@ begin
     raise exception 'only a components definition has components' using errcode = '22023', hint = 'OBSERVATION_DEFINITION_INVALID';
   end if;
   select * into v_old from "better_supabase"."observation_definitions" x
-  where x."tenant_id" is not distinct from upsert_observation_definition.tenant and x."key" = upsert_observation_definition.key;
+  where (x."tenant_id" = upsert_observation_definition.tenant or (x."tenant_id" is null and upsert_observation_definition.tenant is null)) and x."key" = upsert_observation_definition.key;
   if found and v_old."value_type" <> v_type and exists (select 1 from "better_supabase"."observations" x where x."definition_id" = v_old."id") then
     raise exception 'the value type can''t change once observations use the definition' using errcode = '22023', hint = 'OBSERVATION_DEFINITION_INVALID';
   end if;
@@ -3361,7 +3361,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:532c27e9d089f8b6837bfd1aa7bb6de5901926efc05341a057e57faa1684cf4b
+-- @bsb-hash sha256:4edbeffab31ad42034feefd6a87d86d205ccd7011467b486c3ea9d9bb9b99880
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3789,7 +3789,7 @@ begin
     raise exception 'only a components definition has components' using errcode = '22023', hint = 'OBSERVATION_DEFINITION_INVALID';
   end if;
   select * into v_old from "app_private"."observation_definitions" x
-  where x."tenant_id" is not distinct from upsert_observation_definition.tenant and x."key" = upsert_observation_definition.key;
+  where (x."tenant_id" = upsert_observation_definition.tenant or (x."tenant_id" is null and upsert_observation_definition.tenant is null)) and x."key" = upsert_observation_definition.key;
   if found and v_old."value_type" <> v_type and exists (select 1 from "app_private"."observations" x where x."definition_id" = v_old."id") then
     raise exception 'the value type can''t change once observations use the definition' using errcode = '22023', hint = 'OBSERVATION_DEFINITION_INVALID';
   end if;
@@ -4932,7 +4932,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:a13f89f218e217f7bea51f8b79d23eb21d0e38f4ade2c22964b7de6abb34735e
+-- @bsb-hash sha256:7a37c6b2b7c7acf9900499ed8f822267aaf77d2bb6bbba015e6a54054d937e89
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5355,7 +5355,7 @@ begin
     raise exception 'only a components definition has components' using errcode = '22023', hint = 'OBSERVATION_DEFINITION_INVALID';
   end if;
   select * into v_old from "better_supabase"."observation_definitions" x
-  where x."tenant_id" is not distinct from upsert_observation_definition.tenant and x."key" = upsert_observation_definition.key;
+  where (x."tenant_id" = upsert_observation_definition.tenant or (x."tenant_id" is null and upsert_observation_definition.tenant is null)) and x."key" = upsert_observation_definition.key;
   if found and v_old."value_type" <> v_type and exists (select 1 from "better_supabase"."observations" x where x."definition_id" = v_old."id") then
     raise exception 'the value type can''t change once observations use the definition' using errcode = '22023', hint = 'OBSERVATION_DEFINITION_INVALID';
   end if;
@@ -6654,7 +6654,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:8fd414f9146287d400f97ff4384a445cabdc6880801bf49a8491775de74b8738
+-- @bsb-hash sha256:cbb669a5847f88ba5cb1453db58567ba16021511ade560d69ff0f0f705318ff0
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7058,7 +7058,7 @@ begin
     raise exception 'only a components definition has components' using errcode = '22023', hint = 'OBSERVATION_DEFINITION_INVALID';
   end if;
   select * into v_old from "better_supabase"."observation_definitions" x
-  where x."tenant_id" is not distinct from upsert_observation_definition.tenant and x."key" = upsert_observation_definition.key;
+  where (x."tenant_id" = upsert_observation_definition.tenant or (x."tenant_id" is null and upsert_observation_definition.tenant is null)) and x."key" = upsert_observation_definition.key;
   if found and v_old."value_type" <> v_type and exists (select 1 from "better_supabase"."observations" x where x."definition_id" = v_old."id") then
     raise exception 'the value type can''t change once observations use the definition' using errcode = '22023', hint = 'OBSERVATION_DEFINITION_INVALID';
   end if;
@@ -8201,7 +8201,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_149_observations.sql
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:ccbb58991d5ccb579a5af7202691de423c98471fa807d176db0cc78202947169
+-- @bsb-hash sha256:59df193531784e777f4f16c2a0b6a0492be592bbe7f5841b5791eda2f8f3dcae
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8624,7 +8624,7 @@ begin
     raise exception 'only a components definition has components' using errcode = '22023', hint = 'OBSERVATION_DEFINITION_INVALID';
   end if;
   select * into v_old from "better_supabase"."observation_definitions" x
-  where x."org_id" is not distinct from upsert_observation_definition.tenant and x."key" = upsert_observation_definition.key;
+  where (x."org_id" = upsert_observation_definition.tenant or (x."org_id" is null and upsert_observation_definition.tenant is null)) and x."key" = upsert_observation_definition.key;
   if found and v_old."value_type" <> v_type and exists (select 1 from "better_supabase"."observations" x where x."definition_id" = v_old."id") then
     raise exception 'the value type can''t change once observations use the definition' using errcode = '22023', hint = 'OBSERVATION_DEFINITION_INVALID';
   end if;

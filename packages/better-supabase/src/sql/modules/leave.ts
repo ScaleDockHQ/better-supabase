@@ -218,7 +218,7 @@ function build(ctx: BlockSqlContext): string {
       ${settingsLine === "" ? "" : `${settingsLine},\n      `}${ty("archivedAt")} = null, ${ty("updatedAt")} = now()
   returning * into v_row;`
     : `  select * into v_row from ${types} x
-    where x.${ty("tenant")} = upsert_leave_type.tenant and x.${ty("id")}::text = upsert_leave_type.key
+    where x.${ty("tenant")} = upsert_leave_type.tenant and x.${ty("id")} = better_supabase.try_column_type(upsert_leave_type.key, (null::${types}).${ty("id")})
     for update;
   if found then
     update ${types} x
@@ -989,10 +989,10 @@ ${userGrant(`${fn("split_leave_request")}(uuid, date, date)`)}
       filterAny("typeId", `x.${q("type")}::text`),
       `(v_from is null or x.${q("endsOn")} >= v_from)`,
       `(v_to is null or x.${q("startsOn")} <= v_to)`,
-      `(v_search is null${ctx.has("requests", "note") ? ` or (x.${q("note")} ilike v_search and ${noteReader("x")})` : ""} or exists (select 1 from ${types} st where st.${ty("id")}::text = x.${q("type")}::text and st.${ty("name")} ilike v_search))`,
+      `(v_search is null${ctx.has("requests", "note") ? ` or (x.${q("note")} ilike v_search and ${noteReader("x")})` : ""} or exists (select 1 from ${types} st where st.${ty("id")} = better_supabase.try_column_type(x.${q("type")}::text, (null::${types}).${ty("id")}) and st.${ty("name")} ilike v_search))`,
       ...(leaveConfidential(ctx)
         ? [
-            `(v_confidential or ${owner.employee ? `${ctx.fn("leave_is_mine")}(x.${q("tenant")}, x.${q("employee")})` : `x.${q("user")} = auth.uid()`} or not exists (select 1 from ${types} lc where lc.${ty("id")}::text = x.${q("type")}::text and lc.${ctx.col("types", "confidential")}))`,
+            `(v_confidential or ${owner.employee ? `${ctx.fn("leave_is_mine")}(x.${q("tenant")}, x.${q("employee")})` : `x.${q("user")} = auth.uid()`} or not exists (select 1 from ${types} lc where lc.${ty("id")} = better_supabase.try_column_type(x.${q("type")}::text, (null::${types}).${ty("id")}) and lc.${ctx.col("types", "confidential")}))`,
           ]
         : []),
     ],

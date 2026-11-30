@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:aaf5045c3848542d01138a2eb198f5a528360b8c9505d269c7dc38da5988d154
+-- @bsb-hash sha256:342e3e7c8c3debae6f01904d89620a1437d4ec5884e39b3cc27321762d77fe96
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1543,7 +1543,7 @@ begin
   for v_set in
     select x."tenant_id" as tenant, x."jurisdiction" as jurisdiction, x."kind" as kind, x."rule_version_id" as version_id
     from "better_supabase"."deadlines" x
-    where x."tenant_id"::text = deadline_recompute.tenant and x."subject_type" = deadline_recompute.subject_type
+    where x."tenant_id" = better_supabase.try_column_type(deadline_recompute.tenant, (null::"better_supabase"."deadlines")."tenant_id") and x."subject_type" = deadline_recompute.subject_type
       and x."subject_id" = deadline_recompute.subject_id and x."state" = 'pending'
     group by 1, 2, 3, 4
   loop
@@ -2177,7 +2177,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:48fedb56d4d1df3062240e84ad49ddd81bf0286e54dea25114e9936f2fd67bb4
+-- @bsb-hash sha256:1c503d348540485256da3bb088e2398cca6a9291eea7471126237eb1203ea515
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3738,7 +3738,7 @@ begin
   for v_set in
     select x."tenant_id" as tenant, x."jurisdiction" as jurisdiction, x."kind" as kind, x."rule_version_id" as version_id
     from "better_supabase"."deadlines" x
-    where x."tenant_id"::text = deadline_recompute.tenant and x."subject_type" = deadline_recompute.subject_type
+    where x."tenant_id" = better_supabase.try_column_type(deadline_recompute.tenant, (null::"better_supabase"."deadlines")."tenant_id") and x."subject_type" = deadline_recompute.subject_type
       and x."subject_id" = deadline_recompute.subject_id and x."state" = 'pending'
     group by 1, 2, 3, 4
   loop
@@ -4385,7 +4385,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:b9fc7efccd5546b5ba0d4cfb2a4a351ced5f9fa493d02900f52af3f876880be1
+-- @bsb-hash sha256:a2acdb1ce76be106849bac0b1cccb6b7cbc5f8127605dfd2838c3a2051f94e41
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5932,7 +5932,7 @@ begin
   for v_set in
     select x."tenant_id" as tenant, x."jurisdiction" as jurisdiction, x."kind" as kind, x."rule_version_id" as version_id
     from "app_private"."deadlines" x
-    where x."tenant_id"::text = deadline_recompute.tenant and x."subject_type" = deadline_recompute.subject_type
+    where x."tenant_id" = better_supabase.try_column_type(deadline_recompute.tenant, (null::"app_private"."deadlines")."tenant_id") and x."subject_type" = deadline_recompute.subject_type
       and x."subject_id" = deadline_recompute.subject_id and x."state" = 'pending'
     group by 1, 2, 3, 4
   loop
@@ -6566,7 +6566,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:826cf8206beea044fe88b933d6d5899989b9fce7c52bad419e9de8cd3612999c
+-- @bsb-hash sha256:c2d4065888cd0e81b569a0501855321d74ba6e84854230be1b3da61ccb252d04
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8108,7 +8108,7 @@ begin
   for v_set in
     select x."tenant_id" as tenant, x."jurisdiction" as jurisdiction, x."kind" as kind, x."rule_version_id" as version_id
     from "better_supabase"."deadlines" x
-    where x."tenant_id"::text = deadline_recompute.tenant and x."subject_type" = deadline_recompute.subject_type
+    where x."tenant_id" = better_supabase.try_column_type(deadline_recompute.tenant, (null::"better_supabase"."deadlines")."tenant_id") and x."subject_type" = deadline_recompute.subject_type
       and x."subject_id" = deadline_recompute.subject_id and x."state" = 'pending'
     group by 1, 2, 3, 4
   loop
@@ -8872,7 +8872,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:11df84d1e4ca55731ca7e5516eae55bccb1a1929ff41ca60e0cca556a481b342
+-- @bsb-hash sha256:2319f56cdedb9c405ae9f7c966aa86f31982a5bff37c19635dea12bb74c8005f
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10403,7 +10403,7 @@ begin
   for v_set in
     select x."tenant_id" as tenant, x."jurisdiction" as jurisdiction, x."kind" as kind, x."rule_version_id" as version_id
     from "better_supabase"."deadlines" x
-    where x."tenant_id"::text = deadline_recompute.tenant and x."subject_type" = deadline_recompute.subject_type
+    where x."tenant_id" = better_supabase.try_column_type(deadline_recompute.tenant, (null::"better_supabase"."deadlines")."tenant_id") and x."subject_type" = deadline_recompute.subject_type
       and x."subject_id" = deadline_recompute.subject_id and x."state" = 'pending'
     group by 1, 2, 3, 4
   loop
@@ -11037,7 +11037,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:9863607ab4d813d6f33d1d4abed2a027e36f0cf3430af97008569d776680196b
+-- @bsb-hash sha256:f41c4085f764f1a393d766fa8ade6c9e059bb1e4a3d04f233c3e32dd5f85ae1b
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12579,7 +12579,7 @@ begin
   for v_set in
     select x."org_id" as tenant, x."jurisdiction" as jurisdiction, x."kind" as kind, x."rule_version_id" as version_id
     from "better_supabase"."deadlines" x
-    where x."org_id"::text = deadline_recompute.tenant and x."subject_type" = deadline_recompute.subject_type
+    where x."org_id" = better_supabase.try_column_type(deadline_recompute.tenant, (null::"better_supabase"."deadlines")."org_id") and x."subject_type" = deadline_recompute.subject_type
       and x."subject_id" = deadline_recompute.subject_id and x."state" = 'pending'
     group by 1, 2, 3, 4
   loop

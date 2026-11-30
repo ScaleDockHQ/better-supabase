@@ -1,6 +1,6 @@
 -- better-supabase module: observations
 -- @bsb-block observations@1 managed
--- @bsb-hash sha256:b49680833495d3d32751180cb940f9853390d222167f5d5d1d6415311eeb7e2f
+-- @bsb-hash sha256:0fb7fb4ed7f427d9e86636bc47fb8015dd488989fa67c3e5610aa5cbe5153e4b
 -- Typed measurements of a record against definitions with a UCUM unit, a code (LOINC for the shipped vital signs) and valid, reference and critical ranges: a computed flag, critical alerts to the record team's leads, amendments and entered-in-error corrections, idempotent device ingest, series and latest values, and observations mapped from form submissions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -535,7 +535,7 @@ begin
     raise exception 'only a components definition has components' using errcode = '22023', hint = 'OBSERVATION_DEFINITION_INVALID';
   end if;
   select * into v_old from "better_supabase"."observation_definitions" x
-  where x."tenant_id" is not distinct from upsert_observation_definition.tenant and x."key" = upsert_observation_definition.key;
+  where (x."tenant_id" = upsert_observation_definition.tenant or (x."tenant_id" is null and upsert_observation_definition.tenant is null)) and x."key" = upsert_observation_definition.key;
   if found and v_old."value_type" <> v_type and exists (select 1 from "better_supabase"."observations" x where x."definition_id" = v_old."id") then
     raise exception 'the value type can''t change once observations use the definition' using errcode = '22023', hint = 'OBSERVATION_DEFINITION_INVALID';
   end if;

@@ -1,6 +1,6 @@
 -- better-supabase module: moderation
 -- @bsb-block moderation@2 managed
--- @bsb-hash sha256:90d4ab327e4a8d1034be23c49fd10ba0b6c1e866656e051981a05ce2c832c481
+-- @bsb-hash sha256:3f26606c467ccc02326bc81fb678d5962a5929eec0bda0a39c75105442a9805a
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22,6 +22,7 @@ create table "better_supabase"."moderation_items" (
 );
 create index "moderation_items_queue_idx" on "better_supabase"."moderation_items" ("tenant_id", "updated_at" desc) where "status" = 'pending' or "open_reports" > 0;
 create index "moderation_items_status_idx" on "better_supabase"."moderation_items" ("tenant_id", "status", "updated_at" desc);
+create index "moderation_items_subject_lookup_idx" on "better_supabase"."moderation_items" ("subject_type", "subject_id") where "status" <> 'visible';
 create index "moderation_items_author_idx" on "better_supabase"."moderation_items" ("author_id");
 
 create table "better_supabase"."moderation_reports" (
@@ -323,7 +324,7 @@ begin
     update "better_supabase"."messages" x
     set "body" = '', "document" = null, "mentions" = '{}', "mention_scope" = null,
       "pinned_at" = null, "pinned_by" = null, "archived_at" = now()
-    where x."id"::text = v_row."subject_id" and x."archived_at" is null;
+    where x."id" = better_supabase.try_column_type(v_row."subject_id", (null::"better_supabase"."messages")."id") and x."archived_at" is null;
   end if;
   if moderation_apply.action = 'ban' and not "better_supabase"."moderation_banned"(v_row."tenant_id", v_row."author_id") then
     delete from "better_supabase"."moderation_bans" x where x."tenant_id" = v_row."tenant_id" and x."user_id" = v_row."author_id" and x."lifted_at" is null;
@@ -398,7 +399,7 @@ begin
   end if;
   if report_content.subject_type = 'message' then
     select x."author_id" into v_author from "better_supabase"."messages" x
-    where x."id"::text = report_content.subject_id and x."tenant_id" = report_content.tenant and x."archived_at" is null;
+    where x."id" = better_supabase.try_column_type(report_content.subject_id, (null::"better_supabase"."messages")."id") and x."tenant_id" = report_content.tenant and x."archived_at" is null;
     if not found then
       raise exception 'there is no such message to report' using errcode = 'P0002', hint = 'MODERATION_SUBJECT_NOT_FOUND';
     end if;

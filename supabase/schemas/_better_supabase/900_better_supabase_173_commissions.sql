@@ -1,6 +1,6 @@
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:fd231ca90956e270b265ac9b071bb84c1c3eefb9d65bebde6aa8f1f93c8a181a
+-- @bsb-hash sha256:28f8f931c7320067c8093d94014e8150522ae5e03bba1917587c62d2d9d54350
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -49,6 +49,7 @@ create table "better_supabase"."commission_assignments" (
   foreign key ("tenant_id", "plan_id") references "better_supabase"."commission_plans" ("tenant_id", "id") on delete cascade
 );
 create index "commission_assignments_plan_idx" on "better_supabase"."commission_assignments" ("tenant_id", "plan_id");
+create index "commission_assignments_plan_lookup_idx" on "better_supabase"."commission_assignments" ("plan_id");
 create index "commission_assignments_seller_idx" on "better_supabase"."commission_assignments" ("tenant_id", "seller_id", "starts_on" desc);
 alter table "better_supabase"."commission_assignments" enable row level security;
 revoke all on "better_supabase"."commission_assignments" from public, anon, authenticated;
@@ -110,6 +111,7 @@ create table "better_supabase"."commissions" (
 );
 create index "commissions_seller_idx" on "better_supabase"."commissions" ("tenant_id", "seller_id", "currency", "occurred_on");
 create index "commissions_statement_idx" on "better_supabase"."commissions" ("tenant_id", "statement_id");
+create index "commissions_statement_lookup_idx" on "better_supabase"."commissions" ("statement_id", "status") where "statement_id" is not null;
 create index "commissions_plan_idx" on "better_supabase"."commissions" ("tenant_id", "plan_id");
 alter table "better_supabase"."commissions" enable row level security;
 revoke all on "better_supabase"."commissions" from public, anon, authenticated;

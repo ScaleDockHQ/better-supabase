@@ -226,7 +226,7 @@ export function fundingFunctions(ctx: BlockSqlContext): string {
       return `
   if v_source = '${source}' and not exists (
     select 1 from ${other.table(logical)} x
-    where x.${other.col(logical, "id")}::text = v_source_id and x.${other.col(logical, "tenant")} = v_award.${w("tenant")}
+    where x.${other.col(logical, "id")} = better_supabase.try_column_type(v_source_id, (null::${other.table(logical)}).${other.col(logical, "id")}) and x.${other.col(logical, "tenant")} = v_award.${w("tenant")}
   ) then
     ${invalid(`the ${source.replace("_", " ")} isn't in this organization`)}
   end if;`;

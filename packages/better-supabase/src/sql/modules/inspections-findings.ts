@@ -106,7 +106,7 @@ function raiseCase(q: InspectionsSql): string {
           const c = (column: string): string => cases.col("cases", column);
 
           const kindId = `select y.${k("id")} into v_kind from ${cases.table("kinds")} y
-  where y.${k("tenant")}::text = v_row.${f("tenant")}::text and y.${k("key")} = raise_inspection_finding_case.kind and y.${k("archivedAt")} is null;`;
+  where y.${k("tenant")} = better_supabase.try_column_type(v_row.${f("tenant")}::text, (null::${cases.table("kinds")}).${k("tenant")}) and y.${k("key")} = raise_inspection_finding_case.kind and y.${k("archivedAt")} is null;`;
 
           return `  ${getFinding(q, "raise_inspection_finding_case", "raise a case for this finding")}
   if v_row.${f("case")} is not null then

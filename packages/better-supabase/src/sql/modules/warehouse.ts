@@ -263,6 +263,7 @@ create table if not exists ${lists} (
 );${appKey("lists", `${p("tenant")}, ${p("id")}`)}
 create index if not exists ${name("lists", "list_idx")} on ${lists} (${p("tenant")}, ${p("createdAt")} desc, ${p("id")});
 create index if not exists ${name("lists", "wave_idx")} on ${lists} (${p("tenant")}, ${p("wave")});
+create index if not exists ${name("lists", "wave_lookup_idx")} on ${lists} (${p("wave")}, ${p("status")});
 create index if not exists ${name("lists", "document_idx")} on ${lists} (${p("tenant")}, ${p("documentType")}, ${p("documentId")});
 create index if not exists ${name("lists", "assignee_idx")} on ${lists} (${p("tenant")}, ${p("assignee")}, ${p("status")});
 create index if not exists ${name("lists", "location_idx")} on ${lists} (${p("location")});
@@ -289,6 +290,7 @@ create table if not exists ${lines} (
   foreign key (${l("tenant")}, ${l("list")}) references ${lists} (${p("tenant")}, ${p("id")}) on delete cascade
 );
 create index if not exists ${name("lines", "parent_idx")} on ${lines} (${l("tenant")}, ${l("list")});
+create index if not exists ${name("lines", "list_idx")} on ${lines} (${l("list")}, ${l("status")});
 create index if not exists ${name("lines", "allocation_idx")} on ${lines} (${l("allocation")});
 create index if not exists ${name("lines", "variant_idx")} on ${lines} (${l("variant")});
 -- An allocation is on one open pick line at a time.

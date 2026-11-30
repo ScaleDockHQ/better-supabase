@@ -45,7 +45,7 @@ export function expenseAccountingSources(
     'lines', ${entryLines}
   )
   from ${reports} v
-  where v.${r("id")}::text = source_id and v.${r("cancelledAt")} is null`;
+  where v.${r("id")} = better_supabase.try_column_type(source_id, (null::${reports}).${r("id")}) and v.${r("cancelledAt")} is null`;
 
   return [
     {

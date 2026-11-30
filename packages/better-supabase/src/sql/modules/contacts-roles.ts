@@ -163,7 +163,7 @@ export function termsChecks(
   );
 
   const termsOf = (key: string): string =>
-    `${value(key)} is not null and not exists (select 1 from ${ctx.table("terms")} pt where pt.${ctx.col("terms", "id")}::text = ${value(key)} and pt.${ctx.col("terms", "tenant")} = ${tenant})`;
+    `${value(key)} is not null and not exists (select 1 from ${ctx.table("terms")} pt where pt.${ctx.col("terms", "id")} = better_supabase.try_column_type(${value(key)}, (null::${ctx.table("terms")}).${ctx.col("terms", "id")}) and pt.${ctx.col("terms", "tenant")} = ${tenant})`;
 
   const checks = [
     ...(ctx.has(table, "customerTermsId") ? [termsOf("customerTermsId")] : []),

@@ -14,6 +14,7 @@ import {
   fail,
   lockTable,
   MONTHLY_PARTITIONS,
+  notDistinct,
   raise,
   registerPartitions,
   revokeTable,
@@ -497,15 +498,15 @@ ${
     ? `  update ${quotas} q
   set ${qc("limit")} = quota_limit, ${qc("period")} = coalesce(period, 'month')
   where q.${qc("meter")} = meter
-    and q.${qc("tenant")} is not distinct from tenant
-    and q.${qc("plan")} is not distinct from plan;
+    and ${notDistinct(`q.${qc("tenant")}`, "tenant")}
+    and ${notDistinct(`q.${qc("plan")}`, "plan")};
   if not found then
     insert into ${quotas} (${qc("tenant")}, ${qc("plan")}, ${qc("meter")}, ${qc("limit")}, ${qc("period")})
     values (tenant, plan, meter, quota_limit, coalesce(period, 'month'));
   end if;`
     : `  -- The app's period column can be an enum, which a text value can't be assigned to.
   execute format(
-    'update ${quotas} q set ${qc("limit")} = $1, ${qc("period")} = %L where q.${qc("meter")} = $2 and q.${qc("tenant")} is not distinct from $3 and q.${qc("plan")} is not distinct from $4',
+    'update ${quotas} q set ${qc("limit")} = $1, ${qc("period")} = %L where q.${qc("meter")} = $2 and ${notDistinct(`q.${qc("tenant")}`, "$3")} and ${notDistinct(`q.${qc("plan")}`, "$4")}',
     coalesce(period, 'month')
   ) using quota_limit, meter, tenant, plan;
   get diagnostics changed = row_count;
@@ -533,8 +534,8 @@ begin
   end if;
   delete from ${quotas} q
   where q.${qc("meter")} = meter
-    and q.${qc("tenant")} is not distinct from tenant
-    and q.${qc("plan")} is not distinct from plan;
+    and ${notDistinct(`q.${qc("tenant")}`, "tenant")}
+    and ${notDistinct(`q.${qc("plan")}`, "plan")};
   return found;
 end
 $$;

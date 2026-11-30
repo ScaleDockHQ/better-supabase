@@ -183,6 +183,7 @@ function tableDdl(q: MessagingSql): TableDdl {
   check (${cv("access")} <> 'subject' or ${cv("subjectType")} is not null)
 );
 create unique index if not exists ${idx("messaging_conversations_subject_idx")} on ${t("conversations")} (${cv("tenant")}, ${cv("subjectType")}, ${cv("subjectId")}) where ${cv("kind")} = 'subject';
+create index if not exists ${idx("messaging_conversations_subject_lookup_idx")} on ${t("conversations")} (${cv("subjectType")}, ${cv("subjectId")}) where ${cv("kind")} = 'subject';
 create unique index if not exists ${idx("messaging_conversations_member_key_idx")} on ${t("conversations")} (${cv("tenant")}, ${cv("kind")}, ${cv("memberKey")}) where ${cv("memberKey")} is not null;
 create index if not exists ${idx("messaging_conversations_list_idx")} on ${t("conversations")} (${cv("tenant")}, ${cv("lastMessageAt")} desc nulls last, ${cv("id")});
 ${lock("conversations")}`,

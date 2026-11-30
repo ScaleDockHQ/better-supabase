@@ -196,6 +196,7 @@ create table if not exists ${q.matches} (
   foreign key (${m("tenant")}, ${m("transaction")}) references ${q.transactions} (${t("tenant")}, ${t("id")}) on delete cascade
 );
 create index if not exists ${name("matches", "parent_idx")} on ${q.matches} (${m("tenant")}, ${m("transaction")});
+create index if not exists ${name("matches", "transaction_idx")} on ${q.matches} (${m("transaction")});
 create index if not exists ${name("matches", "target_idx")} on ${q.matches} (${m("targetType")}, ${m("targetId")});
 ${lockTable(q.matches, { read: true })}
 ${readPolicy("matches", m("tenant"))}

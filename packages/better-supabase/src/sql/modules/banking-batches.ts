@@ -193,6 +193,7 @@ create table if not exists ${items} (
   foreign key (${p("tenant")}, ${p("batch")}) references ${batches} (${b("tenant")}, ${b("id")}) on delete cascade
 );
 create index if not exists ${name("batchItems", "parent_idx")} on ${items} (${p("tenant")}, ${p("batch")});
+create index if not exists ${name("batchItems", "batch_idx")} on ${items} (${p("batch")}, ${p("status")});
 -- A bill sits in at most one live batch.
 create index if not exists ${name("batchItems", "invoice_idx")} on ${items} (${p("invoice")});
 create unique index if not exists ${name("batchItems", "invoice_key")} on ${items} (${p("invoice")}) where ${p("status")} in ('open', 'posted');

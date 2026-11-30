@@ -384,6 +384,7 @@ create table if not exists ${q.components} (
   foreign key (${c("tenant")}, ${c("bom")}) references ${q.boms} (${b("tenant")}, ${b("id")}) on delete cascade
 );
 create index if not exists ${name("components", "parent_idx")} on ${q.components} (${c("tenant")}, ${c("bom")}, ${c("position")});
+create index if not exists ${name("components", "parent_lookup_idx")} on ${q.components} (${c("bom")}, ${c("position")});
 create index if not exists ${name("components", "variant_idx")} on ${q.components} (${c("variant")});
 create index if not exists ${name("components", "operation_idx")} on ${q.components} (${c("operation")}) where ${c("operation")} is not null;
 ${lockTable(q.components, { read: true })}
@@ -478,6 +479,7 @@ create table if not exists ${q.consumptions} (
   foreign key (${pc("tenant")}, ${pc("order")}) references ${q.orders} (${po("tenant")}, ${po("id")}) on delete cascade
 );
 create index if not exists ${name("consumptions", "parent_idx")} on ${q.consumptions} (${pc("tenant")}, ${pc("order")}, ${pc("createdAt")});
+create index if not exists ${name("consumptions", "parent_lookup_idx")} on ${q.consumptions} (${pc("order")}, ${pc("variant")});
 create index if not exists ${name("consumptions", "variant_idx")} on ${q.consumptions} (${pc("variant")});
 create index if not exists ${name("consumptions", "lot_idx")} on ${q.consumptions} (${pc("lot")}) where ${pc("lot")} is not null;
 create index if not exists ${name("consumptions", "movement_idx")} on ${q.consumptions} (${pc("movement")});

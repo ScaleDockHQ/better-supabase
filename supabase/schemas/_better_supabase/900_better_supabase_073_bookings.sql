@@ -1,6 +1,6 @@
 -- better-supabase module: bookings
 -- @bsb-block bookings@1 managed
--- @bsb-hash sha256:498127f318fa90fccc3d986034af731bf04c6d15cc4a985c83f794572ddc92ae
+-- @bsb-hash sha256:48acf3f0650027b2431801124733f2cd7017d0b729932a3b909719dbb94bbfa1
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -895,7 +895,7 @@ as $$
     select jsonb_build_object('id', bk."id", 'resourceId', bk."resource_id", 'serviceId', bk."service_id", 'seat', bk."seat", 'startsAt', lower(bk."during"), 'endsAt', upper(bk."during"), 'status', bk."status", 'holdExpiresAt', bk."hold_expires_at", 'customerName', bk."customer_name", 'customerEmail', bk."customer_email", 'customerUserId', bk."customer_id", 'notes', bk."notes", 'seriesId', bk."series_id", 'createdAt', bk."created_at", 'cancelledAt', bk."cancelled_at", 'cancelReason', bk."cancel_reason", 'archivedAt', bk."archived_at") as item, lower(bk."during") as starts, bk."id" as id
     from "better_supabase"."bookings" bk
     where bk."tenant_id" = list_bookings_for_customer.tenant
-      and bk."customer_id"::text = list_bookings_for_customer.customer
+      and bk."customer_id" = better_supabase.try_column_type(list_bookings_for_customer.customer, (null::"better_supabase"."bookings")."customer_id")
       and bk."archived_at" is null
     order by lower(bk."during") desc, bk."id" desc
     limit least(greatest(coalesce(list_bookings_for_customer.page_size, 50), 1), 200)

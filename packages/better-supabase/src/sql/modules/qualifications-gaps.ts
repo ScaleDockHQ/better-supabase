@@ -71,7 +71,7 @@ export function qualificationGapFunctions(ctx: BlockSqlContext): string {
   const teamFilter =
     teams === undefined
       ? ""
-      : ` and (v_team is null or (qualification_gaps.holder_type = 'member' and exists (select 1 from ${teams.table("members")} tm where tm.${teams.col("members", "team")}::text = v_team and tm.${teams.col("members", "user")}::text = h.id)))`;
+      : ` and (v_team is null or (qualification_gaps.holder_type = 'member' and exists (select 1 from ${teams.table("members")} tm where tm.${teams.col("members", "team")} = better_supabase.try_column_type(v_team, (null::${teams.table("members")}).${teams.col("members", "team")}) and tm.${teams.col("members", "user")}::text = h.id)))`;
 
   const target = `rq.${r("targetValue")}`;
 

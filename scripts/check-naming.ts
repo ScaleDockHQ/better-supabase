@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { argv, exit } from "node:process";
 
 import { checkPgtapCoverage } from "./check-pgtap-coverage.ts";
+import { checkQueryIndexes } from "./check-query-indexes.ts";
 
 interface Rename {
   readonly from: string;
@@ -459,7 +460,12 @@ if (argv.includes("--print")) {
   exit(0);
 }
 
-const problems = [...found.rename, ...found.codes, ...checkPgtapCoverage()];
+const problems = [
+  ...found.rename,
+  ...found.codes,
+  ...checkPgtapCoverage(),
+  ...checkQueryIndexes(),
+];
 
 // Reads are `get*` and hooks are `use*`: an exported `load*`, `fetch*` or
 // `read*` function fails unless naming.json lists it with its reason.

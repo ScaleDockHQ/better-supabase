@@ -878,7 +878,7 @@ ${life}${graph?.load ?? ""}${next}
       ? `select h.${sqlIdent(hist.id)}::text as id, h.${sqlIdent(hist.from)}::text as from_status, h.${sqlIdent(hist.to)}::text as to_status,
           h.${sqlIdent(hist.actor)}::text as actor, ${details}, h.${sqlIdent(hist.reason)}::text as reason, h.${sqlIdent(hist.createdAt)} as created_at
         from ${quotedTable(hist.table)} h
-        where h.${sqlIdent(hist.subject)}::text = list_status_history.subject_id
+        where h.${sqlIdent(hist.subject)} = better_supabase.try_column_type(list_status_history.subject_id, (null::${quotedTable(hist.table)}).${sqlIdent(hist.subject)})
           and (list_status_history.before is null or h.${sqlIdent(hist.createdAt)} < list_status_history.before)
         order by h.${sqlIdent(hist.createdAt)} desc
         limit ${limit}`

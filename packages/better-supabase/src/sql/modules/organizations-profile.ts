@@ -186,7 +186,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x.${p("updatedAt")} from ${profile} x where x.${p("tenant")}::text = organization_profile_updated_at.subject_id
+  select x.${p("updatedAt")} from ${profile} x where x.${p("tenant")} = better_supabase.try_column_type(organization_profile_updated_at.subject_id, (null::${profile}).${p("tenant")})
 $$;
 ${serviceGrant(`${fn("organization_profile_updated_at")}(text)`)}
 `;

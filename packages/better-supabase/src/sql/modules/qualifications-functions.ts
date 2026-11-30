@@ -728,7 +728,7 @@ function targetExists(ctx: BlockSqlContext, target: string): string {
   const col = (column: string): string => other.col(logical, column);
 
   return `
-    if not exists (select 1 from ${other.table(logical)} o where o.${col("id")}::text = v_value and o.${col("tenant")} = v_type.${ctx.col("types", "tenant")}) then
+    if not exists (select 1 from ${other.table(logical)} o where o.${col("id")} = better_supabase.try_column_type(v_value, (null::${other.table(logical)}).${col("id")}) and o.${col("tenant")} = v_type.${ctx.col("types", "tenant")}) then
       ${fail("QUALIFICATION_REQUIREMENT_INVALID", `the ${target} isn't in this organization`, "22023")}
     end if;`;
 }

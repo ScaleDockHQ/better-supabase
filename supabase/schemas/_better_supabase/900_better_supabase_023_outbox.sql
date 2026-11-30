@@ -1,6 +1,6 @@
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:99bfb29c27fb1eea90c242e0f85917e12490d3bd0c17c1df73d808cf1297aad1
+-- @bsb-hash sha256:3b3f53154daae16c41031a88762e95bd6e7c227ceac99cb84b01a24eb95c5c5c
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -126,7 +126,7 @@ begin
   end if;
   if key is not null then
     select e."id"::text into found_id from "better_supabase"."outbox_events" e
-    where e."key" = key and e."tenant_id" is not distinct from tenant::uuid;
+    where e."key" = key and (e."tenant_id" = tenant::uuid or (e."tenant_id" is null and tenant::uuid is null));
     if found_id is not null then
       return found_id;
     end if;
@@ -138,7 +138,7 @@ begin
   if found_id is null then
     -- Another transaction emitted the same key first.
     select e."id"::text into found_id from "better_supabase"."outbox_events" e
-    where e."key" = key and e."tenant_id" is not distinct from tenant::uuid;
+    where e."key" = key and (e."tenant_id" = tenant::uuid or (e."tenant_id" is null and tenant::uuid is null));
   end if;
   return found_id;
 end;

@@ -395,7 +395,7 @@ as $$
     order by y.${a("createdAt")}, y.${a("id")}
     limit ${pageSize("max", 50, 500)}
   ) x
-  join ${T("details")} d on d.${dt("message")}::text = x.${a("subjectId")};
+  join ${T("details")} d on d.${dt("message")} = better_supabase.try_column_type(x.${a("subjectId")}, (null::${T("details")}).${dt("message")});
 $$;
 ${serviceGrant(`${fn("pending_inbox_files")}(integer)`)}
 

@@ -21,7 +21,7 @@ describe("activities module", () => {
   it("checks every subject's tenant and readability", () => {
     const sql = sqlOf();
     expect(sql).toContain(
-      `when 'deal' then exists (select 1 from "public"."deals" s where s."id"::text = (v_item ->> 'id') and s."organization_id"::text = v_tenant::text)`,
+      `when 'deal' then exists (select 1 from "public"."deals" s where s."id" = better_supabase.try_column_type((v_item ->> 'id'), (null::"public"."deals")."id") and s."organization_id"::text = v_tenant::text)`,
     );
     expect(sql).not.toContain(`when 'note' then`);
     expect(sql).toContain("'{call,email,meeting,note,task}'::text[]");

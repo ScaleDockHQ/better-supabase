@@ -1,6 +1,6 @@
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
--- @bsb-hash sha256:3af64898aa7e65b2abcd87ddc5093999b0c8d8a9bef9d55d68254f74665a1a7c
+-- @bsb-hash sha256:68d7c8e618f0a584be4dc45ff7b7472e9cb7a2027b3f99b360ac70dbca3c3d83
 -- Tenant tags with a kind, and a link from a tag to a subject. Over the app's tables it can use one link table per subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -176,7 +176,7 @@ begin
   end if;
   case untag.subject_type
     when 'task' then
-      delete from "centrakit"."task_tags" l where l."task_id"::text = untag.subject_id and l."tag_id" = untag.tag_id;
+      delete from "centrakit"."task_tags" l where l."task_id" = better_supabase.try_column_type(untag.subject_id, (null::"centrakit"."task_tags")."task_id") and l."tag_id" = untag.tag_id;
     else
       raise exception 'this subject has no link table' using errcode = '22023', hint = 'TAG_SUBJECT_UNKNOWN';
   end case;
@@ -550,7 +550,7 @@ begin
   end if;
   case subject_tags.subject_type
     when 'task' then
-      select array_agg(l."tag_id") into v_ids from "centrakit"."task_tags" l where l."task_id"::text = subject_tags.subject_id;
+      select array_agg(l."tag_id") into v_ids from "centrakit"."task_tags" l where l."task_id" = better_supabase.try_column_type(subject_tags.subject_id, (null::"centrakit"."task_tags")."task_id");
     else
       raise exception 'this subject has no link table' using errcode = '22023', hint = 'TAG_SUBJECT_UNKNOWN';
   end case;

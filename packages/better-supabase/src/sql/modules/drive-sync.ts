@@ -215,7 +215,7 @@ export function syncBatchSql(kit: DriveKit): string {
       and r.${x("source")} = v_record_source
       and r.${x("scope")} = v_scope
       and r.${x("entity")} = 'drive_node'
-      and not exists (select 1 from ${T} s where s.${n("id")}::text = r.${x("subjectId")});
+      and not exists (select 1 from ${T} s where s.${n("id")} = better_supabase.try_column_type(r.${x("subjectId")}, (null::${T}).${n("id")}));
   end if;`;
 
   const countDeleted = (): string =>

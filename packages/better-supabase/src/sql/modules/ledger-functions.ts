@@ -352,7 +352,7 @@ begin
   end if;
   if jsonb_typeof(post_ledger_transaction.lines) = 'array' and exists (
     select 1 from jsonb_array_elements(post_ledger_transaction.lines) l
-    join ${accounts} x on x.${a("id")}::text = l.value ->> 'account'
+    join ${accounts} x on x.${a("id")} = better_supabase.try_column_type(l.value ->> 'account', (null::${accounts}).${a("id")})
     where x.${a("managedBy")} is not null
   ) then
     ${fail("LEDGER_ACCOUNT_MANAGED", "an account of the transaction belongs to another block", "55000")}

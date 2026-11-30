@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:fffa0524aed1cf38adc974d9c72ec5aaa5e60196d8841262a428f666e91f0913
+-- @bsb-hash sha256:f232789551c2646f36674b482ecf23acf55cd680257238e893f306bb7671a9ee
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -376,7 +376,7 @@ begin
     if coalesce((notification ->> 'watchers')::boolean, true) then
       v_recipients := v_recipients || array(
         select s."user_id" from "better_supabase"."notification_subscriptions" s
-        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and s."tenant_id" is not distinct from v_tenant
+        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and (s."tenant_id" = v_tenant or (s."tenant_id" is null and v_tenant is null))
           and (s."level" = 'all' or (v_activity = 'participating' and s."level" = 'participating'))
       );
     end if;
@@ -384,7 +384,7 @@ begin
       select x from unnest(v_recipients) x
       where not exists (
         select 1 from "better_supabase"."notification_subscriptions" s
-        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and s."tenant_id" is not distinct from v_tenant
+        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and (s."tenant_id" = v_tenant or (s."tenant_id" is null and v_tenant is null))
           and s."level" = 'ignore' and s."user_id" = x
       )
     );
@@ -428,7 +428,7 @@ begin
 
   if v_key is not null then
     select ev."id" into v_event from "better_supabase"."notification_events" ev
-    where ev."idempotency_key" = v_key and ev."tenant_id" is not distinct from v_tenant;
+    where ev."idempotency_key" = v_key and (ev."tenant_id" = v_tenant or (ev."tenant_id" is null and v_tenant is null));
   end if;
   if v_event is null then
     insert into "better_supabase"."notification_events" ("type", "data", "tenant_id", "actor_id", "subject_type", "subject_id", "subject_label", "summary", "action_path", "actions", "priority", "idempotency_key", "created_by")
@@ -438,7 +438,7 @@ begin
   end if;
   if v_event is null then
     select ev."id" into v_event from "better_supabase"."notification_events" ev
-    where ev."idempotency_key" = v_key and ev."tenant_id" is not distinct from v_tenant;
+    where ev."idempotency_key" = v_key and (ev."tenant_id" = v_tenant or (ev."tenant_id" is null and v_tenant is null));
   end if;
 
   insert into "better_supabase"."notification_recipients" ("event_id", "tenant_id", "user_id", "dismissed_at", "resolved_at", "created_at")
@@ -1762,7 +1762,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:510046ee1d559ee4099baa0106590a99e8a2ca501d23a99868851c690dcf24c8
+-- @bsb-hash sha256:f600fd01fd856a307915d57912b39799d3467947893077525701d381d009efe5
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2150,7 +2150,7 @@ begin
     if coalesce((notification ->> 'watchers')::boolean, true) then
       v_recipients := v_recipients || array(
         select s."user_id" from "better_supabase"."notification_subscriptions" s
-        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and s."tenant_id" is not distinct from v_tenant
+        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and (s."tenant_id" = v_tenant or (s."tenant_id" is null and v_tenant is null))
           and (s."level" = 'all' or (v_activity = 'participating' and s."level" = 'participating'))
       );
     end if;
@@ -2158,7 +2158,7 @@ begin
       select x from unnest(v_recipients) x
       where not exists (
         select 1 from "better_supabase"."notification_subscriptions" s
-        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and s."tenant_id" is not distinct from v_tenant
+        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and (s."tenant_id" = v_tenant or (s."tenant_id" is null and v_tenant is null))
           and s."level" = 'ignore' and s."user_id" = x
       )
     );
@@ -2217,7 +2217,7 @@ begin
 
   if v_key is not null then
     select ev."id" into v_event from "better_supabase"."notification_events" ev
-    where ev."idempotency_key" = v_key and ev."tenant_id" is not distinct from v_tenant;
+    where ev."idempotency_key" = v_key and (ev."tenant_id" = v_tenant or (ev."tenant_id" is null and v_tenant is null));
   end if;
   if v_event is null then
     insert into "better_supabase"."notification_events" ("type", "data", "tenant_id", "actor_id", "subject_type", "subject_id", "subject_label", "summary", "action_path", "actions", "priority", "idempotency_key", "created_by")
@@ -2227,7 +2227,7 @@ begin
   end if;
   if v_event is null then
     select ev."id" into v_event from "better_supabase"."notification_events" ev
-    where ev."idempotency_key" = v_key and ev."tenant_id" is not distinct from v_tenant;
+    where ev."idempotency_key" = v_key and (ev."tenant_id" = v_tenant or (ev."tenant_id" is null and v_tenant is null));
   end if;
 
   insert into "better_supabase"."notification_recipients" ("event_id", "tenant_id", "user_id", "dismissed_at", "resolved_at", "created_at")
@@ -3601,7 +3601,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:3ca100ad6eec032d9a34cfbe2bb975ddc16f37df96335063cad885361aafc2be
+-- @bsb-hash sha256:9253dd9f37bdbd4de98e489df724b961bd792f623eeb566f63c3219d9be2414f
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3981,7 +3981,7 @@ begin
     if coalesce((notification ->> 'watchers')::boolean, true) then
       v_recipients := v_recipients || array(
         select s."user_id" from "app_private"."notification_subscriptions" s
-        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and s."tenant_id" is not distinct from v_tenant
+        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and (s."tenant_id" = v_tenant or (s."tenant_id" is null and v_tenant is null))
           and (s."level" = 'all' or (v_activity = 'participating' and s."level" = 'participating'))
       );
     end if;
@@ -3989,7 +3989,7 @@ begin
       select x from unnest(v_recipients) x
       where not exists (
         select 1 from "app_private"."notification_subscriptions" s
-        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and s."tenant_id" is not distinct from v_tenant
+        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and (s."tenant_id" = v_tenant or (s."tenant_id" is null and v_tenant is null))
           and s."level" = 'ignore' and s."user_id" = x
       )
     );
@@ -4033,7 +4033,7 @@ begin
 
   if v_key is not null then
     select ev."id" into v_event from "app_private"."notification_events" ev
-    where ev."idempotency_key" = v_key and ev."tenant_id" is not distinct from v_tenant;
+    where ev."idempotency_key" = v_key and (ev."tenant_id" = v_tenant or (ev."tenant_id" is null and v_tenant is null));
   end if;
   if v_event is null then
     insert into "app_private"."notification_events" ("type", "data", "tenant_id", "actor_id", "subject_type", "subject_id", "subject_label", "summary", "action_path", "actions", "priority", "idempotency_key", "created_by")
@@ -4043,7 +4043,7 @@ begin
   end if;
   if v_event is null then
     select ev."id" into v_event from "app_private"."notification_events" ev
-    where ev."idempotency_key" = v_key and ev."tenant_id" is not distinct from v_tenant;
+    where ev."idempotency_key" = v_key and (ev."tenant_id" = v_tenant or (ev."tenant_id" is null and v_tenant is null));
   end if;
 
   insert into "app_private"."notification_recipients" ("event_id", "tenant_id", "user_id", "dismissed_at", "resolved_at", "created_at")
@@ -5367,7 +5367,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:07c0eb1aedb6e26e71bc5acc55d07902aff726225c3dd13918c000aac3b11994
+-- @bsb-hash sha256:40d8231b6b0ed51d173aca0c8c977d98b7968bb6dec1a323884fe17064a0c8f2
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5742,7 +5742,7 @@ begin
     if coalesce((notification ->> 'watchers')::boolean, true) then
       v_recipients := v_recipients || array(
         select s."user_id" from "better_supabase"."notification_subscriptions" s
-        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and s."tenant_id" is not distinct from v_tenant
+        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and (s."tenant_id" = v_tenant or (s."tenant_id" is null and v_tenant is null))
           and (s."level" = 'all' or (v_activity = 'participating' and s."level" = 'participating'))
       );
     end if;
@@ -5750,7 +5750,7 @@ begin
       select x from unnest(v_recipients) x
       where not exists (
         select 1 from "better_supabase"."notification_subscriptions" s
-        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and s."tenant_id" is not distinct from v_tenant
+        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and (s."tenant_id" = v_tenant or (s."tenant_id" is null and v_tenant is null))
           and s."level" = 'ignore' and s."user_id" = x
       )
     );
@@ -5794,7 +5794,7 @@ begin
 
   if v_key is not null then
     select ev."id" into v_event from "better_supabase"."notification_events" ev
-    where ev."idempotency_key" = v_key and ev."tenant_id" is not distinct from v_tenant;
+    where ev."idempotency_key" = v_key and (ev."tenant_id" = v_tenant or (ev."tenant_id" is null and v_tenant is null));
   end if;
   if v_event is null then
     insert into "better_supabase"."notification_events" ("type", "data", "tenant_id", "actor_id", "subject_type", "subject_id", "subject_label", "summary", "action_path", "actions", "priority", "idempotency_key", "created_by")
@@ -5804,7 +5804,7 @@ begin
   end if;
   if v_event is null then
     select ev."id" into v_event from "better_supabase"."notification_events" ev
-    where ev."idempotency_key" = v_key and ev."tenant_id" is not distinct from v_tenant;
+    where ev."idempotency_key" = v_key and (ev."tenant_id" = v_tenant or (ev."tenant_id" is null and v_tenant is null));
   end if;
 
   insert into "better_supabase"."notification_recipients" ("event_id", "tenant_id", "user_id", "dismissed_at", "resolved_at", "created_at")
@@ -7425,7 +7425,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:7e18d3fb79e6f85f0b1836a82e4098e09d16a06053fd16ad392ad04e9adbef50
+-- @bsb-hash sha256:6eadd265bf62b072df4d398085c725feea40f61a82f5fc6c1fb3afe95662de5b
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7786,7 +7786,7 @@ begin
     if coalesce((notification ->> 'watchers')::boolean, true) then
       v_recipients := v_recipients || array(
         select s."user_id" from "better_supabase"."notification_subscriptions" s
-        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and s."tenant_id" is not distinct from v_tenant
+        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and (s."tenant_id" = v_tenant or (s."tenant_id" is null and v_tenant is null))
           and (s."level" = 'all' or (v_activity = 'participating' and s."level" = 'participating'))
       );
     end if;
@@ -7794,7 +7794,7 @@ begin
       select x from unnest(v_recipients) x
       where not exists (
         select 1 from "better_supabase"."notification_subscriptions" s
-        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and s."tenant_id" is not distinct from v_tenant
+        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and (s."tenant_id" = v_tenant or (s."tenant_id" is null and v_tenant is null))
           and s."level" = 'ignore' and s."user_id" = x
       )
     );
@@ -7838,7 +7838,7 @@ begin
 
   if v_key is not null then
     select ev."id" into v_event from "better_supabase"."notification_events" ev
-    where ev."idempotency_key" = v_key and ev."tenant_id" is not distinct from v_tenant;
+    where ev."idempotency_key" = v_key and (ev."tenant_id" = v_tenant or (ev."tenant_id" is null and v_tenant is null));
   end if;
   if v_event is null then
     insert into "better_supabase"."notification_events" ("type", "data", "tenant_id", "actor_id", "subject_type", "subject_id", "subject_label", "summary", "action_path", "actions", "priority", "idempotency_key", "created_by")
@@ -7848,7 +7848,7 @@ begin
   end if;
   if v_event is null then
     select ev."id" into v_event from "better_supabase"."notification_events" ev
-    where ev."idempotency_key" = v_key and ev."tenant_id" is not distinct from v_tenant;
+    where ev."idempotency_key" = v_key and (ev."tenant_id" = v_tenant or (ev."tenant_id" is null and v_tenant is null));
   end if;
 
   insert into "better_supabase"."notification_recipients" ("event_id", "tenant_id", "user_id", "dismissed_at", "resolved_at", "created_at")
@@ -9172,7 +9172,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:d823356586ccb27fc61bf31c7be7ea0ca22370747b22b5ba1539202e4e5b2ce7
+-- @bsb-hash sha256:6545294c8afb8cd62dab0e00b660a2832e45aa5e333545352a5df312a535d9a0
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9547,7 +9547,7 @@ begin
     if coalesce((notification ->> 'watchers')::boolean, true) then
       v_recipients := v_recipients || array(
         select s."user_id" from "better_supabase"."notification_subscriptions" s
-        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and s."org_id" is not distinct from v_tenant
+        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and (s."org_id" = v_tenant or (s."org_id" is null and v_tenant is null))
           and (s."level" = 'all' or (v_activity = 'participating' and s."level" = 'participating'))
       );
     end if;
@@ -9555,7 +9555,7 @@ begin
       select x from unnest(v_recipients) x
       where not exists (
         select 1 from "better_supabase"."notification_subscriptions" s
-        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and s."org_id" is not distinct from v_tenant
+        where s."subject_type" = v_subject_type and s."subject_id" = v_subject_id and (s."org_id" = v_tenant or (s."org_id" is null and v_tenant is null))
           and s."level" = 'ignore' and s."user_id" = x
       )
     );
@@ -9599,7 +9599,7 @@ begin
 
   if v_key is not null then
     select ev."id" into v_event from "better_supabase"."notification_events" ev
-    where ev."idempotency_key" = v_key and ev."org_id" is not distinct from v_tenant;
+    where ev."idempotency_key" = v_key and (ev."org_id" = v_tenant or (ev."org_id" is null and v_tenant is null));
   end if;
   if v_event is null then
     insert into "better_supabase"."notification_events" ("type", "data", "org_id", "actor_id", "subject_type", "subject_id", "subject_label", "summary", "action_path", "actions", "priority", "idempotency_key", "created_by")
@@ -9609,7 +9609,7 @@ begin
   end if;
   if v_event is null then
     select ev."id" into v_event from "better_supabase"."notification_events" ev
-    where ev."idempotency_key" = v_key and ev."org_id" is not distinct from v_tenant;
+    where ev."idempotency_key" = v_key and (ev."org_id" = v_tenant or (ev."org_id" is null and v_tenant is null));
   end if;
 
   insert into "better_supabase"."notification_recipients" ("event_id", "org_id", "user_id", "dismissed_at", "resolved_at", "created_at")

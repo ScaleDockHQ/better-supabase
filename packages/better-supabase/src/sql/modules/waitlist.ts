@@ -13,6 +13,7 @@ import {
   fail,
   lockTable,
   memberAddedRecord,
+  notDistinct,
   pageSize,
   raise,
   schemaPreamble,
@@ -500,7 +501,7 @@ begin
   return (
     select coalesce(jsonb_agg(${publicCode("x")} order by x.${hasCode("createdAt") ? ck("createdAt") : ck("id")} desc), '[]'::jsonb)
     from ${k} x
-    where x.${ck("tenant")} is not distinct from list_invite_codes.tenant
+    where ${notDistinct(`x.${ck("tenant")}`, "list_invite_codes.tenant")}
   );
 end;
 $$;

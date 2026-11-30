@@ -1,6 +1,6 @@
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:a2aac760870403476c7fac16d52261b24a197e2a3f5f9f46002ff20792329cf3
+-- @bsb-hash sha256:fbd9a39c62d6cefacbe2b6583e59a977b5ad4f133b1d67574beb7d2b69e46ab7
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17,6 +17,7 @@ grant select on "centrakit"."reminders" to authenticated;
 grant all on "centrakit"."reminders" to service_role;
 create index if not exists "reminders_subject_idx" on "centrakit"."reminders" ("subject_type", "subject_id");
 create index if not exists "reminders_tenant_idx" on "centrakit"."reminders" ("tenant_id");
+create index if not exists "reminders_user_idx" on "centrakit"."reminders" ("tenant_id", "user_id");
 -- A negative offset fires after the occurrence; a year either way bounds it.
 -- centrakit.reminder_deliveries is the app's table, and it has every column this block needs.
 alter table "centrakit"."reminder_deliveries" enable row level security;

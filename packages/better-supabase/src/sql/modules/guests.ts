@@ -139,7 +139,7 @@ function grantSubjectTenant(
     const other = ctx.of(module);
     const c = (column: string): string => `s.${other.col(table, column)}`;
 
-    return `(select ${c("tenant")}::text from ${other.table(table)} s where ${c("id")}::text = ${id})`;
+    return `(select ${c("tenant")}::text from ${other.table(table)} s where ${c("id")} = better_supabase.try_column_type(${id}, (null::${other.table(table)}).${other.col(table, "id")}))`;
   };
 
   if (ctx.installed("invoices")) {

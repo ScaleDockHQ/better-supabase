@@ -1,6 +1,6 @@
 -- better-supabase module: audit
 -- @bsb-block audit@16 managed
--- @bsb-hash sha256:79e6f4b7007bb1e4344844289225c3413ed52b75bd178529e9cdb83971e6e6e7
+-- @bsb-hash sha256:d81fdfe11d5e1206f69480f7da3acc83668bbc1065f60d68357b64edfc520780
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1754,7 +1754,7 @@ declare
   found_entry boolean;
   details jsonb;
 begin
-  select true, l."organization_id" into found_entry, owner from "centrakit"."audit_logs" l where l."id"::text = entry;
+  select true, l."organization_id" into found_entry, owner from "centrakit"."audit_logs" l where l."id" = better_supabase.try_column_type(entry, (null::"centrakit"."audit_logs")."id");
   if found_entry is null or not (
     (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))
     or (owner is not null and coalesce(better_supabase.member_can(auth.uid(), owner, 'audit.view'), false))
@@ -1762,7 +1762,7 @@ begin
     raise exception 'No audit entry %', entry using errcode = 'P0002', hint = 'AUDIT_ENTRY_NOT_FOUND';
   end if;
   select jsonb_build_object('entry', entry, 'ip', d."ip_address", 'userAgent', d."user_agent", 'metadata', d."restricted_metadata") into details
-  from "centrakit"."audit_log_restricted_details" d where d."event_id"::text = entry;
+  from "centrakit"."audit_log_restricted_details" d where d."event_id" = better_supabase.try_column_type(entry, (null::"centrakit"."audit_log_restricted_details")."event_id");
   perform "better_supabase".emit_event('audit.revealed', jsonb_build_object('organizationId', owner::text, 'entries', jsonb_build_array(entry)), 'audit-entries/' || entry, (owner)::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'audit.revealed',

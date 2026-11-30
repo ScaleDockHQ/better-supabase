@@ -258,6 +258,7 @@ create table if not exists ${reminders} (
 ${lockTable(reminders, { read: true })}
 create index if not exists ${sqlIdent(`${ctx.tableName("reminders").name}_subject_idx`)} on ${reminders} (${ctx.col("reminders", "subjectType")}, ${ctx.col("reminders", "subjectId")});
 create index if not exists ${sqlIdent(`${ctx.tableName("reminders").name}_tenant_idx`)} on ${reminders} (${ctx.col("reminders", "tenant")});
+create index if not exists ${sqlIdent(`${ctx.tableName("reminders").name}_user_idx`)} on ${reminders} (${ctx.col("reminders", "tenant")}, ${ctx.col("reminders", "user")});
 -- A negative offset fires after the occurrence; a year either way bounds it.
 ${addCheck({
   table: reminders,

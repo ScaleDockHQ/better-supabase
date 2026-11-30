@@ -1,6 +1,6 @@
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:f0b4a02e55b80843ce5a6e4133b3edb7a0758f70687eaf7726436eb5a4051bd0
+-- @bsb-hash sha256:1c1cfb9d436287abe90d79a46a2f0df88d69a2d302a19be5b39e463df1a9de7b
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1082,7 +1082,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."products" x where x."id"::text = product_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."products" x where x."id" = better_supabase.try_column_type(product_updated_at.subject_id, (null::"better_supabase"."products")."id")
 $$;
 revoke execute on function "better_supabase"."product_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."product_updated_at"(text) to service_role;

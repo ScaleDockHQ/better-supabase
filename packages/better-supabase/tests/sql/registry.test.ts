@@ -291,7 +291,7 @@ describe("renderBlocks", () => {
       `s."id" = (reaction_subject_visible.subject_id)::uuid`,
     );
     expect(reactions({ table: "deals" })).toContain(
-      `s."id"::text = reaction_subject_visible.subject_id`,
+      `s."id" = better_supabase.try_column_type(reaction_subject_visible.subject_id, (null::"public"."deals")."id")`,
     );
     expect(() => reactions({ table: "deals", idType: "uuid; drop" })).toThrow(
       /idType/,
