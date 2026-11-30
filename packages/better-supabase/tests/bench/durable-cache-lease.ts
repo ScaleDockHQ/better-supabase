@@ -1,23 +1,23 @@
 /**
- * What a `bsb.kept()` miss costs on the Runtime Cache store with no lease, with
- * its lock entry, and with `postgresKeptLease()`: four instances get five calls
- * each for one missing key at once, and the fill takes 50 ms. The Runtime Cache
- * is an in-memory stand-in, since only a deployment reaches the real one: each
- * call waits `latency` ms (5 by default), and another instance sees a write
- * `propagation` ms later (25 by default; 0 makes every read consistent). The
- * Postgres lease runs against the local database. It creates its own tables in
- * `public` and drops them afterwards.
+ * What a `bsb.durableCached()` miss costs on the Runtime Cache store with no
+ * lease, with its lock entry, and with `postgresDurableCacheLease()`: four
+ * instances get five calls each for one missing key at once, and the fill takes
+ * 50 ms. The Runtime Cache is an in-memory stand-in, since only a deployment
+ * reaches the real one: each call waits `latency` ms (5 by default), and
+ * another instance sees a write `propagation` ms later (25 by default; 0 makes
+ * every read consistent). The Postgres lease runs against the local database.
+ * It creates its own tables in `public` and drops them afterwards.
  *
- *     node --env-file=../../.env.development.local tests/bench/kept-lease.ts [rounds] [latency] [propagation]
+ *     node --env-file=../../.env.development.local tests/bench/durable-cache-lease.ts [rounds] [latency] [propagation]
  */
 import { Pool } from "pg";
 
-import type { KeptStore } from "../../src/core/kept-cache.ts";
+import type { DurableCacheStore } from "../../src/core/durable-cache.ts";
 
-import { postgresKeptLease } from "../../src/cache-postgres/kept.ts";
+import { postgresDurableCacheLease } from "../../src/cache-postgres/durable-cache.ts";
 import { postgresCacheSql } from "../../src/cache-postgres/sql.ts";
 import { vercelRuntimeCacheAdapter } from "../../src/core/cache-vercel.ts";
-import { createKeptCache } from "../../src/core/kept-cache.ts";
+import { createDurableCache } from "../../src/core/durable-cache.ts";
 import { format, summarize } from "./stats.ts";
 
 const dbUrl = process.env["SUPABASE_DB_URL"];
@@ -91,12 +91,12 @@ function runtimeCache() {
   });
 }
 
-type Mode = "no lease" | "Runtime Cache lock" | "postgresKeptLease";
+type Mode = "no lease" | "Runtime Cache lock" | "postgresDurableCacheLease";
 
 const storeFor = (
   mode: Mode,
   region: ReturnType<ReturnType<typeof runtimeCache>>,
-): KeptStore => {
+): DurableCacheStore => {
   switch (mode) {
     case "no lease": {
       const adapter = vercelRuntimeCacheAdapter(region);
@@ -112,9 +112,12 @@ const storeFor = (
       return vercelRuntimeCacheAdapter(region);
     }
 
-    case "postgresKeptLease": {
+    case "postgresDurableCacheLease": {
       return vercelRuntimeCacheAdapter(region, {
-        lease: postgresKeptLease({ transport: { postgres: sql }, ...tables }),
+        lease: postgresDurableCacheLease({
+          transport: { postgres: sql },
+          ...tables,
+        }),
       });
     }
 
@@ -147,7 +150,7 @@ async function round(mode: Mode, index: number) {
   };
 
   const instances = Array.from({ length: 4 }, (_, at) =>
-    createKeptCache({ store: storeFor(mode, region(at)), wait: 250 }),
+    createDurableCache({ store: storeFor(mode, region(at)), wait: 250 }),
   );
 
   const times = await Promise.all(
@@ -169,7 +172,7 @@ try {
   for (const mode of [
     "no lease",
     "Runtime Cache lock",
-    "postgresKeptLease",
+    "postgresDurableCacheLease",
   ] as const) {
     const fills: number[] = [];
     const times: number[] = [];

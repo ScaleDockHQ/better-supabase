@@ -1,5 +1,5 @@
 import type { CacheAdapter } from "./cache.ts";
-import type { KeptLease } from "./kept-cache.ts";
+import type { DurableCacheLease } from "./durable-cache.ts";
 
 import { cacheTagsOf } from "./tags.ts";
 
@@ -71,12 +71,12 @@ export interface VercelRuntimeCacheAdapterOptions {
   /** The cache namespace the entries go in. Default: `better-supabase-data`. */
   readonly namespace?: string;
   /**
-   * Who fills a missing `bsb.kept()` entry. Without it the lease is a lock
-   * entry in the Runtime Cache, which two instances can both take;
-   * `postgresKeptLease({ client })` takes it in one Postgres statement, so one
-   * instance fills.
+   * Who fills a missing `bsb.durableCached()` entry. Without it the lease is a
+   * lock entry in the Runtime Cache, which two instances can both take;
+   * `postgresDurableCacheLease({ client })` takes it in one Postgres statement,
+   * so one instance fills.
    */
-  readonly lease?: KeptLease;
+  readonly lease?: DurableCacheLease;
 }
 
 /** What `set` takes: `tags` are `bsb:` tags from `tagFor`, not yet encoded. */

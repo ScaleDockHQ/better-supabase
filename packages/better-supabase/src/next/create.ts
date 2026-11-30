@@ -101,9 +101,9 @@ import {
 import { timeFirst } from "./cold-start.ts";
 import { debugRoute, logActionStats, requestIdOf } from "./collector.ts";
 import { interrupt, rethrowNextControlFlow } from "./control-flow.ts";
+import { durableCacheBinding } from "./durable-cache.ts";
 import { applyCacheEntry, awaitStage, endBootstrap } from "./entry.ts";
 import { incomingRequest } from "./incoming-request.ts";
-import { keptBinding } from "./kept.ts";
 import { proxyHandler } from "./proxy-handler.ts";
 import { proxyRuntime } from "./proxy-runtime.ts";
 import { recordAtServer, recordServer } from "./record.ts";
@@ -195,10 +195,10 @@ export function createNext<
     onTagCalls(recordTagCalls);
   }
 
-  /** Expires `tags` in Next.js and in the kept store. */
+  /** Expires `tags` in Next.js and in the durable cache store. */
   const invalidate = (tags: readonly string[]): void => {
     invalidateAll(tags);
-    kept.expireTags(tags);
+    durable.expireTags(tags);
   };
 
   /** Sets the context's cookies (the replica pin) through Next's cookie jar. */
@@ -618,7 +618,7 @@ export function createNext<
 
   const warnRefusedShare = shareRefusalLogger(betterSupabase.events.logger);
 
-  const kept = keptBinding<ServerContext<M, F, E, C, P, B>, C, P>({
+  const durable = durableCacheBinding<ServerContext<M, F, E, C, P, B>, C, P>({
     tenantShare,
     onEntry: (record, handle, value) => {
       recordOn(handle, (recorder) => {
@@ -632,7 +632,7 @@ export function createNext<
     attach: (adapter) => {
       betterSupabase.cache(adapter);
     },
-    options: options.kept,
+    options: options.durableCache,
     meta: betterSupabase.meta,
     scopeOf: (source, tenant) =>
       scopeOf({
@@ -663,7 +663,7 @@ export function createNext<
     const { ctx, view, scope, tenant } = await scopeOf(bootstrapOptions);
     const calls = bootstrapCalls();
 
-    const readMemo = kept.keepMemo(
+    const readMemo = durable.durableMemo(
       { ctx, view, scope, tenant },
       bootstrapOptions,
       mapBootstrapMemo(calls),
@@ -721,7 +721,7 @@ export function createNext<
       const { ctx, view, scope, tenant } = resolved;
       applyEntry(ctx, view, scope, tenant, cachedOptions);
 
-      const db = kept.keepDb(resolved, ctx.db, cachedOptions);
+      const db = durable.durableDb(resolved, ctx.db, cachedOptions);
 
       return withExtra(ctx, { session: view, db });
     },
@@ -816,11 +816,11 @@ export function createNext<
       };
     },
 
-    kept: kept.kept,
+    durableCached: durable.durableCached,
 
     async expireTags(tags, expireOptions = {}) {
       invalidateAll(tags, expireOptions.revalidate);
-      await kept.expireTagsNow(tags);
+      await durable.expireTagsNow(tags);
     },
 
     statsFetch: recording.statsFetch,

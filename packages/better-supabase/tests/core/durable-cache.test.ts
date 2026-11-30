@@ -2,20 +2,20 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
 import type {
-  KeptCall,
-  KeptSkip,
-  KeptStore,
-} from "../../src/core/kept-cache.ts";
+  DurableCacheCall,
+  DurableCacheSkip,
+  DurableCacheStore,
+} from "../../src/core/durable-cache.ts";
 
 import { canonicalJson } from "../../src/core/canonical-json.ts";
 import {
-  KEPT_LIMITS,
-  createKeptCache,
-  keptKey,
-  keptVersionOf,
-  memoryKeptStore,
+  DURABLE_CACHE_LIMITS,
+  createDurableCache,
+  durableCacheKey,
+  durableCacheVersionOf,
+  memoryDurableCacheStore,
   schemaHashOf,
-} from "../../src/core/kept-cache.ts";
+} from "../../src/core/durable-cache.ts";
 import { VERSION } from "../../src/core/version.ts";
 
 function clock(start = 1_000_000): {
@@ -34,8 +34,8 @@ function clock(start = 1_000_000): {
 
 function call<T>(
   fill: () => Promise<T>,
-  overrides: Partial<KeptCall<T>> = {},
-): KeptCall<T> {
+  overrides: Partial<DurableCacheCall<T>> = {},
+): DurableCacheCall<T> {
   return {
     name: "open-invoices",
     key: "kept:a",
@@ -47,16 +47,16 @@ function call<T>(
   };
 }
 
-describe("keptKey", () => {
+describe("durableCacheKey", () => {
   it("is the same for arguments with keys in another order", async () => {
-    const one = await keptKey({
+    const one = await durableCacheKey({
       name: "f",
       args: [{ a: 1, b: 2 }],
       share: "u1",
       version: "v",
     });
 
-    const two = await keptKey({
+    const two = await durableCacheKey({
       name: "f",
       args: [{ b: 2, a: 1 }],
       share: "u1",
@@ -64,28 +64,28 @@ describe("keptKey", () => {
     });
 
     expect(one).toBe(two);
-    expect(one).toMatch(/^kept:[0-9a-f]{64}$/);
+    expect(one).toMatch(/^durable:[0-9a-f]{64}$/);
   });
 
   it("differs by name, arguments, share key and version", async () => {
     const base = { name: "f", args: [1], share: "u1", version: "v" };
 
     const keys = await Promise.all([
-      keptKey(base),
-      keptKey({ ...base, name: "g" }),
-      keptKey({ ...base, args: [2] }),
-      keptKey({ ...base, share: "u2" }),
-      keptKey({ ...base, version: "w" }),
+      durableCacheKey(base),
+      durableCacheKey({ ...base, name: "g" }),
+      durableCacheKey({ ...base, args: [2] }),
+      durableCacheKey({ ...base, share: "u2" }),
+      durableCacheKey({ ...base, version: "w" }),
     ]);
 
     expect(new Set(keys).size).toBe(5);
   });
 
   it("hashes the schema metadata into a short version", async () => {
-    const one = await keptVersionOf({ tables: { a: 1 } });
+    const one = await durableCacheVersionOf({ tables: { a: 1 } });
 
     expect(one).toHaveLength(16);
-    expect(await keptVersionOf({ tables: { a: 2 } })).not.toBe(one);
+    expect(await durableCacheVersionOf({ tables: { a: 2 } })).not.toBe(one);
   });
 
   it("carries the package version, so an upgrade starts new entries", async () => {
@@ -95,7 +95,7 @@ describe("keptKey", () => {
       .update(canonicalJson(["f", [1], "u1", "v", VERSION]))
       .digest("hex");
 
-    expect(await keptKey(parts)).toBe(`kept:${hash}`);
+    expect(await durableCacheKey(parts)).toBe(`durable:${hash}`);
   });
 });
 
@@ -105,7 +105,7 @@ describe("schemaHashOf", () => {
     const first = schemaHashOf(meta);
 
     expect(schemaHashOf(meta)).toBe(first);
-    expect(await first).toBe(await keptVersionOf(meta));
+    expect(await first).toBe(await durableCacheVersionOf(meta));
     expect(await schemaHashOf({ tables: { a: 2 } })).not.toBe(await first);
   });
 
@@ -114,11 +114,11 @@ describe("schemaHashOf", () => {
   });
 });
 
-describe("createKeptCache", () => {
+describe("createDurableCache", () => {
   it("fills on a miss and serves the stored value until it is stale", async () => {
     const time = clock();
-    const store = memoryKeptStore({ now: time.now });
-    const cache = createKeptCache({ store, now: time.now });
+    const store = memoryDurableCacheStore({ now: time.now });
+    const cache = createDurableCache({ store, now: time.now });
     const fill = vi.fn(() => Promise.resolve({ ok: true, data: [1] }));
 
     expect(await cache.serve(call(fill))).toMatchObject({
@@ -136,7 +136,7 @@ describe("createKeptCache", () => {
   });
 
   it("returns what JSON gives back on a miss, as a hit would", async () => {
-    const cache = createKeptCache({ store: memoryKeptStore() });
+    const cache = createDurableCache({ store: memoryDurableCacheStore() });
     const at = new Date(0);
 
     const served = await cache.serve(
@@ -149,8 +149,8 @@ describe("createKeptCache", () => {
   it("serves a stale entry and refreshes it in the background", async () => {
     const time = clock();
 
-    const cache = createKeptCache({
-      store: memoryKeptStore({ now: time.now }),
+    const cache = createDurableCache({
+      store: memoryDurableCacheStore({ now: time.now }),
       now: time.now,
     });
 
@@ -180,8 +180,8 @@ describe("createKeptCache", () => {
   it("misses once a tag of the entry expires", async () => {
     const time = clock();
 
-    const cache = createKeptCache({
-      store: memoryKeptStore({ now: time.now }),
+    const cache = createDurableCache({
+      store: memoryDurableCacheStore({ now: time.now }),
       now: time.now,
     });
 
@@ -207,13 +207,13 @@ describe("createKeptCache", () => {
       {},
     ],
     ["value", () => Promise.resolve({ n: 10n }), {}],
-    ["size", () => Promise.resolve("x".repeat(KEPT_LIMITS.bytes)), {}],
+    ["size", () => Promise.resolve("x".repeat(DURABLE_CACHE_LIMITS.bytes)), {}],
     [
       "tags",
       () => Promise.resolve(1),
       {
         tags: Array.from(
-          { length: KEPT_LIMITS.tags + 1 },
+          { length: DURABLE_CACHE_LIMITS.tags + 1 },
           (_, i) => `t${String(i)}`,
         ),
       },
@@ -222,11 +222,11 @@ describe("createKeptCache", () => {
   ] as const)(
     "skips the store for reason %s",
     async (reason, fill, overrides) => {
-      const store = memoryKeptStore();
+      const store = memoryDurableCacheStore();
       const set = vi.spyOn(store, "set");
-      const skips: KeptSkip[] = [];
+      const skips: DurableCacheSkip[] = [];
 
-      const cache = createKeptCache({
+      const cache = createDurableCache({
         store,
         onSkip: (skip) => skips.push(skip),
       });
@@ -248,13 +248,13 @@ describe("createKeptCache", () => {
   it("reads through and reports when the store fails", async () => {
     const errors: unknown[] = [];
 
-    const broken: KeptStore = {
+    const broken: DurableCacheStore = {
       get: () => Promise.reject(new Error("down")),
       set: () => Promise.reject(new Error("down")),
       expireTags: () => Promise.resolve(),
     };
 
-    const cache = createKeptCache({
+    const cache = createDurableCache({
       store: broken,
       onError: (e) => errors.push(e),
     });
@@ -267,9 +267,9 @@ describe("createKeptCache", () => {
   });
 
   it("ignores a stored value that is not an envelope", async () => {
-    const store = memoryKeptStore();
+    const store = memoryDurableCacheStore();
     await store.set("kept:a", "junk", { ttl: 60, tags: [] });
-    const cache = createKeptCache({ store });
+    const cache = createDurableCache({ store });
 
     expect((await cache.serve(call(() => Promise.resolve(1)))).outcome).toBe(
       "miss",
@@ -277,10 +277,10 @@ describe("createKeptCache", () => {
   });
 });
 
-describe("memoryKeptStore", () => {
+describe("memoryDurableCacheStore", () => {
   it("drops an entry after its ttl and after delete", async () => {
     const time = clock();
-    const store = memoryKeptStore({ now: time.now });
+    const store = memoryDurableCacheStore({ now: time.now });
 
     await store.set("a", 1, { ttl: 10, tags: [] });
     await store.set("b", 2, { ttl: 10, tags: [] });
@@ -294,7 +294,7 @@ describe("memoryKeptStore", () => {
 
   it("keeps an entry stored after its tag expired", async () => {
     const time = clock();
-    const store = memoryKeptStore({ now: time.now });
+    const store = memoryDurableCacheStore({ now: time.now });
 
     await store.expireTags(["t"]);
     time.tick(1);
@@ -304,9 +304,9 @@ describe("memoryKeptStore", () => {
   });
 });
 
-describe("createKeptCache fills once", () => {
+describe("createDurableCache fills once", () => {
   it("runs one fill for concurrent misses in one process", async () => {
-    const cache = createKeptCache({ store: memoryKeptStore() });
+    const cache = createDurableCache({ store: memoryDurableCacheStore() });
     const fill = vi.fn(() => Promise.resolve({ total: 1 }));
 
     const [first, second] = await Promise.all([
@@ -320,9 +320,9 @@ describe("createKeptCache fills once", () => {
   });
 
   it("lets another instance wait for the fill that holds the lease", async () => {
-    const store = memoryKeptStore();
-    const one = createKeptCache({ store });
-    const two = createKeptCache({ store, wait: 1000 });
+    const store = memoryDurableCacheStore();
+    const one = createDurableCache({ store });
+    const two = createDurableCache({ store, wait: 1000 });
 
     let finish = (_value: number): void => {};
 
@@ -350,18 +350,18 @@ describe("createKeptCache fills once", () => {
   });
 
   it("fills itself once the wait runs out", async () => {
-    const store = memoryKeptStore();
+    const store = memoryDurableCacheStore();
     await store.lease?.("kept:a", "someone else", 60_000);
 
-    const cache = createKeptCache({ store, wait: 50 });
+    const cache = createDurableCache({ store, wait: 50 });
     const served = await cache.serve(call(() => Promise.resolve(3)));
 
     expect(served).toMatchObject({ value: 3, outcome: "miss" });
   });
 
   it("releases the lease after the fill", async () => {
-    const store = memoryKeptStore();
-    const cache = createKeptCache({ store });
+    const store = memoryDurableCacheStore();
+    const cache = createDurableCache({ store });
 
     await cache.serve(call(() => Promise.resolve(1), { key: "kept:b" }));
 
@@ -370,8 +370,8 @@ describe("createKeptCache fills once", () => {
 
   it("starts one refresh for a stale entry and none while another holds the lease", async () => {
     const time = clock();
-    const store = memoryKeptStore({ now: time.now });
-    const cache = createKeptCache({ store, now: time.now });
+    const store = memoryDurableCacheStore({ now: time.now });
+    const cache = createDurableCache({ store, now: time.now });
     const background: Promise<unknown>[] = [];
 
     await cache.serve(call(() => Promise.resolve(1)));
@@ -402,12 +402,12 @@ describe("createKeptCache fills once", () => {
   it("fills when the lease call fails, and reports it", async () => {
     const errors: unknown[] = [];
 
-    const store: KeptStore = {
-      ...memoryKeptStore(),
+    const store: DurableCacheStore = {
+      ...memoryDurableCacheStore(),
       lease: () => Promise.reject(new Error("lock down")),
     };
 
-    const cache = createKeptCache({
+    const cache = createDurableCache({
       store,
       onError: (error) => errors.push(error),
     });

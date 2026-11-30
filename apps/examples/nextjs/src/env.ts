@@ -93,7 +93,7 @@ export const env = createEnv({
       v.picklist(["file", "postgres"]),
       "file",
     ),
-    // Where `bsb.kept()` keeps its entries (src/lib/supabase/kept-store.ts).
+    // Where `bsb.durableCached()` keeps its entries (src/lib/supabase/durable-cache-store.ts).
     // `memory`: each instance on its own. `postgres`: the tables of
     // `postgresCacheSql()`, shared by every instance and kept across a restart.
     // `vercel`: the Vercel Runtime Cache, with a Postgres lease so one instance

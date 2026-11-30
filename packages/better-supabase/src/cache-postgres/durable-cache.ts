@@ -1,4 +1,7 @@
-import type { KeptLease, KeptStore } from "../core/kept-cache.ts";
+import type {
+  DurableCacheLease,
+  DurableCacheStore,
+} from "../core/durable-cache.ts";
 import type { PostgresCacheSource, PostgresCacheTables } from "./store.ts";
 
 import { storeOf } from "./store.ts";
@@ -8,7 +11,7 @@ const decoder = new TextDecoder();
 
 type Store = ReturnType<typeof storeOf>;
 
-const leaseOf = (store: Store): KeptLease => ({
+const leaseOf = (store: Store): DurableCacheLease => ({
   async lease(key, holder, ttlMs) {
     const leased = await store.lease(key, holder, ttlMs);
 
@@ -28,31 +31,32 @@ const leaseOf = (store: Store): KeptLease => ({
 });
 
 /**
- * The fill lease of `postgresKeptStore` without its entries, for a store that
- * has no set-if-absent. Postgres takes the lease in one statement, so exactly
- * one instance fills a missing key while the entries stay in the Runtime
- * Cache:
+ * The fill lease of `postgresDurableCacheStore` without its entries, for a
+ * store that has no set-if-absent. Postgres takes the lease in one statement,
+ * so exactly one instance fills a missing key while the entries stay in the
+ * Runtime Cache:
  *
  * ```ts
  * vercelRuntimeCacheAdapter(getCache, {
- *   lease: postgresKeptLease({ client }),
+ *   lease: postgresDurableCacheLease({ client }),
  * });
  * ```
  */
-export function postgresKeptLease(
+export function postgresDurableCacheLease(
   options: PostgresCacheTables & PostgresCacheSource,
-): KeptLease {
+): DurableCacheLease {
   return leaseOf(storeOf(options));
 }
 
 /**
- * A `KeptStore` for `bsb.kept()` in the tables of `postgresCacheSql()`, next to
- * the Next.js handler's entries. A write expires its entries on every instance.
- * A failed call throws, and `bsb.kept()` then reads through.
+ * A `DurableCacheStore` for `bsb.durableCached()` in the tables of
+ * `postgresCacheSql()`, next to the Next.js handler's entries. A write expires
+ * its entries on every instance. A failed call throws, and
+ * `bsb.durableCached()` then reads through.
  */
-export function postgresKeptStore(
+export function postgresDurableCacheStore(
   options: PostgresCacheTables & PostgresCacheSource,
-): KeptStore {
+): DurableCacheStore {
   const store = storeOf(options);
 
   return {
@@ -80,7 +84,7 @@ export function postgresKeptStore(
         tags: setOptions.tags,
         storedAt: now,
         expiresAt: now + setOptions.ttl * 1000,
-        meta: { kind: "kept" },
+        meta: { kind: "durable" },
       });
 
       if (!written.ok) {

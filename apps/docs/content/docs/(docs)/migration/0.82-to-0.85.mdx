@@ -52,7 +52,7 @@ on Vercel and an authorization provider that ships its own adapter.
    ([Doctor rules](/docs/migration/0.84-to-0.85#doctor-rules)) report, among
    others, a provider value that disagrees with the config (BS427), a table
    with more than four policies for one command (BS641), a shared function that
-   isn't security invoker (BS430) and a public kept entry on a table `anon`
+   isn't security invoker (BS430) and a public durable cache entry on a table `anon`
    can't select (BS645). Run `pnpm better-supabase gen --save-snapshot` once
    so an offline doctor has the function inventory.
 6. **Fix the data changes.** Add `search.columns` to every record type with
@@ -62,8 +62,8 @@ on Vercel and an authorization provider that ships its own adapter.
    and filter `invoice_open_items` on `document_type` if you query it
    ([Open items](/docs/migration/0.84-to-0.85#open-items)). Import batches
    need no code.
-7. **Adopt `bsb.kept()`.** Pick the store in `createNext`, then move the
-   reads that repeat across requests into `bsb.kept()`
+7. **Adopt `bsb.durableCached()`.** Pick the store in `createNext`, then move the
+   reads that repeat across requests into `bsb.durableCached()`
    ([Keep reads across requests and deploys](/docs/concepts/caching#keep-reads-across-requests-and-deploys)).
    Use `share: "tenant"` for a list every member with the same grant sees,
    `functions` for a page that loads in one RPC, `share: "public"` for data
@@ -82,28 +82,28 @@ on Vercel and an authorization provider that ships its own adapter.
 ## Which store needs the cache tables
 
 `postgresCacheSql()` creates the entries, tags and leases tables and their
-functions. Only `postgresKeptStore()`, `postgresCacheHandler()` and
-`postgresKeptLease()` read them. An app that keeps its entries on the Vercel
+functions. Only `postgresDurableCacheStore()`, `postgresCacheHandler()` and
+`postgresDurableCacheLease()` read them. An app that keeps its entries on the Vercel
 Runtime Cache with `vercelRuntimeCacheAdapter(getCache)` and takes no
 Postgres lease doesn't need `postgresCacheSql()` at all. Add it when you pass
-`lease: postgresKeptLease({ client })`, which uses only the leases table and
+`lease: postgresDurableCacheLease({ client })`, which uses only the leases table and
 its function, or when you move the entries to Postgres.
 
-| Store                                                                    | Needs `postgresCacheSql()` |
-| ------------------------------------------------------------------------ | -------------------------- |
-| `memoryKeptStore()`, the default                                         | No                         |
-| `vercelRuntimeCacheAdapter(getCache)`                                    | No                         |
-| `vercelRuntimeCacheAdapter(getCache, { lease: postgresKeptLease(...) })` | Yes, for the leases        |
-| `postgresKeptStore({ client })`                                          | Yes                        |
+| Store                                                                            | Needs `postgresCacheSql()` |
+| -------------------------------------------------------------------------------- | -------------------------- |
+| `memoryDurableCacheStore()`, the default                                         | No                         |
+| `vercelRuntimeCacheAdapter(getCache)`                                            | No                         |
+| `vercelRuntimeCacheAdapter(getCache, { lease: postgresDurableCacheLease(...) })` | Yes, for the leases        |
+| `postgresDurableCacheStore({ client })`                                          | Yes                        |
 
 ## What changed between 0.84.0 and 0.85.0 in this step
 
-| Change                                      | Before                        | After                                         |
-| ------------------------------------------- | ----------------------------- | --------------------------------------------- |
-| `./next` evaluation in a fresh Node process | 104.5 ms, 109 files, 256.8 KB | 93.1 ms, 89 files, 224.2 KB                   |
-| Miss on four instances, Runtime Cache lock  | 4 fills, p50 82.8 ms          | 1 fill with `postgresKeptLease`, p50 103.0 ms |
-| A page RPC in a `share: "tenant"` fill      | refused, kept per user        | shared when the provider lists it             |
-| A slow RPC inside `"use cache: private"`    | counted                       | counted (now covered by a test)               |
+| Change                                      | Before                        | After                                                 |
+| ------------------------------------------- | ----------------------------- | ----------------------------------------------------- |
+| `./next` evaluation in a fresh Node process | 104.5 ms, 109 files, 256.8 KB | 93.1 ms, 89 files, 224.2 KB                           |
+| Miss on four instances, Runtime Cache lock  | 4 fills, p50 82.8 ms          | 1 fill with `postgresDurableCacheLease`, p50 103.0 ms |
+| A page RPC in a `share: "tenant"` fill      | refused, kept per user        | shared when the provider lists it                     |
+| A slow RPC inside `"use cache: private"`    | counted                       | counted (now covered by a test)                       |
 
 The lease numbers come from `pnpm bench:lease` on a Runtime Cache stand-in
 whose writes reach other instances 25 ms later; the
@@ -112,7 +112,7 @@ explains the setup. The Vercel rows of the
 [0.85 measurements](/docs/migration/0.84-to-0.85#what-the-changes-measure)
 are still pending a maintainer run of `scripts/probe-vercel-tags.ts`.
 
-A kept read after a deploy is untested on Vercel. Nothing has yet shown that
+A durable cached read after a deploy is untested on Vercel. Nothing has yet shown that
 an entry one deployment writes to the Runtime Cache is there for the next
 deployment, nor that a tag expired before a deploy stays expired after it.
 Until the probe's "Entry from the previous deployment" row has a Vercel

@@ -18,8 +18,11 @@ import type {
 } from "../blocks/block-method.ts";
 import type { PermissionSet } from "../blocks/permissions/permissions-controller.ts";
 import type { AuthzVersionCache } from "../core/authorizer.ts";
+import type {
+  DurableCacheSkip,
+  DurableCacheStore,
+} from "../core/durable-cache.ts";
 import type { DbError } from "../core/errors.ts";
-import type { KeptSkip, KeptStore } from "../core/kept-cache.ts";
 import type { RequestContext } from "../core/plugin.ts";
 import type { ReadSet, ReadSetResult } from "../core/read-set.ts";
 import type { FunctionSpec, QuerySpec } from "../core/spec.ts";
@@ -157,18 +160,19 @@ export interface NextOptions extends ServerOptions {
    * which forwards the request id the totals are kept under.
    */
   readonly devRoundTripBudget?: number | false;
-  /** Where `bsb.kept()` keeps its entries. */
-  readonly kept?: NextKeptOptions;
+  /** Where `bsb.durableCached()` keeps its entries. */
+  readonly durableCache?: NextDurableCacheOptions;
 }
 
-export interface NextKeptOptions {
+export interface NextDurableCacheOptions {
   /**
-   * `vercelRuntimeCacheAdapter(getCache)`, `postgresKeptStore(...)` or your
-   * own. Defaults to `memoryKeptStore()`, which each instance has on its own.
+   * `vercelRuntimeCacheAdapter(getCache)`, `postgresDurableCacheStore(...)` or
+   * your own. Defaults to `memoryDurableCacheStore()`, which each instance has
+   * on its own.
    */
-  readonly store?: KeptStore;
+  readonly store?: DurableCacheStore;
   /** Called for each fill that was not stored, such as one over 2 MB. */
-  readonly onSkip?: (skip: KeptSkip) => void;
+  readonly onSkip?: (skip: DurableCacheSkip) => void;
   /**
    * Milliseconds a miss waits for the fill another instance holds the lease
    * for, before it fills itself. Only stores with `lease` coordinate instances.
@@ -640,17 +644,17 @@ export interface BetterNext<
    * the enclosing entry.
    *
    * ```ts
-   * export const openInvoices = bsb.kept(
+   * export const openInvoices = bsb.durableCached(
    *   (ctx, customerId: string) =>
    *     ctx.db.invoices.list({ where: { customerId, status: "open" } }),
    *   { name: "open-invoices", tables: ["invoices"] },
    * );
    * ```
    */
-  kept<A extends readonly unknown[], R>(
+  durableCached<A extends readonly unknown[], R>(
     fn: (ctx: ServerContext<M, F, E, C, P, B, D>, ...args: A) => Promise<R>,
-    options: KeptOptions<Extract<keyof M, string>, A>,
-  ): KeptFunction<A, R>;
+    options: DurableCachedOptions<Extract<keyof M, string>, A>,
+  ): DurableCachedFunction<A, R>;
   /**
    * A fetch that counts each PostgREST, RPC, Storage and Edge Function call in
    * the current request's debug stats. Pass it to a Supabase client the app
@@ -667,11 +671,12 @@ export interface BetterNext<
   statsFetch(fetch?: typeof globalThis.fetch): typeof globalThis.fetch;
   /**
    * Expires `tags` in Next's cache (`updateTag` in a Server Action,
-   * `revalidateTag` in a Route Handler) and in the kept store, and resolves
-   * once the store has them, so another instance's next `bsb.kept()` read
-   * misses. Use it where you wrote `updateTag` or `revalidateTag` next to a
-   * `bsb.kept()` read: those calls alone leave the kept entry in place. Both
-   * calls count in the request's `tagCalls` and `expiredTags`.
+   * `revalidateTag` in a Route Handler) and in the durable cache store, and
+   * resolves once the store has them, so another instance's next
+   * `bsb.durableCached()` read misses. Use it where you wrote `updateTag` or
+   * `revalidateTag` next to a `bsb.durableCached()` read: those calls alone
+   * leave the durable cache entry in place. Both calls count in the request's
+   * `tagCalls` and `expiredTags`.
    *
    * @example
    *   await bsb.expireTags(["bsb:notes", `bsb:notes@${tenantId}`]);
@@ -1273,7 +1278,7 @@ export interface RemoteOptions<
   readonly share?: CacheShare<C> | "tenant";
   /** The tables a `share: "tenant"` function reads. */
   readonly tables?: readonly string[];
-  /** The functions it calls, as for `bsb.kept()`. */
+  /** The functions it calls, as for `bsb.durableCached()`. */
   readonly functions?: readonly string[];
   /**
    * The active tenant from the function's arguments, as for `bsb.context({
@@ -1287,7 +1292,7 @@ export interface RemoteOptions<
   readonly name?: string;
 }
 
-export interface KeptOptions<
+export interface DurableCachedOptions<
   T extends string = string,
   A extends readonly unknown[] = readonly unknown[],
 > {
@@ -1335,8 +1340,8 @@ export interface KeptOptions<
   readonly functions?: readonly string[];
 }
 
-/** What `bsb.kept()` returns. */
-export interface KeptFunction<A extends readonly unknown[], R> {
+/** What `bsb.durableCached()` returns. */
+export interface DurableCachedFunction<A extends readonly unknown[], R> {
   (...args: A): Promise<R>;
   /**
    * The same function for a session handle or the key `bsb.remote()` passed,
@@ -1346,14 +1351,14 @@ export interface KeptFunction<A extends readonly unknown[], R> {
 }
 
 /**
- * Options of `bsb.cached({ keep })`: the reads of `ctx.db` are kept in the kept
- * store, so a cold page or a fresh instance answers them without calling the
- * database.
+ * Options of `bsb.cached({ durableReads })`: the reads of `ctx.db` are kept in
+ * the durable store, so a cold page or a fresh instance answers them without
+ * calling the database.
  */
-export interface KeepReadsOptions<T extends string = string> {
+export interface DurableReadsOptions<T extends string = string> {
   /**
-   * Names the reads in the key and in reports. Required, as for `bsb.kept()`;
-   * each table's reads add the table name.
+   * Names the reads in the key and in reports. Required, as for
+   * `bsb.durableCached()`; each table's reads add the table name.
    */
   readonly name: string;
   /**
@@ -1361,9 +1366,9 @@ export interface KeepReadsOptions<T extends string = string> {
    * call goes to the database. Table reads need no declaration.
    */
   readonly tables?: readonly T[];
-  /** As `KeptOptions.life`. */
+  /** As `DurableCachedOptions.life`. */
   readonly life?: { readonly revalidate?: number; readonly expire?: number };
-  /** As `KeptOptions.version`. */
+  /** As `DurableCachedOptions.version`. */
   readonly version?: string;
 }
 
@@ -1406,14 +1411,15 @@ export interface PrivateCachedOptions<T extends string = string>
   /** Defaults to `"private"`. */
   readonly scope?: "private";
   /**
-   * Keeps the reads of `ctx.db` in the kept store (`bsb.kept()`'s store), per
-   * user, expired by writes to the table they read. A stable `$rpc()` and a
-   * `$many()` batch are kept too when `keep.tables` names the tables they read,
-   * one entry for the call. A volatile function, a function call with no
-   * `keep.tables`, a function source and raw SQL always reach the database. A
-   * failed call is not stored.
+   * Keeps the reads of `ctx.db` in the durable cache store
+   * (`bsb.durableCached()`'s store), per user, expired by writes to the table
+   * they read. A stable `$rpc()` and a `$many()` batch are kept too when
+   * `durableReads.tables` names the tables they read, one entry for the call. A
+   * volatile function, a function call with no `durableReads.tables`, a
+   * function source and raw SQL always reach the database. A failed call is not
+   * stored.
    */
-  readonly keep?: KeepReadsOptions<T>;
+  readonly durableReads?: DurableReadsOptions<T>;
   /**
    * The handle `bsb.sessionHandle()` returned. The scope resolves the session
    * from it instead of reading the request.
@@ -1478,13 +1484,16 @@ export type BootstrapOptions<
     };
     /**
      * Keeps the wrapper's answer (data, reads, subject and permissions) in the
-     * kept store, per user, session and tenant, expired by writes to the tables
-     * the wrapper reads, so a cold page or a new instance skips the call. A
-     * session that ended is served from the store for at most `life.revalidate`
-     * seconds (default 30), unless `bsb.evictSession()` ran for the user. Needs
-     * a shared kept store to help across instances.
+     * durable cache store, per user, session and tenant, expired by writes to
+     * the tables the wrapper reads, so a cold page or a new instance skips the
+     * call. A session that ended is served from the store for at most
+     * `life.revalidate` seconds (default 30), unless `bsb.evictSession()` ran
+     * for the user. Needs a shared durable cache store to help across
+     * instances.
      */
-    readonly kept?: true | { readonly life?: { readonly revalidate?: number } };
+    readonly durable?:
+      | true
+      | { readonly life?: { readonly revalidate?: number } };
   } & (
     | { readonly require?: undefined }
     | {

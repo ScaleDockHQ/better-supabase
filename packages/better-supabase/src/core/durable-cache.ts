@@ -6,15 +6,18 @@ import { isRecord } from "./guards.ts";
 import { cacheTagsOf } from "./tags.ts";
 import { VERSION } from "./version.ts";
 
-/** What a kept entry holds. Times are epoch milliseconds, `revalidate` seconds. */
-export interface KeptEnvelope {
+/**
+ * What a durable cache entry holds. Times are epoch milliseconds, `revalidate`
+ * seconds.
+ */
+export interface DurableCacheEnvelope {
   readonly storedAt: number;
   readonly revalidate: number;
   /** The fill's value as JSON gives it back; absent for `undefined`. */
   readonly value?: unknown;
 }
 
-export interface KeptSetOptions {
+export interface DurableCacheSetOptions {
   /** Seconds the store keeps the entry: the `expire` of its life. */
   readonly ttl: number;
   /** `bsb:` tags, not yet encoded for a store. */
@@ -22,14 +25,18 @@ export interface KeptSetOptions {
 }
 
 /**
- * Where `bsb.kept()` keeps entries across requests and deploys.
- * `vercelRuntimeCacheAdapter`, `postgresKeptStore` and `memoryKeptStore` are
- * stores. `get` may return anything; a value that is not an envelope is a
- * miss.
+ * Where `bsb.durableCached()` keeps entries across requests and deploys.
+ * `vercelRuntimeCacheAdapter`, `postgresDurableCacheStore` and
+ * `memoryDurableCacheStore` are stores. `get` may return anything; a value that
+ * is not an envelope is a miss.
  */
-export interface KeptStore {
+export interface DurableCacheStore {
   get(key: string): Promise<unknown>;
-  set(key: string, value: unknown, options: KeptSetOptions): Promise<void>;
+  set(
+    key: string,
+    value: unknown,
+    options: DurableCacheSetOptions,
+  ): Promise<void>;
   /** Expires every entry with one of `tags` (`bsb:` tags, not encoded). */
   expireTags(tags: readonly string[]): Promise<void>;
   /** Removes one entry; a store without it lets the entry expire. */
@@ -45,28 +52,28 @@ export interface KeptStore {
 }
 
 /**
- * The fill lease of a store, on its own: `postgresKeptLease()` gives
+ * The fill lease of a store, on its own: `postgresDurableCacheLease()` gives
  * `vercelRuntimeCacheAdapter` a lease Postgres takes in one statement.
  */
-export interface KeptLease {
+export interface DurableCacheLease {
   lease(key: string, holder: string, ttlMs: number): Promise<boolean>;
   release(key: string, holder: string): Promise<void>;
 }
 
 /** The limits of the Vercel Runtime Cache, applied to every store. */
-export const KEPT_LIMITS: {
+export const DURABLE_CACHE_LIMITS: {
   readonly bytes: number;
   readonly tags: number;
   readonly tagBytes: number;
 } = { bytes: 2 * 1024 * 1024, tags: 128, tagBytes: 256 };
 
 /** Why a fill's value was not stored. */
-export type KeptSkipReason =
-  /** The entry is over `KEPT_LIMITS.bytes` as JSON. */
+export type DurableCacheSkipReason =
+  /** The entry is over `DURABLE_CACHE_LIMITS.bytes` as JSON. */
   | "size"
-  /** More than `KEPT_LIMITS.tags` tags. */
+  /** More than `DURABLE_CACHE_LIMITS.tags` tags. */
   | "tags"
-  /** A tag over `KEPT_LIMITS.tagBytes` once encoded. */
+  /** A tag over `DURABLE_CACHE_LIMITS.tagBytes` once encoded. */
   | "tag"
   /** The value is not JSON (a `bigint`, a cycle). */
   | "value"
@@ -78,20 +85,20 @@ export type KeptSkipReason =
    */
   | "share";
 
-export interface KeptSkip {
+export interface DurableCacheSkip {
   readonly name: string;
   readonly key: string;
-  readonly reason: KeptSkipReason;
+  readonly reason: DurableCacheSkipReason;
   readonly detail: string;
 }
 
 /** How a call was served. `wait` is a call that waited for another's fill. */
-export type KeptOutcome = "hit" | "miss" | "stale" | "wait";
+export type DurableCacheOutcome = "hit" | "miss" | "stale" | "wait";
 
-export interface KeptCall<T> {
+export interface DurableCacheCall<T> {
   /** The name the app gave the function, for reports. */
   readonly name: string;
-  /** From `keptKey`. */
+  /** From `durableCacheKey`. */
   readonly key: string;
   readonly tags: readonly string[];
   /** Seconds the entry is fresh. */
@@ -112,17 +119,17 @@ export interface KeptCall<T> {
   readonly background?: ((pending: Promise<unknown>) => void) | undefined;
 }
 
-export interface KeptServed<T> {
+export interface DurableCacheServed<T> {
   readonly value: T;
-  readonly outcome: KeptOutcome;
+  readonly outcome: DurableCacheOutcome;
   /** Milliseconds the fill took, when this call ran one. */
   readonly fillMs?: number;
 }
 
-export interface KeptCacheOptions {
-  readonly store: KeptStore;
+export interface DurableCacheOptions {
+  readonly store: DurableCacheStore;
   /** Called for each value that was not stored. Default: nothing. */
-  readonly onSkip?: ((skip: KeptSkip) => void) | undefined;
+  readonly onSkip?: ((skip: DurableCacheSkip) => void) | undefined;
   /** Called when the store fails; the call then reads through. */
   readonly onError?: ((error: unknown) => void) | undefined;
   /**
@@ -135,10 +142,10 @@ export interface KeptCacheOptions {
   readonly now?: () => number;
 }
 
-export interface KeptCache {
-  readonly store: KeptStore;
+export interface DurableCache {
+  readonly store: DurableCacheStore;
   /** Serves `call` from the store, or fills and stores it. */
-  serve<T>(call: KeptCall<T>): Promise<KeptServed<T>>;
+  serve<T>(call: DurableCacheCall<T>): Promise<DurableCacheServed<T>>;
   /** Expires the store's entries with one of `tags`. */
   expireTags(tags: readonly string[]): Promise<void>;
   /** For `betterSupabase.cache()`: a write expires its tables' entries. */
@@ -160,7 +167,7 @@ async function sha256(text: string): Promise<string> {
  * JSON, the share key and the version. The build id is never part of it, so an
  * entry outlives a deploy until `version` changes.
  */
-export async function keptKey(parts: {
+export async function durableCacheKey(parts: {
   readonly name: string;
   readonly args: readonly unknown[];
   readonly share: string;
@@ -176,22 +183,22 @@ export async function keptKey(parts: {
     ]),
   );
 
-  return `kept:${hash}`;
+  return `durable:${hash}`;
 }
 
 /**
  * The default `version`: a hash of the generated schema's metadata, so a
  * migration that changes a table starts new entries.
  */
-export async function keptVersionOf(meta: unknown): Promise<string> {
+export async function durableCacheVersionOf(meta: unknown): Promise<string> {
   return (await sha256(canonicalJson(meta))).slice(0, 16);
 }
 
 const schemaHashes = new WeakMap<object, Promise<string | null>>();
 
 /**
- * {@link keptVersionOf}, once per meta object, or `null` without a generated
- * schema or when hashing fails.
+ * {@link durableCacheVersionOf}, once per meta object, or `null` without a
+ * generated schema or when hashing fails.
  */
 export function schemaHashOf(meta: unknown): Promise<string | null> {
   if (typeof meta !== "object" || meta === null) {
@@ -201,14 +208,14 @@ export function schemaHashOf(meta: unknown): Promise<string | null> {
   let hash = schemaHashes.get(meta);
 
   if (!hash) {
-    hash = keptVersionOf(meta).catch(() => null);
+    hash = durableCacheVersionOf(meta).catch(() => null);
     schemaHashes.set(meta, hash);
   }
 
   return hash;
 }
 
-function isKeptEnvelope(value: unknown): value is KeptEnvelope {
+function isDurableCacheEnvelope(value: unknown): value is DurableCacheEnvelope {
   return (
     isRecord(value) &&
     typeof value["storedAt"] === "number" &&
@@ -218,17 +225,17 @@ function isKeptEnvelope(value: unknown): value is KeptEnvelope {
 
 interface Refusal {
   readonly ok: false;
-  readonly reason: KeptSkipReason;
+  readonly reason: DurableCacheSkipReason;
   readonly detail: string;
 }
 
 /** Why `tags` can't go on an entry, or `undefined` when they can. */
 function tagProblem(tags: readonly string[]): Refusal | undefined {
-  if (tags.length > KEPT_LIMITS.tags) {
+  if (tags.length > DURABLE_CACHE_LIMITS.tags) {
     return {
       ok: false,
       reason: "tags",
-      detail: `${String(tags.length)} tags, over the limit of ${String(KEPT_LIMITS.tags)}`,
+      detail: `${String(tags.length)} tags, over the limit of ${String(DURABLE_CACHE_LIMITS.tags)}`,
     };
   }
 
@@ -239,13 +246,13 @@ function tagProblem(tags: readonly string[]): Refusal | undefined {
     : {
         ok: false,
         reason: "tag",
-        detail: `the tag ${long.slice(0, 64)}... is over ${String(KEPT_LIMITS.tagBytes)} bytes once encoded`,
+        detail: `the tag ${long.slice(0, 64)}... is over ${String(DURABLE_CACHE_LIMITS.tagBytes)} bytes once encoded`,
       };
 }
 
 /** The value as JSON gives it back, or why it can't be stored. */
 function serialize(
-  envelope: KeptEnvelope,
+  envelope: DurableCacheEnvelope,
 ): { readonly ok: true; readonly text: string } | Refusal {
   if (isRecord(envelope.value) && envelope.value["ok"] === false) {
     return {
@@ -265,11 +272,11 @@ function serialize(
 
   const bytes = encoder.encode(text).length;
 
-  return bytes > KEPT_LIMITS.bytes
+  return bytes > DURABLE_CACHE_LIMITS.bytes
     ? {
         ok: false,
         reason: "size",
-        detail: `${String(bytes)} bytes, over the limit of ${String(KEPT_LIMITS.bytes)}`,
+        detail: `${String(bytes)} bytes, over the limit of ${String(DURABLE_CACHE_LIMITS.bytes)}`,
       }
     : { ok: true, text };
 }
@@ -286,24 +293,26 @@ const sleep = (ms: number): Promise<void> =>
     setTimeout(resolve, ms);
   });
 
-export function createKeptCache(options: KeptCacheOptions): KeptCache {
+export function createDurableCache(options: DurableCacheOptions): DurableCache {
   const { store } = options;
   const now = options.now ?? Date.now;
   const wait = options.wait ?? 250;
   const leaseMs = options.leaseMs ?? 10_000;
   // One fill per key in this process; the lease covers the other instances.
-  const flights = new Map<string, Promise<KeptServed<unknown>>>();
+  const flights = new Map<string, Promise<DurableCacheServed<unknown>>>();
   const refreshing = new Set<string>();
 
   const report = (error: unknown): void => {
     options.onError?.(error);
   };
 
-  const read = async (key: string): Promise<KeptEnvelope | undefined> => {
+  const read = async (
+    key: string,
+  ): Promise<DurableCacheEnvelope | undefined> => {
     try {
       const value = await store.get(key);
 
-      return isKeptEnvelope(value) ? value : undefined;
+      return isDurableCacheEnvelope(value) ? value : undefined;
     } catch (error) {
       report(error);
 
@@ -311,12 +320,14 @@ export function createKeptCache(options: KeptCacheOptions): KeptCache {
     }
   };
 
-  const fill = async <T>(call: KeptCall<T>): Promise<KeptServed<T>> => {
+  const fill = async <T>(
+    call: DurableCacheCall<T>,
+  ): Promise<DurableCacheServed<T>> => {
     const started = now();
     const value = await call.fill();
     const fillMs = now() - started;
 
-    const envelope: KeptEnvelope = {
+    const envelope: DurableCacheEnvelope = {
       storedAt: now(),
       revalidate: call.revalidate,
       ...(value === undefined ? {} : { value }),
@@ -343,7 +354,7 @@ export function createKeptCache(options: KeptCacheOptions): KeptCache {
     // A store holds what JSON gives back, so a miss returns the same shape a
     // hit will.
     // SAFETY: `written.text` is `envelope` as JSON.
-    const stored = JSON.parse(written.text) as KeptEnvelope;
+    const stored = JSON.parse(written.text) as DurableCacheEnvelope;
 
     try {
       await store.set(call.key, stored, {
@@ -381,7 +392,9 @@ export function createKeptCache(options: KeptCacheOptions): KeptCache {
     }
   };
 
-  const fillLeased = async <T>(call: KeptCall<T>): Promise<KeptServed<T>> => {
+  const fillLeased = async <T>(
+    call: DurableCacheCall<T>,
+  ): Promise<DurableCacheServed<T>> => {
     const holder = await lease(call.key);
 
     if (holder !== false) {
@@ -406,12 +419,14 @@ export function createKeptCache(options: KeptCacheOptions): KeptCache {
     return fill(call);
   };
 
-  const once = async <T>(call: KeptCall<T>): Promise<KeptServed<T>> => {
+  const once = async <T>(
+    call: DurableCacheCall<T>,
+  ): Promise<DurableCacheServed<T>> => {
     const running = flights.get(call.key);
 
     if (running) {
       // SAFETY: a flight under this key runs this call's fill.
-      const served = (await running) as KeptServed<T>;
+      const served = (await running) as DurableCacheServed<T>;
 
       return { value: served.value, outcome: "wait" };
     }
@@ -425,7 +440,7 @@ export function createKeptCache(options: KeptCacheOptions): KeptCache {
     return flight;
   };
 
-  const refresh = async <T>(call: KeptCall<T>): Promise<void> => {
+  const refresh = async <T>(call: DurableCacheCall<T>): Promise<void> => {
     refreshing.add(call.key);
 
     try {
@@ -453,7 +468,7 @@ export function createKeptCache(options: KeptCacheOptions): KeptCache {
 
   return {
     store,
-    async serve<T>(call: KeptCall<T>): Promise<KeptServed<T>> {
+    async serve<T>(call: DurableCacheCall<T>): Promise<DurableCacheServed<T>> {
       const found = await read(call.key);
 
       if (!found) {
@@ -475,7 +490,7 @@ export function createKeptCache(options: KeptCacheOptions): KeptCache {
     },
     expireTags,
     adapter: {
-      name: "kept",
+      name: "durable",
       invalidate: (target) => expireTags(cacheTagsOf(target)),
     },
   };
@@ -489,12 +504,12 @@ interface MemoryEntry {
 }
 
 /**
- * A `KeptStore` in this process, for development and tests. Entries end with
- * the process, and each instance has its own.
+ * A `DurableCacheStore` in this process, for development and tests. Entries end
+ * with the process, and each instance has its own.
  */
-export function memoryKeptStore(
+export function memoryDurableCacheStore(
   options: { readonly now?: () => number } = {},
-): KeptStore {
+): DurableCacheStore {
   const now = options.now ?? Date.now;
   const entries = new Map<string, MemoryEntry>();
   const expired = new Map<string, number>();

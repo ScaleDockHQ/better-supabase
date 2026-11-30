@@ -1,6 +1,6 @@
 ---
 title: From 0.84 to 0.85
-description: What to change when upgrading from better-supabase 0.84 to 0.85. The shared cache tier (bsb.kept, tenant-shared entries, the Postgres cache functions), the authorizer's enforcement context, and the scale changes to search triggers, import chunks, open items, audit retention, doctor rules, staff orders and drive grants.
+description: What to change when upgrading from better-supabase 0.84 to 0.85. The shared cache tier (bsb.durableCached, tenant-shared entries, the Postgres cache functions), the authorizer's enforcement context, and the scale changes to search triggers, import chunks, open items, audit retention, doctor rules, staff orders and drive grants.
 ---
 
 0.85 adds a cache tier that outlives a request and closes the scale gaps a
@@ -41,7 +41,7 @@ An `AuthorizationProvider` may declare `tables`: per table, `tenant` when
 every caller who holds the listed permissions in a tenant reads the same rows,
 or `row` when the select policy also filters by row. The provider's hooks may
 add `shareKey`, which names the grant a cache entry is keyed on. With them,
-`share: "tenant"` on `bsb.kept()` or `remote()` stores one entry per tenant and
+`share: "tenant"` on `bsb.durableCached()` or `remote()` stores one entry per tenant and
 grant instead of one per user. The entry is filled through the caller's own
 client under RLS, never the service role, and a table the provider does not
 list always refuses to share. Doctor BS428 checks the declaration against the

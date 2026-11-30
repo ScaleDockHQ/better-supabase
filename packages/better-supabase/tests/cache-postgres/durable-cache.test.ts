@@ -1,19 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  postgresKeptLease,
-  postgresKeptStore,
-} from "../../src/cache-postgres/kept.ts";
+  postgresDurableCacheLease,
+  postgresDurableCacheStore,
+} from "../../src/cache-postgres/durable-cache.ts";
 import { vercelRuntimeCacheAdapter } from "../../src/core/cache-vercel.ts";
+import { createDurableCache } from "../../src/core/durable-cache.ts";
 import { dbError } from "../../src/core/errors.ts";
-import { createKeptCache } from "../../src/core/kept-cache.ts";
 import { err } from "../../src/core/result.ts";
 import { memoryStore } from "./memory-store.ts";
 
-describe("postgresKeptStore", () => {
+describe("postgresDurableCacheStore", () => {
   it("stores the envelope as JSON bytes with its tags and ttl", async () => {
     const tables = memoryStore();
-    const store = postgresKeptStore({ client: tables });
+    const store = postgresDurableCacheStore({ client: tables });
 
     await store.set(
       "kept:a",
@@ -23,7 +23,7 @@ describe("postgresKeptStore", () => {
 
     const entry = tables.entries.get("kept:a");
     expect(entry?.tags).toEqual(["bsb:invoices"]);
-    expect(entry?.meta).toEqual({ kind: "kept" });
+    expect(entry?.meta).toEqual({ kind: "durable" });
     expect((entry?.expiresAt ?? 0) - (entry?.storedAt ?? 0)).toBe(600_000);
     expect(await store.get("kept:a")).toEqual({
       storedAt: 1,
@@ -35,8 +35,8 @@ describe("postgresKeptStore", () => {
   it("misses after a write to a table and after delete", async () => {
     const tables = memoryStore();
 
-    const cache = createKeptCache({
-      store: postgresKeptStore({ client: tables }),
+    const cache = createDurableCache({
+      store: postgresDurableCacheStore({ client: tables }),
     });
 
     const call = {
@@ -64,7 +64,7 @@ describe("postgresKeptStore", () => {
       await cache.serve({ ...call, fill: () => Promise.resolve(2) }),
     ).toMatchObject({ outcome: "miss", value: 2 });
 
-    await postgresKeptStore({ client: tables }).delete?.("kept:a");
+    await postgresDurableCacheStore({ client: tables }).delete?.("kept:a");
     expect(tables.entries.has("kept:a")).toBe(false);
   });
 
@@ -77,14 +77,14 @@ describe("postgresKeptStore", () => {
     };
 
     await expect(
-      postgresKeptStore({ client: failing }).get("kept:a"),
+      postgresDurableCacheStore({ client: failing }).get("kept:a"),
     ).rejects.toThrow("down");
   });
 });
 
-describe("postgresKeptLease", () => {
+describe("postgresDurableCacheLease", () => {
   it("gives one holder the lease until it releases it", async () => {
-    const lease = postgresKeptLease({ client: memoryStore() });
+    const lease = postgresDurableCacheLease({ client: memoryStore() });
 
     expect(await lease.lease("kept:a", "one", 1000)).toBe(true);
     expect(await lease.lease("kept:a", "two", 1000)).toBe(false);
@@ -113,11 +113,11 @@ describe("postgresKeptLease", () => {
       expireTag: () => Promise.resolve(),
     });
 
-    const lease = postgresKeptLease({ client: memoryStore() });
+    const lease = postgresDurableCacheLease({ client: memoryStore() });
     let fills = 0;
 
     const instance = () =>
-      createKeptCache({
+      createDurableCache({
         store: vercelRuntimeCacheAdapter(runtimeCache, { lease }),
         wait: 200,
       });

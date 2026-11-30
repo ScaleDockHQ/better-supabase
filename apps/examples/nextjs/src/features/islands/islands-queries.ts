@@ -49,7 +49,7 @@ async function getIslands(): Promise<Islands> {
   const boot = await bsbCore.bootstrap<IslandCounts>({
     rpc: "islands",
     tables: ISLAND_TABLES,
-    kept: true,
+    durable: true,
   });
 
   const access = await bsbCore.getAccess(boot);
@@ -70,7 +70,7 @@ const getRemoteIslands = bsbCore.remote(async (key): Promise<Islands> => {
     scope: "remote",
     key,
     tables: ISLAND_TABLES,
-    kept: true,
+    durable: true,
   });
 
   const access = await bsbCore.getAccess(boot, { key });

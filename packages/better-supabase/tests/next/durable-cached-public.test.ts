@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { KeptSkip } from "../../src/core/kept-cache.ts";
+import type { DurableCacheSkip } from "../../src/core/durable-cache.ts";
 
 import { createSupabase } from "../../src/core/define.ts";
-import { memoryKeptStore } from "../../src/core/kept-cache.ts";
+import { memoryDurableCacheStore } from "../../src/core/durable-cache.ts";
 import { createNext } from "../../src/next/index.ts";
 import { createTestSigner } from "../../src/testing/jwt.ts";
 import { schema } from "../fixtures/generated-camel.ts";
@@ -34,10 +34,10 @@ async function signIn(userId: string): Promise<void> {
   mocks.headers = new Headers({ authorization: `Bearer ${token}` });
 }
 
-describe('bsb.kept({ share: "public" })', () => {
-  const store = memoryKeptStore();
+describe('bsb.durableCached({ share: "public" })', () => {
+  const store = memoryDurableCacheStore();
   const set = vi.spyOn(store, "set");
-  const skips: KeptSkip[] = [];
+  const skips: DurableCacheSkip[] = [];
   const requests: { path: string; key: string | null }[] = [];
 
   const bsb = createNext(createSupabase(schema), {
@@ -48,10 +48,10 @@ describe('bsb.kept({ share: "public" })', () => {
     },
     cacheTags: false,
     auth: { jwks: signer.jwks },
-    kept: { store, onSkip: (skip) => skips.push(skip) },
+    durableCache: { store, onSkip: (skip) => skips.push(skip) },
   });
 
-  const tags = bsb.kept(
+  const tags = bsb.durableCached(
     async (ctx) => ({
       kind: ctx.auth.kind,
       rows: await ctx.db.tags.list({ select: ["id"] }),
@@ -93,7 +93,7 @@ describe('bsb.kept({ share: "public" })', () => {
   });
 
   it("refuses a read outside the declared tables and stores nothing", async () => {
-    const outside = bsb.kept(
+    const outside = bsb.durableCached(
       async (ctx) => {
         const read = await ctx.db.contacts.list({ select: ["id"] });
 

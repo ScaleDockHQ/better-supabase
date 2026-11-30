@@ -46,11 +46,11 @@ export const remoteRead: () => Promise<Fill> = bsbCore.remote(
 );
 
 /**
- * A `bsb.kept()` read in the durable kept store. Its key holds the schema hash
- * and the library version, not the build, so a rebuild or an app code change
- * reads the entry an earlier process filled.
+ * A `bsb.durableCached()` read in the durable durable cache store. Its key
+ * holds the schema hash and the library version, not the build, so a rebuild or
+ * an app code change reads the entry an earlier process filled.
  */
-export const keptRead = bsbCore.kept(
+export const durableCacheRead = bsbCore.durableCached(
   (): Promise<Fill> => Promise.resolve({ filledBy: processId(), key: null }),
   {
     name: "durable-probe",

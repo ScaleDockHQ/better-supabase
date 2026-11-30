@@ -152,7 +152,7 @@ export async function register() {
 
 ## Keep reads in the Runtime Cache
 
-`bsb.kept()` keeps a read across requests and deploys. On Vercel, pass the
+`bsb.durableCached()` keeps a read across requests and deploys. On Vercel, pass the
 Runtime Cache as its store, so every instance in a region reads one entry:
 
 ```ts title="src/lib/supabase/server.ts"
@@ -165,7 +165,7 @@ import { vercelRuntimeCacheAdapter } from "better-supabase/server";
 import { betterSupabase } from "./index";
 
 export const bsb = createNext(betterSupabase, {
-  kept: { store: vercelRuntimeCacheAdapter(getCache) },
+  durableCache: { store: vercelRuntimeCacheAdapter(getCache) },
 });
 ```
 

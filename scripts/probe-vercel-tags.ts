@@ -1,29 +1,29 @@
 // Asks a Vercel preview of apps/examples/nextjs how tag invalidation and the
-// kept store behave, and prints the tables for ADRs 1207 and 1228 and the
+// durable cache store behave, and prints the tables for ADRs 1207 and 1228 and the
 // Vercel cache docs page. Set BSB_TAG_PROBE_SECRET on the preview, then run:
 //   BSB_TAG_PROBE_SECRET=... node scripts/probe-vercel-tags.ts https://<preview>.vercel.app [--bypass <token>] [--second]
-// `--second` reads the kept entry from up to 10 more requests, to reach another
-// instance. `--local` runs the kept steps on memoryKeptStore() instead, with
+// `--second` reads the durable cache entry from up to 10 more requests, to reach another
+// instance. `--local` runs the kept steps on memoryDurableCacheStore() instead, with
 // no preview.
 import { argv, env, exit } from "node:process";
 
 import type {
   Burst,
-  KeptRead,
-  KeptWrite,
+  DurableCacheRead,
+  DurableCacheWrite,
   Latency,
   ProbeStore,
   VersionRead,
-} from "../apps/examples/nextjs/src/lib/kept-probe.ts";
+} from "../apps/examples/nextjs/src/lib/durable-cache-probe.ts";
 
 import {
   burst,
-  keptRead,
-  keptWrite,
+  durableCacheRead,
+  durableCacheWrite,
   latency,
   versionRead,
-} from "../apps/examples/nextjs/src/lib/kept-probe.ts";
-import { memoryKeptStore } from "../packages/better-supabase/src/core/kept-cache.ts";
+} from "../apps/examples/nextjs/src/lib/durable-cache-probe.ts";
+import { memoryDurableCacheStore } from "../packages/better-supabase/src/core/durable-cache.ts";
 
 interface Step {
   readonly method: string;
@@ -51,8 +51,8 @@ interface ProbeBody {
 }
 
 interface Kept {
-  readonly write: KeptWrite;
-  readonly reads: readonly KeptRead[];
+  readonly write: DurableCacheWrite;
+  readonly reads: readonly DurableCacheRead[];
   readonly version: VersionRead;
   readonly latency: Latency;
   readonly burst: Burst;
@@ -66,7 +66,7 @@ const bypassIndex = args.indexOf("--bypass");
 const bypass = bypassIndex === -1 ? undefined : args[bypassIndex + 1];
 const secret = env["BSB_TAG_PROBE_SECRET"];
 
-const printKept = (where: string, kept: Kept): void => {
+const printDurableCache = (where: string, kept: Kept): void => {
   console.log("");
   console.log(`| Kept store step (${where}) | Result |`);
   console.log("| --- | --- |");
@@ -97,12 +97,12 @@ const printKept = (where: string, kept: Kept): void => {
 };
 
 if (local) {
-  const store: ProbeStore = memoryKeptStore();
-  const write = await keptWrite(store);
+  const store: ProbeStore = memoryDurableCacheStore();
+  const write = await durableCacheWrite(store);
 
-  printKept("local, memoryKeptStore()", {
+  printDurableCache("local, memoryDurableCacheStore()", {
     write,
-    reads: [await keptRead(store, write.key)],
+    reads: [await durableCacheRead(store, write.key)],
     version: await versionRead(store, "local"),
     latency: await latency(store),
     burst: await burst(store),
@@ -188,11 +188,14 @@ console.log(
 const step = async <T>(body: ProbeBody): Promise<T> =>
   (await (await ask(body)).json()) as T;
 
-const write = await step<KeptWrite>({ step: "kept-write" });
-const reads: KeptRead[] = [];
+const write = await step<DurableCacheWrite>({ step: "kept-write" });
+const reads: DurableCacheRead[] = [];
 
 for (let attempt = 0; attempt < (second ? 11 : 1); attempt += 1) {
-  const read = await step<KeptRead>({ step: "kept-read", key: write.key });
+  const read = await step<DurableCacheRead>({
+    step: "kept-read",
+    key: write.key,
+  });
 
   reads.push(read);
 
@@ -201,7 +204,7 @@ for (let attempt = 0; attempt < (second ? 11 : 1); attempt += 1) {
   }
 }
 
-printKept(base, {
+printDurableCache(base, {
   write,
   reads: reads.length > 1 ? [reads[0]!, reads.at(-1)!] : reads,
   version: await step<VersionRead>({ step: "version" }),

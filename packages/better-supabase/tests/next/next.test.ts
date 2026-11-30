@@ -1637,7 +1637,7 @@ describe("createNext", () => {
         authorization: `Bearer ${token}`,
       });
 
-      const list = debugged.kept(
+      const list = debugged.durableCached(
         async (ctx) => ctx.db.customers.list({ select: ["id"] }),
         { name: "customer-ids", tables: ["customers"] },
       );
@@ -1678,12 +1678,12 @@ describe("createNext", () => {
       expect(body.entries).toEqual([
         expect.objectContaining({
           id: "customer-ids",
-          kind: "kept",
+          kind: "durable",
           outcome: "miss",
         }),
         expect.objectContaining({
           id: "customer-ids",
-          kind: "kept",
+          kind: "durable",
           outcome: "hit",
         }),
         expect.objectContaining({

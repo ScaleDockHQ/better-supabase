@@ -6,11 +6,11 @@ import * as v from "valibot";
 import { env } from "@/env";
 import {
   burst,
-  keptRead,
-  keptWrite,
+  durableCacheRead,
+  durableCacheWrite,
   latency,
   versionRead,
-} from "@/lib/kept-probe";
+} from "@/lib/durable-cache-probe";
 
 type Expire = (tags: string[]) => Promise<void> | void;
 
@@ -138,11 +138,11 @@ export async function POST(request: Request): Promise<Response> {
 
   switch (body.step) {
     case "kept-write": {
-      return Response.json(await keptWrite(store), noStore);
+      return Response.json(await durableCacheWrite(store), noStore);
     }
 
     case "kept-read": {
-      return Response.json(await keptRead(store, body.key), noStore);
+      return Response.json(await durableCacheRead(store, body.key), noStore);
     }
 
     case "version": {

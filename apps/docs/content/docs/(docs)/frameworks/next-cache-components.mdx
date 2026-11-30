@@ -448,7 +448,7 @@ and development logs it once.
 ### Entries that outlive a deploy
 
 Next.js keys every cache entry by build, so a deploy starts every entry
-again. `bsb.kept()` keeps a read in a store of your choice, keyed by name,
+again. `bsb.durableCached()` keeps a read in a store of your choice, keyed by name,
 arguments, user and schema version instead, and expires it on a write. It
 works inside and outside `'use cache: private'`; see
 [Keep reads across requests and deploys](/docs/concepts/caching#keep-reads-across-requests-and-deploys).
@@ -466,7 +466,7 @@ doesn't touch them.
 | --------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
 | `bsb.public()` in `"use cache: remote"` | a change to your code, `gen` output or better-supabase                         | a migration that changes only policies or function bodies; another Supabase project set only in runtime env |
 | `bsb.remote()`, `scope: "remote"`       | the same, and a new schema hash or better-supabase version in `RemoteCacheKey` | the same; the user, session, tenant, authorization version and share key still bound each entry             |
-| `bsb.kept()`                            | a new schema hash, `version` or better-supabase version                        | anything else, as without the flag                                                                          |
+| `bsb.durableCached()`                   | a new schema hash, `version` or better-supabase version                        | anything else, as without the flag                                                                          |
 
 The code hash covers the whole module graph of the route, including the
 generated `generated.meta.js` and better-supabase's built code. The env part
@@ -476,7 +476,7 @@ per-deployment `VERCEL_*` variables unless your code names them.
 
 Use the flag when your remote reads are expensive and your deploys rarely
 change the database: a deploy then starts warm. Keep it off, and use
-`bsb.kept()` with a `version` you bump, when a migration can change what a
+`bsb.durableCached()` with a `version` you bump, when a migration can change what a
 read returns without changing the generated files (a new policy, a changed
 function body), or when previews and production share one cache handler but
 use different Supabase projects. With the flag on and a shared reader,
@@ -705,7 +705,7 @@ export const getRoles = (org: string) =>
 `bsb.shared` does not pass the read through RLS. For a read that RLS still
 checks, and that every holder of the same grant in the tenant may share,
 declare the table in `shares.tables` with `share: "tenant"` and read it with
-`bsb.kept` or `bsb.remote`.
+`bsb.durableCached` or `bsb.remote`.
 
 Fill `TenantProvider` from `better-supabase/react` in the layout with
 `scope.tenant`, and client components read it with `useTenant()` instead of
@@ -1014,12 +1014,12 @@ export const GET = bsb.debugRoute();
   `@supabase/server/core`) doesn't pass through the recorder. Give it
   `bsb.statsFetch(fetch)` as its `global.fetch`, and its PostgREST, RPC,
   Storage and Edge Function requests count for the current request.
-- Each `bsb.kept` and `bsb.remote` call adds an entry record to the stats
+- Each `bsb.durableCached` and `bsb.remote` call adds an entry record to the stats
   route's `entries`: `{ id, kind, outcome, fillMs, bytes }`, where `kind` is
   `kept` or `remote`, `outcome` is `hit`, `miss`, `stale` or `wait`, and
   `fillMs` is the fill time of a miss. A `bsb.remote` call is a `miss` when
   its fill ran in this process during the call, and a `hit` otherwise. A
-  `bsb.kept` entry also carries `bytes`, the size of its value as JSON. The
+  `bsb.durableCached` entry also carries `bytes`, the size of its value as JSON. The
   entries of `bsb.cached()` and `bsb.public()` have the kinds `private` and
   `public` and record only a miss, when their body runs; a hit is a visit
   without a miss. `expiredTags` lists the names of the tags the request's
@@ -1060,8 +1060,8 @@ export const GET = bsb.debugRoute();
   parsed-cookie memo), next to `verifications`. `phases` counts calls per
   phase: `action` inside `bsb.action`, `render` otherwise, and any name you
   mark with `bsb.phase()`. The `bsb.action` log line ends with
-  `phases=write:2,render:3 keptHits=render:4 decodes=1`. `keptHits` counts the
-  kept entries that served a read without a fill, per phase, so an action shows
+  `phases=write:2,render:3 durableHits=render:4 decodes=1`. `durableHits` counts the
+  durable cache entries that served a read without a fill, per phase, so an action shows
   what its reads saved.
 
 ```ts

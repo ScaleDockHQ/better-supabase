@@ -44,7 +44,7 @@ type ServerOnlyOption =
   | "authorization"
   | "authorizer"
   | "credentials"
-  | "kept"
+  | "durableCache"
   | "postgres"
   | "support"
   | "versions";
@@ -55,7 +55,7 @@ const SERVER_ONLY_OPTIONS: readonly ServerOnlyOption[] = [
   "authorization",
   "authorizer",
   "credentials",
-  "kept",
+  "durableCache",
   "postgres",
   "support",
   "versions",

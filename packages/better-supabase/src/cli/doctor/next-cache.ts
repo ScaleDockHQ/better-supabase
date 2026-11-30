@@ -6,9 +6,9 @@ import type { DoctorContext, FindingInput, Rule, TextFile } from "./rules.ts";
 
 import { lineColumn, parseSource } from "../config-document/parse.ts";
 import { CLIENT_BARREL_RULES } from "./client-barrels.ts";
-import { KEPT_EXPIRY_RULES } from "./kept-expiry.ts";
+import { KEPT_EXPIRY_RULES } from "./durable-cache-expiry.ts";
 import { PROXY_SIZE_RULES } from "./proxy-size.ts";
-import { PUBLIC_KEPT_RULES } from "./public-kept.ts";
+import { PUBLIC_KEPT_RULES } from "./public-durable-cache.ts";
 
 /** The `next.config` file names Next.js loads, in its order. */
 export const NEXT_CONFIG_FILES = [
@@ -206,7 +206,7 @@ function durableSharedEntries(context: DoctorContext): FindingInput[] {
 
   return [
     {
-      message: `${config.path} turns on \`experimental.durableUseCacheEntries\`, and ${reader.path} fills a shared entry (\`bsb.public()\` or a remote scope). Its key then follows your code and the generated schema, not the deploy: a migration that changes a policy or a function body without changing the generated files keeps the old entries, and so does a deployment that points at another Supabase project through the same cache handler. Expire the tables' tags after such a migration, give each Supabase project its own handler, or use \`bsb.kept()\` with a \`version\`.`,
+      message: `${config.path} turns on \`experimental.durableUseCacheEntries\`, and ${reader.path} fills a shared entry (\`bsb.public()\` or a remote scope). Its key then follows your code and the generated schema, not the deploy: a migration that changes a policy or a function body without changing the generated files keeps the old entries, and so does a deployment that points at another Supabase project through the same cache handler. Expire the tables' tags after such a migration, give each Supabase project its own handler, or use \`bsb.durableCached()\` with a \`version\`.`,
       target: `${config.path}:durableUseCacheEntries`,
       location: { file: config.path, line: lineColumn(config.text, flag).line },
     },
@@ -408,7 +408,7 @@ export const NEXT_CACHE_RULES: readonly Rule[] = [
     severity: "warning",
     title: "Durable use cache entries with a shared reader",
     description:
-      '`experimental.durableUseCacheEntries` keys a `"use cache"` entry on a hash of the code and the generated schema instead of the build, so `bsb.public()` and remote-scope entries outlive a deploy. A migration that changes a policy or a function body without changing the generated files, or a deployment on another Supabase project that shares the cache handler, then reads the old entries. Expire the tags after such a migration, keep one handler per Supabase project, or use `bsb.kept()` with a `version`.',
+      '`experimental.durableUseCacheEntries` keys a `"use cache"` entry on a hash of the code and the generated schema instead of the build, so `bsb.public()` and remote-scope entries outlive a deploy. A migration that changes a policy or a function body without changing the generated files, or a deployment on another Supabase project that shares the cache handler, then reads the old entries. Expire the tags after such a migration, keep one handler per Supabase project, or use `bsb.durableCached()` with a `version`.',
     check: durableSharedEntries,
   },
   ...CLIENT_BARREL_RULES,

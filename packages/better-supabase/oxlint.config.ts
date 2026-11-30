@@ -69,7 +69,7 @@ export default defineConfig({
         "tests/cli/prompts.test.ts",
         "tests/client/index.test.ts",
         "tests/expo/expo.test.ts",
-        "tests/next/{bearer,client,kept,next,resources,scopes,support}.test.ts",
+        "tests/next/{bearer,client,durable-cached,next,resources,scopes,support}.test.ts",
         "tests/react/{block-hooks,hooks,record,record-form,record-list}.test.ts",
         "tests/standards/w3c-server-timing.test.ts",
         "tests/stripe/stripe.test.ts",

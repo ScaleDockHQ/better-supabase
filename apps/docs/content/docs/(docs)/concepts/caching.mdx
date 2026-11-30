@@ -117,14 +117,14 @@ they read.
 
 ## Keep reads across requests and deploys
 
-`bsb.kept(fn, options)` keeps a read in a store that outlives one render and
+`bsb.durableCached(fn, options)` keeps a read in a store that outlives one render and
 one deploy. The function runs with the caller's own context, under RLS: no
 admin client is reachable from it, and each user (with their tenant and
 authorization version) gets their own entry. A write through `db` to one of
 `tables` expires the entry on every instance.
 
 ```ts
-export const openInvoices = bsb.kept(
+export const openInvoices = bsb.durableCached(
   (ctx, customerId: string) =>
     ctx.db.invoices.list({ where: { customerId, status: "open" } }),
   { name: "open-invoices", tables: ["invoices"], life: { revalidate: 60 } },
@@ -155,34 +155,34 @@ import { vercelRuntimeCacheAdapter } from "better-supabase/server";
 import { getCache } from "@vercel/functions";
 
 export const bsb = createNext(betterSupabase, {
-  kept: { store: vercelRuntimeCacheAdapter(getCache) },
+  durableCache: { store: vercelRuntimeCacheAdapter(getCache) },
 });
 ```
 
-| Store                                 | From                                  | Shared between instances                                  |
-| ------------------------------------- | ------------------------------------- | --------------------------------------------------------- |
-| `memoryKeptStore()`                   | `better-supabase/server`, the default | No                                                        |
-| `vercelRuntimeCacheAdapter(getCache)` | `better-supabase/server`              | Yes, per region                                           |
-| `postgresKeptStore({ client })`       | `better-supabase/cache-postgres`      | Yes, in the [cache tables](/docs/concepts/cache-postgres) |
+| Store                                   | From                                  | Shared between instances                                  |
+| --------------------------------------- | ------------------------------------- | --------------------------------------------------------- |
+| `memoryDurableCacheStore()`             | `better-supabase/server`, the default | No                                                        |
+| `vercelRuntimeCacheAdapter(getCache)`   | `better-supabase/server`              | Yes, per region                                           |
+| `postgresDurableCacheStore({ client })` | `better-supabase/cache-postgres`      | Yes, in the [cache tables](/docs/concepts/cache-postgres) |
 
 Concurrent misses for one key run one fill per instance; the other calls
 wait for it. Across instances a store with a lease coordinates them: one
 instance fills and the others wait up to `kept.wait` milliseconds (250 by
 default) for its entry, then fill themselves. A stale entry is refreshed by
 the instance that takes the lease, while every instance serves the stale
-value. `postgresKeptStore` takes the lease in one statement, so exactly one
+value. `postgresDurableCacheStore` takes the lease in one statement, so exactly one
 instance wins. The Runtime Cache has no set-if-absent, so its lease is a lock
 entry that two instances reading at the same moment can both take: it narrows
 a stampede and does not prevent one. To keep the entries in the Runtime Cache
 and still fill once, take the lease in Postgres:
 
 ```ts
-import { postgresKeptLease } from "better-supabase/cache-postgres";
+import { postgresDurableCacheLease } from "better-supabase/cache-postgres";
 
 export const bsb = createNext(betterSupabase, {
-  kept: {
+  durableCache: {
     store: vercelRuntimeCacheAdapter(getCache, {
-      lease: postgresKeptLease({ client: cacheClient }),
+      lease: postgresDurableCacheLease({ client: cacheClient }),
     }),
   },
 });
@@ -190,22 +190,22 @@ export const bsb = createNext(betterSupabase, {
 
 It needs the leases table and function of
 [`postgresCacheSql()`](/docs/concepts/cache-postgres) and costs one statement
-per miss. In `tests/bench/kept-lease.ts` (`pnpm bench:lease`), four instances
+per miss. In `tests/bench/durable-cache-lease.ts` (`pnpm bench:lease`), four instances
 miss one key with 20 calls, a 50 ms fill and a Runtime Cache stand-in at 5 ms a
 call whose writes reach the other instances 25 ms later:
 
-| Lease               | Miss p50 | Miss p95 | Fills |
-| ------------------- | -------- | -------- | ----- |
-| none                | 64.1 ms  | 65.3 ms  | 4     |
-| Runtime Cache lock  | 82.8 ms  | 84.0 ms  | 4     |
-| `postgresKeptLease` | 103.0 ms | 106.5 ms | 1     |
+| Lease                       | Miss p50 | Miss p95 | Fills |
+| --------------------------- | -------- | -------- | ----- |
+| none                        | 64.1 ms  | 65.3 ms  | 4     |
+| Runtime Cache lock          | 82.8 ms  | 84.0 ms  | 4     |
+| `postgresDurableCacheLease` | 103.0 ms | 106.5 ms | 1     |
 
 The waiting instances pay for the write to reach their replica; the database
 sees one fill instead of four. With consistent reads (propagation 0) the lock
 entry also fills once, at 87.2 ms p50 against 70.9 ms for the Postgres lease.
 
 An entry over 2 MB, with more than 128 tags or a tag over 256 bytes is not
-stored: the call still returns the value and `kept.onSkip` gets the reason. A
+stored: the call still returns the value and `durableCache.onSkip` gets the reason. A
 store that fails never fails the call; it reads through and logs a warning.
 
 Inside `"use cache: private"` the entry's tags and life also apply to the
@@ -216,7 +216,7 @@ request, pass the handle from `bsb.sessionHandle()`:
 ### Keep the reads of a cached function
 
 Pass `keep` to `bsb.cached()` and every read of `ctx.db` in that function goes
-through the kept store, so a cold page or a fresh instance answers it without
+through the durable cache store, so a cold page or a fresh instance answers it without
 calling the database:
 
 ```ts
@@ -225,7 +225,7 @@ export async function getCustomer(id: string) {
   const { db } = await bsb.cached({
     tables: ["customers", "notes"],
     id,
-    keep: { name: "customer" },
+    durableReads: { name: "customer" },
   });
 
   return db.customers.get({ id }, { optional: true }).orThrow();
@@ -234,7 +234,7 @@ export async function getCustomer(id: string) {
 
 Each read gets its own entry, keyed on the user, the tenant, the operation and
 the schema version, and tagged with the table it reads, so a write to the table
-expires it like any other kept entry. Parallel renders of one page share a
+expires it like any other durable cache entry. Parallel renders of one page share a
 single fill. A stable `$rpc()` or `db.$many()` batch is kept too when
 `keep.tables` names the tables it reads: one entry for the call, tagged with
 those tables. `read_batch`, which `bsb.record(type).get` uses for a record
@@ -242,12 +242,12 @@ page, is that kind of call. A function the schema does not name is kept the
 same way. A volatile function, a function call with no `keep.tables`, a
 function source and raw SQL always reach the database, and so does a read of a
 support session or of a token that failed to verify. A failed call is not
-stored. Request stats count only the reads that miss, and `keptHits` counts
+stored. Request stats count only the reads that miss, and `durableHits` counts
 the rest.
 
 ### Keep a bootstrap answer
 
-`bsb.bootstrap({ rpc, kept: true })` keeps the wrapper's answer (data, reads,
+`bsb.bootstrap({ rpc, durable: true })` keeps the wrapper's answer (data, reads,
 subject and permissions) per user, session and tenant. A write to a table the
 wrapper reads expires it. A signed-out caller makes no call and nothing is
 stored, including under `require: "user"`. A session that ended is served from
@@ -255,12 +255,12 @@ the store for at most `kept.life.revalidate` seconds (default 30), unless
 `bsb.evictSession()` ran for the user, which expires the entry at once. Leave
 `kept` off where a revoked session must stop on the next request.
 
-### Expire kept entries from your own writes
+### Expire durable cache entries from your own writes
 
 A `bsb.action` with `invalidates` and the repository writes expire the kept
 entries of the tables they touch. When you expire by hand, call
 `bsb.expireTags()` instead of `updateTag` or `revalidateTag`: those expire
-Next's cache and leave the kept entry, which a shared store holds for every
+Next's cache and leave the durable cache entry, which a shared store holds for every
 instance.
 
 ```ts
@@ -269,7 +269,7 @@ await bsb.expireTags([`bsb:notes`, `bsb:notes:${id}`]);
 ```
 
 It calls `updateTag` in a Server Action and `revalidateTag` in a Route
-Handler, expires the kept store, and resolves once the store has the tags, so
+Handler, expires the durable cache store, and resolves once the store has the tags, so
 the next read on another instance fills again. Both calls count in the
 request's `tagCalls` and `expiredTags`. Doctor reports the old calls
 ([BS648](/docs/cli/doctor#bs648)) and a `refresh()` that expires nothing
@@ -299,7 +299,7 @@ things must agree before an entry is shared:
   value is returned but not stored.
 
 ```ts
-export const customerList = bsb.kept(
+export const customerList = bsb.durableCached(
   (ctx) => ctx.db.customers.list({ select: ["id", "name"] }),
   { name: "customer-list", tables: ["customers"], share: "tenant" },
 );
@@ -320,7 +320,7 @@ with a literal key the entry's `permissions` lists.
 on candidates before you list them:
 
 ```ts
-export const customerPage = bsb.kept(
+export const customerPage = bsb.durableCached(
   (ctx, id: string) =>
     ctx.db.$rpc("customer_payload", { id }, { schema: "api" }),
   { name: "customer-page", functions: ["customer_payload"], share: "tenant" },
@@ -350,7 +350,7 @@ the same table or function with different settings is an error (BS652). Gen
 keeps the provider's entry.
 
 When any of the three doesn't hold, the entry falls back to one per user,
-`kept.onSkip` gets the reason `"share"`, and the logger warns once.
+`durableCache.onSkip` gets the reason `"share"`, and the logger warns once.
 `bsb.remote()` takes the same `share: "tenant"` with its `tables` and
 `functions`.
 `expectTenantShare` from `better-supabase/testing` checks a provider's hooks:
@@ -368,7 +368,7 @@ tenant fill, the function reads only `tables` and `functions`; another read
 answers `SHARE_REFUSED` and the value is not stored.
 
 ```ts
-export const plans = bsb.kept((ctx) => ctx.db.plans.list(), {
+export const plans = bsb.durableCached((ctx) => ctx.db.plans.list(), {
   name: "plans",
   tables: ["plans"],
   share: "public",
@@ -394,7 +394,7 @@ returns the db unchanged, so a service can call it on every path.
 ```ts
 import { shareGuard } from "better-supabase/server";
 
-export const customerPage = bsb.kept(
+export const customerPage = bsb.durableCached(
   async (ctx, organizationId: string) => {
     const db = shareGuard(ctx, await appContext().db);
 

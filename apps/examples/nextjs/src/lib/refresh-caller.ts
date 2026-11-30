@@ -25,8 +25,8 @@ export async function refreshCaller(
   tags?: readonly string[],
 ): Promise<void> {
   if (tags !== undefined && tags.length > 0) {
-    // Expires the tags for Next.js and for the kept store, so the reads that
-    // `bsb.cached({ keep })` serves fill again too.
+    // Expires the tags for Next.js and for the durable cache store, so the reads that
+    // `bsb.cached({ durableReads })` serves fill again too.
     await bsb.expireTags(tags);
     refresh();
 
