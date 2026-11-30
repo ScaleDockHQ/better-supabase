@@ -34,7 +34,7 @@ export function leaseAccountingSources(
       jsonb_build_object('role', 'revenue', 'credit', y.${c("amount")}::text))
   )
   from ${charges} y join ${leases} v on v.${l("id")} = y.${c("lease")}
-  where y.${c("id")}::text = source_id and y.${c("amount")} <> 0`,
+  where y.${c("id")} = better_supabase.try_column_type(source_id, (null::${charges}).${c("id")}) and y.${c("amount")} <> 0`,
     },
     {
       source: "lease_payment",
@@ -53,12 +53,12 @@ export function leaseAccountingSources(
       jsonb_build_object('role', 'receivable', 'credit', p.amount::text, 'partyId', v.${l("partyId")}))
   )
   from ${ledger.table("transactions")} y
-  join ${leases} v on v.${l("id")}::text = y.${tx("referenceId")}
+  join ${leases} v on v.${l("id")} = better_supabase.try_column_type(y.${tx("referenceId")}, (null::${leases}).${l("id")})
   cross join lateral (
     select sum(e.${le("amount")}) as amount from ${ledger.table("entries")} e
     where e.${le("transaction")} = y.${tx("id")} and e.${le("amount")} > 0
   ) p
-  where y.${tx("id")}::text = source_id and y.${tx("referenceType")} = 'leases' and y.${tx("kind")} = 'lease.payment'
+  where y.${tx("id")} = better_supabase.try_column_type(source_id, (null::${ledger.table("transactions")}).${tx("id")}) and y.${tx("referenceType")} = 'leases' and y.${tx("kind")} = 'lease.payment'
     and p.amount <> 0`,
     },
   ];

@@ -197,7 +197,9 @@ describe("subject helpers", () => {
   });
 
   it("render ids, checks and urls", () => {
-    expect(registeredIdMatches(plain!, "$1")).toBe('s."id"::text = $1');
+    expect(registeredIdMatches(plain!, "$1")).toBe(
+      's."id" = better_supabase.try_column_type($1, (null::"public"."notes")."id")',
+    );
     expect(checkCall("app.can_edit", '"id"')).toBe('"app"."can_edit"(s."id")');
     expect(urlExpression("")).toBe("''");
     expect(urlExpression("/orders/{id}/lines", "o")).toBe(

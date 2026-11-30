@@ -11,6 +11,7 @@ import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   extraFieldsArg,
   fail,
+  notDistinct,
   schemaPreamble,
   SERVICE_CALLER,
   writeExtraColumns,
@@ -577,7 +578,7 @@ begin
     ${forbidden("You may not edit workflows here")}
   end if;
   select * into v_row from ${d} x
-  where x.${cd("tenant")} is not distinct from tenant and x.${cd("slug")} = slug
+  where ${notDistinct(`x.${cd("tenant")}`, "tenant")} and x.${cd("slug")} = slug
   for update;
   if found then${
     scoped

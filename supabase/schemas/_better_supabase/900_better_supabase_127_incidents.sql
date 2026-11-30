@@ -1,6 +1,6 @@
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:bd6823a4e44be5b3af3784bcd02ed9ac87fce10940ea56e294b575883b2a5614
+-- @bsb-hash sha256:acbf9aadf6662a36045f311e89f71a427d0f9e22aaafcf89a7ed825b4a670302
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -100,6 +100,7 @@ create table "better_supabase"."incident_updates" (
   foreign key ("tenant_id", "incident_id") references "better_supabase"."incidents" ("tenant_id", "id") on delete cascade
 );
 create index "incident_updates_parent_idx" on "better_supabase"."incident_updates" ("tenant_id", "incident_id", "created_at");
+create index "incident_updates_parent_lookup_idx" on "better_supabase"."incident_updates" ("incident_id", "created_at");
 alter table "better_supabase"."incident_updates" enable row level security;
 revoke all on "better_supabase"."incident_updates" from public, anon, authenticated;
 grant select on "better_supabase"."incident_updates" to authenticated;

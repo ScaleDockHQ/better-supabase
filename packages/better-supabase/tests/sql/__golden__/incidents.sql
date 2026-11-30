@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:e0cae89c0ead8141b83a99df8b7ed3e599f4c3c583db028d97f6168997e0fea1
+-- @bsb-hash sha256:186473e0066b3d3ed9e29611d6de1f8baf3de59db15fa10d288afbd1c9cd96a7
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -101,6 +101,7 @@ create table "better_supabase"."incident_updates" (
   foreign key ("tenant_id", "incident_id") references "better_supabase"."incidents" ("tenant_id", "id") on delete cascade
 );
 create index "incident_updates_parent_idx" on "better_supabase"."incident_updates" ("tenant_id", "incident_id", "created_at");
+create index "incident_updates_parent_lookup_idx" on "better_supabase"."incident_updates" ("incident_id", "created_at");
 alter table "better_supabase"."incident_updates" enable row level security;
 revoke all on "better_supabase"."incident_updates" from public, anon, authenticated;
 grant select on "better_supabase"."incident_updates" to authenticated;
@@ -1493,7 +1494,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:162dd5116b13b16ab6d078bab56562d1ea21e0b5e8c2b7487188d86d502c0178
+-- @bsb-hash sha256:6e07230dddbf004b500a4c4beaf3987075609d96f2472c0ca4a775e1a25185c9
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1593,6 +1594,7 @@ create table "better_supabase"."incident_updates" (
   foreign key ("tenant_id", "incident_id") references "better_supabase"."incidents" ("tenant_id", "id") on delete cascade
 );
 create index "incident_updates_parent_idx" on "better_supabase"."incident_updates" ("tenant_id", "incident_id", "created_at");
+create index "incident_updates_parent_lookup_idx" on "better_supabase"."incident_updates" ("incident_id", "created_at");
 alter table "better_supabase"."incident_updates" enable row level security;
 revoke all on "better_supabase"."incident_updates" from public, anon, authenticated;
 grant select on "better_supabase"."incident_updates" to authenticated;
@@ -3223,7 +3225,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:a1fd9881f8a99dab5410b9847e8394719828fd3e8118b34b32532378bebd0e6e
+-- @bsb-hash sha256:c8e7efa1e1430e3849b0ddf427edaf556290396b6081100612abd12363f6e342
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3328,6 +3330,7 @@ create table "app_private"."incident_updates" (
   foreign key ("tenant_id", "incident_id") references "app_private"."incidents" ("tenant_id", "id") on delete cascade
 );
 create index "incident_updates_parent_idx" on "app_private"."incident_updates" ("tenant_id", "incident_id", "created_at");
+create index "incident_updates_parent_lookup_idx" on "app_private"."incident_updates" ("incident_id", "created_at");
 alter table "app_private"."incident_updates" enable row level security;
 revoke all on "app_private"."incident_updates" from public, anon, authenticated;
 grant select on "app_private"."incident_updates" to authenticated;
@@ -4720,7 +4723,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:2a2e0522d693ead8ea89e1b133ac69638f48607629a84eeb165352fcefa027ce
+-- @bsb-hash sha256:b8e5c6a1ba23a759f4762ecc62648f41f2488317868e4a9d320854a33ca7996b
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4820,6 +4823,7 @@ create table "better_supabase"."incident_updates" (
   foreign key ("tenant_id", "incident_id") references "better_supabase"."incidents" ("tenant_id", "id") on delete cascade
 );
 create index "incident_updates_parent_idx" on "better_supabase"."incident_updates" ("tenant_id", "incident_id", "created_at");
+create index "incident_updates_parent_lookup_idx" on "better_supabase"."incident_updates" ("incident_id", "created_at");
 alter table "better_supabase"."incident_updates" enable row level security;
 revoke all on "better_supabase"."incident_updates" from public, anon, authenticated;
 grant select on "better_supabase"."incident_updates" to authenticated;
@@ -6398,7 +6402,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:714a5e3425c28c70672089befb05d04b955537209ce5a4ec6027ff6db39eeafe
+-- @bsb-hash sha256:588b331b4ded35cdbafdf6d531a05b08dea17d75c74403e6e44bea45fcbe206c
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6481,6 +6485,7 @@ alter table "better_supabase"."incident_updates" add column if not exists "publi
 alter table "better_supabase"."incident_updates" add column if not exists "author_id" uuid;
 alter table "better_supabase"."incident_updates" add column if not exists "created_at" timestamptz not null default clock_timestamp();
 create index if not exists "incident_updates_parent_idx" on "better_supabase"."incident_updates" ("tenant_id", "incident_id", "created_at");
+create index if not exists "incident_updates_parent_lookup_idx" on "better_supabase"."incident_updates" ("incident_id", "created_at");
 alter table "better_supabase"."incident_updates" enable row level security;
 grant select on "better_supabase"."incident_updates" to authenticated;
 grant all on "better_supabase"."incident_updates" to service_role;
@@ -7862,7 +7867,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_127_incidents.sql
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:ca934936220c3c6497367e82c5db1a58ae6b9a3e6ab93185822bad6603a14e8d
+-- @bsb-hash sha256:6e497826335090e248cf4b7268b16c034db2fa28a79dbaa749e7fdbde826e4ce
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7962,6 +7967,7 @@ create table "better_supabase"."incident_updates" (
   foreign key ("org_id", "incident_id") references "better_supabase"."incidents" ("org_id", "id") on delete cascade
 );
 create index "incident_updates_parent_idx" on "better_supabase"."incident_updates" ("org_id", "incident_id", "created_at");
+create index "incident_updates_parent_lookup_idx" on "better_supabase"."incident_updates" ("incident_id", "created_at");
 alter table "better_supabase"."incident_updates" enable row level security;
 revoke all on "better_supabase"."incident_updates" from public, anon, authenticated;
 grant select on "better_supabase"."incident_updates" to authenticated;

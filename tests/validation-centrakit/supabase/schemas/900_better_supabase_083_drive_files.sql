@@ -1,6 +1,6 @@
 -- better-supabase module: drive-files
 -- @bsb-block drive-files@2 managed
--- @bsb-hash sha256:52e62b8f6ef74cf7f610dfdf4aef6ecef141abd7e2ae25457f22fbb10a3d17c2
+-- @bsb-hash sha256:e311bd6be1a947d25031f3942394722f8f97901e41a5f5f4f5d55c716e9d317f
 -- The part of the drive module that needs attachments, versions, trash and share-links: file uploads and revisions with an optional usage quota, extracted text, storage policies, the bin, starred and recent items, folder share links and the purge event. Installed with drive.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -114,7 +114,7 @@ as $$
     select ("better_supabase"."drive_node_json"(x) || jsonb_build_object('role', "better_supabase"."drive_role"((x)."id"), 'readOnly', (false or false), 'held', "better_supabase"."drive_node_held"((x)."id"))) || jsonb_build_object('starredAt', s."starred_at", 'openedAt', s."last_opened_at") as node,
       case when drive_marked.recent then s."last_opened_at" else s."starred_at" end as marked_at
     from "centrakit"."subject_user_state" s
-    join "centrakit"."file_node" x on x."id"::text = s."subject_id"
+    join "centrakit"."file_node" x on x."id" = better_supabase.try_column_type(s."subject_id", (null::"centrakit"."file_node")."id")
     where s."subject_type" = 'drive_node' and s."user_id" = auth.uid()
       and x."organization_id" = drive_marked.tenant
       and case when drive_marked.recent then s."last_opened_at" else s."starred_at" end is not null

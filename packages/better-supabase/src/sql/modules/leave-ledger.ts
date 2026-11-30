@@ -398,7 +398,7 @@ begin
       ${ctx.has("types", "carryoverMax") ? `least(b.${lb("balance")}::numeric / ${SCALE}, coalesce(t.${ty("carryoverMax")}, b.${lb("balance")}::numeric / ${SCALE}))` : `b.${lb("balance")}::numeric / ${SCALE}`} as carry
     from ${accounts} x
     join ${balances} b on b.${lb("account")} = x.${la("id")}
-    join ${types} t on t.${ty("id")}::text = x.${la("holderId")} and t.${ty("tracked")}
+    join ${types} t on t.${ty("id")} = better_supabase.try_column_type(x.${la("holderId")}, (null::${types}).${ty("id")}) and t.${ty("tracked")}
     where x.${la("tenant")} = close_leave_year.tenant and x.${la("managedBy")} = 'leave' and x.${la("kind")} = 'leave'
       and (x.${la("metadata")} ->> 'period')::integer = close_leave_year.period and b.${lb("balance")} > 0
   loop

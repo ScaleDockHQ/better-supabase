@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
--- @bsb-hash sha256:ab814be51ec285e204283348141e10603b06e2f5aa5a6e6cbdbe7549dddeefa4
+-- @bsb-hash sha256:9d9c0340ab14936ec13b270af9f6b7779ae428c7f55264b9b14d8b67b440ea04
 -- Workflow definitions a tenant edits as an engine-neutral node graph, with draft, published and archived versions, triggers (webhook tokens stored hashed), credential references a CredentialProvider resolves, a synced step library, per-node run status pinged on the run's topic, and failed and slow alerts written as workflow_alert.triggered outbox events.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -439,7 +439,7 @@ begin
     raise exception 'You may not edit workflows here' using errcode = '42501', hint = 'WORKFLOW_FORBIDDEN';
   end if;
   select * into v_row from "better_supabase"."workflow_definitions" x
-  where x."tenant_id" is not distinct from tenant and x."slug" = slug
+  where (x."tenant_id" = tenant or (x."tenant_id" is null and tenant is null)) and x."slug" = slug
   for update;
   if found then
     if scope is not null and scope <> v_row."scope" then
@@ -1387,7 +1387,7 @@ begin
   end if;
   if coalesce(is_default, false) then
     update "better_supabase"."workflow_definitions" x set "is_default" = false
-    where x."tenant_id" is not distinct from v_row."tenant_id"
+    where (x."tenant_id" = v_row."tenant_id" or (x."tenant_id" is null and v_row."tenant_id" is null))
       and x."id" <> v_row."id"
       and x."is_default"
       and x."subject_types" && v_row."subject_types";
@@ -2321,7 +2321,7 @@ declare
   v_ended boolean := status in ('completed', 'failed', 'skipped');
 begin
   select x."id" into v_run from "better_supabase"."workflow_runs" x
-  where x."id"::text = run or x."external_id" = run
+  where x."id" = better_supabase.try_column_type(run, (null::"better_supabase"."workflow_runs")."id") or x."external_id" = run
   order by x."id"::text = run desc
   limit 1;
   if not found then
@@ -2610,7 +2610,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
--- @bsb-hash sha256:8b7179f63d1366e3d1d5aa0067392e8793d3cd3359edb83054e3e46bfa5fb072
+-- @bsb-hash sha256:9bf6e3871d4c119143b21309b302ceedf6b89a572e7f787d5dd47f91abb1b56d
 -- Workflow definitions a tenant edits as an engine-neutral node graph, with draft, published and archived versions, triggers (webhook tokens stored hashed), credential references a CredentialProvider resolves, a synced step library, per-node run status pinged on the run's topic, and failed and slow alerts written as workflow_alert.triggered outbox events.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3048,7 +3048,7 @@ begin
     raise exception 'You may not edit workflows here' using errcode = '42501', hint = 'WORKFLOW_FORBIDDEN';
   end if;
   select * into v_row from "better_supabase"."workflow_definitions" x
-  where x."tenant_id" is not distinct from tenant and x."slug" = slug
+  where (x."tenant_id" = tenant or (x."tenant_id" is null and tenant is null)) and x."slug" = slug
   for update;
   if found then
     if scope is not null and scope <> v_row."scope" then
@@ -4023,7 +4023,7 @@ begin
   end if;
   if coalesce(is_default, false) then
     update "better_supabase"."workflow_definitions" x set "is_default" = false
-    where x."tenant_id" is not distinct from v_row."tenant_id"
+    where (x."tenant_id" = v_row."tenant_id" or (x."tenant_id" is null and v_row."tenant_id" is null))
       and x."id" <> v_row."id"
       and x."is_default"
       and x."subject_types" && v_row."subject_types";
@@ -4966,7 +4966,7 @@ declare
   v_ended boolean := status in ('completed', 'failed', 'skipped');
 begin
   select x."id" into v_run from "better_supabase"."workflow_runs" x
-  where x."id"::text = run or x."external_id" = run
+  where x."id" = better_supabase.try_column_type(run, (null::"better_supabase"."workflow_runs")."id") or x."external_id" = run
   order by x."id"::text = run desc
   limit 1;
   if not found then
@@ -5260,7 +5260,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
--- @bsb-hash sha256:a0e935789df50cfac152ebd3dadd4686f355857f2574224cef309bfb75427af9
+-- @bsb-hash sha256:3d732910d79ff25d5ff4a8f92b23fd2506e04c4bb9a1c41a52d4942b1c8b121c
 -- Workflow definitions a tenant edits as an engine-neutral node graph, with draft, published and archived versions, triggers (webhook tokens stored hashed), credential references a CredentialProvider resolves, a synced step library, per-node run status pinged on the run's topic, and failed and slow alerts written as workflow_alert.triggered outbox events.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5703,7 +5703,7 @@ begin
     raise exception 'You may not edit workflows here' using errcode = '42501', hint = 'WORKFLOW_FORBIDDEN';
   end if;
   select * into v_row from "app_private"."workflow_definitions" x
-  where x."tenant_id" is not distinct from tenant and x."slug" = slug
+  where (x."tenant_id" = tenant or (x."tenant_id" is null and tenant is null)) and x."slug" = slug
   for update;
   if found then
     if scope is not null and scope <> v_row."scope" then
@@ -6651,7 +6651,7 @@ begin
   end if;
   if coalesce(is_default, false) then
     update "app_private"."workflow_definitions" x set "is_default" = false
-    where x."tenant_id" is not distinct from v_row."tenant_id"
+    where (x."tenant_id" = v_row."tenant_id" or (x."tenant_id" is null and v_row."tenant_id" is null))
       and x."id" <> v_row."id"
       and x."is_default"
       and x."subject_types" && v_row."subject_types";
@@ -7585,7 +7585,7 @@ declare
   v_ended boolean := status in ('completed', 'failed', 'skipped');
 begin
   select x."id" into v_run from "better_supabase"."workflow_runs" x
-  where x."id"::text = run or x."external_id" = run
+  where x."id" = better_supabase.try_column_type(run, (null::"better_supabase"."workflow_runs")."id") or x."external_id" = run
   order by x."id"::text = run desc
   limit 1;
   if not found then
@@ -7874,7 +7874,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
--- @bsb-hash sha256:5f024245ceb4cfa13746ba709832907fadd763e26d62ebb677c4ff3eeb1c3d92
+-- @bsb-hash sha256:88b3fc7702f6fdd35792e72d958a82dfbeeeac4d22be25339a9907392c899a5c
 -- Workflow definitions a tenant edits as an engine-neutral node graph, with draft, published and archived versions, triggers (webhook tokens stored hashed), credential references a CredentialProvider resolves, a synced step library, per-node run status pinged on the run's topic, and failed and slow alerts written as workflow_alert.triggered outbox events.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8312,7 +8312,7 @@ begin
     raise exception 'You may not edit workflows here' using errcode = '42501', hint = 'WORKFLOW_FORBIDDEN';
   end if;
   select * into v_row from "better_supabase"."workflow_definitions" x
-  where x."tenant_id" is not distinct from tenant and x."slug" = slug
+  where (x."tenant_id" = tenant or (x."tenant_id" is null and tenant is null)) and x."slug" = slug
   for update;
   if found then
     if scope is not null and scope <> v_row."scope" then
@@ -9260,7 +9260,7 @@ begin
   end if;
   if coalesce(is_default, false) then
     update "better_supabase"."workflow_definitions" x set "is_default" = false
-    where x."tenant_id" is not distinct from v_row."tenant_id"
+    where (x."tenant_id" = v_row."tenant_id" or (x."tenant_id" is null and v_row."tenant_id" is null))
       and x."id" <> v_row."id"
       and x."is_default"
       and x."subject_types" && v_row."subject_types";
@@ -10194,7 +10194,7 @@ declare
   v_ended boolean := status in ('completed', 'failed', 'skipped');
 begin
   select x."id" into v_run from "better_supabase"."workflow_runs" x
-  where x."id"::text = run or x."external_id" = run
+  where x."id" = better_supabase.try_column_type(run, (null::"better_supabase"."workflow_runs")."id") or x."external_id" = run
   order by x."id"::text = run desc
   limit 1;
   if not found then
@@ -10878,7 +10878,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
--- @bsb-hash sha256:cff34c3b4ceb7319cf414f9168c0a45f6879000605e4a217e6f946ff00c4080b
+-- @bsb-hash sha256:c31922a5d662004a5ca56915113c4f5743453eedb37946b20114759b04af0783
 -- Workflow definitions a tenant edits as an engine-neutral node graph, with draft, published and archived versions, triggers (webhook tokens stored hashed), credential references a CredentialProvider resolves, a synced step library, per-node run status pinged on the run's topic, and failed and slow alerts written as workflow_alert.triggered outbox events.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11285,7 +11285,7 @@ begin
     raise exception 'You may not edit workflows here' using errcode = '42501', hint = 'WORKFLOW_FORBIDDEN';
   end if;
   select * into v_row from "better_supabase"."workflow_definitions" x
-  where x."tenant_id" is not distinct from tenant and x."slug" = slug
+  where (x."tenant_id" = tenant or (x."tenant_id" is null and tenant is null)) and x."slug" = slug
   for update;
   if found then
     if scope is not null and scope <> v_row."scope"::text then
@@ -12233,7 +12233,7 @@ begin
   end if;
   if coalesce(is_default, false) then
     update "better_supabase"."workflow_definitions" x set "is_default" = false
-    where x."tenant_id" is not distinct from v_row."tenant_id"
+    where (x."tenant_id" = v_row."tenant_id" or (x."tenant_id" is null and v_row."tenant_id" is null))
       and x."id" <> v_row."id"
       and x."is_default"
       and x."subject_types" && v_row."subject_types";
@@ -13167,7 +13167,7 @@ declare
   v_ended boolean := status in ('completed', 'failed', 'skipped');
 begin
   select x."id" into v_run from "better_supabase"."workflow_runs" x
-  where x."id"::text = run or x."external_id" = run
+  where x."id" = better_supabase.try_column_type(run, (null::"better_supabase"."workflow_runs")."id") or x."external_id" = run
   order by x."id"::text = run desc
   limit 1;
   if not found then
@@ -13456,7 +13456,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
--- @bsb-hash sha256:274f6ec7be751a37481ae685e895a84fe5a6013075dce8de9483670fef436b5b
+-- @bsb-hash sha256:6a5accc5dd96ec980919fdbb61b5adcf829ffa798d947372bdd28a614cc0d976
 -- Workflow definitions a tenant edits as an engine-neutral node graph, with draft, published and archived versions, triggers (webhook tokens stored hashed), credential references a CredentialProvider resolves, a synced step library, per-node run status pinged on the run's topic, and failed and slow alerts written as workflow_alert.triggered outbox events.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13894,7 +13894,7 @@ begin
     raise exception 'You may not edit workflows here' using errcode = '42501', hint = 'WORKFLOW_FORBIDDEN';
   end if;
   select * into v_row from "better_supabase"."workflow_definitions" x
-  where x."org_id" is not distinct from tenant and x."slug" = slug
+  where (x."org_id" = tenant or (x."org_id" is null and tenant is null)) and x."slug" = slug
   for update;
   if found then
     if scope is not null and scope <> v_row."scope" then
@@ -14842,7 +14842,7 @@ begin
   end if;
   if coalesce(is_default, false) then
     update "better_supabase"."workflow_definitions" x set "is_default" = false
-    where x."org_id" is not distinct from v_row."org_id"
+    where (x."org_id" = v_row."org_id" or (x."org_id" is null and v_row."org_id" is null))
       and x."id" <> v_row."id"
       and x."is_default"
       and x."subject_types" && v_row."subject_types";
@@ -15776,7 +15776,7 @@ declare
   v_ended boolean := status in ('completed', 'failed', 'skipped');
 begin
   select x."id" into v_run from "better_supabase"."workflow_runs" x
-  where x."id"::text = run or x."external_id" = run
+  where x."id" = better_supabase.try_column_type(run, (null::"better_supabase"."workflow_runs")."id") or x."external_id" = run
   order by x."id"::text = run desc
   limit 1;
   if not found then

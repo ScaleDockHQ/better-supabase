@@ -29,8 +29,9 @@ export interface Subject {
   readonly id?: string;
   /**
    * The id column's type, such as `uuid` or `bigint`. With it, the stored text
-   * id is cast to that type, so the lookup uses the subject table's primary
-   * key; without it the column is cast to text, which can't.
+   * id is cast to that type; without it, to the type the subject table's id
+   * column has in the database. Either way the lookup uses the table's primary
+   * key, and a stored id that is not a valid id matches no row.
    */
   readonly idType?: string;
   /**
@@ -82,7 +83,7 @@ export function subjectIdMatches(subject: Subject, value: string): string {
   const column = `s.${sqlIdent(subject.id ?? "id")}`;
 
   if (subject.idType === undefined) {
-    return `${column}::text = ${value}`;
+    return `${column} = better_supabase.try_column_type(${value}, (null::${quotedTable(subject.table)}).${sqlIdent(subject.id ?? "id")})`;
   }
 
   if (subject.idInferred === true && subject.idType === "uuid") {

@@ -950,7 +950,7 @@ declare
   v_ended boolean := status in ('completed', 'failed', 'skipped');
 begin
   select x.${cr("id")} into v_run from ${r} x
-  where x.${cr("id")}::text = run or x.${cr("externalId")} = run
+  where x.${cr("id")} = better_supabase.try_column_type(run, (null::${r}).${cr("id")}) or x.${cr("externalId")} = run
   order by x.${cr("id")}::text = run desc
   limit 1;
   if not found then

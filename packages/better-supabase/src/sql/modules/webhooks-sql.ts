@@ -4,13 +4,14 @@ import type { BlockSqlLayout } from "../module-types.ts";
 import { fillTemplate } from "../../core/access-sql.ts";
 import { sqlString } from "../../core/template.ts";
 import {
-  PARTITION_VARIABLES,
-  SERVICE_CALLER,
   batchFunction,
+  conflict,
   dropExpiredPartitions,
   fail,
+  notDistinct,
+  PARTITION_VARIABLES,
+  SERVICE_CALLER,
   serviceGrant,
-  conflict,
 } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -321,7 +322,7 @@ function publish(ctx: BlockSqlContext, n: HookNames): string {
   }
 
   const tenant = n.has("endpoints", "tenant")
-    ? `\n    and d.${d("tenant")} is not distinct from publish_webhook_event.tenant`
+    ? `\n    and ${notDistinct(`d.${d("tenant")}`, "publish_webhook_event.tenant")}`
     : "";
 
   const event = n.has("deliveries", "event");

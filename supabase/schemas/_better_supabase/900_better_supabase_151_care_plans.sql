@@ -1,6 +1,6 @@
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:a711b461afddd257ad9c9ae00257ae33a534c4ecc17ddfb60dd4030f095d66c1
+-- @bsb-hash sha256:ca13d5d543a5759b248ee622d5c00c99d6052ae694d8228507aa8d8233f6bbc6
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -68,6 +68,7 @@ create table "better_supabase"."care_plan_problems" (
   foreign key ("tenant_id", "plan_id") references "better_supabase"."care_plans" ("tenant_id", "id") on delete cascade
 );
 create index "care_plan_problems_plan_idx" on "better_supabase"."care_plan_problems" ("tenant_id", "plan_id", "rank");
+create index "care_plan_problems_plan_lookup_idx" on "better_supabase"."care_plan_problems" ("plan_id", "rank");
 alter table "better_supabase"."care_plan_problems" enable row level security;
 revoke all on "better_supabase"."care_plan_problems" from public, anon, authenticated;
 grant select on "better_supabase"."care_plan_problems" to authenticated;
@@ -140,6 +141,7 @@ create table "better_supabase"."care_plan_actions" (
   foreign key ("tenant_id", "plan_id", "goal_id") references "better_supabase"."care_plan_goals" ("tenant_id", "plan_id", "id") on delete cascade
 );
 create index "care_plan_actions_goal_idx" on "better_supabase"."care_plan_actions" ("tenant_id", "plan_id", "goal_id");
+create index "care_plan_actions_plan_idx" on "better_supabase"."care_plan_actions" ("plan_id", "goal_id");
 create index "care_plan_actions_measure_idx" on "better_supabase"."care_plan_actions" ("tenant_id", "status") where "kind" = 'measure';
 create index "care_plan_actions_approval_idx" on "better_supabase"."care_plan_actions" ("approval_id") where "approval_id" is not null;
 create index "care_plan_actions_review_idx" on "better_supabase"."care_plan_actions" ("status") where "review_every" is not null;

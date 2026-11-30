@@ -72,7 +72,7 @@ function methodFunctions(ctx: BlockSqlContext, q: LimsSql): string {
       : `if v_input ->> 'formId' is not null and not exists (
     select 1 from ${q.forms.table("forms")} y
     where y.${q.forms.col("forms", "id")} = (v_input ->> 'formId')::uuid
-      and y.${q.forms.col("forms", "tenant")}::text = upsert_lims_method.tenant::text
+      and y.${q.forms.col("forms", "tenant")} = better_supabase.try_column_type(upsert_lims_method.tenant::text, (null::${q.forms.table("forms")}).${q.forms.col("forms", "tenant")})
   ) then
     ${q.invalid("the form is not a form of this organization")}
   end if;`;
@@ -503,7 +503,7 @@ function raiseCase(q: LimsSql): string {
         : String(sources[0]);
 
   const kindId = `select y.${k("id")} into v_kind from ${cases.table("kinds")} y
-    where y.${k("tenant")}::text = v_sample.${q.s("tenant")}::text and y.${k("key")} = ${sqlString(q.nonconformityKind)} and y.${k("archivedAt")} is null;`;
+    where y.${k("tenant")} = better_supabase.try_column_type(v_sample.${q.s("tenant")}::text, (null::${cases.table("kinds")}).${k("tenant")}) and y.${k("key")} = ${sqlString(q.nonconformityKind)} and y.${k("archivedAt")} is null;`;
 
   return `
     ${kindId}
@@ -533,7 +533,7 @@ function instrumentCheck(q: LimsSql): string {
       : `if not exists (
       select 1 from ${assets.table("assets")} y
       where y.${assets.col("assets", "id")} = v_instrument
-        and y.${assets.col("assets", "tenant")}::text = v_sample.${q.s("tenant")}::text
+        and y.${assets.col("assets", "tenant")} = better_supabase.try_column_type(v_sample.${q.s("tenant")}::text, (null::${assets.table("assets")}).${assets.col("assets", "tenant")})
     ) then
       ${q.invalid("the instrument is not an asset of this organization")}
     end if;`;
@@ -572,7 +572,7 @@ function submissionCheck(q: LimsSql): string {
   return `if v_submission is not null and not exists (
     select 1 from ${forms.table("submissions")} y
     where y.${forms.col("submissions", "id")} = v_submission
-      and y.${forms.col("submissions", "tenant")}::text = v_sample.${q.s("tenant")}::text
+      and y.${forms.col("submissions", "tenant")} = better_supabase.try_column_type(v_sample.${q.s("tenant")}::text, (null::${forms.table("submissions")}).${forms.col("submissions", "tenant")})
       and (v_method.${q.m("form")} is null or y.${forms.col("submissions", "form")} = v_method.${q.m("form")})
   ) then
     ${q.invalid("the submission is not a submission of the method's form in this organization")}

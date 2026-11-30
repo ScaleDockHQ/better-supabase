@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:4083f632b50579fce9d72a101b2365264217110878ceb07aff89dc3ed3583397
+-- @bsb-hash sha256:434f2ec095817645fdbc171dc3e5c5ff1c2d95bb635122d26dd8aabac880d122
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22,6 +22,8 @@ create table "better_supabase"."relations" (
 );
 create index relations_target_idx on "better_supabase"."relations" ("tenant_id", "target_type", "target_id", "kind");
 create index relations_source_idx on "better_supabase"."relations" ("tenant_id", "source_type", "source_id", "kind");
+create index relations_source_lookup_idx on "better_supabase"."relations" ("source_type", "source_id", "kind");
+create index relations_target_lookup_idx on "better_supabase"."relations" ("target_type", "target_id", "kind");
 alter table "better_supabase"."relations" enable row level security;
 revoke all on "better_supabase"."relations" from public, anon, authenticated;
 grant select on "better_supabase"."relations" to authenticated;
@@ -447,7 +449,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:bfeaab37e5e174d6406cae1a4368408ccaf5ee78157765a32194074d9f1956c0
+-- @bsb-hash sha256:57fc6d8458394c773e2594ea2d0139b129bbcdd2911c7c12174b485a06b270ec
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -468,6 +470,8 @@ create table "better_supabase"."relations" (
 );
 create index relations_target_idx on "better_supabase"."relations" ("tenant_id", "target_type", "target_id", "kind");
 create index relations_source_idx on "better_supabase"."relations" ("tenant_id", "source_type", "source_id", "kind");
+create index relations_source_lookup_idx on "better_supabase"."relations" ("source_type", "source_id", "kind");
+create index relations_target_lookup_idx on "better_supabase"."relations" ("target_type", "target_id", "kind");
 alter table "better_supabase"."relations" enable row level security;
 revoke all on "better_supabase"."relations" from public, anon, authenticated;
 grant select on "better_supabase"."relations" to authenticated;
@@ -935,7 +939,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:0dc842bdcf7681184ea2ee1bf53413fd61011395a84cdcd543675d14a550eadd
+-- @bsb-hash sha256:3e139fe301985b277fce36d6e53b8ffc383dc0583e704b06fc144eff2ad37d2b
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -961,6 +965,8 @@ create table "app_private"."relations" (
 );
 create index relations_target_idx on "app_private"."relations" ("tenant_id", "target_type", "target_id", "kind");
 create index relations_source_idx on "app_private"."relations" ("tenant_id", "source_type", "source_id", "kind");
+create index relations_source_lookup_idx on "app_private"."relations" ("source_type", "source_id", "kind");
+create index relations_target_lookup_idx on "app_private"."relations" ("target_type", "target_id", "kind");
 alter table "app_private"."relations" enable row level security;
 revoke all on "app_private"."relations" from public, anon, authenticated;
 grant select on "app_private"."relations" to authenticated;
@@ -1386,7 +1392,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:adb4a11cddf7fda4cf912c3b3bd5a96f3bb260d948c929eb503f46a7a1ed5605
+-- @bsb-hash sha256:2739d2d7140c15709e00c781c513690defb8c8b3726a42a667a2771f1fbb852b
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1407,6 +1413,8 @@ create table "better_supabase"."relations" (
 );
 create index relations_target_idx on "better_supabase"."relations" ("tenant_id", "target_type", "target_id", "kind");
 create index relations_source_idx on "better_supabase"."relations" ("tenant_id", "source_type", "source_id", "kind");
+create index relations_source_lookup_idx on "better_supabase"."relations" ("source_type", "source_id", "kind");
+create index relations_target_lookup_idx on "better_supabase"."relations" ("target_type", "target_id", "kind");
 alter table "better_supabase"."relations" enable row level security;
 revoke all on "better_supabase"."relations" from public, anon, authenticated;
 grant select on "better_supabase"."relations" to authenticated;
@@ -1924,7 +1932,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:19283caf0e950ab3f6ba9c077c59a043006e7430d54e51992ad05ea6b65f829f
+-- @bsb-hash sha256:7c244e631430494c7a18839860fe14b9eaff83579f2f8011effda6e8e00fc100
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1942,6 +1950,8 @@ alter table "better_supabase"."relations" add column if not exists "created_by" 
 alter table "better_supabase"."relations" add column if not exists "created_at" timestamptz not null default now();
 create index if not exists relations_target_idx on "better_supabase"."relations" ("tenant_id", "target_type", "target_id", "kind");
 create index if not exists relations_source_idx on "better_supabase"."relations" ("tenant_id", "source_type", "source_id", "kind");
+create index if not exists relations_source_lookup_idx on "better_supabase"."relations" ("source_type", "source_id", "kind");
+create index if not exists relations_target_lookup_idx on "better_supabase"."relations" ("target_type", "target_id", "kind");
 alter table "better_supabase"."relations" enable row level security;
 grant select on "better_supabase"."relations" to authenticated;
 grant all on "better_supabase"."relations" to service_role;
@@ -2366,7 +2376,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:f83623819ede801d159732a1a3971e85db509291b7cba794ff89857299e9e14d
+-- @bsb-hash sha256:f68033cf14129c519d8415c2723e20ca19b1e9f4db62956fc13b4b7cb8499357
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2387,6 +2397,8 @@ create table "better_supabase"."relations" (
 );
 create index relations_target_idx on "better_supabase"."relations" ("org_id", "target_type", "target_id", "kind");
 create index relations_source_idx on "better_supabase"."relations" ("org_id", "source_type", "source_id", "kind");
+create index relations_source_lookup_idx on "better_supabase"."relations" ("source_type", "source_id", "kind");
+create index relations_target_lookup_idx on "better_supabase"."relations" ("target_type", "target_id", "kind");
 alter table "better_supabase"."relations" enable row level security;
 revoke all on "better_supabase"."relations" from public, anon, authenticated;
 grant select on "better_supabase"."relations" to authenticated;

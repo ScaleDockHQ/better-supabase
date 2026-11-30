@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:42482d0b2fabd394ff9b71de315834fa3e489ed580d173cc6425d201a2a318fc
+-- @bsb-hash sha256:2d72a4cd36c44a1b8a4d30049dbf7f87808c016773ac274f37b9e70e0704fd0c
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -164,6 +164,7 @@ create table "better_supabase"."bank_matches" (
   foreign key ("tenant_id", "transaction_id") references "better_supabase"."bank_transactions" ("tenant_id", "id") on delete cascade
 );
 create index "bank_matches_parent_idx" on "better_supabase"."bank_matches" ("tenant_id", "transaction_id");
+create index "bank_matches_transaction_idx" on "better_supabase"."bank_matches" ("transaction_id");
 create index "bank_matches_target_idx" on "better_supabase"."bank_matches" ("target_type", "target_id");
 alter table "better_supabase"."bank_matches" enable row level security;
 revoke all on "better_supabase"."bank_matches" from public, anon, authenticated;
@@ -1549,7 +1550,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:134f174db8a2fffed244947572be1c0b35bc5c29cc05c05f74644283af1ac81c
+-- @bsb-hash sha256:d2a29233eb1f7ac4c3b295ac7eaf10bda50dd7f698c02ba897b187628558f366
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1712,6 +1713,7 @@ create table "better_supabase"."bank_matches" (
   foreign key ("tenant_id", "transaction_id") references "better_supabase"."bank_transactions" ("tenant_id", "id") on delete cascade
 );
 create index "bank_matches_parent_idx" on "better_supabase"."bank_matches" ("tenant_id", "transaction_id");
+create index "bank_matches_transaction_idx" on "better_supabase"."bank_matches" ("transaction_id");
 create index "bank_matches_target_idx" on "better_supabase"."bank_matches" ("target_type", "target_id");
 alter table "better_supabase"."bank_matches" enable row level security;
 revoke all on "better_supabase"."bank_matches" from public, anon, authenticated;
@@ -1778,6 +1780,7 @@ create table "better_supabase"."payment_batch_items" (
   foreign key ("tenant_id", "batch_id") references "better_supabase"."payment_batches" ("tenant_id", "id") on delete cascade
 );
 create index "payment_batch_items_parent_idx" on "better_supabase"."payment_batch_items" ("tenant_id", "batch_id");
+create index "payment_batch_items_batch_idx" on "better_supabase"."payment_batch_items" ("batch_id", "status");
 -- A bill sits in at most one live batch.
 create index "payment_batch_items_invoice_idx" on "better_supabase"."payment_batch_items" ("invoice_id");
 create unique index "payment_batch_items_invoice_key" on "better_supabase"."payment_batch_items" ("invoice_id") where "status" in ('open', 'posted');
@@ -3803,7 +3806,7 @@ as $$
   join "better_supabase"."bank_accounts" z on z."id" = x."account_id"
   join "better_supabase"."bank_rules" y on y."id" = x."rule_id"
   left join "better_supabase"."accounting_journals" w on w."id" = z."journal_id"
-  where x."id"::text = source_id and x."status" = 'matched' and y."account_id" is not null
+  where x."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."bank_transactions")."id") and x."status" = 'matched' and y."account_id" is not null
 $$;
 revoke execute on function "better_supabase"."accounting_bank_transaction_lines"(text) from public, anon, authenticated;
 
@@ -3947,7 +3950,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:b4d6a4444080e6a6e13f4f543dcc968764363fa09ce900ddc79575d3a2c8d71f
+-- @bsb-hash sha256:d116f03b75992646ad9683c6561fd4156b35fe8a6b51ef307344407441d2355e
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4115,6 +4118,7 @@ create table "app_private"."bank_matches" (
   foreign key ("tenant_id", "transaction_id") references "app_private"."bank_transactions" ("tenant_id", "id") on delete cascade
 );
 create index "bank_matches_parent_idx" on "app_private"."bank_matches" ("tenant_id", "transaction_id");
+create index "bank_matches_transaction_idx" on "app_private"."bank_matches" ("transaction_id");
 create index "bank_matches_target_idx" on "app_private"."bank_matches" ("target_type", "target_id");
 alter table "app_private"."bank_matches" enable row level security;
 revoke all on "app_private"."bank_matches" from public, anon, authenticated;
@@ -5500,7 +5504,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:2f622893dd139004f1e354b6eaecd7f7ae05f92fb565af849855c67ea392ef71
+-- @bsb-hash sha256:034775149c722802ef2f661c085112cefdfae6b193d5e3c7027cae1f0feffd7f
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5663,6 +5667,7 @@ create table "better_supabase"."bank_matches" (
   foreign key ("tenant_id", "transaction_id") references "better_supabase"."bank_transactions" ("tenant_id", "id") on delete cascade
 );
 create index "bank_matches_parent_idx" on "better_supabase"."bank_matches" ("tenant_id", "transaction_id");
+create index "bank_matches_transaction_idx" on "better_supabase"."bank_matches" ("transaction_id");
 create index "bank_matches_target_idx" on "better_supabase"."bank_matches" ("target_type", "target_id");
 alter table "better_supabase"."bank_matches" enable row level security;
 revoke all on "better_supabase"."bank_matches" from public, anon, authenticated;
@@ -7223,7 +7228,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:eba1c2be6fd5a40402f80c705e0abf528c6e065372775d921dcb4a1fccd08a54
+-- @bsb-hash sha256:219f5f99dad1c26f678d2702e4cb7a3df382c98614653c8314b89afbcf7a6416
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7349,6 +7354,7 @@ alter table "better_supabase"."bank_matches" add column if not exists "amount" b
 alter table "better_supabase"."bank_matches" add column if not exists "created_by" uuid;
 alter table "better_supabase"."bank_matches" add column if not exists "created_at" timestamptz not null default now();
 create index if not exists "bank_matches_parent_idx" on "better_supabase"."bank_matches" ("tenant_id", "transaction_id");
+create index if not exists "bank_matches_transaction_idx" on "better_supabase"."bank_matches" ("transaction_id");
 create index if not exists "bank_matches_target_idx" on "better_supabase"."bank_matches" ("target_type", "target_id");
 alter table "better_supabase"."bank_matches" enable row level security;
 grant select on "better_supabase"."bank_matches" to authenticated;
@@ -8733,7 +8739,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:4cffa799cbf3a4fca76699a40fdd3605ae78ece0cca7e75135f85c400f3b213d
+-- @bsb-hash sha256:e78e7025d4c0d2d19ae498523e73b0e2309a84884e5ef05f3d3ba3c58f3fade7
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8896,6 +8902,7 @@ create table "better_supabase"."bank_matches" (
   foreign key ("org_id", "transaction_id") references "better_supabase"."bank_transactions" ("org_id", "id") on delete cascade
 );
 create index "bank_matches_parent_idx" on "better_supabase"."bank_matches" ("org_id", "transaction_id");
+create index "bank_matches_transaction_idx" on "better_supabase"."bank_matches" ("transaction_id");
 create index "bank_matches_target_idx" on "better_supabase"."bank_matches" ("target_type", "target_id");
 alter table "better_supabase"."bank_matches" enable row level security;
 revoke all on "better_supabase"."bank_matches" from public, anon, authenticated;

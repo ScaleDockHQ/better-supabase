@@ -3,7 +3,13 @@ import type { AiChatNames } from "./ai-chat.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { raise, serviceGrant, userGrant, revokeTable } from "../shared.ts";
+import {
+  notDistinct,
+  raise,
+  revokeTable,
+  serviceGrant,
+  userGrant,
+} from "../shared.ts";
 import {
   appKey,
   asText,
@@ -348,7 +354,7 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(${json("x")} order by x.${s.createdAt} desc), '[]')
   from ${sandboxes} x
-  where x.${s.tenant} is not distinct from list_ai_sandboxes.tenant and (list_ai_sandboxes.chat_id is null or x.${s.chat} = list_ai_sandboxes.chat_id)
+  where ${notDistinct(`x.${s.tenant}`, "list_ai_sandboxes.tenant")} and (list_ai_sandboxes.chat_id is null or x.${s.chat} = list_ai_sandboxes.chat_id)
 $$;
 ${userGrant(`${fn("list_ai_sandboxes")}(${id}, uuid)`)}`;
 }

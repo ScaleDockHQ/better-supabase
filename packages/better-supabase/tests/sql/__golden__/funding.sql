@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:de328458bab6268dd54317e4a69ed23453ea021c93750e34014e8d337b45ff23
+-- @bsb-hash sha256:69697e245311b494e2eebeaf8d3f0826ca6dacbcd10d01c86c5a775d70b4322c
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -154,6 +154,7 @@ create table "better_supabase"."funding_deliveries" (
   foreign key ("tenant_id", "award_id") references "better_supabase"."funding_awards" ("tenant_id", "id") on delete cascade
 );
 create index "funding_deliveries_award_idx" on "better_supabase"."funding_deliveries" ("tenant_id", "award_id", "delivered_on");
+create index "funding_deliveries_award_lookup_idx" on "better_supabase"."funding_deliveries" ("award_id", "delivered_on");
 create index "funding_deliveries_status_idx" on "better_supabase"."funding_deliveries" ("tenant_id", "status", "delivered_on");
 create index "funding_deliveries_claim_line_idx" on "better_supabase"."funding_deliveries" ("claim_line_id");
 create unique index "funding_deliveries_source_idx" on "better_supabase"."funding_deliveries" ("tenant_id", "source_type", "source_id") where "source_id" is not null;
@@ -1235,7 +1236,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:896fb73928a61999deb86f076ced59ddc2805d44159a8bd12a9cfa4233c6e0b4
+-- @bsb-hash sha256:a0b29110b41b005cbea84551623e5131550c70ee52f6be0f8fb7203288bff818
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1388,6 +1389,7 @@ create table "better_supabase"."funding_deliveries" (
   foreign key ("tenant_id", "award_id") references "better_supabase"."funding_awards" ("tenant_id", "id") on delete cascade
 );
 create index "funding_deliveries_award_idx" on "better_supabase"."funding_deliveries" ("tenant_id", "award_id", "delivered_on");
+create index "funding_deliveries_award_lookup_idx" on "better_supabase"."funding_deliveries" ("award_id", "delivered_on");
 create index "funding_deliveries_status_idx" on "better_supabase"."funding_deliveries" ("tenant_id", "status", "delivered_on");
 create index "funding_deliveries_claim_line_idx" on "better_supabase"."funding_deliveries" ("claim_line_id");
 create unique index "funding_deliveries_source_idx" on "better_supabase"."funding_deliveries" ("tenant_id", "source_type", "source_id") where "source_id" is not null;
@@ -1830,13 +1832,13 @@ begin
   end if;
   if v_source = 'time_entry' and not exists (
     select 1 from "better_supabase"."time_entries" x
-    where x."id"::text = v_source_id and x."tenant_id" = v_award."tenant_id"
+    where x."id" = better_supabase.try_column_type(v_source_id, (null::"better_supabase"."time_entries")."id") and x."tenant_id" = v_award."tenant_id"
   ) then
     raise exception 'the time entry isn''t in this organization' using errcode = '22023', hint = 'FUNDING_INVALID';
   end if;
   if v_source = 'booking' and not exists (
     select 1 from "better_supabase"."bookings" x
-    where x."id"::text = v_source_id and x."tenant_id" = v_award."tenant_id"
+    where x."id" = better_supabase.try_column_type(v_source_id, (null::"better_supabase"."bookings")."id") and x."tenant_id" = v_award."tenant_id"
   ) then
     raise exception 'the booking isn''t in this organization' using errcode = '22023', hint = 'FUNDING_INVALID';
   end if;
@@ -2759,7 +2761,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:1c014bb373deae1ebe22949f7aee3bd6da189bddd490108f88d23a00024df521
+-- @bsb-hash sha256:ca91ca6f6f3eecf6f515d97a905e3f2c0170c28075380b8a26e554753ee25ec9
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2917,6 +2919,7 @@ create table "app_private"."funding_deliveries" (
   foreign key ("tenant_id", "award_id") references "app_private"."funding_awards" ("tenant_id", "id") on delete cascade
 );
 create index "funding_deliveries_award_idx" on "app_private"."funding_deliveries" ("tenant_id", "award_id", "delivered_on");
+create index "funding_deliveries_award_lookup_idx" on "app_private"."funding_deliveries" ("award_id", "delivered_on");
 create index "funding_deliveries_status_idx" on "app_private"."funding_deliveries" ("tenant_id", "status", "delivered_on");
 create index "funding_deliveries_claim_line_idx" on "app_private"."funding_deliveries" ("claim_line_id");
 create unique index "funding_deliveries_source_idx" on "app_private"."funding_deliveries" ("tenant_id", "source_type", "source_id") where "source_id" is not null;
@@ -3998,7 +4001,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:6c42fae01e1e97e3b1ac7be3e0edfcee9ea6e8b73ce7d93f1311b65845920885
+-- @bsb-hash sha256:d81b1bba4994165419c9ed698d4ea41a38c581d0ecfb4d710ce6003b74c09364
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4151,6 +4154,7 @@ create table "better_supabase"."funding_deliveries" (
   foreign key ("tenant_id", "award_id") references "better_supabase"."funding_awards" ("tenant_id", "id") on delete cascade
 );
 create index "funding_deliveries_award_idx" on "better_supabase"."funding_deliveries" ("tenant_id", "award_id", "delivered_on");
+create index "funding_deliveries_award_lookup_idx" on "better_supabase"."funding_deliveries" ("award_id", "delivered_on");
 create index "funding_deliveries_status_idx" on "better_supabase"."funding_deliveries" ("tenant_id", "status", "delivered_on");
 create index "funding_deliveries_claim_line_idx" on "better_supabase"."funding_deliveries" ("claim_line_id");
 create unique index "funding_deliveries_source_idx" on "better_supabase"."funding_deliveries" ("tenant_id", "source_type", "source_id") where "source_id" is not null;
@@ -5395,7 +5399,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:d78dc1176063451e8fa862d3c067dac63f76ddf4d8f78bf0d7174699c67ccbb9
+-- @bsb-hash sha256:0b77cfc73c791385c94f3122697228d98f6fcc4643028595b9d5d89d65d775c7
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5516,6 +5520,7 @@ alter table "better_supabase"."funding_deliveries" add column if not exists "cla
 alter table "better_supabase"."funding_deliveries" add column if not exists "note" text constraint bsb_funding_deliveries_note_check check ("note" is null or length("note") <= 2000);
 alter table "better_supabase"."funding_deliveries" add column if not exists "created_at" timestamptz not null default now();
 create index if not exists "funding_deliveries_award_idx" on "better_supabase"."funding_deliveries" ("tenant_id", "award_id", "delivered_on");
+create index if not exists "funding_deliveries_award_lookup_idx" on "better_supabase"."funding_deliveries" ("award_id", "delivered_on");
 create index if not exists "funding_deliveries_status_idx" on "better_supabase"."funding_deliveries" ("tenant_id", "status", "delivered_on");
 create index if not exists "funding_deliveries_claim_line_idx" on "better_supabase"."funding_deliveries" ("claim_line_id");
 create unique index if not exists "funding_deliveries_source_idx" on "better_supabase"."funding_deliveries" ("tenant_id", "source_type", "source_id") where "source_id" is not null;
@@ -6596,7 +6601,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:9179e80f01e23a04642a48d74fa617ab5182641f332f3d5d651d84dbc45b915f
+-- @bsb-hash sha256:60847fa76ca49b74c3a04fec293f85ddc64067ceffededb3761e4140d546865a
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6749,6 +6754,7 @@ create table "better_supabase"."funding_deliveries" (
   foreign key ("org_id", "award_id") references "better_supabase"."funding_awards" ("org_id", "id") on delete cascade
 );
 create index "funding_deliveries_award_idx" on "better_supabase"."funding_deliveries" ("org_id", "award_id", "delivered_on");
+create index "funding_deliveries_award_lookup_idx" on "better_supabase"."funding_deliveries" ("award_id", "delivered_on");
 create index "funding_deliveries_status_idx" on "better_supabase"."funding_deliveries" ("org_id", "status", "delivered_on");
 create index "funding_deliveries_claim_line_idx" on "better_supabase"."funding_deliveries" ("claim_line_id");
 create unique index "funding_deliveries_source_idx" on "better_supabase"."funding_deliveries" ("org_id", "source_type", "source_id") where "source_id" is not null;

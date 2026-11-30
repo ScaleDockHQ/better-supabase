@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
--- @bsb-hash sha256:b78d3ed6a7c4d07cb1244f985d7b4e3b0b1d3eacee8e6ef3ca08fadec216e507
+-- @bsb-hash sha256:6a108a58e81699c4a7ab00c453a8fd61c61cb0bbf5a2cf8f9986bbe0a79b6e6a
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1349,7 +1349,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase".asset_due_checks x where x."id"::text = due_check_updated_at.subject_id
+  select x."updated_at" from "better_supabase".asset_due_checks x where x."id" = better_supabase.try_column_type(due_check_updated_at.subject_id, (null::"better_supabase".asset_due_checks)."id")
 $$;
 revoke execute on function "better_supabase"."due_check_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."due_check_updated_at"(text) to service_role;
@@ -1593,7 +1593,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."assets" x where x."id"::text = asset_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."assets" x where x."id" = better_supabase.try_column_type(asset_updated_at.subject_id, (null::"better_supabase"."assets")."id")
 $$;
 revoke execute on function "better_supabase"."asset_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."asset_updated_at"(text) to service_role;
@@ -1630,7 +1630,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase".asset_identifiers x where x."id"::text = asset_identifier_updated_at.subject_id
+  select x."updated_at" from "better_supabase".asset_identifiers x where x."id" = better_supabase.try_column_type(asset_identifier_updated_at.subject_id, (null::"better_supabase".asset_identifiers)."id")
 $$;
 revoke execute on function "better_supabase"."asset_identifier_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."asset_identifier_updated_at"(text) to service_role;
@@ -1721,7 +1721,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
--- @bsb-hash sha256:555334cfe4645aa5215f4442e7caa98eb5902c1c8f4506bf9e6c492273b932ce
+-- @bsb-hash sha256:2db48e60a0d4e8059870b839f6a763c09efc44dd2ff1868840a1fd26a6888a3c
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3180,7 +3180,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase".asset_due_checks x where x."id"::text = due_check_updated_at.subject_id
+  select x."updated_at" from "better_supabase".asset_due_checks x where x."id" = better_supabase.try_column_type(due_check_updated_at.subject_id, (null::"better_supabase".asset_due_checks)."id")
 $$;
 revoke execute on function "better_supabase"."due_check_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."due_check_updated_at"(text) to service_role;
@@ -3442,7 +3442,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."assets" x where x."id"::text = asset_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."assets" x where x."id" = better_supabase.try_column_type(asset_updated_at.subject_id, (null::"better_supabase"."assets")."id")
 $$;
 revoke execute on function "better_supabase"."asset_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."asset_updated_at"(text) to service_role;
@@ -3479,7 +3479,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase".asset_identifiers x where x."id"::text = asset_identifier_updated_at.subject_id
+  select x."updated_at" from "better_supabase".asset_identifiers x where x."id" = better_supabase.try_column_type(asset_identifier_updated_at.subject_id, (null::"better_supabase".asset_identifiers)."id")
 $$;
 revoke execute on function "better_supabase"."asset_identifier_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."asset_identifier_updated_at"(text) to service_role;
@@ -3505,7 +3505,7 @@ as $$
       jsonb_build_object('role', 'accumulated_depreciation', 'credit', y."amount"::text))
   )
   from "better_supabase"."asset_depreciations" y join "better_supabase"."assets" a on a."id" = y."asset_id"
-  where y."id"::text = source_id
+  where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."asset_depreciations")."id")
 $$;
 revoke execute on function "better_supabase"."accounting_asset_depreciation_lines"(text) from public, anon, authenticated;
 
@@ -3537,7 +3537,7 @@ as $$
       a."disposal_amount" + coalesce(sum(y."amount"), 0) - a."acquisition_cost" as result
     from "better_supabase"."asset_depreciations" y where y."asset_id" = a."id"
   ) q
-  where a."id"::text = source_id and a."disposed_on" is not null and a."acquisition_cost" is not null
+  where a."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."assets")."id") and a."disposed_on" is not null and a."acquisition_cost" is not null
 $$;
 revoke execute on function "better_supabase"."accounting_asset_disposal_lines"(text) from public, anon, authenticated;
 
@@ -3631,7 +3631,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
--- @bsb-hash sha256:7d0dc907b421c04cdab15a9a233ec2fa3ba0459d3f5c0a739c9ceca9980efbf8
+-- @bsb-hash sha256:ee7b1925e1c5741ef2fd9cbb179259fa2ff7d41633a3c392c464c62baa6d6d59
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4984,7 +4984,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "app_private".asset_due_checks x where x."id"::text = due_check_updated_at.subject_id
+  select x."updated_at" from "app_private".asset_due_checks x where x."id" = better_supabase.try_column_type(due_check_updated_at.subject_id, (null::"app_private".asset_due_checks)."id")
 $$;
 revoke execute on function "app_private"."due_check_updated_at"(text) from public, anon, authenticated;
 grant execute on function "app_private"."due_check_updated_at"(text) to service_role;
@@ -5228,7 +5228,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "app_private"."assets" x where x."id"::text = asset_updated_at.subject_id
+  select x."updated_at" from "app_private"."assets" x where x."id" = better_supabase.try_column_type(asset_updated_at.subject_id, (null::"app_private"."assets")."id")
 $$;
 revoke execute on function "app_private"."asset_updated_at"(text) from public, anon, authenticated;
 grant execute on function "app_private"."asset_updated_at"(text) to service_role;
@@ -5265,7 +5265,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "app_private".asset_identifiers x where x."id"::text = asset_identifier_updated_at.subject_id
+  select x."updated_at" from "app_private".asset_identifiers x where x."id" = better_supabase.try_column_type(asset_identifier_updated_at.subject_id, (null::"app_private".asset_identifiers)."id")
 $$;
 revoke execute on function "app_private"."asset_identifier_updated_at"(text) from public, anon, authenticated;
 grant execute on function "app_private"."asset_identifier_updated_at"(text) to service_role;
@@ -5356,7 +5356,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
--- @bsb-hash sha256:c920ebf07ceec914359d86c3753e31c3eb011544990b15d612211936adb601d1
+-- @bsb-hash sha256:9dd590b57e7ed23ecfaadce961d23bc1ff784caf1dfb573fcdb33b59c2e187c7
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6704,7 +6704,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase".asset_due_checks x where x."id"::text = due_check_updated_at.subject_id
+  select x."updated_at" from "better_supabase".asset_due_checks x where x."id" = better_supabase.try_column_type(due_check_updated_at.subject_id, (null::"better_supabase".asset_due_checks)."id")
 $$;
 revoke execute on function "better_supabase"."due_check_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."due_check_updated_at"(text) to service_role;
@@ -6948,7 +6948,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."assets" x where x."id"::text = asset_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."assets" x where x."id" = better_supabase.try_column_type(asset_updated_at.subject_id, (null::"better_supabase"."assets")."id")
 $$;
 revoke execute on function "better_supabase"."asset_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."asset_updated_at"(text) to service_role;
@@ -6985,7 +6985,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase".asset_identifiers x where x."id"::text = asset_identifier_updated_at.subject_id
+  select x."updated_at" from "better_supabase".asset_identifiers x where x."id" = better_supabase.try_column_type(asset_identifier_updated_at.subject_id, (null::"better_supabase".asset_identifiers)."id")
 $$;
 revoke execute on function "better_supabase"."asset_identifier_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."asset_identifier_updated_at"(text) to service_role;
@@ -7335,7 +7335,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
--- @bsb-hash sha256:3331987a810f59574086b9941e9a624f0c187961887f1950564bb23df84fe7eb
+-- @bsb-hash sha256:7176dceb506873797ead7426371f5349f186483d8dc83389c661de8cdf6f2170
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8661,7 +8661,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase".asset_due_checks x where x."id"::text = due_check_updated_at.subject_id
+  select x."updated_at" from "better_supabase".asset_due_checks x where x."id" = better_supabase.try_column_type(due_check_updated_at.subject_id, (null::"better_supabase".asset_due_checks)."id")
 $$;
 revoke execute on function "better_supabase"."due_check_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."due_check_updated_at"(text) to service_role;
@@ -8903,7 +8903,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."assets" x where x."id"::text = asset_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."assets" x where x."id" = better_supabase.try_column_type(asset_updated_at.subject_id, (null::"better_supabase"."assets")."id")
 $$;
 revoke execute on function "better_supabase"."asset_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."asset_updated_at"(text) to service_role;
@@ -8940,7 +8940,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase".asset_identifiers x where x."id"::text = asset_identifier_updated_at.subject_id
+  select x."updated_at" from "better_supabase".asset_identifiers x where x."id" = better_supabase.try_column_type(asset_identifier_updated_at.subject_id, (null::"better_supabase".asset_identifiers)."id")
 $$;
 revoke execute on function "better_supabase"."asset_identifier_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."asset_identifier_updated_at"(text) to service_role;
@@ -9031,7 +9031,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
--- @bsb-hash sha256:e79d5e3cda0cf16b5cfd5320cd9f38587d995d36beb8f10bbfe15726183ece88
+-- @bsb-hash sha256:ec4c18c490d254126c20f00807c4abe52d5bf73fdfaf8b7bf80ae93b1433e604
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10379,7 +10379,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase".asset_due_checks x where x."id"::text = due_check_updated_at.subject_id
+  select x."updated_at" from "better_supabase".asset_due_checks x where x."id" = better_supabase.try_column_type(due_check_updated_at.subject_id, (null::"better_supabase".asset_due_checks)."id")
 $$;
 revoke execute on function "better_supabase"."due_check_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."due_check_updated_at"(text) to service_role;
@@ -10623,7 +10623,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."assets" x where x."id"::text = asset_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."assets" x where x."id" = better_supabase.try_column_type(asset_updated_at.subject_id, (null::"better_supabase"."assets")."id")
 $$;
 revoke execute on function "better_supabase"."asset_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."asset_updated_at"(text) to service_role;
@@ -10660,7 +10660,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase".asset_identifiers x where x."id"::text = asset_identifier_updated_at.subject_id
+  select x."updated_at" from "better_supabase".asset_identifiers x where x."id" = better_supabase.try_column_type(asset_identifier_updated_at.subject_id, (null::"better_supabase".asset_identifiers)."id")
 $$;
 revoke execute on function "better_supabase"."asset_identifier_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."asset_identifier_updated_at"(text) to service_role;

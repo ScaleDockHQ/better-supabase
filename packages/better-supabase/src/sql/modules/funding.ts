@@ -399,6 +399,7 @@ create table if not exists ${deliveries} (
   foreign key (${d("tenant")}, ${d("award")}) references ${awards} (${w("tenant")}, ${w("id")}) on delete cascade
 );
 create index if not exists ${name("deliveries", "award_idx")} on ${deliveries} (${d("tenant")}, ${d("award")}, ${d("deliveredOn")});
+create index if not exists ${name("deliveries", "award_lookup_idx")} on ${deliveries} (${d("award")}, ${d("deliveredOn")});
 create index if not exists ${name("deliveries", "status_idx")} on ${deliveries} (${d("tenant")}, ${d("status")}, ${d("deliveredOn")});
 create index if not exists ${name("deliveries", "claim_line_idx")} on ${deliveries} (${d("claimLine")});
 create unique index if not exists ${name("deliveries", "source_idx")} on ${deliveries} (${d("tenant")}, ${d("sourceType")}, ${d("sourceId")}) where ${d("sourceId")} is not null;

@@ -89,7 +89,7 @@ export function invoiceAccountingSources(
   )
   from ${ctx.table("charges")} c
   join ${invoices} inv on inv.${i("id")} = c.${ch("invoice")}
-  where c.${ch("id")}::text = source_id and c.${ch("amount")} <> 0 and not (${direction("inv")})`,
+  where c.${ch("id")} = better_supabase.try_column_type(source_id, (null::${ctx.table("charges")}).${ch("id")}) and c.${ch("amount")} <> 0 and not (${direction("inv")})`,
           },
         ]
       : [];
@@ -141,7 +141,7 @@ export function invoiceAccountingSources(
           : ""
       }
     from ${invoices} x
-    where x.${i("id")}::text = source_id and ${ctx.is("invoices", "status", `x.${i("status")}`, ["draft", "void"], true)}
+    where x.${i("id")} = better_supabase.try_column_type(source_id, (null::${invoices}).${i("id")}) and ${ctx.is("invoices", "status", `x.${i("status")}`, ["draft", "void"], true)}
   ),
   groups as (
     select ${rate} as rate, ${code} as code, ${clearing} as clearing, ${lineDimensions} as dim, sum(${amount} - ${discount}) as net,
@@ -190,7 +190,7 @@ export function invoiceAccountingSources(
     join ${ledger.table("accounts")} a on a.${la("id")} = e.${le("account")}
     where e.${le("transaction")} = y.${tx("id")} and a.${la("code")} = ${cashCode("inv")}
   ) p
-  where y.${tx("id")}::text = source_id and y.${tx("referenceType")} = 'invoices' and p.amount <> 0`,
+  where y.${tx("id")} = better_supabase.try_column_type(source_id, (null::${ledger.table("transactions")}).${tx("id")}) and y.${tx("referenceType")} = 'invoices' and p.amount <> 0`,
     },
     ...chargeSources(),
     ...discountSources(ctx, party),
@@ -211,7 +211,7 @@ export function invoiceAccountingSources(
   )
   from ${invoices} inv
   cross join lateral (select inv.${i("total")} + ${charged} - inv.${i("creditedTotal")} - inv.${i("paidTotal")} as balance) b
-  where inv.${i("id")}::text = source_id and b.balance > 0 and not (${direction("inv")})`,
+  where inv.${i("id")} = better_supabase.try_column_type(source_id, (null::${invoices}).${i("id")}) and b.balance > 0 and not (${direction("inv")})`,
     },
     ...partyPaymentSource(ctx),
   ];

@@ -204,7 +204,10 @@ export function shareLinkRow(
 ): string {
   const c = (column: string): string => `s.${own.col(table, column)}`;
 
-  return `exists (select 1 from ${own.table(table)} s where ${c("id")}::text = ${subject.id} and ${c("tenant")}::text = ${subject.tenant}::text)`;
+  const typed = (column: string, value: string): string =>
+    `better_supabase.try_column_type(${value}, (null::${own.table(table)}).${own.col(table, column)})`;
+
+  return `exists (select 1 from ${own.table(table)} s where ${c("id")} = ${typed("id", subject.id)} and ${c("tenant")} = ${typed("tenant", `${subject.tenant}::text`)})`;
 }
 
 /**
@@ -594,6 +597,7 @@ function build(ctx: BlockSqlContext): string {
 );
 ${ctx.has("links", "versionId") ? `alter table ${links} add column if not exists ${ctx.col("links", "versionId")} uuid;\n` : ""}${full && ctx.has("links", "createdAt") ? `alter table ${links} add column if not exists ${ctx.col("links", "createdAt")} timestamptz not null default now();\n` : ""}${ctx.has("links", "useCount") ? `alter table ${links} add column if not exists ${ctx.col("links", "useCount")} integer not null default 0;\n` : ""}${ctx.has("links", "lastUsedAt") ? `alter table ${links} add column if not exists ${ctx.col("links", "lastUsedAt")} timestamptz;\n` : ""}${protectedLink ? `alter table ${links} add column if not exists ${ctx.col("links", "passwordHash")} text;\n` : ""}${downloads ? `alter table ${links} add column if not exists ${ctx.col("links", "downloadAllowed")} boolean not null default true;\n` : ""}${lockTable(links, { read: true })}
 create index if not exists ${sqlIdent(`${ctx.tableName("links").name}_subject_idx`)} on ${links} (${ctx.col("links", "tenant")}, ${ctx.col("links", "subjectType")}, ${ctx.col("links", "subjectId")});
+create index if not exists ${sqlIdent(`${ctx.tableName("links").name}_subject_lookup_idx`)} on ${links} (${ctx.col("links", "subjectType")}, ${ctx.col("links", "subjectId")});
 ${
   ctx.hasTable("views")
     ? `create table if not exists ${views} (
@@ -623,6 +627,7 @@ ${
   ${ctx.col("state", "lastOpenedAt")} timestamptz,
   primary key (${ctx.col("state", "subjectType")}, ${ctx.col("state", "subjectId")}, ${ctx.col("state", "user")})
 );
+create index if not exists ${sqlIdent(`${ctx.tableName("state").name}_user_idx`)} on ${state} (${ctx.col("state", "user")}, ${ctx.col("state", "subjectType")});
 ${lockTable(state, { read: true })}
 `
     : ""

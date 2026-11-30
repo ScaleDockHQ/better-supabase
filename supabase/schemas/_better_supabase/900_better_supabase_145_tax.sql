@@ -1,6 +1,6 @@
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:cee239a546f8fdf323e58827d977f14dc0418bb4491842530db2c4f26d13326d
+-- @bsb-hash sha256:07d3ccc61f225ed213f20d4db1fe53b571790ab1c97c82570105e21a75f7ad4c
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -463,7 +463,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."tax_codes" x where x."id"::text = tax_code_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."tax_codes" x where x."id" = better_supabase.try_column_type(tax_code_updated_at.subject_id, (null::"better_supabase"."tax_codes")."id")
 $$;
 revoke execute on function "better_supabase"."tax_code_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."tax_code_updated_at"(text) to service_role;
@@ -537,13 +537,13 @@ begin
   if exists (
     select 1 from jsonb_array_elements(tax_compute_lines.lines) x
     where x.value ->> 'taxCodeId' is not null
-      and not exists (select 1 from "better_supabase"."tax_codes" y where y."id"::text = x.value ->> 'taxCodeId')
+      and not exists (select 1 from "better_supabase"."tax_codes" y where y."id" = better_supabase.try_column_type(x.value ->> 'taxCodeId', (null::"better_supabase"."tax_codes")."id"))
   ) then
     raise exception 'no such tax code' using errcode = 'P0002', hint = 'TAX_CODE_NOT_FOUND';
   end if;
   if exists (
     select 1 from jsonb_array_elements(tax_compute_lines.lines) x
-    join "better_supabase"."tax_codes" y on y."id"::text = x.value ->> 'taxCodeId'
+    join "better_supabase"."tax_codes" y on y."id" = better_supabase.try_column_type(x.value ->> 'taxCodeId', (null::"better_supabase"."tax_codes")."id")
     where y."type" = 'margin' and x.value ->> 'unitCost' is null
   ) then
     raise exception 'a margin scheme line needs the unitCost of what it was bought for' using errcode = '22023', hint = 'TAX_MARGIN_COST_REQUIRED';
@@ -564,7 +564,7 @@ begin
         else coalesce("better_supabase"."tax_rate_on"(y."id", v_on), (x.value ->> 'taxRateBps')::integer, -1)
       end as rate
     from jsonb_array_elements(tax_compute_lines.lines) with ordinality x
-    left join "better_supabase"."tax_codes" y on y."id"::text = x.value ->> 'taxCodeId'
+    left join "better_supabase"."tax_codes" y on y."id" = better_supabase.try_column_type(x.value ->> 'taxCodeId', (null::"better_supabase"."tax_codes")."id")
   ), priced as (
     select s.*, round(s.qty * s.unit) as amount from src s
   ), discounted as (
@@ -692,7 +692,7 @@ begin
   into v_result;
   delete from "better_supabase"."invoice_tax_lines" x where x."invoice_id" = v_inv."id";
   insert into "better_supabase"."invoice_tax_lines" ("tenant_id", "invoice_id", "tax_rate_bps", "tax_code", "tax_code_id", "net", "tax", "gross", "discount", "customer_vat_number", "show_tax")
-  select v_inv."tenant_id", v_inv."id", g."rateBps", g.code, g."taxCodeId", g.net, g.tax, g.gross, g.discount, (select nullif(trim(z."vat_id"), '') from "better_supabase"."companies" z where z."id"::text = v_inv."company_id"::text), g."showTax"
+  select v_inv."tenant_id", v_inv."id", g."rateBps", g.code, g."taxCodeId", g.net, g.tax, g.gross, g.discount, (select nullif(trim(z."vat_id"), '') from "better_supabase"."companies" z where z."id" = better_supabase.try_column_type(v_inv."company_id"::text, (null::"better_supabase"."companies")."id")), g."showTax"
   from jsonb_to_recordset(v_result -> 'groups') g("rateBps" integer, code text, "taxCodeId" uuid, net bigint, tax bigint, gross bigint, discount bigint, "showTax" boolean);
 end;
 $$;

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_009_webhook_inbox.sql
 -- better-supabase module: webhook-inbox
 -- @bsb-block webhook-inbox@11 managed
--- @bsb-hash sha256:3f2be5780d1a56369a989f1877b6220ebbcbf7440c6ea97c592f1a6861118a7a
+-- @bsb-hash sha256:5f7f5e7093827b36044a9b269ea6acfec32066f15ccdeb83b5739fc015fb16f8
 -- Stores verified webhooks once per message id, per tenant when given, then processes them with leases, retries and checkpoints, in its own table or one of the app's.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -80,7 +80,7 @@ begin
   end if;
   select w.id into inbox_id from better_supabase.webhook_inbox w
   where w.source = receive_webhook.source
-    and w.tenant is not distinct from receive_webhook.tenant
+    and (w.tenant = receive_webhook.tenant or (w.tenant is null and receive_webhook.tenant is null))
     and w.message_id = receive_webhook.message_id;
   return jsonb_build_object('id', inbox_id, 'duplicate', true);
 end;
@@ -331,7 +331,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_009_webhook_inbox.sql
 -- better-supabase module: webhook-inbox
 -- @bsb-block webhook-inbox@11 managed
--- @bsb-hash sha256:f35633de9a84adc0942fac03949f3d46df7362ffe556795e12d3a7109258e83d
+-- @bsb-hash sha256:836e2a10e4f771748af7d933d53d77cd2c7e9925d10514bee6c64b1f1ec1804c
 -- Stores verified webhooks once per message id, per tenant when given, then processes them with leases, retries and checkpoints, in its own table or one of the app's.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -410,7 +410,7 @@ begin
   end if;
   select w.id into inbox_id from better_supabase.webhook_inbox w
   where w.source = receive_webhook.source
-    and w.tenant is not distinct from receive_webhook.tenant
+    and (w.tenant = receive_webhook.tenant or (w.tenant is null and receive_webhook.tenant is null))
     and w.message_id = receive_webhook.message_id;
   return jsonb_build_object('id', inbox_id, 'duplicate', true);
 end;
@@ -665,7 +665,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_009_webhook_inbox.sql
 -- better-supabase module: webhook-inbox
 -- @bsb-block webhook-inbox@11 managed
--- @bsb-hash sha256:3f2be5780d1a56369a989f1877b6220ebbcbf7440c6ea97c592f1a6861118a7a
+-- @bsb-hash sha256:5f7f5e7093827b36044a9b269ea6acfec32066f15ccdeb83b5739fc015fb16f8
 -- Stores verified webhooks once per message id, per tenant when given, then processes them with leases, retries and checkpoints, in its own table or one of the app's.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -744,7 +744,7 @@ begin
   end if;
   select w.id into inbox_id from better_supabase.webhook_inbox w
   where w.source = receive_webhook.source
-    and w.tenant is not distinct from receive_webhook.tenant
+    and (w.tenant = receive_webhook.tenant or (w.tenant is null and receive_webhook.tenant is null))
     and w.message_id = receive_webhook.message_id;
   return jsonb_build_object('id', inbox_id, 'duplicate', true);
 end;
@@ -995,7 +995,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_009_webhook_inbox.sql
 -- better-supabase module: webhook-inbox
 -- @bsb-block webhook-inbox@11 managed
--- @bsb-hash sha256:b9e942111b76558d2e9a36c2fe5019c2fa89e819044ea004d029c1dfec99c159
+-- @bsb-hash sha256:ed6f36f81c1e04b20e11ad300dfc416cba2f3ea271bbed94defa5a18e95dd046
 -- Stores verified webhooks once per message id, per tenant when given, then processes them with leases, retries and checkpoints, in its own table or one of the app's.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1074,7 +1074,7 @@ begin
   end if;
   select w.id into inbox_id from better_supabase.webhook_inbox w
   where w.source = receive_webhook.source
-    and w.tenant is not distinct from receive_webhook.tenant
+    and (w.tenant = receive_webhook.tenant or (w.tenant is null and receive_webhook.tenant is null))
     and w.message_id = receive_webhook.message_id;
   return jsonb_build_object('id', inbox_id, 'duplicate', true);
 end;

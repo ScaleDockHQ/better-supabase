@@ -1,6 +1,6 @@
 -- better-supabase module: lims
 -- @bsb-block lims@1 managed
--- @bsb-hash sha256:80730dff0caae870f4aacf0ee435fa1ee9c94045f044b4eb17ff9a25224fe4fc
+-- @bsb-hash sha256:d3313856cc3bba94a2f2429fd66fa9aae5eccc361f01bd2c59f98abbc07bc292
 -- Samples, test methods with specification limits, results through forms, a nonconformity case for every out of specification result and instruments from assets that must hold a valid qualification.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -124,7 +124,7 @@ begin
   if v_input ->> 'formId' is not null and not exists (
     select 1 from "better_supabase"."forms" y
     where y."id" = (v_input ->> 'formId')::uuid
-      and y."tenant_id"::text = upsert_lims_method.tenant::text
+      and y."tenant_id" = better_supabase.try_column_type(upsert_lims_method.tenant::text, (null::"better_supabase"."forms")."tenant_id")
   ) then
     raise exception 'the form is not a form of this organization' using errcode = '22023', hint = 'LIMS_INVALID';
   end if;
@@ -1083,7 +1083,7 @@ begin
     if not exists (
       select 1 from "better_supabase"."assets" y
       where y."id" = v_instrument
-        and y."tenant_id"::text = v_sample."tenant_id"::text
+        and y."tenant_id" = better_supabase.try_column_type(v_sample."tenant_id"::text, (null::"better_supabase"."assets")."tenant_id")
     ) then
       raise exception 'the instrument is not an asset of this organization' using errcode = '22023', hint = 'LIMS_INVALID';
     end if;
@@ -1094,7 +1094,7 @@ begin
   if v_submission is not null and not exists (
     select 1 from "better_supabase"."form_submissions" y
     where y."id" = v_submission
-      and y."tenant_id"::text = v_sample."tenant_id"::text
+      and y."tenant_id" = better_supabase.try_column_type(v_sample."tenant_id"::text, (null::"better_supabase"."form_submissions")."tenant_id")
       and (v_method."form_id" is null or y."form_id" = v_method."form_id")
   ) then
     raise exception 'the submission is not a submission of the method''s form in this organization' using errcode = '22023', hint = 'LIMS_INVALID';
@@ -1136,11 +1136,11 @@ begin
   );
   if v_outcome = 'out_of_spec' then
     select y."id" into v_kind from "better_supabase"."case_kinds" y
-    where y."tenant_id"::text = v_sample."tenant_id"::text and y."key" = 'nonconformity' and y."archived_at" is null;
+    where y."tenant_id" = better_supabase.try_column_type(v_sample."tenant_id"::text, (null::"better_supabase"."case_kinds")."tenant_id") and y."key" = 'nonconformity' and y."archived_at" is null;
     if v_kind is null then
       perform "better_supabase"."ensure_case_kinds"(v_sample."tenant_id");
       select y."id" into v_kind from "better_supabase"."case_kinds" y
-    where y."tenant_id"::text = v_sample."tenant_id"::text and y."key" = 'nonconformity' and y."archived_at" is null;
+    where y."tenant_id" = better_supabase.try_column_type(v_sample."tenant_id"::text, (null::"better_supabase"."case_kinds")."tenant_id") and y."key" = 'nonconformity' and y."archived_at" is null;
     end if;
     if v_kind is not null then
       v_case := "better_supabase"."open_case_as"(v_kind, jsonb_build_object(

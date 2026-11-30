@@ -25,7 +25,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_083_drive_files.sql
 -- better-supabase module: drive-files
 -- @bsb-block drive-files@2 managed
--- @bsb-hash sha256:db1883b78412cd0d57285b45ecebc6add8f8a0ccc6b43deacd6676a0bedc0d28
+-- @bsb-hash sha256:189e433303555421afeb24aee96e5fb9b29c6d15627149fdffa8fff9c7458908
 -- The part of the drive module that needs attachments, versions, trash and share-links: file uploads and revisions with an optional usage quota, extracted text, storage policies, the bin, starred and recent items, folder share links and the purge event. Installed with drive.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -615,7 +615,7 @@ as $$
     select ("better_supabase"."drive_node_json"(x) || jsonb_build_object('role', "better_supabase"."drive_role"((x)."id"), 'readOnly', (coalesce((x)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((x)."id"), 'downloadable', "better_supabase"."drive_can_download"((x)."id"))) || jsonb_build_object('starredAt', s."starred_at", 'openedAt', s."last_opened_at") as node,
       case when drive_marked.recent then s."last_opened_at" else s."starred_at" end as marked_at
     from "better_supabase"."subject_user_state" s
-    join "better_supabase"."drive_nodes" x on x."id"::text = s."subject_id"
+    join "better_supabase"."drive_nodes" x on x."id" = better_supabase.try_column_type(s."subject_id", (null::"better_supabase"."drive_nodes")."id")
     where s."subject_type" = 'drive_node' and s."user_id" = auth.uid()
       and x."tenant_id" = drive_marked.tenant and x."archived_at" is null
       and case when drive_marked.recent then s."last_opened_at" else s."starred_at" end is not null

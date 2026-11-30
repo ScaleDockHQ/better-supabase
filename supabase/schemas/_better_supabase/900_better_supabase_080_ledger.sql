@@ -1,6 +1,6 @@
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:074be20487b89e2be9961f6671c0f8dafa26c2ea3cd50e8c397d67d24f886f62
+-- @bsb-hash sha256:bbfa16d3aff31d3da5521c6cbea8c6e8f12da3e4ad6fec1818bf4f2885e7726f
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -492,7 +492,7 @@ begin
   end if;
   if jsonb_typeof(post_ledger_transaction.lines) = 'array' and exists (
     select 1 from jsonb_array_elements(post_ledger_transaction.lines) l
-    join "better_supabase"."ledger_accounts" x on x."id"::text = l.value ->> 'account'
+    join "better_supabase"."ledger_accounts" x on x."id" = better_supabase.try_column_type(l.value ->> 'account', (null::"better_supabase"."ledger_accounts")."id")
     where x."managed_by" is not null
   ) then
     raise exception 'an account of the transaction belongs to another block' using errcode = '55000', hint = 'LEDGER_ACCOUNT_MANAGED';

@@ -217,7 +217,7 @@ export function moderationFunctions(ctx: BlockSqlContext): string {
     update ${messaging.table("messages")} x
     set ${mc("body")} = '', ${mc("document")} = null, ${mc("mentions")} = '{}', ${mc("mentionScope")} = null,
       ${mc("pinnedAt")} = null, ${mc("pinnedBy")} = null, ${mc("deletedAt")} = now()
-    where x.${mc("id")}::text = v_row.${i("subjectId")} and x.${mc("deletedAt")} is null;
+    where x.${mc("id")} = better_supabase.try_column_type(v_row.${i("subjectId")}, (null::${messaging.table("messages")}).${mc("id")}) and x.${mc("deletedAt")} is null;
   end if;`;
 
   const messageRestore =
@@ -234,7 +234,7 @@ export function moderationFunctions(ctx: BlockSqlContext): string {
       : `
   if ${isMessage("report_content.subject_type")} then
     select x.${mc("author")} into v_author from ${messaging.table("messages")} x
-    where x.${mc("id")}::text = report_content.subject_id and x.${mc("tenant")} = report_content.tenant and x.${mc("deletedAt")} is null;
+    where x.${mc("id")} = better_supabase.try_column_type(report_content.subject_id, (null::${messaging.table("messages")}).${mc("id")}) and x.${mc("tenant")} = report_content.tenant and x.${mc("deletedAt")} is null;
     if not found then
       ${fail("MODERATION_SUBJECT_NOT_FOUND", "there is no such message to report", "P0002")}
     end if;

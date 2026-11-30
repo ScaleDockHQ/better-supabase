@@ -71,13 +71,15 @@ describe("reactions module", () => {
     expect(() => render({})).toThrow(/needs a table/u);
   });
 
-  it("keeps the text comparison when the schema files do not declare a uuid id", () => {
+  it("casts a text id to the id column's type when the schema files do not declare a uuid id", () => {
     const sql = sqlOf(["reactions"], "reactions", {
       subjects: { doc: { table: "public.docs" } },
       uuidColumns: { "public.other": ["id"] },
     });
 
-    expect(sql).toContain(`s."id"::text = `);
+    expect(sql).toContain(
+      `s."id" = better_supabase.try_column_type(reaction_subject_visible.subject_id, (null::"public"."docs")."id")`,
+    );
     expect(sql).not.toContain("::uuid end)");
   });
 

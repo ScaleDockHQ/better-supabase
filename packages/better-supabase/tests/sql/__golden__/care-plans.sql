@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:d666a22e5643ba14563e601c9819e2e826578d36f2d9deee11abd0ce4b56ddff
+-- @bsb-hash sha256:ed7a050ec2b40896a34fbecbb4cd0c4b1adcdd71cde4d72e5dfe832254f4f239
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -69,6 +69,7 @@ create table "better_supabase"."care_plan_problems" (
   foreign key ("tenant_id", "plan_id") references "better_supabase"."care_plans" ("tenant_id", "id") on delete cascade
 );
 create index "care_plan_problems_plan_idx" on "better_supabase"."care_plan_problems" ("tenant_id", "plan_id", "rank");
+create index "care_plan_problems_plan_lookup_idx" on "better_supabase"."care_plan_problems" ("plan_id", "rank");
 alter table "better_supabase"."care_plan_problems" enable row level security;
 revoke all on "better_supabase"."care_plan_problems" from public, anon, authenticated;
 grant select on "better_supabase"."care_plan_problems" to authenticated;
@@ -141,6 +142,7 @@ create table "better_supabase"."care_plan_actions" (
   foreign key ("tenant_id", "plan_id", "goal_id") references "better_supabase"."care_plan_goals" ("tenant_id", "plan_id", "id") on delete cascade
 );
 create index "care_plan_actions_goal_idx" on "better_supabase"."care_plan_actions" ("tenant_id", "plan_id", "goal_id");
+create index "care_plan_actions_plan_idx" on "better_supabase"."care_plan_actions" ("plan_id", "goal_id");
 create index "care_plan_actions_measure_idx" on "better_supabase"."care_plan_actions" ("tenant_id", "status") where "kind" = 'measure';
 create index "care_plan_actions_approval_idx" on "better_supabase"."care_plan_actions" ("approval_id") where "approval_id" is not null;
 create index "care_plan_actions_review_idx" on "better_supabase"."care_plan_actions" ("status") where "review_every" is not null;
@@ -1927,7 +1929,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:ac5637539305e381579e60a354900a5a64efd9ac214b9c260d333985e3d38e8d
+-- @bsb-hash sha256:12715d2c34f8c707e5bb2087c7a03476223df4bf0180fe13809abac42bbfab9e
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1995,6 +1997,7 @@ create table "better_supabase"."care_plan_problems" (
   foreign key ("tenant_id", "plan_id") references "better_supabase"."care_plans" ("tenant_id", "id") on delete cascade
 );
 create index "care_plan_problems_plan_idx" on "better_supabase"."care_plan_problems" ("tenant_id", "plan_id", "rank");
+create index "care_plan_problems_plan_lookup_idx" on "better_supabase"."care_plan_problems" ("plan_id", "rank");
 alter table "better_supabase"."care_plan_problems" enable row level security;
 revoke all on "better_supabase"."care_plan_problems" from public, anon, authenticated;
 grant select on "better_supabase"."care_plan_problems" to authenticated;
@@ -2067,6 +2070,7 @@ create table "better_supabase"."care_plan_actions" (
   foreign key ("tenant_id", "plan_id", "goal_id") references "better_supabase"."care_plan_goals" ("tenant_id", "plan_id", "id") on delete cascade
 );
 create index "care_plan_actions_goal_idx" on "better_supabase"."care_plan_actions" ("tenant_id", "plan_id", "goal_id");
+create index "care_plan_actions_plan_idx" on "better_supabase"."care_plan_actions" ("plan_id", "goal_id");
 create index "care_plan_actions_measure_idx" on "better_supabase"."care_plan_actions" ("tenant_id", "status") where "kind" = 'measure';
 create index "care_plan_actions_approval_idx" on "better_supabase"."care_plan_actions" ("approval_id") where "approval_id" is not null;
 create index "care_plan_actions_review_idx" on "better_supabase"."care_plan_actions" ("status") where "review_every" is not null;
@@ -4161,7 +4165,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:da8244a2bbd56a06567ae373d11eef87e1c678e8c62981a8600deaabbee081c2
+-- @bsb-hash sha256:c62c418bae892a25247ea5ebafb996f6396bca24747c7a663401f50fc7b79929
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4234,6 +4238,7 @@ create table "app_private"."care_plan_problems" (
   foreign key ("tenant_id", "plan_id") references "app_private"."care_plans" ("tenant_id", "id") on delete cascade
 );
 create index "care_plan_problems_plan_idx" on "app_private"."care_plan_problems" ("tenant_id", "plan_id", "rank");
+create index "care_plan_problems_plan_lookup_idx" on "app_private"."care_plan_problems" ("plan_id", "rank");
 alter table "app_private"."care_plan_problems" enable row level security;
 revoke all on "app_private"."care_plan_problems" from public, anon, authenticated;
 grant select on "app_private"."care_plan_problems" to authenticated;
@@ -4306,6 +4311,7 @@ create table "app_private"."care_plan_actions" (
   foreign key ("tenant_id", "plan_id", "goal_id") references "app_private"."care_plan_goals" ("tenant_id", "plan_id", "id") on delete cascade
 );
 create index "care_plan_actions_goal_idx" on "app_private"."care_plan_actions" ("tenant_id", "plan_id", "goal_id");
+create index "care_plan_actions_plan_idx" on "app_private"."care_plan_actions" ("plan_id", "goal_id");
 create index "care_plan_actions_measure_idx" on "app_private"."care_plan_actions" ("tenant_id", "status") where "kind" = 'measure';
 create index "care_plan_actions_approval_idx" on "app_private"."care_plan_actions" ("approval_id") where "approval_id" is not null;
 create index "care_plan_actions_review_idx" on "app_private"."care_plan_actions" ("status") where "review_every" is not null;
@@ -6092,7 +6098,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:5ade58fe9d9804ac511f29369f6f67e719460fe00767b880e8bf37f7aee97a44
+-- @bsb-hash sha256:5890c1a3d8c83440127d550f4aca538fc9109a76f9354abb90e5677aa2c3421c
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6160,6 +6166,7 @@ create table "better_supabase"."care_plan_problems" (
   foreign key ("tenant_id", "plan_id") references "better_supabase"."care_plans" ("tenant_id", "id") on delete cascade
 );
 create index "care_plan_problems_plan_idx" on "better_supabase"."care_plan_problems" ("tenant_id", "plan_id", "rank");
+create index "care_plan_problems_plan_lookup_idx" on "better_supabase"."care_plan_problems" ("plan_id", "rank");
 alter table "better_supabase"."care_plan_problems" enable row level security;
 revoke all on "better_supabase"."care_plan_problems" from public, anon, authenticated;
 grant select on "better_supabase"."care_plan_problems" to authenticated;
@@ -6232,6 +6239,7 @@ create table "better_supabase"."care_plan_actions" (
   foreign key ("tenant_id", "plan_id", "goal_id") references "better_supabase"."care_plan_goals" ("tenant_id", "plan_id", "id") on delete cascade
 );
 create index "care_plan_actions_goal_idx" on "better_supabase"."care_plan_actions" ("tenant_id", "plan_id", "goal_id");
+create index "care_plan_actions_plan_idx" on "better_supabase"."care_plan_actions" ("plan_id", "goal_id");
 create index "care_plan_actions_measure_idx" on "better_supabase"."care_plan_actions" ("tenant_id", "status") where "kind" = 'measure';
 create index "care_plan_actions_approval_idx" on "better_supabase"."care_plan_actions" ("approval_id") where "approval_id" is not null;
 create index "care_plan_actions_review_idx" on "better_supabase"."care_plan_actions" ("status") where "review_every" is not null;
@@ -8253,7 +8261,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:e15b65a2b5f597f3cfb2ec54e851e32318df9e027021795ef6d34f5b51c53ee0
+-- @bsb-hash sha256:dafe96c6c1d8a05edc239f7b959a5fb3686f320465c72b1f4ee8a400f2033ddc
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8310,6 +8318,7 @@ alter table "better_supabase"."care_plan_problems" add column if not exists "cre
 alter table "better_supabase"."care_plan_problems" add column if not exists "updated_at" timestamptz not null default now();
 create unique index if not exists "bsb_care_plan_problems_tenant_plan_id_key" on "better_supabase"."care_plan_problems" ("tenant_id", "plan_id", "id");
 create index if not exists "care_plan_problems_plan_idx" on "better_supabase"."care_plan_problems" ("tenant_id", "plan_id", "rank");
+create index if not exists "care_plan_problems_plan_lookup_idx" on "better_supabase"."care_plan_problems" ("plan_id", "rank");
 alter table "better_supabase"."care_plan_problems" enable row level security;
 grant select on "better_supabase"."care_plan_problems" to authenticated;
 grant all on "better_supabase"."care_plan_problems" to service_role;
@@ -8366,6 +8375,7 @@ alter table "better_supabase"."care_plan_actions" add column if not exists "rank
 alter table "better_supabase"."care_plan_actions" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."care_plan_actions" add column if not exists "updated_at" timestamptz not null default now();
 create index if not exists "care_plan_actions_goal_idx" on "better_supabase"."care_plan_actions" ("tenant_id", "plan_id", "goal_id");
+create index if not exists "care_plan_actions_plan_idx" on "better_supabase"."care_plan_actions" ("plan_id", "goal_id");
 create index if not exists "care_plan_actions_measure_idx" on "better_supabase"."care_plan_actions" ("tenant_id", "status") where "kind" = 'measure';
 create index if not exists "care_plan_actions_approval_idx" on "better_supabase"."care_plan_actions" ("approval_id") where "approval_id" is not null;
 create index if not exists "care_plan_actions_review_idx" on "better_supabase"."care_plan_actions" ("status") where "review_every" is not null;
@@ -10146,7 +10156,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:df4bd4c9c2380555f324cec2213f6cfec33d6a1340ab81ca991c97fc67be8f5d
+-- @bsb-hash sha256:ad1db1cf716fc6741e951140af15a0318f0ccbf46b3d42d023f9a0421e50ca63
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10214,6 +10224,7 @@ create table "better_supabase"."care_plan_problems" (
   foreign key ("org_id", "plan_id") references "better_supabase"."care_plans" ("org_id", "id") on delete cascade
 );
 create index "care_plan_problems_plan_idx" on "better_supabase"."care_plan_problems" ("org_id", "plan_id", "rank");
+create index "care_plan_problems_plan_lookup_idx" on "better_supabase"."care_plan_problems" ("plan_id", "rank");
 alter table "better_supabase"."care_plan_problems" enable row level security;
 revoke all on "better_supabase"."care_plan_problems" from public, anon, authenticated;
 grant select on "better_supabase"."care_plan_problems" to authenticated;
@@ -10286,6 +10297,7 @@ create table "better_supabase"."care_plan_actions" (
   foreign key ("org_id", "plan_id", "goal_id") references "better_supabase"."care_plan_goals" ("org_id", "plan_id", "id") on delete cascade
 );
 create index "care_plan_actions_goal_idx" on "better_supabase"."care_plan_actions" ("org_id", "plan_id", "goal_id");
+create index "care_plan_actions_plan_idx" on "better_supabase"."care_plan_actions" ("plan_id", "goal_id");
 create index "care_plan_actions_measure_idx" on "better_supabase"."care_plan_actions" ("org_id", "status") where "kind" = 'measure';
 create index "care_plan_actions_approval_idx" on "better_supabase"."care_plan_actions" ("approval_id") where "approval_id" is not null;
 create index "care_plan_actions_review_idx" on "better_supabase"."care_plan_actions" ("status") where "review_every" is not null;

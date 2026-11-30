@@ -1,6 +1,6 @@
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:1a8d078f342ed15e753675ea3bcb0451b44ad37319ec404b56f0d449f951dd11
+-- @bsb-hash sha256:99c8bf802b412922a345982d25c64eadd20e2f375ea162797f1bc3893d6d3c32
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -36,6 +36,7 @@ grant select on "better_supabase"."reminders" to authenticated;
 grant all on "better_supabase"."reminders" to service_role;
 create index "reminders_subject_idx" on "better_supabase"."reminders" ("subject_type", "subject_id");
 create index "reminders_tenant_idx" on "better_supabase"."reminders" ("tenant_id");
+create index "reminders_user_idx" on "better_supabase"."reminders" ("tenant_id", "user_id");
 -- A negative offset fires after the occurrence; a year either way bounds it.
 alter table "better_supabase"."reminders" add constraint bsb_reminders_offset_check
   check ("offset_minutes" >= -525600 and "offset_minutes" <= 525600);

@@ -329,7 +329,27 @@ snapshot (`vitest run tests/exports.test.ts -u`, then review
   `tests/integration/block-session.ts`).
 - A changeset.
 
-## Blocks under an app
+## Filters an index can serve
+
+Postgres never uses an index for `is not distinct from`, nor for a column
+cast to text, so a block function that filters that way reads the whole
+table on every call (ADR 1271).
+
+- Match a nullable tenant with `notDistinct(column, value)` from
+  `src/sql/shared.ts`. It renders `(column = value or (column is null and
+  value is null))`, which the tenant-leading index serves. Use it in
+  `where` and `on` only: as a boolean it yields null where the original
+  yields false.
+- Compare a text id with an id column through
+  `better_supabase.try_column_type(value, (null::<table>).<column>)`
+  (`tryColumnType` in `src/sql/column-type.ts`), never `column::text = value`.
+  Text that is not a valid id matches no row, as before.
+- A child table's tenant-leading index (`tenant, parent`) serves the
+  composite foreign key but not a lookup by the parent alone. When a function
+  reads the children of one parent without the tenant, add an index that
+  starts with the parent column.
+- `scripts/check-query-indexes.ts` (run by `check:naming`) counts both
+  patterns in the rendered modules; `query-index-baseline.json` only shrinks.
 
 The Next.js example runs the permissions catalog, teams and the other
 blocks next to its own tables. Things it ran into:

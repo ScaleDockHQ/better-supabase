@@ -10,6 +10,7 @@ import {
   extraFieldsArg,
   fail,
   lockTable,
+  notDistinct,
   revokeTable,
   schemaPreamble,
   SERVICE_CALLER,
@@ -548,6 +549,7 @@ ${ensureCheck(t, "bsb_attachments_size", `${c("size")} between 0 and ${String(ma
 ${mimeCheck}
 create unique index if not exists ${ctx.naming.rename("attachments_object_idx")} on ${t} (${c("bucket")}, ${c("path")});
 create index if not exists ${ctx.naming.rename("attachments_subject_idx")} on ${t} (${c("tenant")}, ${c("subjectType")}, ${c("subjectId")});
+create index if not exists ${ctx.naming.rename("attachments_subject_lookup_idx")} on ${t} (${c("subjectType")}, ${c("subjectId")});
 create index if not exists ${ctx.naming.rename("attachments_uploaded_by_idx")} on ${t} (${c("uploadedBy")});${
     documents
       ? documentGuardSql(
@@ -809,7 +811,7 @@ declare
 begin
   with page as (
     select * from ${t} y
-    where y.${c("tenant")} is not distinct from list_attachments.tenant
+    where ${notDistinct(`y.${c("tenant")}`, "list_attachments.tenant")}
       and (list_attachments.subject_type is null or y.${c("subjectType")} = list_attachments.subject_type)
       and (list_attachments.subject_id is null or y.${c("subjectId")} = list_attachments.subject_id)
   )${
@@ -842,7 +844,7 @@ as $$
   from (select distinct u as id from unnest(attachment_counts.subject_ids) u where u is not null limit 200) s
   left join lateral (
     select count(*) as total from ${t} y
-    where y.${c("tenant")} is not distinct from attachment_counts.tenant
+    where ${notDistinct(`y.${c("tenant")}`, "attachment_counts.tenant")}
       and y.${c("subjectType")} = attachment_counts.subject_type
       and y.${c("subjectId")} = s.id
   ) n on true

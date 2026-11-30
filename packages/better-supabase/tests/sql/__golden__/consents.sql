@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_148_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
--- @bsb-hash sha256:f75ccc55d25ca958b245943b1bb9a2eaf71c29c0c143c42d82436eb461014f01
+-- @bsb-hash sha256:746d5c4c748094e3f94214e38f23d34f8acef73ffda7a145d46612cc2c6260a7
 -- Consent per record and purpose: the purposes an organization asks consent for with their lawful basis and version, each decision with who made it (the person or a representative) and its signature, form or file as evidence, withdrawals and expiry. consent_active() answers whether processing may go ahead.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -174,7 +174,7 @@ begin
     raise exception 'valid_months is between 1 and 1200' using errcode = '22023', hint = 'CONSENT_INVALID';
   end if;
   select * into v_row from "better_supabase"."consent_purposes" x
-  where x."tenant_id" is not distinct from upsert_consent_purpose.tenant
+  where (x."tenant_id" = upsert_consent_purpose.tenant or (x."tenant_id" is null and upsert_consent_purpose.tenant is null))
     and x."key" = v_key and x."version" = v_version
   for update;
   if found then
@@ -1336,7 +1336,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_148_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
--- @bsb-hash sha256:0e15419d1f1b37910b7d55e8624a1dc08c6b5161c9f3402044123732c07acdd3
+-- @bsb-hash sha256:69f398be39b420c1d03f674d730974eb143faa7197c1a3e8566938e40bc7acc7
 -- Consent per record and purpose: the purposes an organization asks consent for with their lawful basis and version, each decision with who made it (the person or a representative) and its signature, form or file as evidence, withdrawals and expiry. consent_active() answers whether processing may go ahead.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1509,7 +1509,7 @@ begin
     raise exception 'valid_months is between 1 and 1200' using errcode = '22023', hint = 'CONSENT_INVALID';
   end if;
   select * into v_row from "better_supabase"."consent_purposes" x
-  where x."tenant_id" is not distinct from upsert_consent_purpose.tenant
+  where (x."tenant_id" = upsert_consent_purpose.tenant or (x."tenant_id" is null and upsert_consent_purpose.tenant is null))
     and x."key" = v_key and x."version" = v_version
   for update;
   if found then
@@ -1983,7 +1983,7 @@ begin
       or ((v_tenant)::text, (record_consent.subject_type)::text, (record_consent.subject_id)::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)
       or exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_tenant)::text
+        and r."tenant_id" = better_supabase.try_column_type((v_tenant)::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = record_consent.subject_type and r."target_id" = (record_consent.subject_id)::text
         and r."data" ->> 'authority' = 'act'
         and (case when r."data" ->> 'valid_from' is null then true
@@ -1997,7 +1997,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_tenant, 'consents.record'), false) and coalesce("better_supabase"."can_subject"(record_consent.subject_type, record_consent.subject_id, 'read'), false))) then
     v_representative := (select r."source_id"::uuid from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_tenant)::text
+        and r."tenant_id" = better_supabase.try_column_type((v_tenant)::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = record_consent.subject_type and r."target_id" = (record_consent.subject_id)::text
         and r."data" ->> 'authority' = 'act'
         and (case when r."data" ->> 'valid_from' is null then true
@@ -2030,7 +2030,7 @@ begin
     end if;
     if not exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_tenant)::text
+        and r."tenant_id" = better_supabase.try_column_type((v_tenant)::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = record_consent.subject_type and r."target_id" = (record_consent.subject_id)::text
         and r."data" ->> 'authority' = 'act'
         and (case when r."data" ->> 'valid_from' is null then true
@@ -2187,7 +2187,7 @@ begin
       or ((v_row."tenant_id")::text, (v_row."subject_type")::text, (v_row."subject_id")::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)
       or exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_row."tenant_id")::text
+        and r."tenant_id" = better_supabase.try_column_type((v_row."tenant_id")::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = v_row."subject_type" and r."target_id" = (v_row."subject_id")::text
         and r."data" ->> 'authority' = 'act'
         and (case when r."data" ->> 'valid_from' is null then true
@@ -2202,7 +2202,7 @@ begin
       or ((v_row."tenant_id")::text, (v_row."subject_type")::text, (v_row."subject_id")::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)
       or exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_row."tenant_id")::text
+        and r."tenant_id" = better_supabase.try_column_type((v_row."tenant_id")::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = v_row."subject_type" and r."target_id" = (v_row."subject_id")::text
         and r."data" ->> 'authority' in ('inform', 'act')
         and (case when r."data" ->> 'valid_from' is null then true
@@ -2285,7 +2285,7 @@ begin
       or ((v_tenant)::text, (consent_active.subject_type)::text, (consent_active.subject_id)::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)
       or exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_tenant)::text
+        and r."tenant_id" = better_supabase.try_column_type((v_tenant)::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = consent_active.subject_type and r."target_id" = (consent_active.subject_id)::text
         and r."data" ->> 'authority' in ('inform', 'act')
         and (case when r."data" ->> 'valid_from' is null then true
@@ -2332,7 +2332,7 @@ begin
       or ((v_tenant)::text, (list_consents.subject_type)::text, (list_consents.subject_id)::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)
       or exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_tenant)::text
+        and r."tenant_id" = better_supabase.try_column_type((v_tenant)::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = list_consents.subject_type and r."target_id" = (list_consents.subject_id)::text
         and r."data" ->> 'authority' in ('inform', 'act')
         and (case when r."data" ->> 'valid_from' is null then true
@@ -2516,7 +2516,7 @@ begin
       or ((v_tenant)::text, (record_consent_signal.subject_type)::text, (record_consent_signal.subject_id)::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)
       or exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_tenant)::text
+        and r."tenant_id" = better_supabase.try_column_type((v_tenant)::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = record_consent_signal.subject_type and r."target_id" = (record_consent_signal.subject_id)::text
         and r."data" ->> 'authority' = 'act'
         and (case when r."data" ->> 'valid_from' is null then true
@@ -2595,7 +2595,7 @@ begin
       or ((v_tenant)::text, (list_consent_signals.subject_type)::text, (list_consent_signals.subject_id)::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)
       or exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_tenant)::text
+        and r."tenant_id" = better_supabase.try_column_type((v_tenant)::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = list_consent_signals.subject_type and r."target_id" = (list_consent_signals.subject_id)::text
         and r."data" ->> 'authority' in ('inform', 'act')
         and (case when r."data" ->> 'valid_from' is null then true
@@ -2646,7 +2646,7 @@ begin
       or ((v_row."tenant_id")::text, (v_row."subject_type")::text, (v_row."subject_id")::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)
       or exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_row."tenant_id")::text
+        and r."tenant_id" = better_supabase.try_column_type((v_row."tenant_id")::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = v_row."subject_type" and r."target_id" = (v_row."subject_id")::text
         and r."data" ->> 'authority' in ('inform', 'act')
         and (case when r."data" ->> 'valid_from' is null then true
@@ -2705,7 +2705,7 @@ begin
       or ((v_tenant)::text, (list_consent_receipts.subject_type)::text, (list_consent_receipts.subject_id)::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)
       or exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_tenant)::text
+        and r."tenant_id" = better_supabase.try_column_type((v_tenant)::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = list_consent_receipts.subject_type and r."target_id" = (list_consent_receipts.subject_id)::text
         and r."data" ->> 'authority' in ('inform', 'act')
         and (case when r."data" ->> 'valid_from' is null then true
@@ -2788,7 +2788,7 @@ begin
       or ((v_tenant)::text, (requires_consent.subject_type)::text, (requires_consent.subject_id)::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)
       or exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_tenant)::text
+        and r."tenant_id" = better_supabase.try_column_type((v_tenant)::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = requires_consent.subject_type and r."target_id" = (requires_consent.subject_id)::text
         and r."data" ->> 'authority' in ('inform', 'act')
         and (case when r."data" ->> 'valid_from' is null then true
@@ -2902,7 +2902,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_148_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
--- @bsb-hash sha256:fc9263111997628b87b3b21eda29f468c4e98f64b44352344f084adec5cfcd33
+-- @bsb-hash sha256:306ec2152c71b1db6e0086c9ae62c45ee93fd9ea43edfc15c0c40e12d809da4c
 -- Consent per record and purpose: the purposes an organization asks consent for with their lawful basis and version, each decision with who made it (the person or a representative) and its signature, form or file as evidence, withdrawals and expiry. consent_active() answers whether processing may go ahead.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3080,7 +3080,7 @@ begin
     raise exception 'valid_months is between 1 and 1200' using errcode = '22023', hint = 'CONSENT_INVALID';
   end if;
   select * into v_row from "app_private"."consent_purposes" x
-  where x."tenant_id" is not distinct from upsert_consent_purpose.tenant
+  where (x."tenant_id" = upsert_consent_purpose.tenant or (x."tenant_id" is null and upsert_consent_purpose.tenant is null))
     and x."key" = v_key and x."version" = v_version
   for update;
   if found then
@@ -4242,7 +4242,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_148_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
--- @bsb-hash sha256:b1fdee95ae5a4bcbe842973a2b87de17a140587896e768faf307c840aebcfdc1
+-- @bsb-hash sha256:a88b080ec89fe8317392cb7c4928791490ca734ea70a830726b744f23ed8b485
 -- Consent per record and purpose: the purposes an organization asks consent for with their lawful basis and version, each decision with who made it (the person or a representative) and its signature, form or file as evidence, withdrawals and expiry. consent_active() answers whether processing may go ahead.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4415,7 +4415,7 @@ begin
     raise exception 'valid_months is between 1 and 1200' using errcode = '22023', hint = 'CONSENT_INVALID';
   end if;
   select * into v_row from "better_supabase"."consent_purposes" x
-  where x."tenant_id" is not distinct from upsert_consent_purpose.tenant
+  where (x."tenant_id" = upsert_consent_purpose.tenant or (x."tenant_id" is null and upsert_consent_purpose.tenant is null))
     and x."key" = v_key and x."version" = v_version
   for update;
   if found then
@@ -5736,7 +5736,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_148_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
--- @bsb-hash sha256:9b374421f288a69b28257acd75ccc88b33a2d09340bbd189590da75b2f8b743e
+-- @bsb-hash sha256:695780a4685f76dc4abf563d094aa30e39357256fe0626abbfaed2ea1d4b2913
 -- Consent per record and purpose: the purposes an organization asks consent for with their lawful basis and version, each decision with who made it (the person or a representative) and its signature, form or file as evidence, withdrawals and expiry. consent_active() answers whether processing may go ahead.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5895,7 +5895,7 @@ begin
     raise exception 'valid_months is between 1 and 1200' using errcode = '22023', hint = 'CONSENT_INVALID';
   end if;
   select * into v_row from "better_supabase"."consent_purposes" x
-  where x."tenant_id" is not distinct from upsert_consent_purpose.tenant
+  where (x."tenant_id" = upsert_consent_purpose.tenant or (x."tenant_id" is null and upsert_consent_purpose.tenant is null))
     and x."key" = v_key and x."version" = v_version
   for update;
   if found then
@@ -7057,7 +7057,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_148_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
--- @bsb-hash sha256:91c7d3afe637d7f46376c36246d409d4aacbc667a87c211d217b2e7106c42652
+-- @bsb-hash sha256:eab9d2aea8b5d12874bdd7d1e1def59015fec6a5ff5963f221ce884e5572691c
 -- Consent per record and purpose: the purposes an organization asks consent for with their lawful basis and version, each decision with who made it (the person or a representative) and its signature, form or file as evidence, withdrawals and expiry. consent_active() answers whether processing may go ahead.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7230,7 +7230,7 @@ begin
     raise exception 'valid_months is between 1 and 1200' using errcode = '22023', hint = 'CONSENT_INVALID';
   end if;
   select * into v_row from "better_supabase"."consent_purposes" x
-  where x."org_id" is not distinct from upsert_consent_purpose.tenant
+  where (x."org_id" = upsert_consent_purpose.tenant or (x."org_id" is null and upsert_consent_purpose.tenant is null))
     and x."key" = v_key and x."version" = v_version
   for update;
   if found then

@@ -1,6 +1,6 @@
 -- better-supabase module: webhook-inbox
 -- @bsb-block webhook-inbox@11 managed
--- @bsb-hash sha256:56d8a3ae6b8fa9dd0950d549a85536deced628659f13a3c2663ca06bec2126b7
+-- @bsb-hash sha256:8f34e5926e56419600324506a11e47b50a9cdb99508acad0ddcc083513ce2dc0
 -- Stores verified webhooks once per message id, per tenant when given, then processes them with leases, retries and checkpoints, in its own table or one of the app's.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -79,7 +79,7 @@ begin
   end if;
   select w.id into inbox_id from better_supabase.webhook_inbox w
   where w.source = receive_webhook.source
-    and w.tenant is not distinct from receive_webhook.tenant
+    and (w.tenant = receive_webhook.tenant or (w.tenant is null and receive_webhook.tenant is null))
     and w.message_id = receive_webhook.message_id;
   return jsonb_build_object('id', inbox_id, 'duplicate', true);
 end;

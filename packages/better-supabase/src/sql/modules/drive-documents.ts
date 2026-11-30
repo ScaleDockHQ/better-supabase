@@ -694,7 +694,7 @@ begin
   if not found or v_req.${c("action")} <> ${RELEASE} or v_req.${c("subjectType")} <> ${typeLit} then
     return;
   end if;
-  select * into v_node from ${T} x where x.${n("id")}::text = v_req.${c("subjectId")} for update;
+  select * into v_node from ${T} x where x.${n("id")} = better_supabase.try_column_type(v_req.${c("subjectId")}, (null::${T}).${n("id")}) for update;
   if not found or v_node.${n("documentStatus")} is null or v_node.${n("documentStatus")} not in ('in_review', 'effective') then
     return;
   end if;
@@ -900,7 +900,7 @@ begin
       and (${SERVICE_CALLER} or ${canRead(`x.${n("id")}`)})
       and (${filter("type")} is null or x.${n("documentType")} = ${filter("type")})
       and (${filter("status")} is null or x.${n("documentStatus")} = ${filter("status")})
-      and (${filter("ownerId")} is null or x.${n("documentOwner")}::text = ${filter("ownerId")})
+      and (${filter("ownerId")} is null or x.${n("documentOwner")} = better_supabase.try_column_type(${filter("ownerId")}, (null::${T}).${n("documentOwner")}))
       and (coalesce((${filter("reviewDue")})::boolean, false) = false
         or (x.${n("documentStatus")} = 'effective' and x.${n("nextReviewOn")} <= current_date))
       and (coalesce(${filter("search")}, '') = ''

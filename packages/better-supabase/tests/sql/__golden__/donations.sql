@@ -1393,7 +1393,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_122_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
--- @bsb-hash sha256:452c458ab2e5d9d03a17337c7419254b21fe22dc1afbd63fd73fa2fb1caddd8a
+-- @bsb-hash sha256:410cd382867ed9fde41efa5e725c792b6794e845d6044616ea78cd3167d218d0
 -- Gifts and pledges from donors (registered subjects) to funds and campaigns, each posted gift on the ledger in bigint minor units, charges through the versioned payments provider interface, and tax receipts numbered per organization with a yearly summary.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2813,7 +2813,7 @@ as $$
       jsonb_build_object('role', 'revenue', 'credit', v."amount"::text, 'partyId', v."donor_id"))
   )
   from "better_supabase"."donations" v
-  where v."id"::text = source_id and v."status" = 'posted' and v."amount" <> 0
+  where v."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."donations")."id") and v."status" = 'posted' and v."amount" <> 0
 $$;
 revoke execute on function "better_supabase"."accounting_gift_lines"(text) from public, anon, authenticated;
 

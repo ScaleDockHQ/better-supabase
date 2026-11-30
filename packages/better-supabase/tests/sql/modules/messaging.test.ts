@@ -174,7 +174,7 @@ describe("messaging module", () => {
       .join("\n");
 
     expect(sql).toContain(
-      `when 'deal' then (select s."workspace_id"::text from "public"."deals" s where s."id"::text = (open_conversation.attrs ->> 'subjectId'))`,
+      `when 'deal' then (select s."workspace_id"::text from "public"."deals" s where s."id" = better_supabase.try_column_type((open_conversation.attrs ->> 'subjectId'), (null::"public"."deals")."id"))`,
     );
     expect(sql).not.toContain(`when 'note' then (select`);
     expect(sql).toContain(

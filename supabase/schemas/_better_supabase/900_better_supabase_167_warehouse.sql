@@ -1,6 +1,6 @@
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@1 managed
--- @bsb-hash sha256:71f67c19fdb2cc42d59ab0b69ab21bfb599018f981af96ae2f9c7acf9f5ddea5
+-- @bsb-hash sha256:7887a440c4d854bf54e706ba71f467bcb92c52604b6c9abbc81da72bbbff0a52
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -55,6 +55,7 @@ create table "better_supabase"."pick_lists" (
 );
 create index "pick_lists_list_idx" on "better_supabase"."pick_lists" ("tenant_id", "created_at" desc, "id");
 create index "pick_lists_wave_idx" on "better_supabase"."pick_lists" ("tenant_id", "wave_id");
+create index "pick_lists_wave_lookup_idx" on "better_supabase"."pick_lists" ("wave_id", "status");
 create index "pick_lists_document_idx" on "better_supabase"."pick_lists" ("tenant_id", "document_type", "document_id");
 create index "pick_lists_assignee_idx" on "better_supabase"."pick_lists" ("tenant_id", "assignee_id", "status");
 create index "pick_lists_location_idx" on "better_supabase"."pick_lists" ("location_id");
@@ -86,6 +87,7 @@ create table "better_supabase"."pick_lines" (
   foreign key ("tenant_id", "pick_list_id") references "better_supabase"."pick_lists" ("tenant_id", "id") on delete cascade
 );
 create index "pick_lines_parent_idx" on "better_supabase"."pick_lines" ("tenant_id", "pick_list_id");
+create index "pick_lines_list_idx" on "better_supabase"."pick_lines" ("pick_list_id", "status");
 create index "pick_lines_allocation_idx" on "better_supabase"."pick_lines" ("allocation_id");
 create index "pick_lines_variant_idx" on "better_supabase"."pick_lines" ("variant_id");
 -- An allocation is on one open pick line at a time.

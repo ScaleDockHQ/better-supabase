@@ -49,7 +49,7 @@ export function bankingAccountingSources(
   join ${ctx.table("accounts")} z on z.${a("id")} = x.${t("account")}
   join ${ctx.table("rules")} y on y.${r("id")} = x.${t("rule")}
   left join ${accounting.table("journals")} w on w.${j("id")} = z.${a("journal")}
-  where x.${t("id")}::text = source_id and x.${t("status")} = 'matched' and y.${r("account")} is not null`,
+  where x.${t("id")} = better_supabase.try_column_type(source_id, (null::${ctx.table("transactions")}).${t("id")}) and x.${t("status")} = 'matched' and y.${r("account")} is not null`,
     },
   ];
 }

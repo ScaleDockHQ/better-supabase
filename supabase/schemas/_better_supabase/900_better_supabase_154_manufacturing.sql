@@ -1,6 +1,6 @@
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
--- @bsb-hash sha256:07963b26c038ba4882df179af8eba5bb2d92f88c1ca37d31d399156138aa8408
+-- @bsb-hash sha256:fd62ee10189ac821c96215812e13842d3519982bce33b1d5fec23165dae6d6d5
 -- Versioned bills of materials with routings on work centers, production orders numbered MO-2026-0001 that allocate and consume components and receive the output at component plus work center cost through inventory, lot genealogy and recall, and material requirements that suggest purchase and production orders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -108,6 +108,7 @@ create table "better_supabase"."bom_components" (
   foreign key ("tenant_id", "bom_id") references "better_supabase"."boms" ("tenant_id", "id") on delete cascade
 );
 create index "bom_components_parent_idx" on "better_supabase"."bom_components" ("tenant_id", "bom_id", "position");
+create index "bom_components_parent_lookup_idx" on "better_supabase"."bom_components" ("bom_id", "position");
 create index "bom_components_variant_idx" on "better_supabase"."bom_components" ("variant_id");
 create index "bom_components_operation_idx" on "better_supabase"."bom_components" ("operation_id") where "operation_id" is not null;
 alter table "better_supabase"."bom_components" enable row level security;
@@ -217,6 +218,7 @@ create table "better_supabase"."production_consumptions" (
   foreign key ("tenant_id", "order_id") references "better_supabase"."production_orders" ("tenant_id", "id") on delete cascade
 );
 create index "production_consumptions_parent_idx" on "better_supabase"."production_consumptions" ("tenant_id", "order_id", "created_at");
+create index "production_consumptions_parent_lookup_idx" on "better_supabase"."production_consumptions" ("order_id", "variant_id");
 create index "production_consumptions_variant_idx" on "better_supabase"."production_consumptions" ("variant_id");
 create index "production_consumptions_lot_idx" on "better_supabase"."production_consumptions" ("lot_id") where "lot_id" is not null;
 create index "production_consumptions_movement_idx" on "better_supabase"."production_consumptions" ("movement_id");
@@ -2512,7 +2514,7 @@ as $$
       jsonb_build_object('role', 'expense', 'credit', x."labor_cost"::text))
   )
   from "better_supabase"."production_orders" x
-  where x."id"::text = source_id and x."status" = 'done' and x."labor_cost" > 0
+  where x."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."production_orders")."id") and x."status" = 'done' and x."labor_cost" > 0
 $$;
 revoke execute on function "better_supabase"."accounting_production_order_lines"(text) from public, anon, authenticated;
 

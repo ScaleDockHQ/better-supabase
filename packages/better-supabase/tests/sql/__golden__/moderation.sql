@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@2 managed
--- @bsb-hash sha256:b4d37a0adaf7b1aef9b26db25574441c33e289d916917559c61a05e17597dbf2
+-- @bsb-hash sha256:aaebabae422267edc1d8ae7b14cf01faa392b77042c1b3db042808ff68b22328
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -23,6 +23,7 @@ create table "better_supabase"."moderation_items" (
 );
 create index "moderation_items_queue_idx" on "better_supabase"."moderation_items" ("tenant_id", "updated_at" desc) where "status" = 'pending' or "open_reports" > 0;
 create index "moderation_items_status_idx" on "better_supabase"."moderation_items" ("tenant_id", "status", "updated_at" desc);
+create index "moderation_items_subject_lookup_idx" on "better_supabase"."moderation_items" ("subject_type", "subject_id") where "status" <> 'visible';
 create index "moderation_items_author_idx" on "better_supabase"."moderation_items" ("author_id");
 
 create table "better_supabase"."moderation_reports" (
@@ -1196,7 +1197,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@2 managed
--- @bsb-hash sha256:eabf2e21981ec558a899cae02055ff3e14ddeff929a56f71631c0168cf5fdf3a
+-- @bsb-hash sha256:4185820f1662bd43cea7e1964f30547f94efabe4a037e6da5cd95d5b8c770e87
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1218,6 +1219,7 @@ create table "better_supabase"."moderation_items" (
 );
 create index "moderation_items_queue_idx" on "better_supabase"."moderation_items" ("tenant_id", "updated_at" desc) where "status" = 'pending' or "open_reports" > 0;
 create index "moderation_items_status_idx" on "better_supabase"."moderation_items" ("tenant_id", "status", "updated_at" desc);
+create index "moderation_items_subject_lookup_idx" on "better_supabase"."moderation_items" ("subject_type", "subject_id") where "status" <> 'visible';
 create index "moderation_items_author_idx" on "better_supabase"."moderation_items" ("author_id");
 
 create table "better_supabase"."moderation_reports" (
@@ -1519,7 +1521,7 @@ begin
     update "better_supabase"."messages" x
     set "body" = '', "document" = null, "mentions" = '{}', "mention_scope" = null,
       "pinned_at" = null, "pinned_by" = null, "archived_at" = now()
-    where x."id"::text = v_row."subject_id" and x."archived_at" is null;
+    where x."id" = better_supabase.try_column_type(v_row."subject_id", (null::"better_supabase"."messages")."id") and x."archived_at" is null;
   end if;
   if moderation_apply.action = 'ban' and not "better_supabase"."moderation_banned"(v_row."tenant_id", v_row."author_id") then
     delete from "better_supabase"."moderation_bans" x where x."tenant_id" = v_row."tenant_id" and x."user_id" = v_row."author_id" and x."lifted_at" is null;
@@ -1594,7 +1596,7 @@ begin
   end if;
   if report_content.subject_type = 'message' then
     select x."author_id" into v_author from "better_supabase"."messages" x
-    where x."id"::text = report_content.subject_id and x."tenant_id" = report_content.tenant and x."archived_at" is null;
+    where x."id" = better_supabase.try_column_type(report_content.subject_id, (null::"better_supabase"."messages")."id") and x."tenant_id" = report_content.tenant and x."archived_at" is null;
     if not found then
       raise exception 'there is no such message to report' using errcode = 'P0002', hint = 'MODERATION_SUBJECT_NOT_FOUND';
     end if;
@@ -2491,7 +2493,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@2 managed
--- @bsb-hash sha256:647a06fd6672b0c4e8e1ae33aec1e2634096d6ebd5aa3fe412303c5eff7524bb
+-- @bsb-hash sha256:ceda7d711304727c168f996846c9beedd9de4dfeac0e9930c0e14a1eab4da8aa
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2518,6 +2520,7 @@ create table "app_private"."moderation_items" (
 );
 create index "moderation_items_queue_idx" on "app_private"."moderation_items" ("tenant_id", "updated_at" desc) where "status" = 'pending' or "open_reports" > 0;
 create index "moderation_items_status_idx" on "app_private"."moderation_items" ("tenant_id", "status", "updated_at" desc);
+create index "moderation_items_subject_lookup_idx" on "app_private"."moderation_items" ("subject_type", "subject_id") where "status" <> 'visible';
 create index "moderation_items_author_idx" on "app_private"."moderation_items" ("author_id");
 
 create table "app_private"."moderation_reports" (
@@ -3691,7 +3694,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@2 managed
--- @bsb-hash sha256:674981c2a2e8f893f5581fd024e8f6a0e71b1bf09748f6308a8c219d58e29a6d
+-- @bsb-hash sha256:bfbe9c5af9cb558ebbf46845c99fb6c1d144f46ae804bb5cbb2c165d961fad23
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3713,6 +3716,7 @@ create table "better_supabase"."moderation_items" (
 );
 create index "moderation_items_queue_idx" on "better_supabase"."moderation_items" ("tenant_id", "updated_at" desc) where "status" = 'pending' or "open_reports" > 0;
 create index "moderation_items_status_idx" on "better_supabase"."moderation_items" ("tenant_id", "status", "updated_at" desc);
+create index "moderation_items_subject_lookup_idx" on "better_supabase"."moderation_items" ("subject_type", "subject_id") where "status" <> 'visible';
 create index "moderation_items_author_idx" on "better_supabase"."moderation_items" ("author_id");
 
 create table "better_supabase"."moderation_reports" (
@@ -5050,7 +5054,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@2 managed
--- @bsb-hash sha256:449f8810344612da8f195731c57764e6b3ba53e710e16cf8e9607b460768f512
+-- @bsb-hash sha256:08942bb1f9853f7a2beaa1bc0e2b722603da692a2263f198ce33ef33cdd39b01
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5070,6 +5074,7 @@ alter table "better_supabase"."moderation_items" add column if not exists "creat
 alter table "better_supabase"."moderation_items" add column if not exists "updated_at" timestamptz not null default now();
 create index if not exists "moderation_items_queue_idx" on "better_supabase"."moderation_items" ("tenant_id", "updated_at" desc) where "status" = 'pending' or "open_reports" > 0;
 create index if not exists "moderation_items_status_idx" on "better_supabase"."moderation_items" ("tenant_id", "status", "updated_at" desc);
+create index if not exists "moderation_items_subject_lookup_idx" on "better_supabase"."moderation_items" ("subject_type", "subject_id") where "status" <> 'visible';
 create index if not exists "moderation_items_author_idx" on "better_supabase"."moderation_items" ("author_id");
 create unique index if not exists "bsb_moderation_items_subject_key" on "better_supabase"."moderation_items" ("tenant_id", "subject_type", "subject_id");
 
@@ -6227,7 +6232,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@2 managed
--- @bsb-hash sha256:f9651e028906b4aa6e51b90bdb297118a72c85e944e42293953071d6d98aeaaa
+-- @bsb-hash sha256:bd17af9e0e9280471b18c43dbebfb9ce590c8552e3f0b9557c7e9af7e03aa0b7
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6249,6 +6254,7 @@ create table "better_supabase"."moderation_items" (
 );
 create index "moderation_items_queue_idx" on "better_supabase"."moderation_items" ("org_id", "updated_at" desc) where "status" = 'pending' or "open_reports" > 0;
 create index "moderation_items_status_idx" on "better_supabase"."moderation_items" ("org_id", "status", "updated_at" desc);
+create index "moderation_items_subject_lookup_idx" on "better_supabase"."moderation_items" ("subject_type", "subject_id") where "status" <> 'visible';
 create index "moderation_items_author_idx" on "better_supabase"."moderation_items" ("author_id");
 
 create table "better_supabase"."moderation_reports" (

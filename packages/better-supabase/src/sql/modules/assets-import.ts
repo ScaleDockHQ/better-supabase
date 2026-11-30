@@ -72,7 +72,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x.${s("updatedAt")} from ${assets} x where x.${s("id")}::text = ${qualify("asset_updated_at")}.subject_id
+  select x.${s("updatedAt")} from ${assets} x where x.${s("id")} = better_supabase.try_column_type(${qualify("asset_updated_at")}.subject_id, (null::${assets}).${s("id")})
 $$;
 ${serviceGrant(`${fn("asset_updated_at")}(text)`)}
 
@@ -107,7 +107,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x.${i("updatedAt")} from ${identifiers} x where x.${i("id")}::text = ${qualify("asset_identifier_updated_at")}.subject_id
+  select x.${i("updatedAt")} from ${identifiers} x where x.${i("id")} = better_supabase.try_column_type(${qualify("asset_identifier_updated_at")}.subject_id, (null::${identifiers}).${i("id")})
 $$;
 ${serviceGrant(`${fn("asset_identifier_updated_at")}(text)`)}
 `;

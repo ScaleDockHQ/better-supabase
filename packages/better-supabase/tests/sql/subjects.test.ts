@@ -147,7 +147,7 @@ describe("subjectRowReadable", () => {
 describe("subjectIdMatches", () => {
   it("casts the value to the id column's type", () => {
     expect(subjectIdMatches({ table: "t", extra: {} }, "$1")).toBe(
-      's."id"::text = $1',
+      's."id" = better_supabase.try_column_type($1, (null::"public"."t")."id")',
     );
     expect(
       subjectIdMatches(
@@ -308,7 +308,7 @@ describe("blocks.<instance>.on errors", () => {
       'insert into "public"."order_tags" ("order_id", "tag_id")',
     );
     expect(sql).toContain(
-      'delete from "public"."order_tags" l where l."order_id"::text = untag.subject_id',
+      'delete from "public"."order_tags" l where l."order_id" = better_supabase.try_column_type(untag.subject_id, (null::"public"."order_tags")."order_id")',
     );
   });
 });

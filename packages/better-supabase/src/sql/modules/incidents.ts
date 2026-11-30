@@ -411,6 +411,7 @@ create table if not exists ${updates} (
   foreign key (${u("tenant")}, ${u("incident")}) references ${incidents} (${i("tenant")}, ${i("id")}) on delete cascade
 );
 create index if not exists ${name("updates", "parent_idx")} on ${updates} (${u("tenant")}, ${u("incident")}, ${u("createdAt")});
+create index if not exists ${name("updates", "parent_lookup_idx")} on ${updates} (${u("incident")}, ${u("createdAt")});
 ${lockTable(updates, { read: true })}
 ${readPolicy("updates", u("tenant"))}
 

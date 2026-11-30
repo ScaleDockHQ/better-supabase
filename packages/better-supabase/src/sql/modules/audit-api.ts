@@ -406,14 +406,14 @@ declare
   found_entry boolean;
   details jsonb;
 begin
-  select true, l.${c("tenant")} into found_entry, owner from ${log} l where l.${c("id")}::text = entry;
+  select true, l.${c("tenant")} into found_entry, owner from ${log} l where l.${c("id")} = better_supabase.try_column_type(entry, (null::${log}).${c("id")});
   if found_entry is null or not (
     ${allowed("owner")}
   ) then
     ${raise("No audit entry %", "P0002", "AUDIT_ENTRY_NOT_FOUND", "entry")}
   end if;
   select jsonb_build_object('entry', entry${fields}) into details
-  from ${ctx.table("restricted")} d where d.${r("entry")}::text = entry;
+  from ${ctx.table("restricted")} d where d.${r("entry")} = better_supabase.try_column_type(entry, (null::${ctx.table("restricted")}).${r("entry")});
   ${ctx.record({
     type: "audit.revealed",
     payload:

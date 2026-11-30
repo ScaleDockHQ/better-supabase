@@ -405,7 +405,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x.${c(table, "updatedAt")} from ${t(table)} x where x.${c(table, "id")}::text = ${name}_updated_at.subject_id
+  select x.${c(table, "updatedAt")} from ${t(table)} x where x.${c(table, "id")} = better_supabase.try_column_type(${name}_updated_at.subject_id, (null::${t(table)}).${c(table, "id")})
 $$;
 ${serviceGrant(`${fn(`${name}_updated_at`)}(text)`)}
 `;

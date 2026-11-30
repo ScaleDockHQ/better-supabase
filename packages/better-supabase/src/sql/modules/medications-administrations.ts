@@ -38,7 +38,7 @@ function missedCaseSql(ctx: BlockSqlContext, kind: string): string {
   const zone = sqlString(medicationTimeZone(ctx));
 
   const kindId = `select y.${k("id")} into v_case_kind from ${cases.table("kinds")} y
-    where y.${k("tenant")}::text = v_row.${a("tenant")}::text and y.${k("key")} = ${sqlString(kind)} and y.${k("archivedAt")} is null;`;
+    where y.${k("tenant")} = better_supabase.try_column_type(v_row.${a("tenant")}::text, (null::${cases.table("kinds")}).${k("tenant")}) and y.${k("key")} = ${sqlString(kind)} and y.${k("archivedAt")} is null;`;
 
   return `
     ${kindId}

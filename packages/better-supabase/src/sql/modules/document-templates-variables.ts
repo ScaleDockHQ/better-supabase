@@ -116,7 +116,7 @@ function helpers({ ctx, fn, idType }: Parts): string {
   const companyBlock =
     company === undefined
       ? ""
-      : `select * into v_company from ${company.table("companies")} x where x.${company.col("companies", "id")}::text = document_party.company_id and x.${company.col("companies", "tenant")} = document_party.tenant;`;
+      : `select * into v_company from ${company.table("companies")} x where x.${company.col("companies", "id")} = better_supabase.try_column_type(document_party.company_id, (null::${company.table("companies")}).${company.col("companies", "id")}) and x.${company.col("companies", "tenant")} = document_party.tenant;`;
 
   const personBlock =
     person === undefined
@@ -611,7 +611,7 @@ function deliveryNoteFunction(
 
   const ordersJoin =
     orders !== undefined && subject
-      ? `left join ${orders.table("orderLines")} ol on v_row.${h("subjectType")} = 'order' and ol.${orders.col("orderLines", "order")}::text = v_row.${h("subjectId")} and ol.${orders.col("orderLines", "variant")} = x.${sl("variant")}`
+      ? `left join ${orders.table("orderLines")} ol on v_row.${h("subjectType")} = 'order' and ol.${orders.col("orderLines", "order")} = better_supabase.try_column_type(v_row.${h("subjectId")}, (null::${orders.table("orderLines")}).${orders.col("orderLines", "order")}) and ol.${orders.col("orderLines", "variant")} = x.${sl("variant")}`
       : "";
 
   const description =
@@ -636,13 +636,13 @@ function deliveryNoteFunction(
     select o.${orders.col("orders", "customer")}::text, ${declared(orders, "orders", "buyer") ? `o.${orders.col("orders", "buyer")}` : "null::jsonb"}, ${declared(orders, "orders", "email") ? `o.${orders.col("orders", "email")}` : "null::text"}
       into v_customer, v_buyer, v_email
       from ${orders.table("orders")} o
-      where o.${orders.col("orders", "id")}::text = v_row.${h("subjectId")} and o.${orders.col("orders", "tenant")} = tenant;
+      where o.${orders.col("orders", "id")} = better_supabase.try_column_type(v_row.${h("subjectId")}, (null::${orders.table("orders")}).${orders.col("orders", "id")}) and o.${orders.col("orders", "tenant")} = tenant;
   end if;`
       : "";
 
   const entity =
     orders !== undefined && subject && hasEntityColumn(parts.ctx, "orders")
-      ? `(select o.legal_entity_id from ${orders.table("orders")} o where v_row.${h("subjectType")} = 'order' and o.${orders.col("orders", "id")}::text = v_row.${h("subjectId")})`
+      ? `(select o.legal_entity_id from ${orders.table("orders")} o where v_row.${h("subjectType")} = 'order' and o.${orders.col("orders", "id")} = better_supabase.try_column_type(v_row.${h("subjectId")}, (null::${orders.table("orders")}).${orders.col("orders", "id")}))`
       : "null::uuid";
 
   return `

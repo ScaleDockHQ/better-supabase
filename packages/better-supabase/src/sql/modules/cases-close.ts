@@ -49,7 +49,7 @@ function blockerChecks(ctx: BlockSqlContext, q: CasesSql, row: string): string {
       : `
   if v_kind.${k("requiresRevisions")} and exists (
     select 1 from ${relations.table("relations")} r
-    join ${drive.table("nodes")} n on n.${drive.col("nodes", "id")}::text = r.${relations.col("relations", "targetId")}
+    join ${drive.table("nodes")} n on n.${drive.col("nodes", "id")} = better_supabase.try_column_type(r.${relations.col("relations", "targetId")}, (null::${drive.table("nodes")}).${drive.col("nodes", "id")})
     where r.${relations.col("relations", "kind")} = 'affects'
       and r.${relations.col("relations", "sourceType")} = ${q.subject}
       and r.${relations.col("relations", "sourceId")} = ${row}.${c("id")}::text

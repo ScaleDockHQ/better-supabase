@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_126_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
--- @bsb-hash sha256:3ab54e4e367ebada5dc9848c10ec6690d2f1c8a4d563fc064211a355c4be9fdf
+-- @bsb-hash sha256:5259e3ea2cd072d9db70cf54477d0dd16a6fc42cabf500cb44d92615c9e5dfe3
 -- Compliance frameworks and their controls, evidence linked to controls (attachments or notes, with a validity date), recurring evidence tasks with assignees and an overdue state, a status rollup per framework, and policies published as frozen versions that members acknowledge through the acknowledgements block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -77,6 +77,7 @@ create table "better_supabase"."evidence_tasks" (
   foreign key ("tenant_id", "control_id") references "better_supabase"."controls" ("tenant_id", "id") on delete cascade
 );
 create index "evidence_tasks_parent_idx" on "better_supabase"."evidence_tasks" ("tenant_id", "control_id");
+create index "evidence_tasks_parent_lookup_idx" on "better_supabase"."evidence_tasks" ("control_id");
 create index "evidence_tasks_assignee_idx" on "better_supabase"."evidence_tasks" ("tenant_id", "assignee_id", "due_on") where "assignee_id" is not null;
 create index "evidence_tasks_due_idx" on "better_supabase"."evidence_tasks" ("due_on") where "active";
 alter table "better_supabase"."evidence_tasks" enable row level security;
@@ -103,6 +104,7 @@ create table "better_supabase"."control_evidence" (
   foreign key ("tenant_id", "control_id") references "better_supabase"."controls" ("tenant_id", "id") on delete cascade
 );
 create index "control_evidence_parent_idx" on "better_supabase"."control_evidence" ("tenant_id", "control_id", "collected_at" desc);
+create index "control_evidence_parent_lookup_idx" on "better_supabase"."control_evidence" ("control_id", "collected_at" desc);
 create index "control_evidence_request_idx" on "better_supabase"."control_evidence" ("task_id") where "task_id" is not null;
 create index "control_evidence_attachment_idx" on "better_supabase"."control_evidence" ("attachment_id") where "attachment_id" is not null;
 alter table "better_supabase"."control_evidence" enable row level security;
@@ -1817,7 +1819,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_126_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
--- @bsb-hash sha256:ab9bc32a7b9ce9bfd26c3f964fcfd1c6bb4e0af4aee34a9df735f155e7c9bbe3
+-- @bsb-hash sha256:77720d733a3217a808403f5168f42709f57bedf51777ac33537ffb5754ed965c
 -- Compliance frameworks and their controls, evidence linked to controls (attachments or notes, with a validity date), recurring evidence tasks with assignees and an overdue state, a status rollup per framework, and policies published as frozen versions that members acknowledge through the acknowledgements block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1893,6 +1895,7 @@ create table "better_supabase"."evidence_tasks" (
   foreign key ("tenant_id", "control_id") references "better_supabase"."controls" ("tenant_id", "id") on delete cascade
 );
 create index "evidence_tasks_parent_idx" on "better_supabase"."evidence_tasks" ("tenant_id", "control_id");
+create index "evidence_tasks_parent_lookup_idx" on "better_supabase"."evidence_tasks" ("control_id");
 create index "evidence_tasks_assignee_idx" on "better_supabase"."evidence_tasks" ("tenant_id", "assignee_id", "due_on") where "assignee_id" is not null;
 create index "evidence_tasks_due_idx" on "better_supabase"."evidence_tasks" ("due_on") where "active";
 alter table "better_supabase"."evidence_tasks" enable row level security;
@@ -1919,6 +1922,7 @@ create table "better_supabase"."control_evidence" (
   foreign key ("tenant_id", "control_id") references "better_supabase"."controls" ("tenant_id", "id") on delete cascade
 );
 create index "control_evidence_parent_idx" on "better_supabase"."control_evidence" ("tenant_id", "control_id", "collected_at" desc);
+create index "control_evidence_parent_lookup_idx" on "better_supabase"."control_evidence" ("control_id", "collected_at" desc);
 create index "control_evidence_request_idx" on "better_supabase"."control_evidence" ("task_id") where "task_id" is not null;
 create index "control_evidence_attachment_idx" on "better_supabase"."control_evidence" ("attachment_id") where "attachment_id" is not null;
 alter table "better_supabase"."control_evidence" enable row level security;
@@ -3713,7 +3717,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_126_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
--- @bsb-hash sha256:4318d9fd6bf18dec6bf538b497b6f22d09085c3cdb2b49dfae92e87220067b14
+-- @bsb-hash sha256:c268e51097595645e97c91e98036be9364b13ee06c68b40adb4918b3acfef585
 -- Compliance frameworks and their controls, evidence linked to controls (attachments or notes, with a validity date), recurring evidence tasks with assignees and an overdue state, a status rollup per framework, and policies published as frozen versions that members acknowledge through the acknowledgements block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3794,6 +3798,7 @@ create table "app_private"."evidence_tasks" (
   foreign key ("tenant_id", "control_id") references "app_private"."controls" ("tenant_id", "id") on delete cascade
 );
 create index "evidence_tasks_parent_idx" on "app_private"."evidence_tasks" ("tenant_id", "control_id");
+create index "evidence_tasks_parent_lookup_idx" on "app_private"."evidence_tasks" ("control_id");
 create index "evidence_tasks_assignee_idx" on "app_private"."evidence_tasks" ("tenant_id", "assignee_id", "due_on") where "assignee_id" is not null;
 create index "evidence_tasks_due_idx" on "app_private"."evidence_tasks" ("due_on") where "active";
 alter table "app_private"."evidence_tasks" enable row level security;
@@ -3820,6 +3825,7 @@ create table "app_private"."control_evidence" (
   foreign key ("tenant_id", "control_id") references "app_private"."controls" ("tenant_id", "id") on delete cascade
 );
 create index "control_evidence_parent_idx" on "app_private"."control_evidence" ("tenant_id", "control_id", "collected_at" desc);
+create index "control_evidence_parent_lookup_idx" on "app_private"."control_evidence" ("control_id", "collected_at" desc);
 create index "control_evidence_request_idx" on "app_private"."control_evidence" ("task_id") where "task_id" is not null;
 create index "control_evidence_attachment_idx" on "app_private"."control_evidence" ("attachment_id") where "attachment_id" is not null;
 alter table "app_private"."control_evidence" enable row level security;
@@ -5534,7 +5540,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_126_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
--- @bsb-hash sha256:9a5224c0e81930531ff20704dd7519f691a0b67dfadf7a09e72d59ea56547146
+-- @bsb-hash sha256:808ef08d4f1dfd1351b4261cd8666e0fc8222a5fefaf817dbdd80658cf7e21c4
 -- Compliance frameworks and their controls, evidence linked to controls (attachments or notes, with a validity date), recurring evidence tasks with assignees and an overdue state, a status rollup per framework, and policies published as frozen versions that members acknowledge through the acknowledgements block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5610,6 +5616,7 @@ create table "better_supabase"."evidence_tasks" (
   foreign key ("tenant_id", "control_id") references "better_supabase"."controls" ("tenant_id", "id") on delete cascade
 );
 create index "evidence_tasks_parent_idx" on "better_supabase"."evidence_tasks" ("tenant_id", "control_id");
+create index "evidence_tasks_parent_lookup_idx" on "better_supabase"."evidence_tasks" ("control_id");
 create index "evidence_tasks_assignee_idx" on "better_supabase"."evidence_tasks" ("tenant_id", "assignee_id", "due_on") where "assignee_id" is not null;
 create index "evidence_tasks_due_idx" on "better_supabase"."evidence_tasks" ("due_on") where "active";
 alter table "better_supabase"."evidence_tasks" enable row level security;
@@ -5636,6 +5643,7 @@ create table "better_supabase"."control_evidence" (
   foreign key ("tenant_id", "control_id") references "better_supabase"."controls" ("tenant_id", "id") on delete cascade
 );
 create index "control_evidence_parent_idx" on "better_supabase"."control_evidence" ("tenant_id", "control_id", "collected_at" desc);
+create index "control_evidence_parent_lookup_idx" on "better_supabase"."control_evidence" ("control_id", "collected_at" desc);
 create index "control_evidence_request_idx" on "better_supabase"."control_evidence" ("task_id") where "task_id" is not null;
 create index "control_evidence_attachment_idx" on "better_supabase"."control_evidence" ("attachment_id") where "attachment_id" is not null;
 alter table "better_supabase"."control_evidence" enable row level security;
@@ -7591,7 +7599,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_126_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
--- @bsb-hash sha256:1442a2811ca75fa48042074e48acfc413b6ec09e295e63058f3e7a2d2d57caa5
+-- @bsb-hash sha256:e7ace9b98ed1d6b393f78bef10a77c324d06668470f534fbe022a054bb0f6c1d
 -- Compliance frameworks and their controls, evidence linked to controls (attachments or notes, with a validity date), recurring evidence tasks with assignees and an overdue state, a status rollup per framework, and policies published as frozen versions that members acknowledge through the acknowledgements block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7660,6 +7668,7 @@ alter table "better_supabase"."evidence_tasks" add column if not exists "active"
 alter table "better_supabase"."evidence_tasks" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."evidence_tasks" add column if not exists "updated_at" timestamptz not null default now();
 create index if not exists "evidence_tasks_parent_idx" on "better_supabase"."evidence_tasks" ("tenant_id", "control_id");
+create index if not exists "evidence_tasks_parent_lookup_idx" on "better_supabase"."evidence_tasks" ("control_id");
 create index if not exists "evidence_tasks_assignee_idx" on "better_supabase"."evidence_tasks" ("tenant_id", "assignee_id", "due_on") where "assignee_id" is not null;
 create index if not exists "evidence_tasks_due_idx" on "better_supabase"."evidence_tasks" ("due_on") where "active";
 alter table "better_supabase"."evidence_tasks" enable row level security;
@@ -7680,6 +7689,7 @@ alter table "better_supabase"."control_evidence" add column if not exists "colle
 alter table "better_supabase"."control_evidence" add column if not exists "collected_at" timestamptz not null default now();
 alter table "better_supabase"."control_evidence" add column if not exists "valid_until" date;
 create index if not exists "control_evidence_parent_idx" on "better_supabase"."control_evidence" ("tenant_id", "control_id", "collected_at" desc);
+create index if not exists "control_evidence_parent_lookup_idx" on "better_supabase"."control_evidence" ("control_id", "collected_at" desc);
 create index if not exists "control_evidence_request_idx" on "better_supabase"."control_evidence" ("task_id") where "task_id" is not null;
 create index if not exists "control_evidence_attachment_idx" on "better_supabase"."control_evidence" ("attachment_id") where "attachment_id" is not null;
 alter table "better_supabase"."control_evidence" enable row level security;
@@ -9390,7 +9400,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_126_compliance.sql
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
--- @bsb-hash sha256:cdaa44a1e0981c082939567c59c5af58831594033f934ec4477d634ac1f29b7b
+-- @bsb-hash sha256:0a53438a6f8596d9e818fedcd91780fe59775eaa420507775f9e9a9a78db6e20
 -- Compliance frameworks and their controls, evidence linked to controls (attachments or notes, with a validity date), recurring evidence tasks with assignees and an overdue state, a status rollup per framework, and policies published as frozen versions that members acknowledge through the acknowledgements block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9466,6 +9476,7 @@ create table "better_supabase"."evidence_tasks" (
   foreign key ("org_id", "control_id") references "better_supabase"."controls" ("org_id", "id") on delete cascade
 );
 create index "evidence_tasks_parent_idx" on "better_supabase"."evidence_tasks" ("org_id", "control_id");
+create index "evidence_tasks_parent_lookup_idx" on "better_supabase"."evidence_tasks" ("control_id");
 create index "evidence_tasks_assignee_idx" on "better_supabase"."evidence_tasks" ("org_id", "assignee_id", "due_on") where "assignee_id" is not null;
 create index "evidence_tasks_due_idx" on "better_supabase"."evidence_tasks" ("due_on") where "active";
 alter table "better_supabase"."evidence_tasks" enable row level security;
@@ -9492,6 +9503,7 @@ create table "better_supabase"."control_evidence" (
   foreign key ("org_id", "control_id") references "better_supabase"."controls" ("org_id", "id") on delete cascade
 );
 create index "control_evidence_parent_idx" on "better_supabase"."control_evidence" ("org_id", "control_id", "collected_at" desc);
+create index "control_evidence_parent_lookup_idx" on "better_supabase"."control_evidence" ("control_id", "collected_at" desc);
 create index "control_evidence_request_idx" on "better_supabase"."control_evidence" ("task_id") where "task_id" is not null;
 create index "control_evidence_attachment_idx" on "better_supabase"."control_evidence" ("attachment_id") where "attachment_id" is not null;
 alter table "better_supabase"."control_evidence" enable row level security;

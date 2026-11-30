@@ -309,7 +309,7 @@ export function leaveFeed(ctx: BlockSqlContext): string {
     }
 
     if (extras.teamColumn === undefined) {
-      return `${leaveRequestUser(ctx, "r")} in (select m.${teams.col("members", "user")} from ${teams.table("members")} m where m.${teams.col("members", "team")}::text = v_team)`;
+      return `${leaveRequestUser(ctx, "r")} in (select m.${teams.col("members", "user")} from ${teams.table("members")} m where m.${teams.col("members", "team")} = better_supabase.try_column_type(v_team, (null::${teams.table("members")}).${teams.col("members", "team")}))`;
     }
 
     const staff = ctx.of("employees");
@@ -346,7 +346,7 @@ export function leaveFeed(ctx: BlockSqlContext): string {
     ...(teams === undefined ? [] : ["'teamId', v_team"]),
     ...(teams !== undefined && extras.teamName
       ? [
-          `'teamName', (select t.${teams.col("teams", "name")}::text from ${teams.table("teams")} t where t.${teams.col("teams", "id")}::text = v_team)`,
+          `'teamName', (select t.${teams.col("teams", "name")}::text from ${teams.table("teams")} t where t.${teams.col("teams", "id")} = better_supabase.try_column_type(v_team, (null::${teams.table("teams")}).${teams.col("teams", "id")}))`,
         ]
       : []),
   ]

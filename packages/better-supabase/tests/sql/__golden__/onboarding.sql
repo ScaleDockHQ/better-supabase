@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_037_onboarding.sql
 -- better-supabase module: onboarding
 -- @bsb-block onboarding@2 managed
--- @bsb-hash sha256:d2e1ff04401d192242557701d4911e2f33a885948d3937e16ae760b346e42416
+-- @bsb-hash sha256:911ae502aa004f7ba3d4d7c28a61d2cdbbd8fa6b995065f299bbc5f91ecc9b58
 -- Onboarding checklists per user or organization, run as enrollment programs: the completed steps, completed by hand or by an outbox event type. Organization checklists check onboarding.read and onboarding.complete.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -46,7 +46,7 @@ begin
     from "better_supabase"."enrollments" x
     join "better_supabase"."enrollment_steps" y on y."enrollment_id" = x."id"
     where x."program" = 'onboarding:' || onboarding_progress.checklist
-    and x."tenant_id" is not distinct from (case when v_scope = 'organization' then onboarding_progress.tenant end)
+    and (x."tenant_id" = (case when v_scope = 'organization' then onboarding_progress.tenant end) or (x."tenant_id" is null and (case when v_scope = 'organization' then onboarding_progress.tenant end) is null))
     and x."subject_type" = v_scope
     and x."subject_id" = (case when v_scope = 'organization' then onboarding_progress.tenant::text else auth.uid()::text end)
   );
@@ -112,7 +112,7 @@ begin
     raise exception 'You may not change this organization''s onboarding' using errcode = '42501', hint = 'ONBOARDING_FORBIDDEN';
   end if;
   select x."id" into v_id from "better_supabase"."enrollments" x where x."program" = 'onboarding:' || reset_onboarding_step.checklist
-    and x."tenant_id" is not distinct from (case when v_scope = 'organization' then reset_onboarding_step.tenant end)
+    and (x."tenant_id" = (case when v_scope = 'organization' then reset_onboarding_step.tenant end) or (x."tenant_id" is null and (case when v_scope = 'organization' then reset_onboarding_step.tenant end) is null))
     and x."subject_type" = v_scope
     and x."subject_id" = (case when v_scope = 'organization' then reset_onboarding_step.tenant::text else auth.uid()::text end);
   if v_id is null then
@@ -146,7 +146,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_037_onboarding.sql
 -- better-supabase module: onboarding
 -- @bsb-block onboarding@2 managed
--- @bsb-hash sha256:d2e1ff04401d192242557701d4911e2f33a885948d3937e16ae760b346e42416
+-- @bsb-hash sha256:911ae502aa004f7ba3d4d7c28a61d2cdbbd8fa6b995065f299bbc5f91ecc9b58
 -- Onboarding checklists per user or organization, run as enrollment programs: the completed steps, completed by hand or by an outbox event type. Organization checklists check onboarding.read and onboarding.complete.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -191,7 +191,7 @@ begin
     from "better_supabase"."enrollments" x
     join "better_supabase"."enrollment_steps" y on y."enrollment_id" = x."id"
     where x."program" = 'onboarding:' || onboarding_progress.checklist
-    and x."tenant_id" is not distinct from (case when v_scope = 'organization' then onboarding_progress.tenant end)
+    and (x."tenant_id" = (case when v_scope = 'organization' then onboarding_progress.tenant end) or (x."tenant_id" is null and (case when v_scope = 'organization' then onboarding_progress.tenant end) is null))
     and x."subject_type" = v_scope
     and x."subject_id" = (case when v_scope = 'organization' then onboarding_progress.tenant::text else auth.uid()::text end)
   );
@@ -257,7 +257,7 @@ begin
     raise exception 'You may not change this organization''s onboarding' using errcode = '42501', hint = 'ONBOARDING_FORBIDDEN';
   end if;
   select x."id" into v_id from "better_supabase"."enrollments" x where x."program" = 'onboarding:' || reset_onboarding_step.checklist
-    and x."tenant_id" is not distinct from (case when v_scope = 'organization' then reset_onboarding_step.tenant end)
+    and (x."tenant_id" = (case when v_scope = 'organization' then reset_onboarding_step.tenant end) or (x."tenant_id" is null and (case when v_scope = 'organization' then reset_onboarding_step.tenant end) is null))
     and x."subject_type" = v_scope
     and x."subject_id" = (case when v_scope = 'organization' then reset_onboarding_step.tenant::text else auth.uid()::text end);
   if v_id is null then
@@ -291,7 +291,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_037_onboarding.sql
 -- better-supabase module: onboarding
 -- @bsb-block onboarding@2 managed
--- @bsb-hash sha256:e1f929f51662c36029c9edd8260d336159247bb99c87c0cc7e8045235cd87291
+-- @bsb-hash sha256:708726f0290432e621f50c65d7e36cb9b9cb34c8f87c758f2beda915da7410bf
 -- Onboarding checklists per user or organization, run as enrollment programs: the completed steps, completed by hand or by an outbox event type. Organization checklists check onboarding.read and onboarding.complete.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -341,7 +341,7 @@ begin
     from "better_supabase"."enrollments" x
     join "better_supabase"."enrollment_steps" y on y."enrollment_id" = x."id"
     where x."program" = 'onboarding:' || onboarding_progress.checklist
-    and x."tenant_id" is not distinct from (case when v_scope = 'organization' then onboarding_progress.tenant end)
+    and (x."tenant_id" = (case when v_scope = 'organization' then onboarding_progress.tenant end) or (x."tenant_id" is null and (case when v_scope = 'organization' then onboarding_progress.tenant end) is null))
     and x."subject_type" = v_scope
     and x."subject_id" = (case when v_scope = 'organization' then onboarding_progress.tenant::text else auth.uid()::text end)
   );
@@ -407,7 +407,7 @@ begin
     raise exception 'You may not change this organization''s onboarding' using errcode = '42501', hint = 'ONBOARDING_FORBIDDEN';
   end if;
   select x."id" into v_id from "better_supabase"."enrollments" x where x."program" = 'onboarding:' || reset_onboarding_step.checklist
-    and x."tenant_id" is not distinct from (case when v_scope = 'organization' then reset_onboarding_step.tenant end)
+    and (x."tenant_id" = (case when v_scope = 'organization' then reset_onboarding_step.tenant end) or (x."tenant_id" is null and (case when v_scope = 'organization' then reset_onboarding_step.tenant end) is null))
     and x."subject_type" = v_scope
     and x."subject_id" = (case when v_scope = 'organization' then reset_onboarding_step.tenant::text else auth.uid()::text end);
   if v_id is null then
@@ -441,7 +441,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_037_onboarding.sql
 -- better-supabase module: onboarding
 -- @bsb-block onboarding@2 managed
--- @bsb-hash sha256:e823eef2803a195d2d5dcb34c85b74e8c0f50211d77c73b1029497f35367deb1
+-- @bsb-hash sha256:21f4adcb8878418f55405266bf0626fbd82d5c31fd372a90910e8e75f7c1d637
 -- Onboarding checklists per user or organization, run as enrollment programs: the completed steps, completed by hand or by an outbox event type. Organization checklists check onboarding.read and onboarding.complete.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -486,7 +486,7 @@ begin
     from "better_supabase"."enrollments" x
     join "better_supabase"."enrollment_steps" y on y."enrollment_id" = x."id"
     where x."program" = 'onboarding:' || onboarding_progress.checklist
-    and x."tenant_id" is not distinct from (case when v_scope = 'organization' then onboarding_progress.tenant end)
+    and (x."tenant_id" = (case when v_scope = 'organization' then onboarding_progress.tenant end) or (x."tenant_id" is null and (case when v_scope = 'organization' then onboarding_progress.tenant end) is null))
     and x."subject_type" = v_scope
     and x."subject_id" = (case when v_scope = 'organization' then onboarding_progress.tenant::text else auth.uid()::text end)
   );
@@ -552,7 +552,7 @@ begin
     raise exception 'You may not change this organization''s onboarding' using errcode = '42501', hint = 'ONBOARDING_FORBIDDEN';
   end if;
   select x."id" into v_id from "better_supabase"."enrollments" x where x."program" = 'onboarding:' || reset_onboarding_step.checklist
-    and x."tenant_id" is not distinct from (case when v_scope = 'organization' then reset_onboarding_step.tenant end)
+    and (x."tenant_id" = (case when v_scope = 'organization' then reset_onboarding_step.tenant end) or (x."tenant_id" is null and (case when v_scope = 'organization' then reset_onboarding_step.tenant end) is null))
     and x."subject_type" = v_scope
     and x."subject_id" = (case when v_scope = 'organization' then reset_onboarding_step.tenant::text else auth.uid()::text end);
   if v_id is null then

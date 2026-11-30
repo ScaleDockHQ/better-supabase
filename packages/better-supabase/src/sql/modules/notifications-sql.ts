@@ -3,9 +3,10 @@ import type { BlockSqlLayout } from "../module-types.ts";
 
 import { sqlString } from "../../core/template.ts";
 import {
-  SERVICE_CALLER,
   batchFunction,
   fail,
+  notDistinct,
+  SERVICE_CALLER,
   writeExtraColumns,
 } from "../shared.ts";
 import {
@@ -244,7 +245,7 @@ function notify(
   }
 
   const sameTenant = n.has("events", "tenant")
-    ? ` and ev.${e("tenant")} is not distinct from v_tenant`
+    ? ` and ${notDistinct(`ev.${e("tenant")}`, "v_tenant")}`
     : "";
 
   const keyed = n.has("events", "key")
@@ -280,7 +281,7 @@ function notify(
   const s = (logical: string) => n.col("subscriptions", logical);
 
   const subTenant = n.has("subscriptions", "tenant")
-    ? ` and s.${s("tenant")} is not distinct from v_tenant`
+    ? ` and ${notDistinct(`s.${s("tenant")}`, "v_tenant")}`
     : "";
 
   const watchers = subs

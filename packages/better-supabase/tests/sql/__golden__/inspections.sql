@@ -1502,7 +1502,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
--- @bsb-hash sha256:393c2828e20ed2b6828f9036721f3bc714834e2713fb4c7733a28e9dacef6ed8
+-- @bsb-hash sha256:67a4066a61ee92ea3db9c3fb2a704affddcb009ede04894d270a4f83496f4c16
 -- Audit programmes, inspections numbered AUD-2026-001 with a team and a checklist form, findings typed as nonconformities, observations or opportunities, and cases opened from nonconformities before an inspection closes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2730,11 +2730,11 @@ begin
     raise exception 'the finding already has a case' using errcode = '22023', hint = 'INSPECTION_INVALID';
   end if;
   select y."id" into v_kind from "better_supabase"."case_kinds" y
-  where y."tenant_id"::text = v_row."tenant_id"::text and y."key" = raise_inspection_finding_case.kind and y."archived_at" is null;
+  where y."tenant_id" = better_supabase.try_column_type(v_row."tenant_id"::text, (null::"better_supabase"."case_kinds")."tenant_id") and y."key" = raise_inspection_finding_case.kind and y."archived_at" is null;
   if v_kind is null then
     perform "better_supabase"."ensure_case_kinds"(v_row."tenant_id");
     select y."id" into v_kind from "better_supabase"."case_kinds" y
-  where y."tenant_id"::text = v_row."tenant_id"::text and y."key" = raise_inspection_finding_case.kind and y."archived_at" is null;
+  where y."tenant_id" = better_supabase.try_column_type(v_row."tenant_id"::text, (null::"better_supabase"."case_kinds")."tenant_id") and y."key" = raise_inspection_finding_case.kind and y."archived_at" is null;
   end if;
   if v_kind is null then
     raise exception 'no such case kind in this organization' using errcode = '22023', hint = 'INSPECTION_INVALID';

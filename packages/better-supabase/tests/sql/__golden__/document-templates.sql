@@ -1404,7 +1404,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@1 managed
--- @bsb-hash sha256:b1c787038868abff307cf5ffadf9e7d2a38842830af2a16c12a3650158fb3c2a
+-- @bsb-hash sha256:b5a8661d15460080891c7a6a65ea47686261dfea63bc26651d1455d4df3a5a4e
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1477,7 +1477,7 @@ declare
   v_company_found boolean := false;
   v_person_found boolean := false;
 begin
-  select * into v_company from "better_supabase"."companies" x where x."id"::text = document_party.company_id and x."tenant_id" = document_party.tenant;
+  select * into v_company from "better_supabase"."companies" x where x."id" = better_supabase.try_column_type(document_party.company_id, (null::"better_supabase"."companies")."id") and x."tenant_id" = document_party.tenant;
   v_company_found := found;
   select * into v_person from "better_supabase"."people" x where x."id"::text = coalesce(document_party.contact_id, document_party.company_id) and x."tenant_id" = document_party.tenant;
   v_person_found := found;
@@ -1745,7 +1745,7 @@ begin
     select o."customer_id"::text, o."buyer", o."email"
       into v_customer, v_buyer, v_email
       from "better_supabase"."orders" o
-      where o."id"::text = v_row."subject_id" and o."tenant_id" = document_variables_delivery_note.tenant;
+      where o."id" = better_supabase.try_column_type(v_row."subject_id", (null::"better_supabase"."orders")."id") and o."tenant_id" = document_variables_delivery_note.tenant;
   end if;
   select coalesce(jsonb_agg(jsonb_build_object(
       'position', n.n,
@@ -1768,7 +1768,7 @@ begin
       ol."sku" as sku,
       trim_scale((x."quantity")::numeric)::text as quantity
     from "better_supabase"."shipment_lines" x
-    left join "better_supabase"."order_lines" ol on v_row."subject_type" = 'order' and ol."order_id"::text = v_row."subject_id" and ol."variant_id" = x."variant_id"
+    left join "better_supabase"."order_lines" ol on v_row."subject_type" = 'order' and ol."order_id" = better_supabase.try_column_type(v_row."subject_id", (null::"better_supabase"."order_lines")."order_id") and ol."variant_id" = x."variant_id"
     where x."shipment_id" = v_row."id" and x."direction" = 'outbound'
   ) n;
   return jsonb_build_object(

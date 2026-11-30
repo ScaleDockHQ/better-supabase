@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:de7ac61bdc139a6fc0a87b8461da24c83dc1614d67fed5578face3d1faabe206
+-- @bsb-hash sha256:82658a63a3ca5193c5b0b83850477b3e65792a6d74c39aca57de73fb116c8d41
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -155,6 +155,7 @@ create table "better_supabase"."appraisal_calibrations" (
   foreign key ("tenant_id", "appraisal_id") references "better_supabase"."appraisals" ("tenant_id", "id") on delete cascade
 );
 create index "appraisal_calibrations_parent_idx" on "better_supabase"."appraisal_calibrations" ("tenant_id", "appraisal_id", "calibrated_at");
+create index "appraisal_calibrations_parent_lookup_idx" on "better_supabase"."appraisal_calibrations" ("appraisal_id", "calibrated_at");
 alter table "better_supabase"."appraisal_calibrations" enable row level security;
 revoke all on "better_supabase"."appraisal_calibrations" from public, anon, authenticated;
 grant select on "better_supabase"."appraisal_calibrations" to authenticated;
@@ -1369,7 +1370,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:c17d1c07f3177a72549044307fadda71ae66262da9c6ea149f515b7355deb8fa
+-- @bsb-hash sha256:6f991c6dc4ac4a89210ee523cff64dfd53f715c85ac69b17dfd7c6099f77e6ce
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1523,6 +1524,7 @@ create table "better_supabase"."appraisal_calibrations" (
   foreign key ("tenant_id", "appraisal_id") references "better_supabase"."appraisals" ("tenant_id", "id") on delete cascade
 );
 create index "appraisal_calibrations_parent_idx" on "better_supabase"."appraisal_calibrations" ("tenant_id", "appraisal_id", "calibrated_at");
+create index "appraisal_calibrations_parent_lookup_idx" on "better_supabase"."appraisal_calibrations" ("appraisal_id", "calibrated_at");
 alter table "better_supabase"."appraisal_calibrations" enable row level security;
 revoke all on "better_supabase"."appraisal_calibrations" from public, anon, authenticated;
 grant select on "better_supabase"."appraisal_calibrations" to authenticated;
@@ -2915,7 +2917,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:10bd9f13be3f8f3ece98503b4c05f1ed889e38d4aea1e0bf0b8d940afb57d36f
+-- @bsb-hash sha256:243cd7d4c859fa0b108fccff4b2285b6d10ed3575459f0a427f57d8e001a5bb1
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3074,6 +3076,7 @@ create table "app_private"."appraisal_calibrations" (
   foreign key ("tenant_id", "appraisal_id") references "app_private"."appraisals" ("tenant_id", "id") on delete cascade
 );
 create index "appraisal_calibrations_parent_idx" on "app_private"."appraisal_calibrations" ("tenant_id", "appraisal_id", "calibrated_at");
+create index "appraisal_calibrations_parent_lookup_idx" on "app_private"."appraisal_calibrations" ("appraisal_id", "calibrated_at");
 alter table "app_private"."appraisal_calibrations" enable row level security;
 revoke all on "app_private"."appraisal_calibrations" from public, anon, authenticated;
 grant select on "app_private"."appraisal_calibrations" to authenticated;
@@ -4288,7 +4291,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:051d2af41d5194b16641ee1e82cd52e46643ddef44bc1e1e477fc5b898f0e9de
+-- @bsb-hash sha256:c79aa5b933dba099f5186588874c164e2187508db47bccb135f9dd90f097e272
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4442,6 +4445,7 @@ create table "better_supabase"."appraisal_calibrations" (
   foreign key ("tenant_id", "appraisal_id") references "better_supabase"."appraisals" ("tenant_id", "id") on delete cascade
 );
 create index "appraisal_calibrations_parent_idx" on "better_supabase"."appraisal_calibrations" ("tenant_id", "appraisal_id", "calibrated_at");
+create index "appraisal_calibrations_parent_lookup_idx" on "better_supabase"."appraisal_calibrations" ("appraisal_id", "calibrated_at");
 alter table "better_supabase"."appraisal_calibrations" enable row level security;
 revoke all on "better_supabase"."appraisal_calibrations" from public, anon, authenticated;
 grant select on "better_supabase"."appraisal_calibrations" to authenticated;
@@ -5781,7 +5785,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:08a1fd889b2f98e33d3df0e8de027b0b88dd32fbdd4d9040bc3a3bf2b1cdc684
+-- @bsb-hash sha256:55cbdf5f9b825bc6069f3e374f4f911630cbba7ede511019005bf4889ac15ccd
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5908,6 +5912,7 @@ alter table "better_supabase"."appraisal_calibrations" add column if not exists 
 alter table "better_supabase"."appraisal_calibrations" add column if not exists "calibrated_by" uuid;
 alter table "better_supabase"."appraisal_calibrations" add column if not exists "calibrated_at" timestamptz not null default now();
 create index if not exists "appraisal_calibrations_parent_idx" on "better_supabase"."appraisal_calibrations" ("tenant_id", "appraisal_id", "calibrated_at");
+create index if not exists "appraisal_calibrations_parent_lookup_idx" on "better_supabase"."appraisal_calibrations" ("appraisal_id", "calibrated_at");
 alter table "better_supabase"."appraisal_calibrations" enable row level security;
 grant select on "better_supabase"."appraisal_calibrations" to authenticated;
 grant all on "better_supabase"."appraisal_calibrations" to service_role;
@@ -7107,7 +7112,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:3f20a96208b1dc725ff5a9cf9ef14be78bfa17487660a324c35dfcf74b9ff12f
+-- @bsb-hash sha256:af42928bbf07d7070fa22964ba0e80723c0ee88849e16e69b8950c5c2dfd7c3d
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7261,6 +7266,7 @@ create table "better_supabase"."appraisal_calibrations" (
   foreign key ("org_id", "appraisal_id") references "better_supabase"."appraisals" ("org_id", "id") on delete cascade
 );
 create index "appraisal_calibrations_parent_idx" on "better_supabase"."appraisal_calibrations" ("org_id", "appraisal_id", "calibrated_at");
+create index "appraisal_calibrations_parent_lookup_idx" on "better_supabase"."appraisal_calibrations" ("appraisal_id", "calibrated_at");
 alter table "better_supabase"."appraisal_calibrations" enable row level security;
 revoke all on "better_supabase"."appraisal_calibrations" from public, anon, authenticated;
 grant select on "better_supabase"."appraisal_calibrations" to authenticated;

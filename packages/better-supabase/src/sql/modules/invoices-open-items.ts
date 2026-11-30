@@ -199,7 +199,7 @@ export function discountSources(
     join ${ledger.table("accounts")} a on a.${la("id")} = e.${le("account")}
     where e.${le("transaction")} = y.${tx("id")} and a.${la("code")} like 'invoices:discount:%'
   ) d
-  where y.${tx("id")}::text = source_id and y.${tx("referenceType")} = 'invoices'
+  where y.${tx("id")} = better_supabase.try_column_type(source_id, (null::${ledger.table("transactions")}).${tx("id")}) and y.${tx("referenceType")} = 'invoices'
     and y.${tx("kind")} = 'invoice.discount' and d.amount > 0`,
     },
   ];

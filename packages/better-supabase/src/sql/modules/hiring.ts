@@ -496,6 +496,7 @@ create table if not exists ${t("applications")} (
   unique (${a("job")}, ${fixedCandidate ? "" : `${a("candidateType")}, `}${a("candidateId")})
 );
 create index if not exists ${ctx.naming.rename("applications_board_idx")} on ${t("applications")} (${pipelined ? a("pipeline") : a("job")}, ${a("stage")}, ${a("rank")});
+create index if not exists ${ctx.naming.rename("applications_tenant_idx")} on ${t("applications")} (${a("tenant")}, ${a("stage")});
 create index if not exists ${ctx.naming.rename("applications_candidate_idx")} on ${t("applications")} (${fixedCandidate ? "" : `${a("candidateType")}, `}${a("candidateId")});
 ${lockModuleTable(ctx, "applications", { read: true })}
 ${renderPolicy(makePolicy({ table: t("applications"), name: ctx.naming.rename("applications_read"), command: "select", roles: ["authenticated"], using: ctx.scope.check(a("tenant"), read) }), { target: t("applications") })}

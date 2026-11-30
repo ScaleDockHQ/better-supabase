@@ -1,6 +1,6 @@
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:871c89d8a0b4d1542fce8fd1bd233f1388e16b2d60a66efe9a884a7a0b2f7aca
+-- @bsb-hash sha256:ef02197f0e98b2e8ff0d27ebf514ea28594c398dfe96501d2081b4c91625dc0f
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type and priority, business hours, pauses while the record waits, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -393,7 +393,7 @@ begin
     raise exception 'not allowed to start clocks on this record' using errcode = '42501', hint = 'SLA_FORBIDDEN';
   end if;
   select * into v_policy from "better_supabase"."sla_policies" x
-  where x."tenant_id"::text = v_tenant and x."subject_type" = start_sla_clocks.subject_type and x."archived_at" is null
+  where x."tenant_id" = better_supabase.try_column_type(v_tenant, (null::"better_supabase"."sla_policies")."tenant_id") and x."subject_type" = start_sla_clocks.subject_type and x."archived_at" is null
     and (x."priority" = start_sla_clocks.priority or x."priority" is null)
   order by x."priority" nulls last
   limit 1;

@@ -2,7 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { BuilderSql } from "./workflow-editor-sql.ts";
 
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { fail, serviceGrant } from "../shared.ts";
+import { fail, notDistinct, serviceGrant } from "../shared.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { sqlList as list } from "./workflow-editor-starts.ts";
 
@@ -250,7 +250,7 @@ begin
   }
   if coalesce(is_default, false) then
     update ${d} x set ${cd("isDefault")} = false
-    where x.${cd("tenant")} is not distinct from v_row.${cd("tenant")}
+    where ${notDistinct(`x.${cd("tenant")}`, `v_row.${cd("tenant")}`)}
       and x.${cd("id")} <> v_row.${cd("id")}
       and x.${cd("isDefault")}${overlap};
   end if;

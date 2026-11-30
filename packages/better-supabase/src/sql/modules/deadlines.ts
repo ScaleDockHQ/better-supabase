@@ -842,7 +842,7 @@ begin
   for v_set in
     select x.${d("tenant")} as tenant, x.${d("jurisdiction")} as jurisdiction, x.${d("kind")} as kind, x.${d("ruleVersion")} as version_id
     from ${deadlines} x
-    where x.${d("tenant")}::text = deadline_recompute.tenant and x.${d("subjectType")} = deadline_recompute.subject_type
+    where x.${d("tenant")} = better_supabase.try_column_type(deadline_recompute.tenant, (null::${deadlines}).${d("tenant")}) and x.${d("subjectType")} = deadline_recompute.subject_type
       and x.${d("subjectId")} = deadline_recompute.subject_id and x.${d("state")} = 'pending'
     group by 1, 2, 3, 4
   loop

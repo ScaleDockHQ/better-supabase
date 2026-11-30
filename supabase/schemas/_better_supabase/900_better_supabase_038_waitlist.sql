@@ -1,6 +1,6 @@
 -- better-supabase module: waitlist
 -- @bsb-block waitlist@1 managed
--- @bsb-hash sha256:571c22c738a95077ffd38aad4febeb54882a5c5cda467405df68d5c651b18296
+-- @bsb-hash sha256:0e66ba3cf0cabe1f23d815e5e4c46c8b88fe3edac959e3d13e267bddc30d0f83
 -- A waitlist with positions and approvals, and hashed invite codes with a use limit, an expiry and an optional organization and role. waitlist_admit() backs a before-user-created hook that only lets approved addresses or valid codes sign up.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -250,7 +250,7 @@ begin
   return (
     select coalesce(jsonb_agg(to_jsonb(x) - 'code_hash' order by x."created_at" desc), '[]'::jsonb)
     from "better_supabase"."invite_codes" x
-    where x."tenant_id" is not distinct from list_invite_codes.tenant
+    where (x."tenant_id" = list_invite_codes.tenant or (x."tenant_id" is null and list_invite_codes.tenant is null))
   );
 end;
 $$;

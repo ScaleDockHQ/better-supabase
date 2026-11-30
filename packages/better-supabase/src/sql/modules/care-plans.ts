@@ -346,6 +346,7 @@ create table if not exists ${problems} (
   foreign key (${pr("tenant")}, ${pr("plan")}) references ${plans} (${p("tenant")}, ${p("id")}) on delete cascade
 );${appKey("problems", "tenant_plan_id", `${pr("tenant")}, ${pr("plan")}, ${pr("id")}`)}
 create index if not exists ${name("problems", "plan_idx")} on ${problems} (${pr("tenant")}, ${pr("plan")}, ${pr("rank")});
+create index if not exists ${name("problems", "plan_lookup_idx")} on ${problems} (${pr("plan")}, ${pr("rank")});
 ${lockTable(problems, { read: true })}
 ${readPolicy("problems", childRead(problems, pr("plan")))}
 
@@ -408,6 +409,7 @@ create table if not exists ${actions} (
   foreign key (${a("tenant")}, ${a("plan")}, ${a("goal")}) references ${goals} (${g("tenant")}, ${g("plan")}, ${g("id")}) on delete cascade
 );
 create index if not exists ${name("actions", "goal_idx")} on ${actions} (${a("tenant")}, ${a("plan")}, ${a("goal")});
+create index if not exists ${name("actions", "plan_idx")} on ${actions} (${a("plan")}, ${a("goal")});
 create index if not exists ${name("actions", "measure_idx")} on ${actions} (${a("tenant")}, ${a("status")}) where ${a("kind")} = 'measure';
 create index if not exists ${name("actions", "approval_idx")} on ${actions} (${a("approval")}) where ${a("approval")} is not null;
 create index if not exists ${name("actions", "review_idx")} on ${actions} (${a("status")}) where ${a("reviewEvery")} is not null;

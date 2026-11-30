@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:9fd40901dc407e31ca3ead5a3b1fe5d351cd2c8ce37e66e6dd82eb8f4d976800
+-- @bsb-hash sha256:9a7baa859ea2538d23bfeb935e646d6decb9858006ca9bd7212223bbfb357b4f
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5686,7 +5686,7 @@ as $$
       x."direction" = 'purchase' as purchase, nullif(x."dimensions", '{}'::jsonb) as dimensions,
       x."purchase_order_id" is not null as ordered
     from "better_supabase"."invoices" x
-    where x."id"::text = source_id and x."status" not in ('draft', 'void')
+    where x."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."invoices")."id") and x."status" not in ('draft', 'void')
   ),
   groups as (
     select l."tax_rate_bps" as rate, l."tax_code" as code, (inv.purchase and inv.ordered and l."product_id" is not null) as clearing, case when inv.purchase then coalesce(l."dimensions", '{}'::jsonb) else '{}'::jsonb end as dim, sum(round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0)) as net,
@@ -5751,7 +5751,7 @@ as $$
     join "better_supabase"."ledger_accounts" a on a."id" = e."account_id"
     where e."transaction_id" = y."id" and a."code" = case when inv."direction" = 'purchase' then 'invoices:paid:' || inv."currency" else 'invoices:cash:' || inv."currency" end
   ) p
-  where y."id"::text = source_id and y."reference_type" = 'invoices' and p.amount <> 0
+  where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."ledger_transactions")."id") and y."reference_type" = 'invoices' and p.amount <> 0
 $$;
 revoke execute on function "better_supabase"."accounting_invoice_payment_lines"(text) from public, anon, authenticated;
 
@@ -5776,7 +5776,7 @@ as $$
   )
   from "better_supabase"."invoice_charges" c
   join "better_supabase"."invoices" inv on inv."id" = c."invoice_id"
-  where c."id"::text = source_id and c."amount" <> 0 and not (inv."direction" = 'purchase')
+  where c."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."invoice_charges")."id") and c."amount" <> 0 and not (inv."direction" = 'purchase')
 $$;
 revoke execute on function "better_supabase"."accounting_invoice_charge_lines"(text) from public, anon, authenticated;
 
@@ -5809,7 +5809,7 @@ as $$
     join "better_supabase"."ledger_accounts" a on a."id" = e."account_id"
     where e."transaction_id" = y."id" and a."code" like 'invoices:discount:%'
   ) d
-  where y."id"::text = source_id and y."reference_type" = 'invoices'
+  where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."ledger_transactions")."id") and y."reference_type" = 'invoices'
     and y."kind" = 'invoice.discount' and d.amount > 0
 $$;
 revoke execute on function "better_supabase"."accounting_invoice_discount_lines"(text) from public, anon, authenticated;
@@ -5834,7 +5834,7 @@ as $$
   )
   from "better_supabase"."invoices" inv
   cross join lateral (select inv."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = inv."id"), 0) - inv."credited_total" - inv."paid_total" as balance) b
-  where inv."id"::text = source_id and b.balance > 0 and not (inv."direction" = 'purchase')
+  where inv."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."invoices")."id") and b.balance > 0 and not (inv."direction" = 'purchase')
 $$;
 revoke execute on function "better_supabase"."accounting_invoice_write_off_lines"(text) from public, anon, authenticated;
 
@@ -5863,7 +5863,7 @@ as $$
     join "better_supabase"."ledger_accounts" a on a."id" = e."account_id"
     where e."transaction_id" = y."id" and a."code" = 'invoices:cash:' || (y."metadata" ->> 'currency')
   ) p
-  where y."id"::text = source_id and y."reference_type" = 'invoices'
+  where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."ledger_transactions")."id") and y."reference_type" = 'invoices'
     and y."metadata" ? 'partyId' and not y."metadata" ? 'invoiceId' and p.amount <> 0
 $$;
 revoke execute on function "better_supabase"."accounting_invoice_party_payment_lines"(text) from public, anon, authenticated;

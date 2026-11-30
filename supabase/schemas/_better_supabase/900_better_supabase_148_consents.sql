@@ -1,6 +1,6 @@
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
--- @bsb-hash sha256:6b8c7eab4b30314f13d1ca3f2db156b3bbf03128cd058cac76df25f987eff5b1
+-- @bsb-hash sha256:271d0ec75b87e2386f23e7b4303eebee4cf0fdc480b7fc135f936dfe75e2019c
 -- Consent per record and purpose: the purposes an organization asks consent for with their lawful basis and version, each decision with who made it (the person or a representative) and its signature, form or file as evidence, withdrawals and expiry. consent_active() answers whether processing may go ahead.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -248,7 +248,7 @@ begin
     raise exception 'valid_months is between 1 and 1200' using errcode = '22023', hint = 'CONSENT_INVALID';
   end if;
   select * into v_row from "better_supabase"."consent_purposes" x
-  where x."tenant_id" is not distinct from upsert_consent_purpose.tenant
+  where (x."tenant_id" = upsert_consent_purpose.tenant or (x."tenant_id" is null and upsert_consent_purpose.tenant is null))
     and x."key" = v_key and x."version" = v_version
   for update;
   if found then
@@ -788,7 +788,7 @@ begin
       or ((v_tenant)::text, (record_consent.subject_type)::text, (record_consent.subject_id)::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)
       or exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_tenant)::text
+        and r."tenant_id" = better_supabase.try_column_type((v_tenant)::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = record_consent.subject_type and r."target_id" = (record_consent.subject_id)::text
         and r."data" ->> 'authority' = 'act'
         and (case when r."data" ->> 'valid_from' is null then true
@@ -802,7 +802,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_tenant, 'consents.record'), false) and coalesce("better_supabase"."can_subject"(record_consent.subject_type, record_consent.subject_id, 'read'), false))) then
     v_representative := (select r."source_id"::uuid from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_tenant)::text
+        and r."tenant_id" = better_supabase.try_column_type((v_tenant)::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = record_consent.subject_type and r."target_id" = (record_consent.subject_id)::text
         and r."data" ->> 'authority' = 'act'
         and (case when r."data" ->> 'valid_from' is null then true
@@ -835,7 +835,7 @@ begin
     end if;
     if not exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_tenant)::text
+        and r."tenant_id" = better_supabase.try_column_type((v_tenant)::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = record_consent.subject_type and r."target_id" = (record_consent.subject_id)::text
         and r."data" ->> 'authority' = 'act'
         and (case when r."data" ->> 'valid_from' is null then true
@@ -992,7 +992,7 @@ begin
       or ((v_row."tenant_id")::text, (v_row."subject_type")::text, (v_row."subject_id")::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)
       or exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_row."tenant_id")::text
+        and r."tenant_id" = better_supabase.try_column_type((v_row."tenant_id")::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = v_row."subject_type" and r."target_id" = (v_row."subject_id")::text
         and r."data" ->> 'authority' = 'act'
         and (case when r."data" ->> 'valid_from' is null then true
@@ -1007,7 +1007,7 @@ begin
       or ((v_row."tenant_id")::text, (v_row."subject_type")::text, (v_row."subject_id")::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)
       or exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_row."tenant_id")::text
+        and r."tenant_id" = better_supabase.try_column_type((v_row."tenant_id")::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = v_row."subject_type" and r."target_id" = (v_row."subject_id")::text
         and r."data" ->> 'authority' in ('inform', 'act')
         and (case when r."data" ->> 'valid_from' is null then true
@@ -1156,7 +1156,7 @@ begin
       or ((v_tenant)::text, (consent_active.subject_type)::text, (consent_active.subject_id)::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)
       or exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_tenant)::text
+        and r."tenant_id" = better_supabase.try_column_type((v_tenant)::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = consent_active.subject_type and r."target_id" = (consent_active.subject_id)::text
         and r."data" ->> 'authority' in ('inform', 'act')
         and (case when r."data" ->> 'valid_from' is null then true
@@ -1269,7 +1269,7 @@ begin
       or ((v_tenant)::text, (list_consents.subject_type)::text, (list_consents.subject_id)::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)
       or exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_tenant)::text
+        and r."tenant_id" = better_supabase.try_column_type((v_tenant)::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = list_consents.subject_type and r."target_id" = (list_consents.subject_id)::text
         and r."data" ->> 'authority' in ('inform', 'act')
         and (case when r."data" ->> 'valid_from' is null then true
@@ -1519,7 +1519,7 @@ begin
       or ((v_tenant)::text, (record_consent_signal.subject_type)::text, (record_consent_signal.subject_id)::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)
       or exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_tenant)::text
+        and r."tenant_id" = better_supabase.try_column_type((v_tenant)::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = record_consent_signal.subject_type and r."target_id" = (record_consent_signal.subject_id)::text
         and r."data" ->> 'authority' = 'act'
         and (case when r."data" ->> 'valid_from' is null then true
@@ -1664,7 +1664,7 @@ begin
       or ((v_tenant)::text, (list_consent_signals.subject_type)::text, (list_consent_signals.subject_id)::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)
       or exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_tenant)::text
+        and r."tenant_id" = better_supabase.try_column_type((v_tenant)::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = list_consent_signals.subject_type and r."target_id" = (list_consent_signals.subject_id)::text
         and r."data" ->> 'authority' in ('inform', 'act')
         and (case when r."data" ->> 'valid_from' is null then true
@@ -1715,7 +1715,7 @@ begin
       or ((v_row."tenant_id")::text, (v_row."subject_type")::text, (v_row."subject_id")::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)
       or exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_row."tenant_id")::text
+        and r."tenant_id" = better_supabase.try_column_type((v_row."tenant_id")::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = v_row."subject_type" and r."target_id" = (v_row."subject_id")::text
         and r."data" ->> 'authority' in ('inform', 'act')
         and (case when r."data" ->> 'valid_from' is null then true
@@ -1840,7 +1840,7 @@ begin
       or ((v_tenant)::text, (list_consent_receipts.subject_type)::text, (list_consent_receipts.subject_id)::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)
       or exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_tenant)::text
+        and r."tenant_id" = better_supabase.try_column_type((v_tenant)::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = list_consent_receipts.subject_type and r."target_id" = (list_consent_receipts.subject_id)::text
         and r."data" ->> 'authority' in ('inform', 'act')
         and (case when r."data" ->> 'valid_from' is null then true
@@ -1989,7 +1989,7 @@ begin
       or ((v_tenant)::text, (requires_consent.subject_type)::text, (requires_consent.subject_id)::text) in (select g.tenant, g.party_type, g.party_id from better_supabase.portal_parties() g)
       or exists (select 1 from "better_supabase"."relations" r
       where r."kind" = 'represents' and r."source_type" = 'person'
-        and r."tenant_id"::text = (v_tenant)::text
+        and r."tenant_id" = better_supabase.try_column_type((v_tenant)::text, (null::"better_supabase"."relations")."tenant_id")
         and r."target_type" = requires_consent.subject_type and r."target_id" = (requires_consent.subject_id)::text
         and r."data" ->> 'authority' in ('inform', 'act')
         and (case when r."data" ->> 'valid_from' is null then true

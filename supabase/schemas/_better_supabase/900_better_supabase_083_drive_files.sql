@@ -1,6 +1,6 @@
 -- better-supabase module: drive-files
 -- @bsb-block drive-files@2 managed
--- @bsb-hash sha256:964ad032ddf5050a32d5b85f71f3765e3645e3c49d2c0efd5d6ce06fba1cb998
+-- @bsb-hash sha256:a0d3f2274f0e54ad158b6809f9fb0f90bd83cf1fc39dcbad46077fd90be68a35
 -- The part of the drive module that needs attachments, versions, trash and share-links: file uploads and revisions with an optional usage quota, extracted text, storage policies, the bin, starred and recent items, folder share links and the purge event. Installed with drive.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -247,7 +247,7 @@ as $$
   select case when drive_object_allowed.path like '_previews/%' then
     drive_object_allowed.action = 'select'
       and split_part(drive_object_allowed.path, '/', 3) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-      and "better_supabase"."drive_can"(split_part(drive_object_allowed.path, '/', 3)::uuid, 'viewer') and "better_supabase"."drive_document_readable"(split_part(drive_object_allowed.path, '/', 3)::uuid, (select pn."attachment_id" from "better_supabase"."drive_nodes" pn where pn."id"::text = split_part(drive_object_allowed.path, '/', 3)))
+      and "better_supabase"."drive_can"(split_part(drive_object_allowed.path, '/', 3)::uuid, 'viewer') and "better_supabase"."drive_document_readable"(split_part(drive_object_allowed.path, '/', 3)::uuid, (select pn."attachment_id" from "better_supabase"."drive_nodes" pn where pn."id" = better_supabase.try_column_type(split_part(drive_object_allowed.path, '/', 3), (null::"better_supabase"."drive_nodes")."id")))
   else coalesce((
     select case
       when f."subject_type" is distinct from 'drive_node' then true
@@ -688,7 +688,7 @@ begin
         (select count(*) from "better_supabase"."trash_items" c where c."batch_id" = i."batch_id")::integer as n,
         "better_supabase"."drive_node_json"(x) as node
       from "better_supabase"."trash_items" i
-      join "better_supabase"."drive_nodes" x on x."id"::text = i."subject_id"
+      join "better_supabase"."drive_nodes" x on x."id" = better_supabase.try_column_type(i."subject_id", (null::"better_supabase"."drive_nodes")."id")
       where i."tenant_id" = drive_bin.tenant and i."subject_type" = 'drive_node' and i."depth" = 0
         and (
           drive_bin.before is null
@@ -796,7 +796,7 @@ as $$
     select ("better_supabase"."drive_node_json"(x) || jsonb_build_object('role', "better_supabase"."drive_role"((x)."id"), 'readOnly', (coalesce((x)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((x)."id"), 'downloadable', "better_supabase"."drive_can_download"((x)."id"))) || jsonb_build_object('starredAt', s."starred_at", 'openedAt', s."last_opened_at") as node,
       case when drive_marked.recent then s."last_opened_at" else s."starred_at" end as marked_at
     from "better_supabase"."subject_user_state" s
-    join "better_supabase"."drive_nodes" x on x."id"::text = s."subject_id"
+    join "better_supabase"."drive_nodes" x on x."id" = better_supabase.try_column_type(s."subject_id", (null::"better_supabase"."drive_nodes")."id")
     where s."subject_type" = 'drive_node' and s."user_id" = auth.uid()
       and x."tenant_id" = drive_marked.tenant and x."archived_at" is null
       and case when drive_marked.recent then s."last_opened_at" else s."starred_at" end is not null
@@ -1353,7 +1353,7 @@ begin
   if not found or v_req."action" <> 'release' or v_req."subject_type" <> 'drive_node' then
     return;
   end if;
-  select * into v_node from "better_supabase"."drive_nodes" x where x."id"::text = v_req."subject_id" for update;
+  select * into v_node from "better_supabase"."drive_nodes" x where x."id" = better_supabase.try_column_type(v_req."subject_id", (null::"better_supabase"."drive_nodes")."id") for update;
   if not found or v_node."document_status" is null or v_node."document_status" not in ('in_review', 'effective') then
     return;
   end if;
@@ -1820,7 +1820,7 @@ begin
       and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
       and (drive_documents.filters ->> 'type' is null or x."document_type" = drive_documents.filters ->> 'type')
       and (drive_documents.filters ->> 'status' is null or x."document_status" = drive_documents.filters ->> 'status')
-      and (drive_documents.filters ->> 'ownerId' is null or x."document_owner_id"::text = drive_documents.filters ->> 'ownerId')
+      and (drive_documents.filters ->> 'ownerId' is null or x."document_owner_id" = better_supabase.try_column_type(drive_documents.filters ->> 'ownerId', (null::"better_supabase"."drive_nodes")."document_owner_id"))
       and (coalesce((drive_documents.filters ->> 'reviewDue')::boolean, false) = false
         or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
       and (coalesce(drive_documents.filters ->> 'search', '') = ''

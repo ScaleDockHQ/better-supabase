@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:c1ff6b028b95a6e56e190e74d25b6f40cf4d94ec14d9a5ce1675cf243ecc0de4
+-- @bsb-hash sha256:60f68560dcf0c32389ae905fbe4cc68a2c89d81b3614a6f0898b1b47573aac50
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -53,6 +53,7 @@ create table "better_supabase"."applications" (
   unique ("job_id", "candidate_type", "candidate_id")
 );
 create index applications_board_idx on "better_supabase"."applications" ("pipeline_id", "stage_id", "rank");
+create index applications_tenant_idx on "better_supabase"."applications" ("tenant_id", "stage_id");
 create index applications_candidate_idx on "better_supabase"."applications" ("candidate_type", "candidate_id");
 alter table "better_supabase"."applications" enable row level security;
 revoke all on "better_supabase"."applications" from public, anon, authenticated;
@@ -545,7 +546,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:332a31f60b6b5c6b571ab7b7fb3dd26896a093d5a27fd7d9e9b2352168ed0b1c
+-- @bsb-hash sha256:5bc1a649ea29f1e76174148b939d39c180fc9e0286cf78340418bee3efa09e12
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -597,6 +598,7 @@ create table "better_supabase"."applications" (
   unique ("job_id", "candidate_type", "candidate_id")
 );
 create index applications_board_idx on "better_supabase"."applications" ("pipeline_id", "stage_id", "rank");
+create index applications_tenant_idx on "better_supabase"."applications" ("tenant_id", "stage_id");
 create index applications_candidate_idx on "better_supabase"."applications" ("candidate_type", "candidate_id");
 alter table "better_supabase"."applications" enable row level security;
 revoke all on "better_supabase"."applications" from public, anon, authenticated;
@@ -1098,7 +1100,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:409ec2923b407e6d1f4d362f69a5cd3bff85988da9edd1e63cb667bba451017f
+-- @bsb-hash sha256:bd11a86b45b12d929f2ce9610c8ed5ec0cb92ffbc08f03a7a51fbe96639486e6
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1155,6 +1157,7 @@ create table "app_private"."applications" (
   unique ("job_id", "candidate_type", "candidate_id")
 );
 create index applications_board_idx on "app_private"."applications" ("pipeline_id", "stage_id", "rank");
+create index applications_tenant_idx on "app_private"."applications" ("tenant_id", "stage_id");
 create index applications_candidate_idx on "app_private"."applications" ("candidate_type", "candidate_id");
 alter table "app_private"."applications" enable row level security;
 revoke all on "app_private"."applications" from public, anon, authenticated;
@@ -1647,7 +1650,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:1b28b7b04e473cfe5714220ba0ed9be2ae2ba4712cff474dd96f1b8aa81b197e
+-- @bsb-hash sha256:3b4c4dbe29d105153cca13fb09f896d37bad911d9a09727115587255cb0bc894
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1699,6 +1702,7 @@ create table "better_supabase"."applications" (
   unique ("job_id", "candidate_type", "candidate_id")
 );
 create index applications_board_idx on "better_supabase"."applications" ("pipeline_id", "stage_id", "rank");
+create index applications_tenant_idx on "better_supabase"."applications" ("tenant_id", "stage_id");
 create index applications_candidate_idx on "better_supabase"."applications" ("candidate_type", "candidate_id");
 alter table "better_supabase"."applications" enable row level security;
 revoke all on "better_supabase"."applications" from public, anon, authenticated;
@@ -2280,7 +2284,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:14de49b85d68ef5f39fb508a4696e43010631bde3eeb7f402554f2d089b697dd
+-- @bsb-hash sha256:61f1884f993a9257f82a447c725796f9d5d1ca26f69cc55496e05f6fd77789d5
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2328,6 +2332,7 @@ alter table "better_supabase"."applications" add column if not exists "rank" tex
 alter table "better_supabase"."applications" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."applications" add column if not exists "updated_at" timestamptz not null default now();
 create index if not exists applications_board_idx on "better_supabase"."applications" ("pipeline_id", "stage_id", "rank");
+create index if not exists applications_tenant_idx on "better_supabase"."applications" ("tenant_id", "stage_id");
 create index if not exists applications_candidate_idx on "better_supabase"."applications" ("candidate_type", "candidate_id");
 alter table "better_supabase"."applications" enable row level security;
 grant select on "better_supabase"."applications" to authenticated;
@@ -2821,7 +2826,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:8e8f94038666ce90cd0f41aa6ae9d08cb376589af06dc273c81e5c9e533a0d6b
+-- @bsb-hash sha256:2404fc8253b5dce5bbd12f94d044e168a8f8529a8745263112fb93d6160f37d5
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2873,6 +2878,7 @@ create table "better_supabase"."applications" (
   unique ("job_id", "candidate_type", "candidate_id")
 );
 create index applications_board_idx on "better_supabase"."applications" ("pipeline_id", "stage_id", "rank");
+create index applications_tenant_idx on "better_supabase"."applications" ("org_id", "stage_id");
 create index applications_candidate_idx on "better_supabase"."applications" ("candidate_type", "candidate_id");
 alter table "better_supabase"."applications" enable row level security;
 revoke all on "better_supabase"."applications" from public, anon, authenticated;

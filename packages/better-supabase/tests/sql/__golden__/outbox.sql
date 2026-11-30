@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:9c31dba1693ec6523dd0bb1f4f651a12ec84869eda3100f3abc346a92f930a5f
+-- @bsb-hash sha256:08ec5ac55e1a184244d219d38df20a82411d2ab2f767c8195ea0fc7c05cc8f05
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -127,7 +127,7 @@ begin
   end if;
   if key is not null then
     select e."id"::text into found_id from "better_supabase"."outbox_events" e
-    where e."key" = key and e."tenant_id" is not distinct from tenant::uuid;
+    where e."key" = key and (e."tenant_id" = tenant::uuid or (e."tenant_id" is null and tenant::uuid is null));
     if found_id is not null then
       return found_id;
     end if;
@@ -139,7 +139,7 @@ begin
   if found_id is null then
     -- Another transaction emitted the same key first.
     select e."id"::text into found_id from "better_supabase"."outbox_events" e
-    where e."key" = key and e."tenant_id" is not distinct from tenant::uuid;
+    where e."key" = key and (e."tenant_id" = tenant::uuid or (e."tenant_id" is null and tenant::uuid is null));
   end if;
   return found_id;
 end;
@@ -583,7 +583,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:8ecc105dbc9c17a42dfb16ae03a671e2837f97c614b7eef5380c7b1d1bdca585
+-- @bsb-hash sha256:bd31f0a6c1ba5f06cfeef6ba43dab32092357b6b3c5a9536d5aaba4ab511f8d5
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -709,7 +709,7 @@ begin
   end if;
   if key is not null then
     select e."id"::text into found_id from "better_supabase"."outbox_events" e
-    where e."key" = key and e."tenant_id" is not distinct from tenant::uuid;
+    where e."key" = key and (e."tenant_id" = tenant::uuid or (e."tenant_id" is null and tenant::uuid is null));
     if found_id is not null then
       return found_id;
     end if;
@@ -721,7 +721,7 @@ begin
   if found_id is null then
     -- Another transaction emitted the same key first.
     select e."id"::text into found_id from "better_supabase"."outbox_events" e
-    where e."key" = key and e."tenant_id" is not distinct from tenant::uuid;
+    where e."key" = key and (e."tenant_id" = tenant::uuid or (e."tenant_id" is null and tenant::uuid is null));
   end if;
   return found_id;
 end;
@@ -1169,7 +1169,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:6c2169d42e3bca36c81d09fb9a8b7522a72176b4465a2a75725b4e4041362d60
+-- @bsb-hash sha256:bc4ac7255670e37761aa1cb8053a53921b7a40116ac8d7f685b118c82f53b574
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1300,7 +1300,7 @@ begin
   end if;
   if key is not null then
     select e."id"::text into found_id from "app_private"."outbox_events" e
-    where e."key" = key and e."tenant_id" is not distinct from tenant::uuid;
+    where e."key" = key and (e."tenant_id" = tenant::uuid or (e."tenant_id" is null and tenant::uuid is null));
     if found_id is not null then
       return found_id;
     end if;
@@ -1312,7 +1312,7 @@ begin
   if found_id is null then
     -- Another transaction emitted the same key first.
     select e."id"::text into found_id from "app_private"."outbox_events" e
-    where e."key" = key and e."tenant_id" is not distinct from tenant::uuid;
+    where e."key" = key and (e."tenant_id" = tenant::uuid or (e."tenant_id" is null and tenant::uuid is null));
   end if;
   return found_id;
 end;
@@ -1756,7 +1756,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:73b9225f4e2da1bc4677567a2b0578c349a69b79b9f2b957d2d1099f0396c685
+-- @bsb-hash sha256:4108b689be9ebaa4975fe4f54155fcb708ea5e8ad6163e75aded0fd89f84632e
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1882,7 +1882,7 @@ begin
   end if;
   if key is not null then
     select e."id"::text into found_id from "better_supabase"."outbox_events" e
-    where e."key" = key and e."tenant_id" is not distinct from tenant::uuid;
+    where e."key" = key and (e."tenant_id" = tenant::uuid or (e."tenant_id" is null and tenant::uuid is null));
     if found_id is not null then
       return found_id;
     end if;
@@ -1894,7 +1894,7 @@ begin
   if found_id is null then
     -- Another transaction emitted the same key first.
     select e."id"::text into found_id from "better_supabase"."outbox_events" e
-    where e."key" = key and e."tenant_id" is not distinct from tenant::uuid;
+    where e."key" = key and (e."tenant_id" = tenant::uuid or (e."tenant_id" is null and tenant::uuid is null));
   end if;
   return found_id;
 end;
@@ -2435,13 +2435,14 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:d71f3bb4a723f258d2daf44b64944cef063407084d2ccf0a380540de4e14e877
+-- @bsb-hash sha256:34a610a811fd896747d8617d13f89003ddb2a0f6a3a0413ba6388b09b0284a3f
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 alter table "better_supabase"."outbox_events" add column if not exists "xid" xid8 not null default pg_current_xact_id();
 create index if not exists outbox_events_xid_idx on "better_supabase"."outbox_events" ("xid", "position");
+create index if not exists outbox_events_position_idx on "better_supabase"."outbox_events" ("position");
 create or replace function "better_supabase"."outbox_stamp_xid"()
 returns trigger
 language plpgsql
@@ -2535,7 +2536,7 @@ begin
   end if;
   if key is not null then
     select e."id"::text into found_id from "better_supabase"."outbox_events" e
-    where e."key" = key and e."tenant_id" is not distinct from tenant::uuid;
+    where e."key" = key and (e."tenant_id" = tenant::uuid or (e."tenant_id" is null and tenant::uuid is null));
     if found_id is not null then
       return found_id;
     end if;
@@ -2547,7 +2548,7 @@ begin
   if found_id is null then
     -- Another transaction emitted the same key first.
     select e."id"::text into found_id from "better_supabase"."outbox_events" e
-    where e."key" = key and e."tenant_id" is not distinct from tenant::uuid;
+    where e."key" = key and (e."tenant_id" = tenant::uuid or (e."tenant_id" is null and tenant::uuid is null));
   end if;
   return found_id;
 end;
@@ -2991,7 +2992,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:6121fe1ba282c9beb3f2e82d4a499a47f8f0cc7a6184f6a457011c7acd4bcf29
+-- @bsb-hash sha256:2c334041ee51a78358e45534376b33710e28d16bd322137a1e64ad729dc83694
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3117,7 +3118,7 @@ begin
   end if;
   if key is not null then
     select e."id"::text into found_id from "better_supabase"."outbox_events" e
-    where e."key" = key and e."org_id" is not distinct from tenant::uuid;
+    where e."key" = key and (e."org_id" = tenant::uuid or (e."org_id" is null and tenant::uuid is null));
     if found_id is not null then
       return found_id;
     end if;
@@ -3129,7 +3130,7 @@ begin
   if found_id is null then
     -- Another transaction emitted the same key first.
     select e."id"::text into found_id from "better_supabase"."outbox_events" e
-    where e."key" = key and e."org_id" is not distinct from tenant::uuid;
+    where e."key" = key and (e."org_id" = tenant::uuid or (e."org_id" is null and tenant::uuid is null));
   end if;
   return found_id;
 end;

@@ -1015,7 +1015,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
--- @bsb-hash sha256:c7d0a49ec410dc8e02419640f3b7f527484dcfe2fb0017568b6f42406d517bec
+-- @bsb-hash sha256:66d19896d3941128eb15ee0b446b490ac7e6111ca702161ef67100a951587da4
 -- Qualification types (certifications, licences, skills) with a validity in months and optional evidence, requirements naming who must hold them (a role, a team, a job title, an asset kind, a segment or one holder), holdings of members, companies and assets that expire, a gap report, the holders qualified on a date, expiry notifications, and holdings granted from course certificates.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1616,7 +1616,7 @@ begin
     if not ('member' = any(v_type."holder_types")) then
       raise exception 'team requirements apply to member holders' using errcode = '22023', hint = 'QUALIFICATION_REQUIREMENT_INVALID';
     end if;
-    if not exists (select 1 from "better_supabase"."teams" o where o."id"::text = v_value and o."tenant_id" = v_type."tenant_id") then
+    if not exists (select 1 from "better_supabase"."teams" o where o."id" = better_supabase.try_column_type(v_value, (null::"better_supabase"."teams")."id") and o."tenant_id" = v_type."tenant_id") then
       raise exception 'the team isn''t in this organization' using errcode = '22023', hint = 'QUALIFICATION_REQUIREMENT_INVALID';
     end if;
   end if;
@@ -1634,7 +1634,7 @@ begin
     if not ('company' = any(v_type."holder_types")) then
       raise exception 'segment requirements apply to company holders' using errcode = '22023', hint = 'QUALIFICATION_REQUIREMENT_INVALID';
     end if;
-    if not exists (select 1 from "better_supabase"."segments" o where o."id"::text = v_value and o."tenant_id" = v_type."tenant_id") then
+    if not exists (select 1 from "better_supabase"."segments" o where o."id" = better_supabase.try_column_type(v_value, (null::"better_supabase"."segments")."id") and o."tenant_id" = v_type."tenant_id") then
       raise exception 'the segment isn''t in this organization' using errcode = '22023', hint = 'QUALIFICATION_REQUIREMENT_INVALID';
     end if;
   end if;
@@ -1908,7 +1908,7 @@ begin
     join "better_supabase"."qualification_types" y on y."tenant_id" = qualification_gaps.tenant and y."archived_at" is null and qualification_gaps.holder_type = any(y."holder_types")
       and (v_type_key is null or y."key" = v_type_key)
     join "better_supabase"."qualification_requirements" rq on rq."type_id" = y."id"
-    where (v_holder is null or h.id = v_holder) and (v_team is null or (qualification_gaps.holder_type = 'member' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = v_team and tm."user_id"::text = h.id)))
+    where (v_holder is null or h.id = v_holder) and (v_team is null or (qualification_gaps.holder_type = 'member' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id" = better_supabase.try_column_type(v_team, (null::"better_supabase"."team_members")."team_id") and tm."user_id"::text = h.id)))
       and case rq."target_type"::text
         when 'holder' then rq."target_value" = h.id
         when 'role' then qualification_gaps.holder_type = 'member' and exists (select 1 from "better_supabase"."memberships" m2 where m2."organization_id" = qualification_gaps.tenant and m2."user_id"::text = h.id and m2."role"::text = rq."target_value" and m2."disabled_at" is null)

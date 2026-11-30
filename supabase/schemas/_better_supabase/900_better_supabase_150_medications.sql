@@ -1,6 +1,6 @@
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:98153a4f16ea83f1dbefd91ed9f1334c8d52a40479712c4bb5f28a3a3dc3099d
+-- @bsb-hash sha256:fa16bba5bcde556d7748d7532145c120d4154072ee33ed0f869f094bb871719c
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1563,11 +1563,11 @@ begin
       perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
     end if;
     select y."id" into v_case_kind from "better_supabase"."case_kinds" y
-    where y."tenant_id"::text = v_row."tenant_id"::text and y."key" = 'incident' and y."archived_at" is null;
+    where y."tenant_id" = better_supabase.try_column_type(v_row."tenant_id"::text, (null::"better_supabase"."case_kinds")."tenant_id") and y."key" = 'incident' and y."archived_at" is null;
     if v_case_kind is null then
       perform "better_supabase"."ensure_case_kinds"(v_row."tenant_id");
       select y."id" into v_case_kind from "better_supabase"."case_kinds" y
-    where y."tenant_id"::text = v_row."tenant_id"::text and y."key" = 'incident' and y."archived_at" is null;
+    where y."tenant_id" = better_supabase.try_column_type(v_row."tenant_id"::text, (null::"better_supabase"."case_kinds")."tenant_id") and y."key" = 'incident' and y."archived_at" is null;
     end if;
     if v_case_kind is not null then
       perform "better_supabase"."open_case_as"(v_case_kind, jsonb_build_object(

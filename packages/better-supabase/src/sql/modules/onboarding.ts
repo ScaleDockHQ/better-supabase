@@ -7,7 +7,13 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { isRecord } from "../../core/guards.ts";
 import { sqlString } from "../../core/template.ts";
-import { schemaPreamble, SERVICE_CALLER, fail, raise } from "../shared.ts";
+import {
+  fail,
+  notDistinct,
+  raise,
+  schemaPreamble,
+  SERVICE_CALLER,
+} from "../shared.ts";
 import { enrollmentTables } from "./enrollments.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -218,7 +224,7 @@ function build(ctx: BlockSqlContext): string {
   const subject = (
     fnName: string,
   ): string => `x.${e("program")} = ${sqlString(PROGRAM)} || ${fnName}.checklist
-    and x.${e("tenant")} is not distinct from (case when v_scope = 'organization' then ${fnName}.tenant end)
+    and ${notDistinct(`x.${e("tenant")}`, `(case when v_scope = 'organization' then ${fnName}.tenant end)`)}
     and x.${e("subjectType")} = v_scope
     and x.${e("subjectId")} = (case when v_scope = 'organization' then ${fnName}.tenant::text else auth.uid()::text end)`;
 

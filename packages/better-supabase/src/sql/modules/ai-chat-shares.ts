@@ -198,7 +198,7 @@ export const AI_CHAT_CONTRIBUTES: BlockContributes = {
       {
         subject: "ai-chat",
         exists: ({ id, tenant }) =>
-          `exists (select 1 from ${c.table} s where s.${c.id}::text = ${id} and s.${c.tenant}::text = ${tenant}::text and s.${c.owner} = auth.uid())`,
+          `exists (select 1 from ${c.table} s where s.${c.id} = better_supabase.try_column_type(${id}, (null::${c.table}).${c.id}) and s.${c.tenant} = better_supabase.try_column_type(${tenant}::text, (null::${c.table}).${c.tenant}) and s.${c.owner} = auth.uid())`,
         sql: aiChatShareSql(target, own),
         data: aiChatShareCopy(target, own),
       },

@@ -377,7 +377,7 @@ describe("state machine", () => {
 
     expect(sql).toContain(`from "public"."quote_history" h`);
     expect(sql).toContain(
-      `h."quote_id"::text = list_status_history.subject_id`,
+      `h."quote_id" = better_supabase.try_column_type(list_status_history.subject_id, (null::"public"."quote_history")."quote_id")`,
     );
     expect(sql).toContain(`order by h."at" desc`);
   });

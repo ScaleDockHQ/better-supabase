@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:09fde0c6cc05c82fc1f4a6bd0d9a1fe5a08b836d1e06fca9b894a2e0d47a74d8
+-- @bsb-hash sha256:cc6e360396d366548b7ae17a6ede5963490d014069d0feade7211c24c02dc583
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -37,6 +37,7 @@ grant select on "better_supabase"."reminders" to authenticated;
 grant all on "better_supabase"."reminders" to service_role;
 create index "reminders_subject_idx" on "better_supabase"."reminders" ("subject_type", "subject_id");
 create index "reminders_tenant_idx" on "better_supabase"."reminders" ("tenant_id");
+create index "reminders_user_idx" on "better_supabase"."reminders" ("tenant_id", "user_id");
 -- A negative offset fires after the occurrence; a year either way bounds it.
 alter table "better_supabase"."reminders" add constraint bsb_reminders_offset_check
   check ("offset_minutes" >= -525600 and "offset_minutes" <= 525600);
@@ -512,7 +513,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:faf79430f23de7ce524e37a45f4a67d107e7352a21041e4a3613381cd26659f7
+-- @bsb-hash sha256:90773e87045bb02917752b11163dfc48a3b2eb7fa5729c375fbbdd087f0f12f4
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -548,6 +549,7 @@ grant select on "better_supabase"."reminders" to authenticated;
 grant all on "better_supabase"."reminders" to service_role;
 create index "reminders_subject_idx" on "better_supabase"."reminders" ("subject_type", "subject_id");
 create index "reminders_tenant_idx" on "better_supabase"."reminders" ("tenant_id");
+create index "reminders_user_idx" on "better_supabase"."reminders" ("tenant_id", "user_id");
 -- A negative offset fires after the occurrence; a year either way bounds it.
 alter table "better_supabase"."reminders" add constraint bsb_reminders_offset_check
   check ("offset_minutes" >= -525600 and "offset_minutes" <= 525600);
@@ -1026,7 +1028,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:1364e984772fd32f8c982a141bbfb228d4789a510eb8de9ad577745d7b4df8d9
+-- @bsb-hash sha256:beeae3fc5cc5d153751dcc02ea191ab5c212ee7edd4e1b48e78c05f63e0ade1c
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1067,6 +1069,7 @@ grant select on "app_private"."reminders" to authenticated;
 grant all on "app_private"."reminders" to service_role;
 create index "reminders_subject_idx" on "app_private"."reminders" ("subject_type", "subject_id");
 create index "reminders_tenant_idx" on "app_private"."reminders" ("tenant_id");
+create index "reminders_user_idx" on "app_private"."reminders" ("tenant_id", "user_id");
 -- A negative offset fires after the occurrence; a year either way bounds it.
 alter table "app_private"."reminders" add constraint bsb_reminders_offset_check
   check ("offset_minutes" >= -525600 and "offset_minutes" <= 525600);
@@ -1542,7 +1545,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:e5fbb61cf58af7e2ec16c7e3a1c8c18f5c01f9943d2f5d162a30cc768666c320
+-- @bsb-hash sha256:b65485c8a54a596425d33e3d60f6f5500c0bdd8476edcc30eb638408140c56f8
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1578,6 +1581,7 @@ grant select on "better_supabase"."reminders" to authenticated;
 grant all on "better_supabase"."reminders" to service_role;
 create index "reminders_subject_idx" on "better_supabase"."reminders" ("subject_type", "subject_id");
 create index "reminders_tenant_idx" on "better_supabase"."reminders" ("tenant_id");
+create index "reminders_user_idx" on "better_supabase"."reminders" ("tenant_id", "user_id");
 -- A negative offset fires after the occurrence; a year either way bounds it.
 alter table "better_supabase"."reminders" add constraint bsb_reminders_offset_check
   check ("offset_minutes" >= -525600 and "offset_minutes" <= 525600);
@@ -2134,7 +2138,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:a10cdcadce236bc024a9095362a5ac39c1b6d0f5b0abda45a67ff34d688d2b73
+-- @bsb-hash sha256:f4b5240bc5a3ce82c35a85c78fb17e4524f8f06955fd461212cbf0c15b90eb75
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2165,6 +2169,7 @@ grant select on "better_supabase"."reminders" to authenticated;
 grant all on "better_supabase"."reminders" to service_role;
 create index if not exists "reminders_subject_idx" on "better_supabase"."reminders" ("subject_type", "subject_id");
 create index if not exists "reminders_tenant_idx" on "better_supabase"."reminders" ("tenant_id");
+create index if not exists "reminders_user_idx" on "better_supabase"."reminders" ("tenant_id", "user_id");
 -- A negative offset fires after the occurrence; a year either way bounds it.
 -- better_supabase.reminder_deliveries is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."reminder_deliveries" add column if not exists "id" uuid default gen_random_uuid();
@@ -2635,7 +2640,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:a311011fac2ea3c13436cb24f37f8183e28dcf98f297482c7fb8e2064823f011
+-- @bsb-hash sha256:90c462b9791dd8047b0fa57a958daf1e3ee5a33547b42baa2ddda2f194b0085c
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2671,6 +2676,7 @@ grant select on "better_supabase"."reminders" to authenticated;
 grant all on "better_supabase"."reminders" to service_role;
 create index "reminders_subject_idx" on "better_supabase"."reminders" ("subject_type", "subject_id");
 create index "reminders_tenant_idx" on "better_supabase"."reminders" ("org_id");
+create index "reminders_user_idx" on "better_supabase"."reminders" ("org_id", "user_id");
 -- A negative offset fires after the occurrence; a year either way bounds it.
 alter table "better_supabase"."reminders" add constraint bsb_reminders_offset_check
   check ("offset_minutes" >= -525600 and "offset_minutes" <= 525600);

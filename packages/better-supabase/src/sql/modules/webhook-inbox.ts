@@ -6,6 +6,7 @@ import { sqlString } from "../../core/template.ts";
 import {
   extraFieldsArg,
   lockTable,
+  notDistinct,
   serviceOnly,
   withExtraFields,
   writeExtraColumns,
@@ -207,7 +208,7 @@ function webhookInboxSql(ctx: BlockSqlContext): string {
   end if;
   select w.id into inbox_id from better_supabase.webhook_inbox w
   where w.source = receive_webhook.source
-    and w.tenant is not distinct from receive_webhook.tenant
+    and ${notDistinct("w.tenant", "receive_webhook.tenant")}
     and w.message_id = receive_webhook.message_id;
   return jsonb_build_object('id', inbox_id, 'duplicate', true);`
     : `  -- The adopted table's unique constraint is unknown, so a lock per

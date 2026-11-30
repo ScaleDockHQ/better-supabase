@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:bf453c6e52f53fa69d07b44624c78fe610637af750258b8be14efdd08c6fe72c
+-- @bsb-hash sha256:50492722a9f634a45fa0122352bece70543898aa1e6774efc7d4536b372395cf
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -317,7 +317,7 @@ begin
     select (case when write then coalesce(better_supabase.can('tenant', v."tenant_id", 'inbox.reply'), false) else coalesce(better_supabase.can('tenant', v."tenant_id", 'inbox.read'), false) end)
       or exists (select 1 from "better_supabase"."people" p where p."id" = v."contact_id" and p."user_id" = (select auth.uid()))
     from "better_supabase"."inbox_conversations" v
-    where v."id"::text = inbox_conversation_allowed.conversation
+    where v."id" = better_supabase.try_column_type(inbox_conversation_allowed.conversation, (null::"better_supabase"."inbox_conversations")."id")
   ), false);
 end;
 $$;
@@ -2637,7 +2637,7 @@ as $$
     order by y."created_at", y."id"
     limit least(greatest(coalesce(max, 50), 1), 500)
   ) x
-  join "better_supabase"."inbox_message_details" d on d."message_id"::text = x."subject_id";
+  join "better_supabase"."inbox_message_details" d on d."message_id" = better_supabase.try_column_type(x."subject_id", (null::"better_supabase"."inbox_message_details")."message_id");
 $$;
 revoke execute on function "better_supabase"."pending_inbox_files"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."pending_inbox_files"(integer) to service_role;
@@ -3110,7 +3110,7 @@ as $$
 begin
   return exists (
     select 1 from "better_supabase"."attachments" a
-    join "better_supabase"."messages" m on a."subject_type" = 'message' and m."id"::text = a."subject_id"
+    join "better_supabase"."messages" m on a."subject_type" = 'message' and m."id" = better_supabase.try_column_type(a."subject_id", (null::"better_supabase"."messages")."id")
     join "better_supabase"."inbox_message_details" d on d."message_id" = m."id"
     where a."bucket" = inbox_file_allowed.bucket and a."object_path" = inbox_file_allowed.object_name
       and a."status" = 'clean'
@@ -3292,7 +3292,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:2d5d52e4b61f15886595fb9ab5215f8948ee8ccf5dc449b7bc166b5ca10deb9a
+-- @bsb-hash sha256:470812967a93ebe48e33c31ff83208c228ec62b977f57581ee834a5710cca68e
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3608,7 +3608,7 @@ begin
     select (case when write then coalesce(better_supabase.can('tenant', v."tenant_id", 'inbox.reply'), false) else coalesce(better_supabase.can('tenant', v."tenant_id", 'inbox.read'), false) end)
       or exists (select 1 from "better_supabase"."people" p where p."id" = v."contact_id" and p."user_id" = (select auth.uid()))
     from "better_supabase"."inbox_conversations" v
-    where v."id"::text = inbox_conversation_allowed.conversation
+    where v."id" = better_supabase.try_column_type(inbox_conversation_allowed.conversation, (null::"better_supabase"."inbox_conversations")."id")
   ), false);
 end;
 $$;
@@ -6065,7 +6065,7 @@ as $$
     order by y."created_at", y."id"
     limit least(greatest(coalesce(max, 50), 1), 500)
   ) x
-  join "better_supabase"."inbox_message_details" d on d."message_id"::text = x."subject_id";
+  join "better_supabase"."inbox_message_details" d on d."message_id" = better_supabase.try_column_type(x."subject_id", (null::"better_supabase"."inbox_message_details")."message_id");
 $$;
 revoke execute on function "better_supabase"."pending_inbox_files"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."pending_inbox_files"(integer) to service_role;
@@ -6555,7 +6555,7 @@ as $$
 begin
   return exists (
     select 1 from "better_supabase"."attachments" a
-    join "better_supabase"."messages" m on a."subject_type" = 'message' and m."id"::text = a."subject_id"
+    join "better_supabase"."messages" m on a."subject_type" = 'message' and m."id" = better_supabase.try_column_type(a."subject_id", (null::"better_supabase"."messages")."id")
     join "better_supabase"."inbox_message_details" d on d."message_id" = m."id"
     where a."bucket" = inbox_file_allowed.bucket and a."object_path" = inbox_file_allowed.object_name
       and a."status" = 'clean'
@@ -6744,7 +6744,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:b3cb6690388c484268d6f39b7358570d7ea48031fa9e07824aac7b47f20e146d
+-- @bsb-hash sha256:90208c8a0179eb6336d79118b2d2a5a6997193eb53395e6983851aff8fe9b995
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7065,7 +7065,7 @@ begin
     select (case when write then coalesce(better_supabase.can('tenant', v."tenant_id", 'inbox.reply'), false) else coalesce(better_supabase.can('tenant', v."tenant_id", 'inbox.read'), false) end)
       or exists (select 1 from "better_supabase"."people" p where p."id" = v."contact_id" and p."user_id" = (select auth.uid()))
     from "app_private"."inbox_conversations" v
-    where v."id"::text = inbox_conversation_allowed.conversation
+    where v."id" = better_supabase.try_column_type(inbox_conversation_allowed.conversation, (null::"app_private"."inbox_conversations")."id")
   ), false);
 end;
 $$;
@@ -9385,7 +9385,7 @@ as $$
     order by y."created_at", y."id"
     limit least(greatest(coalesce(max, 50), 1), 500)
   ) x
-  join "app_private"."inbox_message_details" d on d."message_id"::text = x."subject_id";
+  join "app_private"."inbox_message_details" d on d."message_id" = better_supabase.try_column_type(x."subject_id", (null::"app_private"."inbox_message_details")."message_id");
 $$;
 revoke execute on function "app_private"."pending_inbox_files"(integer) from public, anon, authenticated;
 grant execute on function "app_private"."pending_inbox_files"(integer) to service_role;
@@ -9858,7 +9858,7 @@ as $$
 begin
   return exists (
     select 1 from "better_supabase"."attachments" a
-    join "better_supabase"."messages" m on a."subject_type" = 'message' and m."id"::text = a."subject_id"
+    join "better_supabase"."messages" m on a."subject_type" = 'message' and m."id" = better_supabase.try_column_type(a."subject_id", (null::"better_supabase"."messages")."id")
     join "app_private"."inbox_message_details" d on d."message_id" = m."id"
     where a."bucket" = inbox_file_allowed.bucket and a."object_path" = inbox_file_allowed.object_name
       and a."status" = 'clean'
@@ -10040,7 +10040,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:5b4b4a62db049fe315d805652eb32fa10ba63e6acadad6c68a447d2ae21fd493
+-- @bsb-hash sha256:5511d77192a71d923a9f43d7fa516fcc8e01e4a3431bb3d4bcbdb37943c222f1
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10356,7 +10356,7 @@ begin
     select (case when write then coalesce(better_supabase.can('tenant', v."tenant_id", 'inbox.reply'), false) else coalesce(better_supabase.can('tenant', v."tenant_id", 'inbox.read'), false) end)
       or exists (select 1 from "better_supabase"."people" p where p."id" = v."contact_id" and p."user_id" = (select auth.uid()))
     from "better_supabase"."inbox_conversations" v
-    where v."id"::text = inbox_conversation_allowed.conversation
+    where v."id" = better_supabase.try_column_type(inbox_conversation_allowed.conversation, (null::"better_supabase"."inbox_conversations")."id")
   ), false);
 end;
 $$;
@@ -12676,7 +12676,7 @@ as $$
     order by y."created_at", y."id"
     limit least(greatest(coalesce(max, 50), 1), 500)
   ) x
-  join "better_supabase"."inbox_message_details" d on d."message_id"::text = x."subject_id";
+  join "better_supabase"."inbox_message_details" d on d."message_id" = better_supabase.try_column_type(x."subject_id", (null::"better_supabase"."inbox_message_details")."message_id");
 $$;
 revoke execute on function "better_supabase"."pending_inbox_files"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."pending_inbox_files"(integer) to service_role;
@@ -13149,7 +13149,7 @@ as $$
 begin
   return exists (
     select 1 from "better_supabase"."attachments" a
-    join "better_supabase"."messages" m on a."subject_type" = 'message' and m."id"::text = a."subject_id"
+    join "better_supabase"."messages" m on a."subject_type" = 'message' and m."id" = better_supabase.try_column_type(a."subject_id", (null::"better_supabase"."messages")."id")
     join "better_supabase"."inbox_message_details" d on d."message_id" = m."id"
     where a."bucket" = inbox_file_allowed.bucket and a."object_path" = inbox_file_allowed.object_name
       and a."status" = 'clean'
@@ -13803,7 +13803,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:fe8f4f08a09a714ba5f0a74e5508b298dfe1dcb1b9350933fdd6c1644034fe39
+-- @bsb-hash sha256:5fa7b96cc37e48dd3e825983c3a9c61562957281c54519e139e02c7dfa146965
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14099,7 +14099,7 @@ begin
     select (case when write then coalesce(better_supabase.can('tenant', v."tenant_id", 'inbox.reply'), false) else coalesce(better_supabase.can('tenant', v."tenant_id", 'inbox.read'), false) end)
       or exists (select 1 from "better_supabase"."people" p where p."id" = v."contact_id" and p."user_id" = (select auth.uid()))
     from "better_supabase"."inbox_conversations" v
-    where v."id"::text = inbox_conversation_allowed.conversation
+    where v."id" = better_supabase.try_column_type(inbox_conversation_allowed.conversation, (null::"better_supabase"."inbox_conversations")."id")
   ), false);
 end;
 $$;
@@ -16424,7 +16424,7 @@ as $$
     order by y."created_at", y."id"
     limit least(greatest(coalesce(max, 50), 1), 500)
   ) x
-  join "better_supabase"."inbox_message_details" d on d."message_id"::text = x."subject_id";
+  join "better_supabase"."inbox_message_details" d on d."message_id" = better_supabase.try_column_type(x."subject_id", (null::"better_supabase"."inbox_message_details")."message_id");
 $$;
 revoke execute on function "better_supabase"."pending_inbox_files"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."pending_inbox_files"(integer) to service_role;
@@ -16897,7 +16897,7 @@ as $$
 begin
   return exists (
     select 1 from "better_supabase"."attachments" a
-    join "better_supabase"."messages" m on a."subject_type" = 'message' and m."id"::text = a."subject_id"
+    join "better_supabase"."messages" m on a."subject_type" = 'message' and m."id" = better_supabase.try_column_type(a."subject_id", (null::"better_supabase"."messages")."id")
     join "better_supabase"."inbox_message_details" d on d."message_id" = m."id"
     where a."bucket" = inbox_file_allowed.bucket and a."object_path" = inbox_file_allowed.object_name
       and a."status" = 'clean'
@@ -17079,7 +17079,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:f2351cddfeeb643b682f34ece4d8f0cedf2339da22b209a83fa29ab30ffde714
+-- @bsb-hash sha256:c755f8fbe307603e14a9a084918ab078c716955ce3164b58ab702f38fe1783fb
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17395,7 +17395,7 @@ begin
     select (case when write then coalesce(better_supabase.can('tenant', v."org_id", 'inbox.reply'), false) else coalesce(better_supabase.can('tenant', v."org_id", 'inbox.read'), false) end)
       or exists (select 1 from "better_supabase"."people" p where p."id" = v."contact_id" and p."user_id" = (select auth.uid()))
     from "better_supabase"."inbox_conversations" v
-    where v."id"::text = inbox_conversation_allowed.conversation
+    where v."id" = better_supabase.try_column_type(inbox_conversation_allowed.conversation, (null::"better_supabase"."inbox_conversations")."id")
   ), false);
 end;
 $$;
@@ -19715,7 +19715,7 @@ as $$
     order by y."created_at", y."id"
     limit least(greatest(coalesce(max, 50), 1), 500)
   ) x
-  join "better_supabase"."inbox_message_details" d on d."message_id"::text = x."subject_id";
+  join "better_supabase"."inbox_message_details" d on d."message_id" = better_supabase.try_column_type(x."subject_id", (null::"better_supabase"."inbox_message_details")."message_id");
 $$;
 revoke execute on function "better_supabase"."pending_inbox_files"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."pending_inbox_files"(integer) to service_role;
@@ -20188,7 +20188,7 @@ as $$
 begin
   return exists (
     select 1 from "better_supabase"."attachments" a
-    join "better_supabase"."messages" m on a."subject_type" = 'message' and m."id"::text = a."subject_id"
+    join "better_supabase"."messages" m on a."subject_type" = 'message' and m."id" = better_supabase.try_column_type(a."subject_id", (null::"better_supabase"."messages")."id")
     join "better_supabase"."inbox_message_details" d on d."message_id" = m."id"
     where a."bucket" = inbox_file_allowed.bucket and a."object_path" = inbox_file_allowed.object_name
       and a."status" = 'clean'

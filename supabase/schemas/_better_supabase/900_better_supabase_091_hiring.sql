@@ -1,6 +1,6 @@
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:4cc8b4b59fe0d3c3c096c90b934e0a69a071a61b76d1b88f624284522523163b
+-- @bsb-hash sha256:bd3df62e87b0141808b33a9bccf7a41b5c888f39a9314de2f0d3f7cef2ad4626
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -52,6 +52,7 @@ create table "better_supabase"."applications" (
   unique ("job_id", "candidate_type", "candidate_id")
 );
 create index applications_board_idx on "better_supabase"."applications" ("pipeline_id", "stage_id", "rank");
+create index applications_tenant_idx on "better_supabase"."applications" ("tenant_id", "stage_id");
 create index applications_candidate_idx on "better_supabase"."applications" ("candidate_type", "candidate_id");
 alter table "better_supabase"."applications" enable row level security;
 revoke all on "better_supabase"."applications" from public, anon, authenticated;

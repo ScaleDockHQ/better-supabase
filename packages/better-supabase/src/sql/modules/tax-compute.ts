@@ -79,13 +79,13 @@ begin
   if exists (
     select 1 from jsonb_array_elements(tax_compute_lines.lines) x
     where x.value ->> 'taxCodeId' is not null
-      and not exists (select 1 from ${q.codes} y where y.${c("id")}::text = x.value ->> 'taxCodeId')
+      and not exists (select 1 from ${q.codes} y where y.${c("id")} = better_supabase.try_column_type(x.value ->> 'taxCodeId', (null::${q.codes}).${c("id")}))
   ) then
     ${q.codeMissing}
   end if;
   if exists (
     select 1 from jsonb_array_elements(tax_compute_lines.lines) x
-    join ${q.codes} y on y.${c("id")}::text = x.value ->> 'taxCodeId'
+    join ${q.codes} y on y.${c("id")} = better_supabase.try_column_type(x.value ->> 'taxCodeId', (null::${q.codes}).${c("id")})
     where y.${c("type")} = 'margin' and x.value ->> 'unitCost' is null
   ) then
     ${fail("TAX_MARGIN_COST_REQUIRED", "a margin scheme line needs the unitCost of what it was bought for", "22023")}
@@ -106,7 +106,7 @@ begin
         else coalesce(${fn("tax_rate_on")}(y.${c("id")}, v_on), (x.value ->> 'taxRateBps')::integer, -1)
       end as rate
     from jsonb_array_elements(tax_compute_lines.lines) with ordinality x
-    left join ${q.codes} y on y.${c("id")}::text = x.value ->> 'taxCodeId'
+    left join ${q.codes} y on y.${c("id")} = better_supabase.try_column_type(x.value ->> 'taxCodeId', (null::${q.codes}).${c("id")})
   ), priced as (
     select s.*, round(s.qty * s.unit) as amount from src s
   ), discounted as (
@@ -235,7 +235,7 @@ function issueInvoiceTax(ctx: BlockSqlContext): string {
     contacts !== undefined &&
     inv.has("invoices", "companyId") &&
     contacts.has("companies", "vatId")
-      ? `(select nullif(trim(z.${contacts.col("companies", "vatId")}), '') from ${contacts.table("companies")} z where z.${contacts.col("companies", "id")}::text = v_inv.${i("companyId")}::text)`
+      ? `(select nullif(trim(z.${contacts.col("companies", "vatId")}), '') from ${contacts.table("companies")} z where z.${contacts.col("companies", "id")} = better_supabase.try_column_type(v_inv.${i("companyId")}::text, (null::${contacts.table("companies")}).${contacts.col("companies", "id")}))`
       : "null::text";
 
   const resolve = ids

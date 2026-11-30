@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@3 managed
--- @bsb-hash sha256:13ddde56251edb5f5ca9503a531a64c993dc3541b7de02543b26247acdf67066
+-- @bsb-hash sha256:ea469b5bfe9d3716911b9a5dd5526f838b35a84591e6c895700b90e0909052c6
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -287,10 +287,10 @@ begin
   if upsert_company.attrs ? 'lifecycle' and not (upsert_company.attrs ->> 'lifecycle' = any ('{lead,prospect,customer,churned}'::text[])) then
     raise exception 'unknown lifecycle stage' using errcode = '22023', hint = 'PARTY_LIFECYCLE_INVALID';
   end if;
-  if upsert_company.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id"::text = upsert_company.attrs ->> 'customerTermsId' and pt."tenant_id" = upsert_company.tenant) then
+  if upsert_company.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_company.attrs ->> 'customerTermsId', (null::"better_supabase"."payment_terms")."id") and pt."tenant_id" = upsert_company.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
-  if upsert_company.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id"::text = upsert_company.attrs ->> 'supplierTermsId' and pt."tenant_id" = upsert_company.tenant) then
+  if upsert_company.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_company.attrs ->> 'supplierTermsId', (null::"better_supabase"."payment_terms")."id") and pt."tenant_id" = upsert_company.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
   if upsert_company.attrs ->> 'creditBlock' is not null and lower(trim(upsert_company.attrs ->> 'creditBlock')) not in ('none', 'soft', 'hard') then
@@ -409,10 +409,10 @@ begin
   if v_created and lower(trim(upsert_person.attrs ->> 'mode')) = 'tenant' and nullif(upsert_person.attrs ->> 'userId', '') is null then
     raise exception 'a tenant person needs a userId' using errcode = '22023', hint = 'PARTY_MODE_INVALID';
   end if;
-  if upsert_person.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id"::text = upsert_person.attrs ->> 'customerTermsId' and pt."tenant_id" = upsert_person.tenant) then
+  if upsert_person.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_person.attrs ->> 'customerTermsId', (null::"better_supabase"."payment_terms")."id") and pt."tenant_id" = upsert_person.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
-  if upsert_person.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id"::text = upsert_person.attrs ->> 'supplierTermsId' and pt."tenant_id" = upsert_person.tenant) then
+  if upsert_person.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_person.attrs ->> 'supplierTermsId', (null::"better_supabase"."payment_terms")."id") and pt."tenant_id" = upsert_person.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
   if upsert_person.attrs ->> 'creditBlock' is not null and lower(trim(upsert_person.attrs ->> 'creditBlock')) not in ('none', 'soft', 'hard') then
@@ -1719,7 +1719,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."payment_terms" x where x."id"::text = payment_term_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."payment_terms" x where x."id" = better_supabase.try_column_type(payment_term_updated_at.subject_id, (null::"better_supabase"."payment_terms")."id")
 $$;
 revoke execute on function "better_supabase"."payment_term_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."payment_term_updated_at"(text) to service_role;
@@ -1752,7 +1752,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."document_delivery_preferences" x where x."id"::text = document_delivery_preference_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."document_delivery_preferences" x where x."id" = better_supabase.try_column_type(document_delivery_preference_updated_at.subject_id, (null::"better_supabase"."document_delivery_preferences")."id")
 $$;
 revoke execute on function "better_supabase"."document_delivery_preference_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."document_delivery_preference_updated_at"(text) to service_role;
@@ -2221,8 +2221,8 @@ security definer
 set search_path = ''
 as $$
   select coalesce(
-    (select x."updated_at" from "better_supabase"."companies" x where x."id"::text = party_updated_at.subject_id),
-    (select x."updated_at" from "better_supabase"."people" x where x."id"::text = party_updated_at.subject_id))
+    (select x."updated_at" from "better_supabase"."companies" x where x."id" = better_supabase.try_column_type(party_updated_at.subject_id, (null::"better_supabase"."companies")."id")),
+    (select x."updated_at" from "better_supabase"."people" x where x."id" = better_supabase.try_column_type(party_updated_at.subject_id, (null::"better_supabase"."people")."id")))
 $$;
 revoke execute on function "better_supabase"."party_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_updated_at"(text) to service_role;
@@ -2275,8 +2275,8 @@ security definer
 set search_path = ''
 as $$
   select x."created_at" from "better_supabase"."company_people" x
-  where x."company_id"::text = split_part(party_contact_updated_at.subject_id, ':', 1)
-    and x."person_id"::text = split_part(party_contact_updated_at.subject_id, ':', 2)
+  where x."company_id" = better_supabase.try_column_type(split_part(party_contact_updated_at.subject_id, ':', 1), (null::"better_supabase"."company_people")."company_id")
+    and x."person_id" = better_supabase.try_column_type(split_part(party_contact_updated_at.subject_id, ':', 2), (null::"better_supabase"."company_people")."person_id")
 $$;
 revoke execute on function "better_supabase"."party_contact_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_contact_updated_at"(text) to service_role;
@@ -2334,7 +2334,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."party_channels" x where x."id"::text = contact_method_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."party_channels" x where x."id" = better_supabase.try_column_type(contact_method_updated_at.subject_id, (null::"better_supabase"."party_channels")."id")
 $$;
 revoke execute on function "better_supabase"."contact_method_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."contact_method_updated_at"(text) to service_role;
@@ -2388,7 +2388,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."party_locations" x where x."id"::text = party_location_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."party_locations" x where x."id" = better_supabase.try_column_type(party_location_updated_at.subject_id, (null::"better_supabase"."party_locations")."id")
 $$;
 revoke execute on function "better_supabase"."party_location_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_location_updated_at"(text) to service_role;
@@ -2442,7 +2442,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."party_bank_accounts" x where x."id"::text = party_bank_account_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."party_bank_accounts" x where x."id" = better_supabase.try_column_type(party_bank_account_updated_at.subject_id, (null::"better_supabase"."party_bank_accounts")."id")
 $$;
 revoke execute on function "better_supabase"."party_bank_account_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_bank_account_updated_at"(text) to service_role;
@@ -2626,7 +2626,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@3 managed
--- @bsb-hash sha256:3af588b7a6fa42f54bf4fd8ba0094a2e0f4eb75a3e4667f76ca401afa3a2ce3f
+-- @bsb-hash sha256:522a825cb3c67694d16128bc6df4037f1aced1eea99a9e8ba8221d889a35c6b9
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2912,10 +2912,10 @@ begin
   if upsert_company.attrs ? 'lifecycle' and not (upsert_company.attrs ->> 'lifecycle' = any ('{lead,prospect,customer,churned}'::text[])) then
     raise exception 'unknown lifecycle stage' using errcode = '22023', hint = 'PARTY_LIFECYCLE_INVALID';
   end if;
-  if upsert_company.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id"::text = upsert_company.attrs ->> 'customerTermsId' and pt."tenant_id" = upsert_company.tenant) then
+  if upsert_company.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_company.attrs ->> 'customerTermsId', (null::"better_supabase"."payment_terms")."id") and pt."tenant_id" = upsert_company.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
-  if upsert_company.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id"::text = upsert_company.attrs ->> 'supplierTermsId' and pt."tenant_id" = upsert_company.tenant) then
+  if upsert_company.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_company.attrs ->> 'supplierTermsId', (null::"better_supabase"."payment_terms")."id") and pt."tenant_id" = upsert_company.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
   if upsert_company.attrs ->> 'creditBlock' is not null and lower(trim(upsert_company.attrs ->> 'creditBlock')) not in ('none', 'soft', 'hard') then
@@ -3039,10 +3039,10 @@ begin
   if v_created and lower(trim(upsert_person.attrs ->> 'mode')) = 'tenant' and nullif(upsert_person.attrs ->> 'userId', '') is null then
     raise exception 'a tenant person needs a userId' using errcode = '22023', hint = 'PARTY_MODE_INVALID';
   end if;
-  if upsert_person.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id"::text = upsert_person.attrs ->> 'customerTermsId' and pt."tenant_id" = upsert_person.tenant) then
+  if upsert_person.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_person.attrs ->> 'customerTermsId', (null::"better_supabase"."payment_terms")."id") and pt."tenant_id" = upsert_person.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
-  if upsert_person.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id"::text = upsert_person.attrs ->> 'supplierTermsId' and pt."tenant_id" = upsert_person.tenant) then
+  if upsert_person.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_person.attrs ->> 'supplierTermsId', (null::"better_supabase"."payment_terms")."id") and pt."tenant_id" = upsert_person.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
   if upsert_person.attrs ->> 'creditBlock' is not null and lower(trim(upsert_person.attrs ->> 'creditBlock')) not in ('none', 'soft', 'hard') then
@@ -4376,7 +4376,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."payment_terms" x where x."id"::text = payment_term_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."payment_terms" x where x."id" = better_supabase.try_column_type(payment_term_updated_at.subject_id, (null::"better_supabase"."payment_terms")."id")
 $$;
 revoke execute on function "better_supabase"."payment_term_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."payment_term_updated_at"(text) to service_role;
@@ -4409,7 +4409,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."document_delivery_preferences" x where x."id"::text = document_delivery_preference_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."document_delivery_preferences" x where x."id" = better_supabase.try_column_type(document_delivery_preference_updated_at.subject_id, (null::"better_supabase"."document_delivery_preferences")."id")
 $$;
 revoke execute on function "better_supabase"."document_delivery_preference_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."document_delivery_preference_updated_at"(text) to service_role;
@@ -5002,8 +5002,8 @@ security definer
 set search_path = ''
 as $$
   select coalesce(
-    (select x."updated_at" from "better_supabase"."companies" x where x."id"::text = party_updated_at.subject_id),
-    (select x."updated_at" from "better_supabase"."people" x where x."id"::text = party_updated_at.subject_id))
+    (select x."updated_at" from "better_supabase"."companies" x where x."id" = better_supabase.try_column_type(party_updated_at.subject_id, (null::"better_supabase"."companies")."id")),
+    (select x."updated_at" from "better_supabase"."people" x where x."id" = better_supabase.try_column_type(party_updated_at.subject_id, (null::"better_supabase"."people")."id")))
 $$;
 revoke execute on function "better_supabase"."party_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_updated_at"(text) to service_role;
@@ -5056,8 +5056,8 @@ security definer
 set search_path = ''
 as $$
   select x."created_at" from "better_supabase"."company_people" x
-  where x."company_id"::text = split_part(party_contact_updated_at.subject_id, ':', 1)
-    and x."person_id"::text = split_part(party_contact_updated_at.subject_id, ':', 2)
+  where x."company_id" = better_supabase.try_column_type(split_part(party_contact_updated_at.subject_id, ':', 1), (null::"better_supabase"."company_people")."company_id")
+    and x."person_id" = better_supabase.try_column_type(split_part(party_contact_updated_at.subject_id, ':', 2), (null::"better_supabase"."company_people")."person_id")
 $$;
 revoke execute on function "better_supabase"."party_contact_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_contact_updated_at"(text) to service_role;
@@ -5115,7 +5115,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."party_channels" x where x."id"::text = contact_method_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."party_channels" x where x."id" = better_supabase.try_column_type(contact_method_updated_at.subject_id, (null::"better_supabase"."party_channels")."id")
 $$;
 revoke execute on function "better_supabase"."contact_method_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."contact_method_updated_at"(text) to service_role;
@@ -5169,7 +5169,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."party_locations" x where x."id"::text = party_location_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."party_locations" x where x."id" = better_supabase.try_column_type(party_location_updated_at.subject_id, (null::"better_supabase"."party_locations")."id")
 $$;
 revoke execute on function "better_supabase"."party_location_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_location_updated_at"(text) to service_role;
@@ -5223,7 +5223,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."party_bank_accounts" x where x."id"::text = party_bank_account_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."party_bank_accounts" x where x."id" = better_supabase.try_column_type(party_bank_account_updated_at.subject_id, (null::"better_supabase"."party_bank_accounts")."id")
 $$;
 revoke execute on function "better_supabase"."party_bank_account_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_bank_account_updated_at"(text) to service_role;
@@ -5411,7 +5411,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@3 managed
--- @bsb-hash sha256:80a8ac5af1f85f9cb3f9b7a70d696555895d1be8abec9a983b9382dc8473181a
+-- @bsb-hash sha256:4428a9db24d9845858505a1098a490492569a51986979798350395c45e7ed183
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5702,10 +5702,10 @@ begin
   if upsert_company.attrs ? 'lifecycle' and not (upsert_company.attrs ->> 'lifecycle' = any ('{lead,prospect,customer,churned}'::text[])) then
     raise exception 'unknown lifecycle stage' using errcode = '22023', hint = 'PARTY_LIFECYCLE_INVALID';
   end if;
-  if upsert_company.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "app_private"."payment_terms" pt where pt."id"::text = upsert_company.attrs ->> 'customerTermsId' and pt."tenant_id" = upsert_company.tenant) then
+  if upsert_company.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "app_private"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_company.attrs ->> 'customerTermsId', (null::"app_private"."payment_terms")."id") and pt."tenant_id" = upsert_company.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
-  if upsert_company.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "app_private"."payment_terms" pt where pt."id"::text = upsert_company.attrs ->> 'supplierTermsId' and pt."tenant_id" = upsert_company.tenant) then
+  if upsert_company.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "app_private"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_company.attrs ->> 'supplierTermsId', (null::"app_private"."payment_terms")."id") and pt."tenant_id" = upsert_company.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
   if upsert_company.attrs ->> 'creditBlock' is not null and lower(trim(upsert_company.attrs ->> 'creditBlock')) not in ('none', 'soft', 'hard') then
@@ -5824,10 +5824,10 @@ begin
   if v_created and lower(trim(upsert_person.attrs ->> 'mode')) = 'tenant' and nullif(upsert_person.attrs ->> 'userId', '') is null then
     raise exception 'a tenant person needs a userId' using errcode = '22023', hint = 'PARTY_MODE_INVALID';
   end if;
-  if upsert_person.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "app_private"."payment_terms" pt where pt."id"::text = upsert_person.attrs ->> 'customerTermsId' and pt."tenant_id" = upsert_person.tenant) then
+  if upsert_person.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "app_private"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_person.attrs ->> 'customerTermsId', (null::"app_private"."payment_terms")."id") and pt."tenant_id" = upsert_person.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
-  if upsert_person.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "app_private"."payment_terms" pt where pt."id"::text = upsert_person.attrs ->> 'supplierTermsId' and pt."tenant_id" = upsert_person.tenant) then
+  if upsert_person.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "app_private"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_person.attrs ->> 'supplierTermsId', (null::"app_private"."payment_terms")."id") and pt."tenant_id" = upsert_person.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
   if upsert_person.attrs ->> 'creditBlock' is not null and lower(trim(upsert_person.attrs ->> 'creditBlock')) not in ('none', 'soft', 'hard') then
@@ -7134,7 +7134,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "app_private"."payment_terms" x where x."id"::text = payment_term_updated_at.subject_id
+  select x."updated_at" from "app_private"."payment_terms" x where x."id" = better_supabase.try_column_type(payment_term_updated_at.subject_id, (null::"app_private"."payment_terms")."id")
 $$;
 revoke execute on function "app_private"."payment_term_updated_at"(text) from public, anon, authenticated;
 grant execute on function "app_private"."payment_term_updated_at"(text) to service_role;
@@ -7167,7 +7167,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "app_private"."document_delivery_preferences" x where x."id"::text = document_delivery_preference_updated_at.subject_id
+  select x."updated_at" from "app_private"."document_delivery_preferences" x where x."id" = better_supabase.try_column_type(document_delivery_preference_updated_at.subject_id, (null::"app_private"."document_delivery_preferences")."id")
 $$;
 revoke execute on function "app_private"."document_delivery_preference_updated_at"(text) from public, anon, authenticated;
 grant execute on function "app_private"."document_delivery_preference_updated_at"(text) to service_role;
@@ -7636,8 +7636,8 @@ security definer
 set search_path = ''
 as $$
   select coalesce(
-    (select x."updated_at" from "app_private"."companies" x where x."id"::text = party_updated_at.subject_id),
-    (select x."updated_at" from "app_private"."people" x where x."id"::text = party_updated_at.subject_id))
+    (select x."updated_at" from "app_private"."companies" x where x."id" = better_supabase.try_column_type(party_updated_at.subject_id, (null::"app_private"."companies")."id")),
+    (select x."updated_at" from "app_private"."people" x where x."id" = better_supabase.try_column_type(party_updated_at.subject_id, (null::"app_private"."people")."id")))
 $$;
 revoke execute on function "app_private"."party_updated_at"(text) from public, anon, authenticated;
 grant execute on function "app_private"."party_updated_at"(text) to service_role;
@@ -7690,8 +7690,8 @@ security definer
 set search_path = ''
 as $$
   select x."created_at" from "app_private"."company_people" x
-  where x."company_id"::text = split_part(party_contact_updated_at.subject_id, ':', 1)
-    and x."person_id"::text = split_part(party_contact_updated_at.subject_id, ':', 2)
+  where x."company_id" = better_supabase.try_column_type(split_part(party_contact_updated_at.subject_id, ':', 1), (null::"app_private"."company_people")."company_id")
+    and x."person_id" = better_supabase.try_column_type(split_part(party_contact_updated_at.subject_id, ':', 2), (null::"app_private"."company_people")."person_id")
 $$;
 revoke execute on function "app_private"."party_contact_updated_at"(text) from public, anon, authenticated;
 grant execute on function "app_private"."party_contact_updated_at"(text) to service_role;
@@ -7749,7 +7749,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "app_private"."party_channels" x where x."id"::text = contact_method_updated_at.subject_id
+  select x."updated_at" from "app_private"."party_channels" x where x."id" = better_supabase.try_column_type(contact_method_updated_at.subject_id, (null::"app_private"."party_channels")."id")
 $$;
 revoke execute on function "app_private"."contact_method_updated_at"(text) from public, anon, authenticated;
 grant execute on function "app_private"."contact_method_updated_at"(text) to service_role;
@@ -7803,7 +7803,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "app_private"."party_locations" x where x."id"::text = party_location_updated_at.subject_id
+  select x."updated_at" from "app_private"."party_locations" x where x."id" = better_supabase.try_column_type(party_location_updated_at.subject_id, (null::"app_private"."party_locations")."id")
 $$;
 revoke execute on function "app_private"."party_location_updated_at"(text) from public, anon, authenticated;
 grant execute on function "app_private"."party_location_updated_at"(text) to service_role;
@@ -7857,7 +7857,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "app_private"."party_bank_accounts" x where x."id"::text = party_bank_account_updated_at.subject_id
+  select x."updated_at" from "app_private"."party_bank_accounts" x where x."id" = better_supabase.try_column_type(party_bank_account_updated_at.subject_id, (null::"app_private"."party_bank_accounts")."id")
 $$;
 revoke execute on function "app_private"."party_bank_account_updated_at"(text) from public, anon, authenticated;
 grant execute on function "app_private"."party_bank_account_updated_at"(text) to service_role;
@@ -8041,7 +8041,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@3 managed
--- @bsb-hash sha256:1d27b3761148b0b27d91670e82d550943b102d40ec02cfdec8ebdcec5aaa29dc
+-- @bsb-hash sha256:edf88468f08ea6798e2b8041dfc7db8deeedb7138283ad7f80e9a49bbd8dd217
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8327,10 +8327,10 @@ begin
   if upsert_company.attrs ? 'lifecycle' and not (upsert_company.attrs ->> 'lifecycle' = any ('{lead,prospect,customer,churned}'::text[])) then
     raise exception 'unknown lifecycle stage' using errcode = '22023', hint = 'PARTY_LIFECYCLE_INVALID';
   end if;
-  if upsert_company.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id"::text = upsert_company.attrs ->> 'customerTermsId' and pt."tenant_id" = upsert_company.tenant) then
+  if upsert_company.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_company.attrs ->> 'customerTermsId', (null::"better_supabase"."payment_terms")."id") and pt."tenant_id" = upsert_company.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
-  if upsert_company.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id"::text = upsert_company.attrs ->> 'supplierTermsId' and pt."tenant_id" = upsert_company.tenant) then
+  if upsert_company.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_company.attrs ->> 'supplierTermsId', (null::"better_supabase"."payment_terms")."id") and pt."tenant_id" = upsert_company.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
   if upsert_company.attrs ->> 'creditBlock' is not null and lower(trim(upsert_company.attrs ->> 'creditBlock')) not in ('none', 'soft', 'hard') then
@@ -8449,10 +8449,10 @@ begin
   if v_created and lower(trim(upsert_person.attrs ->> 'mode')) = 'tenant' and nullif(upsert_person.attrs ->> 'userId', '') is null then
     raise exception 'a tenant person needs a userId' using errcode = '22023', hint = 'PARTY_MODE_INVALID';
   end if;
-  if upsert_person.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id"::text = upsert_person.attrs ->> 'customerTermsId' and pt."tenant_id" = upsert_person.tenant) then
+  if upsert_person.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_person.attrs ->> 'customerTermsId', (null::"better_supabase"."payment_terms")."id") and pt."tenant_id" = upsert_person.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
-  if upsert_person.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id"::text = upsert_person.attrs ->> 'supplierTermsId' and pt."tenant_id" = upsert_person.tenant) then
+  if upsert_person.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_person.attrs ->> 'supplierTermsId', (null::"better_supabase"."payment_terms")."id") and pt."tenant_id" = upsert_person.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
   if upsert_person.attrs ->> 'creditBlock' is not null and lower(trim(upsert_person.attrs ->> 'creditBlock')) not in ('none', 'soft', 'hard') then
@@ -9759,7 +9759,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."payment_terms" x where x."id"::text = payment_term_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."payment_terms" x where x."id" = better_supabase.try_column_type(payment_term_updated_at.subject_id, (null::"better_supabase"."payment_terms")."id")
 $$;
 revoke execute on function "better_supabase"."payment_term_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."payment_term_updated_at"(text) to service_role;
@@ -9792,7 +9792,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."document_delivery_preferences" x where x."id"::text = document_delivery_preference_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."document_delivery_preferences" x where x."id" = better_supabase.try_column_type(document_delivery_preference_updated_at.subject_id, (null::"better_supabase"."document_delivery_preferences")."id")
 $$;
 revoke execute on function "better_supabase"."document_delivery_preference_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."document_delivery_preference_updated_at"(text) to service_role;
@@ -10261,8 +10261,8 @@ security definer
 set search_path = ''
 as $$
   select coalesce(
-    (select x."updated_at" from "better_supabase"."companies" x where x."id"::text = party_updated_at.subject_id),
-    (select x."updated_at" from "better_supabase"."people" x where x."id"::text = party_updated_at.subject_id))
+    (select x."updated_at" from "better_supabase"."companies" x where x."id" = better_supabase.try_column_type(party_updated_at.subject_id, (null::"better_supabase"."companies")."id")),
+    (select x."updated_at" from "better_supabase"."people" x where x."id" = better_supabase.try_column_type(party_updated_at.subject_id, (null::"better_supabase"."people")."id")))
 $$;
 revoke execute on function "better_supabase"."party_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_updated_at"(text) to service_role;
@@ -10315,8 +10315,8 @@ security definer
 set search_path = ''
 as $$
   select x."created_at" from "better_supabase"."company_people" x
-  where x."company_id"::text = split_part(party_contact_updated_at.subject_id, ':', 1)
-    and x."person_id"::text = split_part(party_contact_updated_at.subject_id, ':', 2)
+  where x."company_id" = better_supabase.try_column_type(split_part(party_contact_updated_at.subject_id, ':', 1), (null::"better_supabase"."company_people")."company_id")
+    and x."person_id" = better_supabase.try_column_type(split_part(party_contact_updated_at.subject_id, ':', 2), (null::"better_supabase"."company_people")."person_id")
 $$;
 revoke execute on function "better_supabase"."party_contact_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_contact_updated_at"(text) to service_role;
@@ -10374,7 +10374,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."party_channels" x where x."id"::text = contact_method_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."party_channels" x where x."id" = better_supabase.try_column_type(contact_method_updated_at.subject_id, (null::"better_supabase"."party_channels")."id")
 $$;
 revoke execute on function "better_supabase"."contact_method_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."contact_method_updated_at"(text) to service_role;
@@ -10428,7 +10428,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."party_locations" x where x."id"::text = party_location_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."party_locations" x where x."id" = better_supabase.try_column_type(party_location_updated_at.subject_id, (null::"better_supabase"."party_locations")."id")
 $$;
 revoke execute on function "better_supabase"."party_location_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_location_updated_at"(text) to service_role;
@@ -10482,7 +10482,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."party_bank_accounts" x where x."id"::text = party_bank_account_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."party_bank_accounts" x where x."id" = better_supabase.try_column_type(party_bank_account_updated_at.subject_id, (null::"better_supabase"."party_bank_accounts")."id")
 $$;
 revoke execute on function "better_supabase"."party_bank_account_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_bank_account_updated_at"(text) to service_role;
@@ -11070,7 +11070,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@3 managed
--- @bsb-hash sha256:5e6af941bf5f495288f324dd4de7ce93ff94cdffe1064ea7bbd452aa9b53f00b
+-- @bsb-hash sha256:ba771a7d057a88b9544a1102b6f30dd81b2e80b280689124629c2e5ff5dbc0f1
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11334,10 +11334,10 @@ begin
   if upsert_company.attrs ? 'lifecycle' and not (upsert_company.attrs ->> 'lifecycle' = any ('{lead,prospect,customer,churned}'::text[])) then
     raise exception 'unknown lifecycle stage' using errcode = '22023', hint = 'PARTY_LIFECYCLE_INVALID';
   end if;
-  if upsert_company.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id"::text = upsert_company.attrs ->> 'customerTermsId' and pt."tenant_id" = upsert_company.tenant) then
+  if upsert_company.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_company.attrs ->> 'customerTermsId', (null::"better_supabase"."payment_terms")."id") and pt."tenant_id" = upsert_company.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
-  if upsert_company.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id"::text = upsert_company.attrs ->> 'supplierTermsId' and pt."tenant_id" = upsert_company.tenant) then
+  if upsert_company.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_company.attrs ->> 'supplierTermsId', (null::"better_supabase"."payment_terms")."id") and pt."tenant_id" = upsert_company.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
   if upsert_company.attrs ->> 'creditBlock' is not null and lower(trim(upsert_company.attrs ->> 'creditBlock')) not in ('none', 'soft', 'hard') then
@@ -11456,10 +11456,10 @@ begin
   if v_created and lower(trim(upsert_person.attrs ->> 'mode')) = 'tenant' and nullif(upsert_person.attrs ->> 'userId', '') is null then
     raise exception 'a tenant person needs a userId' using errcode = '22023', hint = 'PARTY_MODE_INVALID';
   end if;
-  if upsert_person.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id"::text = upsert_person.attrs ->> 'customerTermsId' and pt."tenant_id" = upsert_person.tenant) then
+  if upsert_person.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_person.attrs ->> 'customerTermsId', (null::"better_supabase"."payment_terms")."id") and pt."tenant_id" = upsert_person.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
-  if upsert_person.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id"::text = upsert_person.attrs ->> 'supplierTermsId' and pt."tenant_id" = upsert_person.tenant) then
+  if upsert_person.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_person.attrs ->> 'supplierTermsId', (null::"better_supabase"."payment_terms")."id") and pt."tenant_id" = upsert_person.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
   if upsert_person.attrs ->> 'creditBlock' is not null and lower(trim(upsert_person.attrs ->> 'creditBlock')) not in ('none', 'soft', 'hard') then
@@ -12766,7 +12766,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."payment_terms" x where x."id"::text = payment_term_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."payment_terms" x where x."id" = better_supabase.try_column_type(payment_term_updated_at.subject_id, (null::"better_supabase"."payment_terms")."id")
 $$;
 revoke execute on function "better_supabase"."payment_term_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."payment_term_updated_at"(text) to service_role;
@@ -12799,7 +12799,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."document_delivery_preferences" x where x."id"::text = document_delivery_preference_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."document_delivery_preferences" x where x."id" = better_supabase.try_column_type(document_delivery_preference_updated_at.subject_id, (null::"better_supabase"."document_delivery_preferences")."id")
 $$;
 revoke execute on function "better_supabase"."document_delivery_preference_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."document_delivery_preference_updated_at"(text) to service_role;
@@ -13268,8 +13268,8 @@ security definer
 set search_path = ''
 as $$
   select coalesce(
-    (select x."updated_at" from "better_supabase"."companies" x where x."id"::text = party_updated_at.subject_id),
-    (select x."updated_at" from "better_supabase"."people" x where x."id"::text = party_updated_at.subject_id))
+    (select x."updated_at" from "better_supabase"."companies" x where x."id" = better_supabase.try_column_type(party_updated_at.subject_id, (null::"better_supabase"."companies")."id")),
+    (select x."updated_at" from "better_supabase"."people" x where x."id" = better_supabase.try_column_type(party_updated_at.subject_id, (null::"better_supabase"."people")."id")))
 $$;
 revoke execute on function "better_supabase"."party_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_updated_at"(text) to service_role;
@@ -13322,8 +13322,8 @@ security definer
 set search_path = ''
 as $$
   select x."created_at" from "better_supabase"."company_people" x
-  where x."company_id"::text = split_part(party_contact_updated_at.subject_id, ':', 1)
-    and x."person_id"::text = split_part(party_contact_updated_at.subject_id, ':', 2)
+  where x."company_id" = better_supabase.try_column_type(split_part(party_contact_updated_at.subject_id, ':', 1), (null::"better_supabase"."company_people")."company_id")
+    and x."person_id" = better_supabase.try_column_type(split_part(party_contact_updated_at.subject_id, ':', 2), (null::"better_supabase"."company_people")."person_id")
 $$;
 revoke execute on function "better_supabase"."party_contact_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_contact_updated_at"(text) to service_role;
@@ -13381,7 +13381,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."party_channels" x where x."id"::text = contact_method_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."party_channels" x where x."id" = better_supabase.try_column_type(contact_method_updated_at.subject_id, (null::"better_supabase"."party_channels")."id")
 $$;
 revoke execute on function "better_supabase"."contact_method_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."contact_method_updated_at"(text) to service_role;
@@ -13435,7 +13435,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."party_locations" x where x."id"::text = party_location_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."party_locations" x where x."id" = better_supabase.try_column_type(party_location_updated_at.subject_id, (null::"better_supabase"."party_locations")."id")
 $$;
 revoke execute on function "better_supabase"."party_location_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_location_updated_at"(text) to service_role;
@@ -13489,7 +13489,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."party_bank_accounts" x where x."id"::text = party_bank_account_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."party_bank_accounts" x where x."id" = better_supabase.try_column_type(party_bank_account_updated_at.subject_id, (null::"better_supabase"."party_bank_accounts")."id")
 $$;
 revoke execute on function "better_supabase"."party_bank_account_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_bank_account_updated_at"(text) to service_role;
@@ -13673,7 +13673,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@3 managed
--- @bsb-hash sha256:2bf6ae1b08bcbf7d0522ec2fc1b5a8b9420186a77c7b0e196a49dcc3b33764d9
+-- @bsb-hash sha256:78a1bc3c70856c298e37b9c21a998388a26571ca951bb0eaea2655e4afef772d
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13959,10 +13959,10 @@ begin
   if upsert_company.attrs ? 'lifecycle' and not (upsert_company.attrs ->> 'lifecycle' = any ('{lead,prospect,customer,churned}'::text[])) then
     raise exception 'unknown lifecycle stage' using errcode = '22023', hint = 'PARTY_LIFECYCLE_INVALID';
   end if;
-  if upsert_company.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id"::text = upsert_company.attrs ->> 'customerTermsId' and pt."org_id" = upsert_company.tenant) then
+  if upsert_company.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_company.attrs ->> 'customerTermsId', (null::"better_supabase"."payment_terms")."id") and pt."org_id" = upsert_company.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
-  if upsert_company.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id"::text = upsert_company.attrs ->> 'supplierTermsId' and pt."org_id" = upsert_company.tenant) then
+  if upsert_company.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_company.attrs ->> 'supplierTermsId', (null::"better_supabase"."payment_terms")."id") and pt."org_id" = upsert_company.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
   if upsert_company.attrs ->> 'creditBlock' is not null and lower(trim(upsert_company.attrs ->> 'creditBlock')) not in ('none', 'soft', 'hard') then
@@ -14081,10 +14081,10 @@ begin
   if v_created and lower(trim(upsert_person.attrs ->> 'mode')) = 'tenant' and nullif(upsert_person.attrs ->> 'userId', '') is null then
     raise exception 'a tenant person needs a userId' using errcode = '22023', hint = 'PARTY_MODE_INVALID';
   end if;
-  if upsert_person.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id"::text = upsert_person.attrs ->> 'customerTermsId' and pt."org_id" = upsert_person.tenant) then
+  if upsert_person.attrs ->> 'customerTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_person.attrs ->> 'customerTermsId', (null::"better_supabase"."payment_terms")."id") and pt."org_id" = upsert_person.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
-  if upsert_person.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id"::text = upsert_person.attrs ->> 'supplierTermsId' and pt."org_id" = upsert_person.tenant) then
+  if upsert_person.attrs ->> 'supplierTermsId' is not null and not exists (select 1 from "better_supabase"."payment_terms" pt where pt."id" = better_supabase.try_column_type(upsert_person.attrs ->> 'supplierTermsId', (null::"better_supabase"."payment_terms")."id") and pt."org_id" = upsert_person.tenant) then
     raise exception 'a terms id names a payment terms row of this organization; a credit limit is minor units with a currency; a credit block is none, soft or hard; a language is a tag such as nl or pt-BR' using errcode = '22023', hint = 'PARTY_TERMS_INVALID';
   end if;
   if upsert_person.attrs ->> 'creditBlock' is not null and lower(trim(upsert_person.attrs ->> 'creditBlock')) not in ('none', 'soft', 'hard') then
@@ -15391,7 +15391,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."payment_terms" x where x."id"::text = payment_term_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."payment_terms" x where x."id" = better_supabase.try_column_type(payment_term_updated_at.subject_id, (null::"better_supabase"."payment_terms")."id")
 $$;
 revoke execute on function "better_supabase"."payment_term_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."payment_term_updated_at"(text) to service_role;
@@ -15424,7 +15424,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."document_delivery_preferences" x where x."id"::text = document_delivery_preference_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."document_delivery_preferences" x where x."id" = better_supabase.try_column_type(document_delivery_preference_updated_at.subject_id, (null::"better_supabase"."document_delivery_preferences")."id")
 $$;
 revoke execute on function "better_supabase"."document_delivery_preference_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."document_delivery_preference_updated_at"(text) to service_role;
@@ -15893,8 +15893,8 @@ security definer
 set search_path = ''
 as $$
   select coalesce(
-    (select x."updated_at" from "better_supabase"."companies" x where x."id"::text = party_updated_at.subject_id),
-    (select x."updated_at" from "better_supabase"."people" x where x."id"::text = party_updated_at.subject_id))
+    (select x."updated_at" from "better_supabase"."companies" x where x."id" = better_supabase.try_column_type(party_updated_at.subject_id, (null::"better_supabase"."companies")."id")),
+    (select x."updated_at" from "better_supabase"."people" x where x."id" = better_supabase.try_column_type(party_updated_at.subject_id, (null::"better_supabase"."people")."id")))
 $$;
 revoke execute on function "better_supabase"."party_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_updated_at"(text) to service_role;
@@ -15947,8 +15947,8 @@ security definer
 set search_path = ''
 as $$
   select x."created_at" from "better_supabase"."company_people" x
-  where x."company_id"::text = split_part(party_contact_updated_at.subject_id, ':', 1)
-    and x."person_id"::text = split_part(party_contact_updated_at.subject_id, ':', 2)
+  where x."company_id" = better_supabase.try_column_type(split_part(party_contact_updated_at.subject_id, ':', 1), (null::"better_supabase"."company_people")."company_id")
+    and x."person_id" = better_supabase.try_column_type(split_part(party_contact_updated_at.subject_id, ':', 2), (null::"better_supabase"."company_people")."person_id")
 $$;
 revoke execute on function "better_supabase"."party_contact_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_contact_updated_at"(text) to service_role;
@@ -16006,7 +16006,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."party_channels" x where x."id"::text = contact_method_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."party_channels" x where x."id" = better_supabase.try_column_type(contact_method_updated_at.subject_id, (null::"better_supabase"."party_channels")."id")
 $$;
 revoke execute on function "better_supabase"."contact_method_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."contact_method_updated_at"(text) to service_role;
@@ -16060,7 +16060,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."party_locations" x where x."id"::text = party_location_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."party_locations" x where x."id" = better_supabase.try_column_type(party_location_updated_at.subject_id, (null::"better_supabase"."party_locations")."id")
 $$;
 revoke execute on function "better_supabase"."party_location_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_location_updated_at"(text) to service_role;
@@ -16114,7 +16114,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select x."updated_at" from "better_supabase"."party_bank_accounts" x where x."id"::text = party_bank_account_updated_at.subject_id
+  select x."updated_at" from "better_supabase"."party_bank_accounts" x where x."id" = better_supabase.try_column_type(party_bank_account_updated_at.subject_id, (null::"better_supabase"."party_bank_accounts")."id")
 $$;
 revoke execute on function "better_supabase"."party_bank_account_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_bank_account_updated_at"(text) to service_role;

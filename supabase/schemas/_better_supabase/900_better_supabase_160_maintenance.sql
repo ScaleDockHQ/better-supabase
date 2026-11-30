@@ -1,6 +1,6 @@
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
--- @bsb-hash sha256:a1cf0af53d2bb501e7dd930bd02aa37cb725f44c17c6c038ac32f7f50f723f3c
+-- @bsb-hash sha256:f98dc55e8b99e6880f8fc34e7ea616f177af86dbc812e32d79be6289fe9a4a64
 -- Preventive maintenance plans that fall due by time, by a meter or by an RRULE, meter readings, calibration records, and the dispatch work orders the plans open with their spare parts. Technicians and calibrations can require qualifications.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -110,6 +110,7 @@ create table "better_supabase"."maintenance_plan_parts" (
   foreign key ("tenant_id", "plan_id") references "better_supabase"."maintenance_plans" ("tenant_id", "id") on delete cascade
 );
 create index "maintenance_plan_parts_plan_idx" on "better_supabase"."maintenance_plan_parts" ("tenant_id", "plan_id");
+create index "maintenance_plan_parts_plan_lookup_idx" on "better_supabase"."maintenance_plan_parts" ("plan_id");
 alter table "better_supabase"."maintenance_plan_parts" enable row level security;
 revoke all on "better_supabase"."maintenance_plan_parts" from public, anon, authenticated;
 grant select on "better_supabase"."maintenance_plan_parts" to authenticated;

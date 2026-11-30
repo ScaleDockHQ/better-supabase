@@ -9,8 +9,9 @@ import {
   fail,
   lockTable,
   MONTHLY_PARTITIONS,
-  PARTITION_VARIABLES,
+  notDistinct,
   pageSize,
+  PARTITION_VARIABLES,
   raise,
   registerPartitions,
   schemaPreamble,
@@ -199,7 +200,9 @@ for each row execute function ${fn}();`;
 
 function tables(ctx: BlockSqlContext, n: Names): string {
   if (!ctx.owns("events")) {
-    return `${adoptXid(n)}${stampXid(ctx, n)}${consumersTable(n)}`;
+    // outbox_ack, outbox_fail and outbox_history find an event by position.
+    return `${adoptXid(n)}
+create index if not exists outbox_events_position_idx on ${n.t} (${n.e("position")});${stampXid(ctx, n)}${consumersTable(n)}`;
   }
 
   const samePosition = n.e("position") === n.e("id");
@@ -331,7 +334,7 @@ function emit(ctx: BlockSqlContext, n: Names): string {
   }
 
   const sameTenant = n.has("tenant")
-    ? ` and e.${n.e("tenant")} is not distinct from tenant::${ctx.idType}`
+    ? ` and ${notDistinct(`e.${n.e("tenant")}`, `tenant::${ctx.idType}`)}`
     : "";
 
   // A partitioned table has no unique key index, so the same key waits here.

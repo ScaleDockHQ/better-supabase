@@ -422,7 +422,7 @@ as $$
       ? `case when ${previewPath("drive_object_allowed.path")} then
     drive_object_allowed.action = 'select'
       and split_part(drive_object_allowed.path, '/', 3) ~ ${UUID_TEXT}
-      and ${canRead("split_part(drive_object_allowed.path, '/', 3)::uuid")}${documentGate(kit, "split_part(drive_object_allowed.path, '/', 3)::uuid", `(select pn.${n("attachment")} from ${T} pn where pn.${n("id")}::text = split_part(drive_object_allowed.path, '/', 3))`)}
+      and ${canRead("split_part(drive_object_allowed.path, '/', 3)::uuid")}${documentGate(kit, "split_part(drive_object_allowed.path, '/', 3)::uuid", `(select pn.${n("attachment")} from ${T} pn where pn.${n("id")} = better_supabase.try_column_type(split_part(drive_object_allowed.path, '/', 3), (null::${T}).${n("id")}))`)}
   else `
       : ""
   }coalesce((
@@ -694,7 +694,7 @@ begin
         (select count(*) from ${trash.table("items")} c where c.${ti("batch")} = i.${ti("batch")})::integer as n,
         ${json("x")} as node
       from ${trash.table("items")} i
-      join ${T} x on x.${n("id")}::text = i.${ti("subjectId")}
+      join ${T} x on x.${n("id")} = better_supabase.try_column_type(i.${ti("subjectId")}, (null::${T}).${n("id")})
       where i.${ti("tenant")} = drive_bin.tenant and i.${ti("subjectType")} = ${typeLit} and i.${ti("depth")} = 0
         and (
           drive_bin.before is null
@@ -797,7 +797,7 @@ as $$
     select ${withRole("x")} || jsonb_build_object('starredAt', s.${st("starredAt")}, 'openedAt', s.${st("lastOpenedAt")}) as node,
       case when drive_marked.recent then s.${st("lastOpenedAt")} else s.${st("starredAt")} end as marked_at
     from ${state.table("state")} s
-    join ${T} x on x.${n("id")}::text = s.${st("subjectId")}
+    join ${T} x on x.${n("id")} = better_supabase.try_column_type(s.${st("subjectId")}, (null::${T}).${n("id")})
     where s.${st("subjectType")} = ${typeLit} and s.${st("user")} = auth.uid()
       and x.${n("tenant")} = drive_marked.tenant${live("x")}
       and case when drive_marked.recent then s.${st("lastOpenedAt")} else s.${st("starredAt")} end is not null

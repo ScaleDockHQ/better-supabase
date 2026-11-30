@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:c7dfbf8e21ab4e2223d3e6b0b2c72977996d0de070f1b98c3de9c2023b40f20e
+-- @bsb-hash sha256:75c2e989274445de6a06e60eeb8c31ca2c28bc64c2896549e5487f0b89beb26d
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -24,6 +24,7 @@ create table "better_supabase"."acknowledgement_assignments" (
   unique ("tenant_id", "subject_type", "subject_id", "principal_type", "principal_id")
 );
 create index "acknowledgement_assignments_principal_idx" on "better_supabase"."acknowledgement_assignments" ("tenant_id", "principal_type", "principal_id");
+create index "acknowledgement_assignments_subject_idx" on "better_supabase"."acknowledgement_assignments" ("subject_type", "subject_id");
 alter table "better_supabase"."acknowledgement_assignments" enable row level security;
 revoke all on "better_supabase"."acknowledgement_assignments" from public, anon, authenticated;
 grant select on "better_supabase"."acknowledgement_assignments" to authenticated;
@@ -617,7 +618,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:c49f008f6f0422a682947dd8e618775d11a3cda12cd6959126718c4ebfcb7867
+-- @bsb-hash sha256:cb5619ca682776b002f7a312f8d03450e460941a66149282e73798234351be33
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -640,6 +641,7 @@ create table "better_supabase"."acknowledgement_assignments" (
   unique ("tenant_id", "subject_type", "subject_id", "principal_type", "principal_id")
 );
 create index "acknowledgement_assignments_principal_idx" on "better_supabase"."acknowledgement_assignments" ("tenant_id", "principal_type", "principal_id");
+create index "acknowledgement_assignments_subject_idx" on "better_supabase"."acknowledgement_assignments" ("subject_type", "subject_id");
 alter table "better_supabase"."acknowledgement_assignments" enable row level security;
 revoke all on "better_supabase"."acknowledgement_assignments" from public, anon, authenticated;
 grant select on "better_supabase"."acknowledgement_assignments" to authenticated;
@@ -1332,7 +1334,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:ae1366d91a2af7abf7032b2df8600445040ebfd6a837d96680764f3600d4a8b9
+-- @bsb-hash sha256:2c233aa5d03f0bae9cb107f102e4f70aa579d5707183a4cc058317c020b5d996
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1360,6 +1362,7 @@ create table "app_private"."acknowledgement_assignments" (
   unique ("tenant_id", "subject_type", "subject_id", "principal_type", "principal_id")
 );
 create index "acknowledgement_assignments_principal_idx" on "app_private"."acknowledgement_assignments" ("tenant_id", "principal_type", "principal_id");
+create index "acknowledgement_assignments_subject_idx" on "app_private"."acknowledgement_assignments" ("subject_type", "subject_id");
 alter table "app_private"."acknowledgement_assignments" enable row level security;
 revoke all on "app_private"."acknowledgement_assignments" from public, anon, authenticated;
 grant select on "app_private"."acknowledgement_assignments" to authenticated;
@@ -1953,7 +1956,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:c6ee6a81c76e771993227bc0a003b36840d11c0b7f64d4a1a7dbc69a6835e11e
+-- @bsb-hash sha256:52085479112a0ed5e5bd01ceadcb6c819b42d4e7764111b0da29be86a7bbe29e
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1976,6 +1979,7 @@ create table "better_supabase"."acknowledgement_assignments" (
   unique ("tenant_id", "subject_type", "subject_id", "principal_type", "principal_id")
 );
 create index "acknowledgement_assignments_principal_idx" on "better_supabase"."acknowledgement_assignments" ("tenant_id", "principal_type", "principal_id");
+create index "acknowledgement_assignments_subject_idx" on "better_supabase"."acknowledgement_assignments" ("subject_type", "subject_id");
 alter table "better_supabase"."acknowledgement_assignments" enable row level security;
 revoke all on "better_supabase"."acknowledgement_assignments" from public, anon, authenticated;
 grant select on "better_supabase"."acknowledgement_assignments" to authenticated;
@@ -2649,7 +2653,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:02a78c1c13fe870e9b09d6e0cddea02db88c4f17c96c404170af677895587bc3
+-- @bsb-hash sha256:32241be749d0befc37d103401fbe1204048dc1de06612e3eefb4cfcdf4ec6a5a
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2671,6 +2675,7 @@ alter table "better_supabase"."acknowledgement_assignments" add column if not ex
 alter table "better_supabase"."acknowledgement_assignments" add column if not exists "created_at" timestamptz not null default now();
 create unique index if not exists "bsb_acknowledgement_assignments_principal_key" on "better_supabase"."acknowledgement_assignments" ("tenant_id", "subject_type", "subject_id", "principal_type", "principal_id");
 create index if not exists "acknowledgement_assignments_principal_idx" on "better_supabase"."acknowledgement_assignments" ("tenant_id", "principal_type", "principal_id");
+create index if not exists "acknowledgement_assignments_subject_idx" on "better_supabase"."acknowledgement_assignments" ("subject_type", "subject_id");
 alter table "better_supabase"."acknowledgement_assignments" enable row level security;
 grant select on "better_supabase"."acknowledgement_assignments" to authenticated;
 grant all on "better_supabase"."acknowledgement_assignments" to service_role;
@@ -3259,7 +3264,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:7530ca04493786da3dd0411981889d2111a833eaae4645289e4baa9cbc9daaa7
+-- @bsb-hash sha256:b953b142e5cd5a2e488e81b607091bfea9f5813adb663ac0a04e6407760cbb1b
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3282,6 +3287,7 @@ create table "better_supabase"."acknowledgement_assignments" (
   unique ("org_id", "subject_type", "subject_id", "principal_type", "principal_id")
 );
 create index "acknowledgement_assignments_principal_idx" on "better_supabase"."acknowledgement_assignments" ("org_id", "principal_type", "principal_id");
+create index "acknowledgement_assignments_subject_idx" on "better_supabase"."acknowledgement_assignments" ("subject_type", "subject_id");
 alter table "better_supabase"."acknowledgement_assignments" enable row level security;
 revoke all on "better_supabase"."acknowledgement_assignments" from public, anon, authenticated;
 grant select on "better_supabase"."acknowledgement_assignments" to authenticated;

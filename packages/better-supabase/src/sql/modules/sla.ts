@@ -756,7 +756,7 @@ begin
     ${fail("SLA_FORBIDDEN", "not allowed to start clocks on this record")}
   end if;
   select * into v_policy from ${t("policies")} x
-  where x.${p("tenant")}::text = v_tenant and x.${p("subjectType")} = start_sla_clocks.subject_type${policyHas("archivedAt") ? ` and x.${p("archivedAt")} is null` : ""}
+  where x.${p("tenant")} = better_supabase.try_column_type(v_tenant, (null::${t("policies")}).${p("tenant")}) and x.${p("subjectType")} = start_sla_clocks.subject_type${policyHas("archivedAt") ? ` and x.${p("archivedAt")} is null` : ""}
     and (x.${p("priority")} = start_sla_clocks.priority or x.${p("priority")} is null)
   order by x.${p("priority")} nulls last
   limit 1;

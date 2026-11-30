@@ -28,7 +28,7 @@ export function donationAccountingSources(
       jsonb_build_object('role', 'revenue', 'credit', v.${d("amount")}::text, 'partyId', v.${d("donorId")}))
   )
   from ${donations} v
-  where v.${d("id")}::text = source_id and v.${d("status")} = 'posted' and v.${d("amount")} <> 0`,
+  where v.${d("id")} = better_supabase.try_column_type(source_id, (null::${donations}).${d("id")}) and v.${d("status")} = 'posted' and v.${d("amount")} <> 0`,
     },
   ];
 }

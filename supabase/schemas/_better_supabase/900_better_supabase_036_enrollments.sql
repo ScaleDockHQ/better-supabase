@@ -1,6 +1,6 @@
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
--- @bsb-hash sha256:eca6c77cbd065b6c10233904d1535691e8bb6ed27d07956924136bb5549ee721
+-- @bsb-hash sha256:5b9253e026dab78d163637a12d58da8c0ce19cc34d76ac19d8284197dcb8d501
 -- Programs of steps per organization, and enrollments of a party, a member or any subject in them with step progress and completion. Onboarding checklists run on it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -141,7 +141,7 @@ declare
   v_was text;
 begin
   select * into v_row from "better_supabase"."enrollments" x
-  where x."tenant_id" is not distinct from enrollment_ensure.tenant and x."program" = enrollment_ensure.program
+  where (x."tenant_id" = enrollment_ensure.tenant or (x."tenant_id" is null and enrollment_ensure.tenant is null)) and x."program" = enrollment_ensure.program
     and x."subject_type" = enrollment_ensure.subject_type and x."subject_id" = enrollment_ensure.subject_id
   for update;
   if v_row."id" is null then
@@ -151,7 +151,7 @@ begin
     returning * into v_row;
     if v_row."id" is null then
       select * into v_row from "better_supabase"."enrollments" x
-      where x."tenant_id" is not distinct from enrollment_ensure.tenant and x."program" = enrollment_ensure.program
+      where (x."tenant_id" = enrollment_ensure.tenant or (x."tenant_id" is null and enrollment_ensure.tenant is null)) and x."program" = enrollment_ensure.program
         and x."subject_type" = enrollment_ensure.subject_type and x."subject_id" = enrollment_ensure.subject_id;
       return v_row."id";
     end if;

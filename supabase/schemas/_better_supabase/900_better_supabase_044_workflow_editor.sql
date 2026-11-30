@@ -1,6 +1,6 @@
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
--- @bsb-hash sha256:4d7270943365f382b868624224d5950c899075e1ab170f86b0352770bae24b8b
+-- @bsb-hash sha256:a290f3bcb2004c1e7299f69b17d4aacacd9d3ccf413591c417a560314739b8f0
 -- Workflow definitions a tenant edits as an engine-neutral node graph, with draft, published and archived versions, triggers (webhook tokens stored hashed), credential references a CredentialProvider resolves, a synced step library, per-node run status pinged on the run's topic, and failed and slow alerts written as workflow_alert.triggered outbox events.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -438,7 +438,7 @@ begin
     raise exception 'You may not edit workflows here' using errcode = '42501', hint = 'WORKFLOW_FORBIDDEN';
   end if;
   select * into v_row from "better_supabase"."workflow_definitions" x
-  where x."tenant_id" is not distinct from tenant and x."slug" = slug
+  where (x."tenant_id" = tenant or (x."tenant_id" is null and tenant is null)) and x."slug" = slug
   for update;
   if found then
     if scope is not null and scope <> v_row."scope" then
@@ -1413,7 +1413,7 @@ begin
   end if;
   if coalesce(is_default, false) then
     update "better_supabase"."workflow_definitions" x set "is_default" = false
-    where x."tenant_id" is not distinct from v_row."tenant_id"
+    where (x."tenant_id" = v_row."tenant_id" or (x."tenant_id" is null and v_row."tenant_id" is null))
       and x."id" <> v_row."id"
       and x."is_default"
       and x."subject_types" && v_row."subject_types";
@@ -2356,7 +2356,7 @@ declare
   v_ended boolean := status in ('completed', 'failed', 'skipped');
 begin
   select x."id" into v_run from "better_supabase"."workflow_runs" x
-  where x."id"::text = run or x."external_id" = run
+  where x."id" = better_supabase.try_column_type(run, (null::"better_supabase"."workflow_runs")."id") or x."external_id" = run
   order by x."id"::text = run desc
   limit 1;
   if not found then

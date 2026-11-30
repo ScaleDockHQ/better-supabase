@@ -1,6 +1,6 @@
 -- better-supabase module: workflows
 -- @bsb-block workflows@4 managed
--- @bsb-hash sha256:ba2a29f58154467c7a3f71a95dc8a118c4287ea1cc126ddb58afb390a7a61a89
+-- @bsb-hash sha256:375d4728ccf4cd8d3e6a4958aab357f2d95528c1aa26f71d2e0098a0ec7c5bed
 -- Engine-neutral workflow runs that members read through RLS, with a Realtime ping per status change and workflow_run.completed, .failed and .cancelled outbox events, an idempotency key per run and a dispatch claim for starting one once; cron schedules with idempotent fires, counting semaphores, admission control for starts (concurrency, debounce, singleton) and a retention purge.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -203,7 +203,7 @@ begin
   if idempotency_key is not null then
     perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('workflow_run_key'), pg_catalog.hashtext(coalesce(tenant::text, '') || ':' || idempotency_key));
     select x."id" into v_id from "better_supabase"."workflow_runs" x
-    where x."tenant_id" is not distinct from tenant
+    where (x."tenant_id" = tenant or (x."tenant_id" is null and tenant is null))
       and x."idempotency_key" = idempotency_key
       and not (x."engine" = engine and x."external_id" = external_id);
     if found then

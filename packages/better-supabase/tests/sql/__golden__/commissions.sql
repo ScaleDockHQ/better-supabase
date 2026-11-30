@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:87744b7f0c287adf52e11fc403a8bd845e918183ead81846515a786c3b0e17df
+-- @bsb-hash sha256:4c7098205dae9f1c73e21b6f5437e1b3e812b60a6f23e05de9575c4a35405a2c
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -50,6 +50,7 @@ create table "better_supabase"."commission_assignments" (
   foreign key ("tenant_id", "plan_id") references "better_supabase"."commission_plans" ("tenant_id", "id") on delete cascade
 );
 create index "commission_assignments_plan_idx" on "better_supabase"."commission_assignments" ("tenant_id", "plan_id");
+create index "commission_assignments_plan_lookup_idx" on "better_supabase"."commission_assignments" ("plan_id");
 create index "commission_assignments_seller_idx" on "better_supabase"."commission_assignments" ("tenant_id", "seller_id", "starts_on" desc);
 alter table "better_supabase"."commission_assignments" enable row level security;
 revoke all on "better_supabase"."commission_assignments" from public, anon, authenticated;
@@ -111,6 +112,7 @@ create table "better_supabase"."commissions" (
 );
 create index "commissions_seller_idx" on "better_supabase"."commissions" ("tenant_id", "seller_id", "currency", "occurred_on");
 create index "commissions_statement_idx" on "better_supabase"."commissions" ("tenant_id", "statement_id");
+create index "commissions_statement_lookup_idx" on "better_supabase"."commissions" ("statement_id", "status") where "statement_id" is not null;
 create index "commissions_plan_idx" on "better_supabase"."commissions" ("tenant_id", "plan_id");
 alter table "better_supabase"."commissions" enable row level security;
 revoke all on "better_supabase"."commissions" from public, anon, authenticated;
@@ -1573,7 +1575,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:d0787550b5f7db9667950539870b33acebaa99ad081eddd8816a1ab535f63bb5
+-- @bsb-hash sha256:a73a00d9bd847a479e5bbbd219e7ee7665072e8710a36e4168224c561dc9b06a
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1622,6 +1624,7 @@ create table "better_supabase"."commission_assignments" (
   foreign key ("tenant_id", "plan_id") references "better_supabase"."commission_plans" ("tenant_id", "id") on delete cascade
 );
 create index "commission_assignments_plan_idx" on "better_supabase"."commission_assignments" ("tenant_id", "plan_id");
+create index "commission_assignments_plan_lookup_idx" on "better_supabase"."commission_assignments" ("plan_id");
 create index "commission_assignments_seller_idx" on "better_supabase"."commission_assignments" ("tenant_id", "seller_id", "starts_on" desc);
 alter table "better_supabase"."commission_assignments" enable row level security;
 revoke all on "better_supabase"."commission_assignments" from public, anon, authenticated;
@@ -1683,6 +1686,7 @@ create table "better_supabase"."commissions" (
 );
 create index "commissions_seller_idx" on "better_supabase"."commissions" ("tenant_id", "seller_id", "currency", "occurred_on");
 create index "commissions_statement_idx" on "better_supabase"."commissions" ("tenant_id", "statement_id");
+create index "commissions_statement_lookup_idx" on "better_supabase"."commissions" ("statement_id", "status") where "statement_id" is not null;
 create index "commissions_plan_idx" on "better_supabase"."commissions" ("tenant_id", "plan_id");
 alter table "better_supabase"."commissions" enable row level security;
 revoke all on "better_supabase"."commissions" from public, anon, authenticated;
@@ -3207,7 +3211,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:ffafbae29dcae015577eff7b05b4d68ea28229a02c6f0d9fdd53a597942df529
+-- @bsb-hash sha256:9fe35b518678e535a15b0e550707935e83e97fa68c4b6ab918bab858e1c9efe9
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3260,6 +3264,7 @@ create table "app_private"."commission_assignments" (
   foreign key ("tenant_id", "plan_id") references "app_private"."commission_plans" ("tenant_id", "id") on delete cascade
 );
 create index "commission_assignments_plan_idx" on "app_private"."commission_assignments" ("tenant_id", "plan_id");
+create index "commission_assignments_plan_lookup_idx" on "app_private"."commission_assignments" ("plan_id");
 create index "commission_assignments_seller_idx" on "app_private"."commission_assignments" ("tenant_id", "seller_id", "starts_on" desc);
 alter table "app_private"."commission_assignments" enable row level security;
 revoke all on "app_private"."commission_assignments" from public, anon, authenticated;
@@ -3321,6 +3326,7 @@ create table "app_private"."commissions" (
 );
 create index "commissions_seller_idx" on "app_private"."commissions" ("tenant_id", "seller_id", "currency", "occurred_on");
 create index "commissions_statement_idx" on "app_private"."commissions" ("tenant_id", "statement_id");
+create index "commissions_statement_lookup_idx" on "app_private"."commissions" ("statement_id", "status") where "statement_id" is not null;
 create index "commissions_plan_idx" on "app_private"."commissions" ("tenant_id", "plan_id");
 alter table "app_private"."commissions" enable row level security;
 revoke all on "app_private"."commissions" from public, anon, authenticated;
@@ -4783,7 +4789,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:8493eafa5bbe8c3f64cb72f1b6c85ead3df505a1bfa8216ef6767b1d0520996e
+-- @bsb-hash sha256:cb1840046bd16c1591f1318e0cc421d57b6f03eb0f24da998caa52521e026df9
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4832,6 +4838,7 @@ create table "better_supabase"."commission_assignments" (
   foreign key ("tenant_id", "plan_id") references "better_supabase"."commission_plans" ("tenant_id", "id") on delete cascade
 );
 create index "commission_assignments_plan_idx" on "better_supabase"."commission_assignments" ("tenant_id", "plan_id");
+create index "commission_assignments_plan_lookup_idx" on "better_supabase"."commission_assignments" ("plan_id");
 create index "commission_assignments_seller_idx" on "better_supabase"."commission_assignments" ("tenant_id", "seller_id", "starts_on" desc);
 alter table "better_supabase"."commission_assignments" enable row level security;
 revoke all on "better_supabase"."commission_assignments" from public, anon, authenticated;
@@ -4893,6 +4900,7 @@ create table "better_supabase"."commissions" (
 );
 create index "commissions_seller_idx" on "better_supabase"."commissions" ("tenant_id", "seller_id", "currency", "occurred_on");
 create index "commissions_statement_idx" on "better_supabase"."commissions" ("tenant_id", "statement_id");
+create index "commissions_statement_lookup_idx" on "better_supabase"."commissions" ("statement_id", "status") where "statement_id" is not null;
 create index "commissions_plan_idx" on "better_supabase"."commissions" ("tenant_id", "plan_id");
 alter table "better_supabase"."commissions" enable row level security;
 revoke all on "better_supabase"."commissions" from public, anon, authenticated;
@@ -6547,7 +6555,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:f20c556f0e031c4b4d92834f90029ad33c8a22826d72f660e91f3ce06640c823
+-- @bsb-hash sha256:cf547cbde25628f74db123b52e2d699cca1b36096ec05ab3165162d7682325e7
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6584,6 +6592,7 @@ alter table "better_supabase"."commission_assignments" add column if not exists 
 alter table "better_supabase"."commission_assignments" add column if not exists "ends_on" date;
 alter table "better_supabase"."commission_assignments" add column if not exists "created_at" timestamptz not null default now();
 create index if not exists "commission_assignments_plan_idx" on "better_supabase"."commission_assignments" ("tenant_id", "plan_id");
+create index if not exists "commission_assignments_plan_lookup_idx" on "better_supabase"."commission_assignments" ("plan_id");
 create index if not exists "commission_assignments_seller_idx" on "better_supabase"."commission_assignments" ("tenant_id", "seller_id", "starts_on" desc);
 alter table "better_supabase"."commission_assignments" enable row level security;
 grant select on "better_supabase"."commission_assignments" to authenticated;
@@ -6632,6 +6641,7 @@ alter table "better_supabase"."commissions" add column if not exists "reversed_a
 alter table "better_supabase"."commissions" add column if not exists "created_at" timestamptz not null default now();
 create index if not exists "commissions_seller_idx" on "better_supabase"."commissions" ("tenant_id", "seller_id", "currency", "occurred_on");
 create index if not exists "commissions_statement_idx" on "better_supabase"."commissions" ("tenant_id", "statement_id");
+create index if not exists "commissions_statement_lookup_idx" on "better_supabase"."commissions" ("statement_id", "status") where "statement_id" is not null;
 create index if not exists "commissions_plan_idx" on "better_supabase"."commissions" ("tenant_id", "plan_id");
 alter table "better_supabase"."commissions" enable row level security;
 grant select on "better_supabase"."commissions" to authenticated;
@@ -8093,7 +8103,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:194a9d7a7d61605bfee01b779b27ffe2d2d2ae3cb9b9452371eb7bddb1d54b8d
+-- @bsb-hash sha256:6b659bb31aa07bd0a639897ede432be28fc44f39258f0d634c5b394155642533
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8142,6 +8152,7 @@ create table "better_supabase"."commission_assignments" (
   foreign key ("org_id", "plan_id") references "better_supabase"."commission_plans" ("org_id", "id") on delete cascade
 );
 create index "commission_assignments_plan_idx" on "better_supabase"."commission_assignments" ("org_id", "plan_id");
+create index "commission_assignments_plan_lookup_idx" on "better_supabase"."commission_assignments" ("plan_id");
 create index "commission_assignments_seller_idx" on "better_supabase"."commission_assignments" ("org_id", "seller_id", "starts_on" desc);
 alter table "better_supabase"."commission_assignments" enable row level security;
 revoke all on "better_supabase"."commission_assignments" from public, anon, authenticated;
@@ -8203,6 +8214,7 @@ create table "better_supabase"."commissions" (
 );
 create index "commissions_seller_idx" on "better_supabase"."commissions" ("org_id", "seller_id", "currency", "occurred_on");
 create index "commissions_statement_idx" on "better_supabase"."commissions" ("org_id", "statement_id");
+create index "commissions_statement_lookup_idx" on "better_supabase"."commissions" ("statement_id", "status") where "statement_id" is not null;
 create index "commissions_plan_idx" on "better_supabase"."commissions" ("org_id", "plan_id");
 alter table "better_supabase"."commissions" enable row level security;
 revoke all on "better_supabase"."commissions" from public, anon, authenticated;

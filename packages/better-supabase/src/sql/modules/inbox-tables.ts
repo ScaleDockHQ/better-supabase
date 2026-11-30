@@ -329,7 +329,7 @@ begin
     select (case when write then ${q.can(`v.${cv("tenant")}`, "reply")} else ${q.can(`v.${cv("tenant")}`, "read")} end)
       or exists (select 1 from ${people.t} p where p.${people.c("id")} = v.${cv("contact")} and p.${people.c("user")} = (select auth.uid()))
     from ${q.t("conversations")} v
-    where v.${cv("id")}::text = inbox_conversation_allowed.conversation
+    where v.${cv("id")} = better_supabase.try_column_type(inbox_conversation_allowed.conversation, (null::${q.t("conversations")}).${cv("id")})
   ), false);
 end;
 $$;
@@ -554,7 +554,7 @@ as $$
 begin
   return exists (
     select 1 from ${at.table("attachments")} a
-    join ${q.core.t("messages")} m on a.${a("subjectType")} = ${q.core.message} and m.${ms("id")}::text = a.${a("subjectId")}
+    join ${q.core.t("messages")} m on a.${a("subjectType")} = ${q.core.message} and m.${ms("id")} = better_supabase.try_column_type(a.${a("subjectId")}, (null::${q.core.t("messages")}).${ms("id")})
     join ${q.t("details")} d on d.${dt("message")} = m.${ms("id")}
     where a.${a("bucket")} = inbox_file_allowed.bucket and a.${a("path")} = inbox_file_allowed.object_name
       and a.${a("status")} = 'clean'

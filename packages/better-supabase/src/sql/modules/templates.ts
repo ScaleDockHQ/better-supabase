@@ -11,6 +11,7 @@ import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   extraFieldsArg,
   fail,
+  notDistinct,
   schemaPreamble,
   SERVICE_CALLER,
   serviceGrant,
@@ -739,11 +740,11 @@ ${
   has("templates", "isDefault")
     ? `  if set_default_template.on_default then
     update ${t} x set ${ct("isDefault")} = false, ${ct("updatedAt")} = now()
-    where x.${ct("tenant")} is not distinct from v_row.${ct("tenant")}${
+    where ${notDistinct(`x.${ct("tenant")}`, `v_row.${ct("tenant")}`)}${
       brand === undefined
         ? ""
         : `
-      and x.${ct("brand")} is not distinct from v_row.${ct("brand")}`
+      and ${notDistinct(`x.${ct("brand")}`, `v_row.${ct("brand")}`)}`
     }
       and x.${ct("type")} = v_row.${ct("type")} and x.${ct("language")} = v_row.${ct("language")}
       and x.${ct("isDefault")} and x.${ct("id")} <> v_row.${ct("id")};

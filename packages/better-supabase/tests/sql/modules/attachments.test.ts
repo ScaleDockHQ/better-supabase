@@ -125,7 +125,7 @@ describe("attachments module", () => {
     );
     expect(sql).toContain(`coalesce("tenant_id"::text, '-')`);
     expect(sql).toContain(
-      `when 'note' then exists (select 1 from "public"."notes" s where s."id"::text = attachment_subject_readable.subject_id)`,
+      `when 'note' then exists (select 1 from "public"."notes" s where s."id" = better_supabase.try_column_type(attachment_subject_readable.subject_id, (null::"public"."notes")."id"))`,
     );
     expect(sql).toContain(
       `("tenant_id" is null or "better_supabase"."attachments"."tenant_id" in (select better_supabase.tenant_ids_with('attachments.upload')))`,

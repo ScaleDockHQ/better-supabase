@@ -334,6 +334,7 @@ export function moderationTables(ctx: BlockSqlContext): string {
 );
 create index if not exists ${name("items", "queue_idx")} on ${items} (${i("tenant")}, ${i("updatedAt")} desc) where ${i("status")} = 'pending' or ${i("openReports")} > 0;
 create index if not exists ${name("items", "status_idx")} on ${items} (${i("tenant")}, ${i("status")}, ${i("updatedAt")} desc);
+create index if not exists ${name("items", "subject_lookup_idx")} on ${items} (${i("subjectType")}, ${i("subjectId")}) where ${i("status")} <> 'visible';
 create index if not exists ${name("items", "author_idx")} on ${items} (${i("author")});${subjectKey}
 
 create table if not exists ${reports} (

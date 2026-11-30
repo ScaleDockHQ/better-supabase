@@ -1,6 +1,6 @@
 -- better-supabase module: sequences
 -- @bsb-block sequences@2 managed
--- @bsb-hash sha256:b9a9260ef01072dec5c44c79a9e23b2c5ed8af256fa25ce87d3ee19581e1acbe
+-- @bsb-hash sha256:90e204cd659f0658d217e061e2f912d93bb4e59edea7978348ffe081a2118301
 -- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -801,7 +801,7 @@ begin
   if enroll_in_sequence.subject_type = 'person' then
     select y."email", y."name" into v_email, v_label
     from "better_supabase"."people" y
-    where y."id"::text = enroll_in_sequence.subject_id and y."tenant_id" = v_sequence."tenant_id";
+    where y."id" = better_supabase.try_column_type(enroll_in_sequence.subject_id, (null::"better_supabase"."people")."id") and y."tenant_id" = v_sequence."tenant_id";
     if not found then
       raise exception 'no such person in this organization' using errcode = '22023', hint = 'SEQUENCE_INVALID';
     end if;

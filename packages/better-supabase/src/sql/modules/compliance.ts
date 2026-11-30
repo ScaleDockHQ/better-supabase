@@ -299,6 +299,7 @@ create table if not exists ${tasks} (
   foreign key (${t("tenant")}, ${t("control")}) references ${controls} (${k("tenant")}, ${k("id")}) on delete cascade
 );
 create index if not exists ${name("tasks", "parent_idx")} on ${tasks} (${t("tenant")}, ${t("control")});
+create index if not exists ${name("tasks", "parent_lookup_idx")} on ${tasks} (${t("control")});
 ${ctx.has("tasks", "assignee") ? `create index if not exists ${name("tasks", "assignee_idx")} on ${tasks} (${t("tenant")}, ${t("assignee")}, ${t("dueOn")}) where ${t("assignee")} is not null;\n` : ""}create index if not exists ${name("tasks", "due_idx")} on ${tasks} (${t("dueOn")}) where ${t("active")};
 ${lockTable(tasks, { read: true })}
 ${readPolicy("tasks", ctx.has("tasks", "assignee") ? `${t("assignee")} = (select auth.uid()) or ${ctx.scope.check(t("tenant"), read)}` : ctx.scope.check(t("tenant"), read))}
@@ -318,6 +319,7 @@ create table if not exists ${evidence} (
   foreign key (${e("tenant")}, ${e("control")}) references ${controls} (${k("tenant")}, ${k("id")}) on delete cascade
 );
 create index if not exists ${name("evidence", "parent_idx")} on ${evidence} (${e("tenant")}, ${e("control")}, ${e("collectedAt")} desc);
+create index if not exists ${name("evidence", "parent_lookup_idx")} on ${evidence} (${e("control")}, ${e("collectedAt")} desc);
 create index if not exists ${name("evidence", "request_idx")} on ${evidence} (${e("task")}) where ${e("task")} is not null;
 create index if not exists ${name("evidence", "attachment_idx")} on ${evidence} (${e("attachment")}) where ${e("attachment")} is not null;
 ${lockTable(evidence, { read: true })}

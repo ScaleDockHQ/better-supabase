@@ -573,7 +573,7 @@ function enrolling(ctx: BlockSqlContext): string {
       : `if enroll_in_sequence.subject_type = ${sqlString(parties.naming.rename("person"))} then
     select y.${parties.col("people", "email")}, y.${parties.col("people", "name")} into v_email, v_label
     from ${parties.table("people")} y
-    where y.${parties.col("people", "id")}::text = enroll_in_sequence.subject_id and y.${parties.col("people", "tenant")} = v_sequence.${s("tenant")};
+    where y.${parties.col("people", "id")} = better_supabase.try_column_type(enroll_in_sequence.subject_id, (null::${parties.table("people")}).${parties.col("people", "id")}) and y.${parties.col("people", "tenant")} = v_sequence.${s("tenant")};
     if not found then
       ${q.invalid("no such person in this organization")}
     end if;

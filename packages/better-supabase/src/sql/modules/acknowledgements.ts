@@ -181,6 +181,7 @@ create table if not exists ${assignments} (
   unique (${principalKey})
 );${appKey("assignments", "principal", principalKey)}
 create index if not exists ${name("assignments", "principal_idx")} on ${assignments} (${g("tenant")}, ${g("principalType")}, ${g("principalId")});
+create index if not exists ${name("assignments", "subject_idx")} on ${assignments} (${g("subjectType")}, ${g("subjectId")});
 ${lockTable(assignments, { read: true })}
 ${readPolicy("assignments", ctx.scope.check(g("tenant"), read))}
 
