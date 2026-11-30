@@ -147,7 +147,7 @@ function endedTokens(): EndedTokens {
 }
 
 /**
- * Records that the session behind `token` ended, as `bsb.bootstrap()` learns
+ * Records that the session behind `token` ended, as `bsb.currentUser()` learns
  * from `session_active()`, so the proxy clears its cookies on the next request
  * this process serves. A token past its `exp` is not kept.
  */

@@ -233,7 +233,7 @@ describe("support sessions in Next.js", () => {
     await expect(bsb.context()).rejects.toMatchObject(expected);
     await expect(bsb.claims()).rejects.toMatchObject(expected);
     await expect(bsb.cached()).rejects.toMatchObject(expected);
-    await expect(bsb.bootstrap({ rpc: "home" })).rejects.toMatchObject(
+    await expect(bsb.currentUser({ rpc: "home" })).rejects.toMatchObject(
       expected,
     );
   });

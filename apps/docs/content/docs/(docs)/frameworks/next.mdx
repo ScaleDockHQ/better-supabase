@@ -220,7 +220,7 @@ The resolution also carries `sessionVerified: false` and `reason`
 own page.
 `verifySession: true` checks document loads without a redirect.
 `verifySession: "bootstrap"` skips the proxy's Auth call because each page's
-[`bsb.bootstrap()`](/docs/frameworks/next-cache-components#one-database-call-per-page)
+[`bsb.currentUser()`](/docs/frameworks/next-cache-components#one-database-call-per-page)
 checks `session_active()` in its one query instead. A session that check
 finds ended has its cookies cleared on its next request through the proxy.
 The proxy also copies its cookies into `x-middleware-set-cookie`, so the
@@ -981,7 +981,7 @@ Tags reach the cache scope that stores the entry. A `"use cache"` or `"use cache
 
 ### Payload RPC tables
 
-`bsb.bootstrap({ rpc })` tags its entry with the tables the `bootstrap_<rpc>` payload reads, so `bsb:<table>@<tenant>` invalidation reaches it. Declare them on the entry, as model keys:
+`bsb.currentUser({ rpc })` tags its entry with the tables the `bootstrap_<rpc>` payload reads, so `bsb:<table>@<tenant>` invalidation reaches it. Declare them on the entry, as model keys:
 
 ```ts
 blocks: {
@@ -995,7 +995,7 @@ blocks: {
 },
 ```
 
-Without `tables`, `gen` reads the function body (`pg_proc.prosrc`) and records the known tables it names after `from`, `join`, `update` or `into`. A table a function reaches through another function or a dynamic statement needs to be declared. `bsb.bootstrap({ rpc, tables })` adds more tables for one call.
+Without `tables`, `gen` reads the function body (`pg_proc.prosrc`) and records the known tables it names after `from`, `join`, `update` or `into`. A table a function reaches through another function or a dynamic statement needs to be declared. `bsb.currentUser({ rpc, tables })` adds more tables for one call.
 
 Turn invalidation off with `createNext(betterSupabase, { cacheTags: false })`. The
 invalidation is the `nextCache()` [cache adapter](/docs/extending/interfaces#cacheadapter);

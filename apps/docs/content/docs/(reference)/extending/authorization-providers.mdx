@@ -247,7 +247,7 @@ puts the result into a policy or a module function:
 | `portalParties`        | none                                                                       | a set of `(tenant, party_type, party_id)` the caller acts for as a guest                                                                                                 |
 | `subject`              | none                                                                       | `jsonb`: the signed-in user's authorizer subject (a function name, called with no arguments)                                                                             |
 | `subjectForTenant`     | `{tenant}`, `{scope}`                                                      | `jsonb`: that subject restricted to `{tenant}`; `null` for an unknown tenant. The caller is the user, so there is no `{user}`: `authz.subject_for(auth.uid(), {tenant})` |
-| `bootstrapPermissions` | `{tenant}`, `{scope}`                                                      | `jsonb` in the `BootstrapPermissionsWire` shape; a null `{tenant}` means every tenant the caller belongs to                                                              |
+| `bootstrapPermissions` | `{tenant}`, `{scope}`                                                      | `jsonb` in the `CurrentUserPermissionsWire` shape; a null `{tenant}` means every tenant the caller belongs to                                                            |
 | `approverFor`          | none                                                                       | `{kind}`, `{id}`, `{requester}`, `{tenant}`                                                                                                                              | a set of user ids that may decide the request `{id}` of `{kind}` (`'leave'`, `'expense'`, `'time-entry'`). `{requester}` is the requester's user id and `{tenant}` the request's tenant, so a provider can answer from the manager chain without looking the request up. Leave, expenses and time entries read it when the block sets no `decider`; a template that names none of the four placeholders is not read |
 | `managedUsers`         | `{tenant}` (optional)                                                      | the user ids the caller manages in `{tenant}`. Leave, expenses and time entries count them as the caller's reports when they read or list requests                       |
 | `canApprove`           | `{tool}`, `{tenant}`, `{scope}`                                            | ignored. Kept so an API 1 provider still loads; `isApprover` decides                                                                                                     |
@@ -857,7 +857,7 @@ blocks: {
 },
 ```
 
-`bsb.bootstrap` returns it as `subject`. `accessFor(source, { bootstrap })`
+`bsb.currentUser` returns it as `subject`. `accessFor(source, { bootstrap })`
 passes `{ userId, version, subject }` as `runtime.seed` (`AuthzSubjectSeed`) to
 every check. Use the seed only when `seed.userId` is the caller and
 `seed.version` equals the version you would read; otherwise load the subject as
@@ -875,7 +875,7 @@ tenant still gets `subject`.
 
 A provider that sets `functions.bootstrapPermissions` gets the caller's
 permissions returned by a sessions bootstrap wrapper, in the query that checks
-the session, as `Bootstrap.permissions`. The wrapper calls only your template
+the session, as `CurrentUser.permissions`. The wrapper calls only your template
 (`{tenant}` is the page's tenant, or `null` for every tenant the caller belongs
 to); it never names a provider function.
 
@@ -889,7 +889,7 @@ Each bootstrap entry picks when the wrapper computes them with `permissions`:
 
 The default keeps a shell bootstrap from computing a bitset for each of the
 caller's tenants on every cache miss, which grows with the number of
-memberships. Pass the tenant of the page (`bsb.bootstrap({ rpc, tenant })`) to
+memberships. Pass the tenant of the page (`bsb.currentUser({ rpc, tenant })`) to
 get its permissions, and set `permissions: "all"` only for a screen that shows
 every tenant's permissions at once.
 
@@ -923,8 +923,8 @@ The value is versioned (`apiVersion: 1`) and has two forms:
 In the compact form `keys` lists every key once and each tenant (and
 `platform`) is a bitset over that list in base64 or base64url: bit `i` is bit
 `i % 8` of byte `i / 8`, least significant first, and means `keys[i]` is held.
-Postgres writes it with `encode(bytes, 'base64')`. `compactBootstrapPermissions`
-and `expandBootstrapPermissions` from `better-supabase/server` convert between
+Postgres writes it with `encode(bytes, 'base64')`. `compactCurrentUserPermissions`
+and `expandCurrentUserPermissions` from `better-supabase/server` convert between
 the forms. With 150 tenants and 300 keys, the full form is 737,192 bytes and
 the compact form 21,314 (97 percent less).
 

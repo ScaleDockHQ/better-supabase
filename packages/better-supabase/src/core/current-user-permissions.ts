@@ -6,7 +6,7 @@ import { isRecord } from "./guards.ts";
  * lists of keys: `tenants` maps a tenant id to the keys the caller holds there,
  * `platform` the keys held platform-wide.
  */
-export interface BootstrapPermissionsFull {
+export interface CurrentUserPermissionsFull {
   readonly apiVersion: 1;
   readonly form?: "full";
   readonly tenants: Readonly<Record<string, readonly string[]>>;
@@ -20,7 +20,7 @@ export interface BootstrapPermissionsFull {
  * held. A key shared by many tenants costs one bit per tenant instead of its
  * name.
  */
-export interface BootstrapPermissionsCompact {
+export interface CurrentUserPermissionsCompact {
   readonly apiVersion: 1;
   readonly form: "compact";
   readonly keys: readonly string[];
@@ -29,12 +29,12 @@ export interface BootstrapPermissionsCompact {
 }
 
 /** Either form, as the database returns it. */
-export type BootstrapPermissionsWire =
-  | BootstrapPermissionsFull
-  | BootstrapPermissionsCompact;
+export type CurrentUserPermissionsWire =
+  | CurrentUserPermissionsFull
+  | CurrentUserPermissionsCompact;
 
 /** The permissions of the caller, expanded: what a page reads. */
-export interface BootstrapPermissions {
+export interface CurrentUserPermissions {
   readonly apiVersion: 1;
   readonly tenants: Readonly<Record<string, readonly string[]>>;
   readonly platform: readonly string[];
@@ -96,9 +96,9 @@ function bitsetKeys(
  * caller falls back to its authorizer instead of trusting a guess: the contract
  * fails closed.
  */
-export function expandBootstrapPermissions(
+export function expandCurrentUserPermissions(
   value: unknown,
-): BootstrapPermissions | undefined {
+): CurrentUserPermissions | undefined {
   if (
     !isRecord(value) ||
     value["apiVersion"] !== BOOTSTRAP_PERMISSIONS_API_VERSION ||
@@ -157,9 +157,9 @@ export function expandBootstrapPermissions(
  * The compact form of `permissions`, with the keys sorted. For providers and
  * tests; the database side writes the same bytes in SQL.
  */
-export function compactBootstrapPermissions(
-  permissions: Pick<BootstrapPermissions, "tenants" | "platform">,
-): BootstrapPermissionsCompact {
+export function compactCurrentUserPermissions(
+  permissions: Pick<CurrentUserPermissions, "tenants" | "platform">,
+): CurrentUserPermissionsCompact {
   const keys = [
     ...new Set([
       ...permissions.platform,

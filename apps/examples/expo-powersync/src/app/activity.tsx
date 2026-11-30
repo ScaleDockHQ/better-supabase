@@ -17,8 +17,11 @@ interface IslandCounts {
  */
 export const loader = bsb.loader(
   async (_ctx, _params, request) => {
-    const boot = await bsb.bootstrap<IslandCounts>(request, { rpc: "islands" });
-    const access = await bsb.getAccess(request, { bootstrap: boot });
+    const boot = await bsb.currentUser<IslandCounts>(request, {
+      rpc: "islands",
+    });
+
+    const access = await bsb.getAccess(request, { currentUser: boot });
 
     return {
       counts: boot.data,

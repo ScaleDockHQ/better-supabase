@@ -1,7 +1,7 @@
 # Expo and PowerSync example
 
 An Expo Router app over the fixture database. On the web, server loaders read
-through PostgREST (`bsb.loader`, `bsb.bootstrap`). On iOS and Android, screens
+through PostgREST (`bsb.loader`, `bsb.currentUser`). On iOS and Android, screens
 read the PowerSync database, and the sync service streams each user the rows
 of the organizations and teams they belong to.
 

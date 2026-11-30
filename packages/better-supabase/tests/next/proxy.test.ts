@@ -199,7 +199,7 @@ describe("proxy fast path", () => {
     expect(auth).toHaveBeenCalledOnce();
   });
 
-  it("leaves the ended-session check to bsb.bootstrap() with verifySession bootstrap", async () => {
+  it("leaves the ended-session check to bsb.currentUser() with verifySession bootstrap", async () => {
     auth.mockImplementation(async () => Response.json({ id: USER }));
 
     const { auth: state } = await run(page(await expiring(3600)), {
@@ -210,7 +210,7 @@ describe("proxy fast path", () => {
     expect(state).toMatchObject({ kind: "user", user: { id: USER } });
   });
 
-  it("clears the cookies of a session bsb.bootstrap() found ended", async () => {
+  it("clears the cookies of a session bsb.currentUser() found ended", async () => {
     const token = await signer.sign({ sub: USER, expiresIn: 3600 });
 
     const cookie = writeSession([], NAME, {

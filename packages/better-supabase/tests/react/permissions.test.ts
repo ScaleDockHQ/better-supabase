@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { compactBootstrapPermissions } from "../../src/core/bootstrap-permissions.ts";
+import { compactCurrentUserPermissions } from "../../src/core/current-user-permissions.ts";
 import { can } from "../../src/react/permissions.ts";
 
 describe("can", () => {
@@ -16,6 +16,6 @@ describe("can", () => {
     expect(can(permissions, "admin.audit")).toBe(true);
     expect(can(undefined, "customers.read")).toBe(false);
 
-    expect(compactBootstrapPermissions(permissions).form).toBe("compact");
+    expect(compactCurrentUserPermissions(permissions).form).toBe("compact");
   });
 });

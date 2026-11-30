@@ -153,7 +153,7 @@ blocks: {
 ```ts title="src/features/islands/islands-queries.ts"
 async function getIslands() {
   "use cache: private";
-  const boot = await bsb.bootstrap<IslandCounts>({
+  const boot = await bsb.currentUser<IslandCounts>({
     rpc: "islands",
     tables: ISLAND_TABLES,
   });
@@ -163,7 +163,7 @@ async function getIslands() {
 }
 ```
 
-`bsb.bootstrap()` calls `bootstrap_islands`, which checks `session_active()`,
+`bsb.currentUser()` calls `bootstrap_islands`, which checks `session_active()`,
 returns the live authorization version next to the token's (`stale` when the
 live one is ahead), the tenant and the app function's data in one row, and runs once per request for the same arguments. A
 `bsb.remote()` reader shares the entry across server instances, keyed by the

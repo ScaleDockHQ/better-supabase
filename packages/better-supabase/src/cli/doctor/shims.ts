@@ -43,7 +43,7 @@ export const SHIMS: readonly Shim[] = [
     title: "An extra Auth call follows bootstrap",
     found: "`auth.getUser()` or `auth.getClaims()` next to `bootstrap`",
     replacement:
-      "`Bootstrap.endReason`, which says why a session ended without a second Auth call",
+      "`CurrentUser.endReason`, which says why a session ended without a second Auth call",
     since: "0.44",
     pattern: /\bauth\.(?:getUser|getClaims)\s*\(/,
     also: /\bbootstrap\s*\(/,

@@ -137,7 +137,7 @@ Doctor reports every RLS table in `schemas` without a restrictive
 jsonb)` wrapper per entry. The wrapper runs as the caller, checks
 `session_active()` first, and returns the session flag, the token's
 `authz_ver` and your function's result in one `jsonb`, which
-[`bsb.bootstrap()`](/docs/frameworks/next-cache-components#one-database-call-per-page)
+[`bsb.currentUser()`](/docs/frameworks/next-cache-components#one-database-call-per-page)
 reads with one query per page:
 
 ```ts title="better-supabase.config.ts"

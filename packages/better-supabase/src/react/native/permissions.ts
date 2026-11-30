@@ -1,6 +1,6 @@
-import type { BootstrapPermissions } from "../../core/bootstrap-permissions.ts";
+import type { CurrentUserPermissions } from "../../core/current-user-permissions.ts";
 
-import { expandBootstrapPermissions } from "../../core/bootstrap-permissions.ts";
+import { expandCurrentUserPermissions } from "../../core/current-user-permissions.ts";
 
 /** The part of MMKV (or any string store) the permissions snapshot uses. */
 export interface PermissionStore {
@@ -22,7 +22,7 @@ export function nativePermissions(store: PermissionStore): {
     userId: string,
     tenant: string,
     authzVersion: number,
-  ): BootstrapPermissions | undefined;
+  ): CurrentUserPermissions | undefined;
   write(
     userId: string,
     tenant: string,
@@ -40,7 +40,7 @@ export function nativePermissions(store: PermissionStore): {
       }
 
       try {
-        return expandBootstrapPermissions(JSON.parse(raw));
+        return expandCurrentUserPermissions(JSON.parse(raw));
       } catch {
         return;
       }

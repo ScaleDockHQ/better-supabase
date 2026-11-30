@@ -129,9 +129,9 @@ recipe's `onSwitched` prop.
 ## Web routes in the same app
 
 An Expo app that renders web routes on the server reads permissions in its
-loaders. `bsb.bootstrap(request, { rpc })` returns the live version next to
+loaders. `bsb.currentUser(request, { rpc })` returns the live version next to
 the token's (`authzVersion`, `tokenAuthzVersion` and `stale`), and
-`bsb.getAccess(request, { bootstrap })` checks against the live one, so a
+`bsb.getAccess(request, { currentUser })` checks against the live one, so a
 revoked role is gone from the next page load even before the browser refreshes
 its token. [Expo Router](/docs/frameworks/expo#reading-the-session-and-the-page-data-in-one-call)
 covers the loaders.

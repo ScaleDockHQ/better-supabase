@@ -34,9 +34,9 @@ import type { RecordType, RecordTypeBlocks } from "../records/record-type.ts";
 import type { AnyFunctions, AnyModels } from "../schema/types.ts";
 import type {
   Access,
-  Bootstrap,
-  BootstrapCallOptions,
-} from "../server/bootstrap.ts";
+  CurrentUser,
+  CurrentUserCallOptions,
+} from "../server/current-user.ts";
 import type { AuthOutageHook } from "../server/entries/session.ts";
 import type {
   ActionInput,
@@ -261,8 +261,8 @@ export interface ProxyOptions<C = unknown, P = unknown> {
   /**
    * Ask Auth whether the session still exists (one network call), on top-level
    * document loads only. `true` checks every document load. `"bootstrap"` skips
-   * the call: `bsb.bootstrap()` checks `session_active()` in the same query as
-   * the page's data.
+   * the call: `bsb.currentUser()` checks `session_active()` in the same query
+   * as the page's data.
    */
   readonly verifySession?: true | "bootstrap" | VerifySessionOptions;
   /**
@@ -457,7 +457,7 @@ export interface ContextualNext<
     options?: CachedOptions<Extract<keyof M, string>>,
   ) => Promise<CachedContext<M, F, E, C, P, B, D> & X>;
   getAccess: (
-    source?: Bootstrap<C, P> | SessionSnapshot<C> | null,
+    source?: CurrentUser<C, P> | SessionSnapshot<C> | null,
     options?: { readonly key?: RemoteCacheKey },
   ) => Promise<Access<ServerContext<M, F, E, C, P, B, D> & X, C, P, Ref>>;
   action: <
@@ -705,21 +705,21 @@ export interface BetterNext<
    * runs the call once per request and key. A `false` `sessionActive` evicts
    * the user's entries and redirects to `redirect` when it is set.
    */
-  bootstrap<T = unknown, S extends ReadSet = ReadSet>(
-    options: BootstrapOptions<Extract<keyof M, string>, S> & {
+  currentUser<T = unknown, S extends ReadSet = ReadSet>(
+    options: CurrentUserOptions<Extract<keyof M, string>, S> & {
       readonly require: "user";
     },
-  ): Promise<UserBootstrap<C, P, T, ReadSetResult<S>>>;
-  bootstrap<T = unknown, S extends ReadSet = ReadSet>(
-    options: BootstrapOptions<Extract<keyof M, string>, S>,
-  ): Promise<Bootstrap<C, P, T, ReadSetResult<S>>>;
+  ): Promise<SignedInCurrentUser<C, P, T, ReadSetResult<S>>>;
+  currentUser<T = unknown, S extends ReadSet = ReadSet>(
+    options: CurrentUserOptions<Extract<keyof M, string>, S>,
+  ): Promise<CurrentUser<C, P, T, ReadSetResult<S>>>;
   /**
    * The context, tenant and permission checks for a bootstrap result (or a
    * snapshot), bound to its authorization version, so islands stop rebuilding
    * their context one by one. In a remote scope pass the key.
    */
   getAccess(
-    source?: Bootstrap<C, P> | SessionSnapshot<C> | null,
+    source?: CurrentUser<C, P> | SessionSnapshot<C> | null,
     options?: { readonly key?: RemoteCacheKey },
   ): Promise<Access<ServerContext<M, F, E, C, P, B, D>, C, P, Ref>>;
   /**
@@ -1185,14 +1185,14 @@ export interface SupportStarted {
 export type CacheScope = "private" | "remote";
 
 /**
- * The render stage a `bsb.cached()` or `bsb.bootstrap()` read waits for:
+ * The render stage a `bsb.cached()` or `bsb.currentUser()` read waits for:
  * `"prefetch"` awaits `prefetch()` and `"navigation"` awaits `navigation()`
  * from `next/cache`, so the read leaves the App Shell and, for `"navigation"`,
  * the runtime prefetch too.
  */
 export type CachedStage = "prefetch" | "navigation";
 
-/** `cacheLife` for a `bsb.cached()` or `bsb.bootstrap()` entry. */
+/** `cacheLife` for a `bsb.cached()` or `bsb.currentUser()` entry. */
 export interface CachedLife {
   /**
    * Seconds the client router reuses the entry. Defaults to 300, the shortest
@@ -1460,11 +1460,11 @@ export interface PublicCachedOptions<
   readonly tenant?: string;
 }
 
-export type BootstrapOptions<
+export type CurrentUserOptions<
   T extends string = string,
   S extends ReadSet = ReadSet,
 > = CachedOptions<T> &
-  Omit<BootstrapCallOptions<S>, "tenant"> & {
+  Omit<CurrentUserCallOptions<S>, "tenant"> & {
     /**
      * Where to send the caller when `session_active()` is false, with
      * `?reason=session_not_found`, or `?reason=user_banned` for a banned user.
@@ -1508,7 +1508,7 @@ export type BootstrapOptions<
       }
   );
 
-export type { Access, Bootstrap } from "../server/bootstrap.ts";
+export type { Access, CurrentUser } from "../server/current-user.ts";
 
 /** A tenant record: what a resolver returns, and what `scope.tenant` is. */
 export interface TenantRecord {
@@ -1582,13 +1582,13 @@ export type TenantScope<
   readonly granted: true;
 };
 
-/** A `bsb.bootstrap({ require: "user" })` result: an active user session. */
-export type UserBootstrap<
+/** A `bsb.currentUser({ require: "user" })` result: an active user session. */
+export type SignedInCurrentUser<
   C = unknown,
   P = unknown,
   T = unknown,
   R = Readonly<Record<string, unknown>>,
-> = Bootstrap<C, P, T, R> & {
+> = CurrentUser<C, P, T, R> & {
   readonly session: Extract<AuthSession<C, P>, { readonly kind: "user" }>;
   readonly sessionActive: true;
 };

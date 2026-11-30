@@ -70,7 +70,7 @@ function isFunctionRef(
 ): value is {
   readonly function: string;
   readonly subject?: string | false;
-  readonly permissions?: BootstrapPermissionsMode;
+  readonly permissions?: CurrentUserPermissionsMode;
 } {
   return (
     typeof value === "object" &&
@@ -105,7 +105,7 @@ function isReadSetRef(
 ): value is {
   readonly readSet: string;
   readonly subject?: string | false;
-  readonly permissions?: BootstrapPermissionsMode;
+  readonly permissions?: CurrentUserPermissionsMode;
 } {
   return (
     typeof value === "object" &&
@@ -121,7 +121,7 @@ function isReadSetsRef(
   readonly readSets: readonly string[];
   readonly shell?: string;
   readonly subject?: string | false;
-  readonly permissions?: BootstrapPermissionsMode;
+  readonly permissions?: CurrentUserPermissionsMode;
 } {
   return (
     typeof value === "object" &&
@@ -144,7 +144,7 @@ interface BootstrapTarget {
    * default) only for a call that names a tenant, `"all"` for every call, so a
    * call without a tenant gets every tenant's, and `false` never.
    */
-  readonly permissionsMode: BootstrapPermissionsMode;
+  readonly permissionsMode: CurrentUserPermissionsMode;
   /**
    * `authorization.functions.subjectForTenant` with the call's tenant filled
    * in, for a target that uses the provider's `subject`. `null` for an unknown
@@ -159,13 +159,13 @@ interface BootstrapTarget {
 }
 
 /** `blocks['sessions'].options.bootstrap[name].permissions`. */
-type BootstrapPermissionsMode = "tenant" | "all" | false;
+type CurrentUserPermissionsMode = "tenant" | "all" | false;
 
 /** The entry's `permissions`, checked; `"tenant"` when it has none. */
 function permissionsModeOf(
   name: string,
   value: unknown,
-): BootstrapPermissionsMode {
+): CurrentUserPermissionsMode {
   if (value === undefined) {
     return "tenant";
   }
@@ -390,7 +390,7 @@ function subjectSql(
  */
 function permissionsSql(
   permissions: string | undefined,
-  mode: BootstrapPermissionsMode,
+  mode: CurrentUserPermissionsMode,
 ): string {
   if (permissions === undefined || mode === false) {
     return "";
@@ -504,7 +504,7 @@ grant execute on function ${wrapper}(${argTypes}) to authenticated;`;
 
   return `
 
--- blocks['sessions'].options.bootstrap: bsb.bootstrap({ rpc }) calls these.
+-- blocks['sessions'].options.bootstrap: bsb.currentUser({ rpc }) calls these.
 -- Each checks the session and returns the caller's authorization version
 -- (the live one when the database keeps it, and the token's) with the app
 -- function's data, so a cache miss is one query.

@@ -179,7 +179,7 @@ membership lasts until the next refresh. When that window matters:
   session-derived stale time; `sessionStale` is gone.
 - For a page whose islands all need the session and some data, read them in
   one query: name an app function in `blocks.sessions.options.bootstrap` and
-  call `bsb.bootstrap({ rpc, tenant, redirect })` in each island. It checks
+  call `bsb.currentUser({ rpc, tenant, redirect })` in each island. It checks
   `session_active()`, returns the live authorization version
   (`authzVersion`) next to the token's (`tokenAuthzVersion`, `stale` when the
   live one is ahead), the tenant and the data, and runs once per request for the same arguments. With it,
@@ -190,7 +190,7 @@ membership lasts until the next refresh. When that window matters:
   `SessionSnapshot` without verifying the token again.
 - Data that is fine to share across devices or instances goes through
   `bsb.remote(fn)` and `"use cache: remote"`, with `bsb.cached({ scope:
-  "remote", key })` or `bsb.bootstrap({ scope: "remote", key })` inside.
+  "remote", key })` or `bsb.currentUser({ scope: "remote", key })` inside.
   The key holds the user, Auth session, tenant and authorization version,
   never the token. Outside Vercel, set `cacheHandlers.remote` (doctor
   BS608).
@@ -242,8 +242,8 @@ On iOS, Android and Expo web routes, read
    tenant switch, call `supabase.auth.refreshSession()`, then
    `await sync.reconnect()`.
 4. In Expo web loaders, read the session, the live version and the page data
-   with `bsb.bootstrap(request, { rpc })`, check permissions with
-   `bsb.getAccess(request, { bootstrap })`, and tag app-side caches with
+   with `bsb.currentUser(request, { rpc })`, check permissions with
+   `bsb.getAccess(request, { currentUser })`, and tag app-side caches with
    `bsb.cached(request, { tables })`.
 5. On an emulator or a phone against the local stack, add the LAN address to
    `auth.loopbackAliases`; `10.0.2.2` and `10.0.3.2` are accepted already.

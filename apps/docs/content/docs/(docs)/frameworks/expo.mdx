@@ -117,7 +117,7 @@ so it can't run as a caller; read only data that every visitor may see.
 
 ## Reading the session and the page data in one call
 
-`bsb.bootstrap(request, { rpc })` runs the `bootstrap_<rpc>` wrapper the
+`bsb.currentUser(request, { rpc })` runs the `bootstrap_<rpc>` wrapper the
 sessions module renders for `sessions.options.bootstrap`: one database call
 returns whether the session is still active, the live authorization version,
 the token's version and the page's data. The layout and page loaders of one
@@ -139,8 +139,10 @@ blocks: {
 ```tsx title="src/app/activity.tsx"
 export const loader = bsb.loader(
   async (_ctx, _params, request) => {
-    const boot = await bsb.bootstrap<IslandCounts>(request, { rpc: "islands" });
-    const access = await bsb.getAccess(request, { bootstrap: boot });
+    const boot = await bsb.currentUser<IslandCounts>(request, {
+      rpc: "islands",
+    });
+    const access = await bsb.getAccess(request, { currentUser: boot });
     return {
       counts: boot.data,
       stale: boot.stale,
@@ -165,7 +167,7 @@ export const loader = bsb.loader(
 a role taken away since the token was issued is already gone in this loader.
 Pass `args` for the function's arguments and `tenant` for a tenant from the
 route's params. `gen` records the wrapper's schema (the API schema when
-the config sets `sql.api`); `bootstrapSchema` in the server options or `schema`
+the config sets `sql.api`); `currentUserSchema` in the server options or `schema`
 on the call overrides it.
 
 ## Caching loader results

@@ -242,7 +242,7 @@ describe("bsb.sessionHandle()", () => {
   });
 });
 
-describe("bsb.bootstrap()", () => {
+describe("bsb.currentUser()", () => {
   const seed = vi.fn<(userId: string, version: number) => void>();
   const evicted = vi.fn<(userId: string) => void>();
 
@@ -288,7 +288,7 @@ describe("bsb.bootstrap()", () => {
   it("reads the session, the authz version and the data in one call", async () => {
     await signIn();
 
-    const boot = await bsb.bootstrap<{ unread: number }>({
+    const boot = await bsb.currentUser<{ unread: number }>({
       rpc: "home",
       args: { page: "inbox" },
     });
@@ -323,7 +323,7 @@ describe("bsb.bootstrap()", () => {
     await signIn({ authz_ver: 5 });
     row = { ...row, authz_version: "8", token_authz_version: 5 };
 
-    const boot = await bsb.bootstrap({ rpc: "home" });
+    const boot = await bsb.currentUser({ rpc: "home" });
 
     expect(boot).toMatchObject({
       authzVersion: 8,
@@ -336,21 +336,21 @@ describe("bsb.bootstrap()", () => {
   it("calls once per request for the same arguments", async () => {
     await signIn();
     await Promise.all([
-      bsb.bootstrap({ rpc: "home" }),
-      bsb.bootstrap({ rpc: "home" }),
-      bsb.bootstrap({ rpc: "home", args: { page: 2 } }),
+      bsb.currentUser({ rpc: "home" }),
+      bsb.currentUser({ rpc: "home" }),
+      bsb.currentUser({ rpc: "home", args: { page: 2 } }),
     ]);
     expect(calls).toHaveLength(2);
 
     nextRequest();
-    await bsb.bootstrap({ rpc: "home" });
+    await bsb.currentUser({ rpc: "home" });
     expect(calls).toHaveLength(3);
   });
 
   it("passes the tenant to the wrapper", async () => {
     await signIn();
     row = { ...row, tenant: TENANT };
-    const boot = await bsb.bootstrap({ rpc: "home", tenant: TENANT });
+    const boot = await bsb.currentUser({ rpc: "home", tenant: TENANT });
     expect(calls[0]?.body).toEqual({ args: { tenant: TENANT } });
     expect(boot.tenant).toBe(TENANT);
   });
@@ -363,7 +363,7 @@ describe("bsb.bootstrap()", () => {
       end_reason: "session_not_found",
       data: null,
     };
-    const boot = await bsb.bootstrap({ rpc: "home" });
+    const boot = await bsb.currentUser({ rpc: "home" });
 
     expect(boot).toMatchObject({ sessionActive: false, data: null });
     expect(mocks.cacheLife).toHaveBeenLastCalledWith({
@@ -384,7 +384,7 @@ describe("bsb.bootstrap()", () => {
       data: null,
     };
     await expect(
-      bsb.bootstrap({ rpc: "home", redirect: "/sign-in" }),
+      bsb.currentUser({ rpc: "home", redirect: "/sign-in" }),
     ).rejects.toThrow("NEXT_REDIRECT /sign-in?reason=session_not_found");
   });
 
@@ -397,7 +397,7 @@ describe("bsb.bootstrap()", () => {
       data: null,
     };
     await expect(
-      bsb.bootstrap({
+      bsb.currentUser({
         rpc: "home",
         redirect: "/sign-in",
         reasons: { banned: "disabled" },
@@ -409,14 +409,14 @@ describe("bsb.bootstrap()", () => {
     await signIn();
     row = { ...row, session_active: false, end_reason: "user_banned" };
 
-    await expect(bsb.bootstrap({ rpc: "home" })).resolves.toMatchObject({
+    await expect(bsb.currentUser({ rpc: "home" })).resolves.toMatchObject({
       sessionActive: false,
       endReason: "user_banned",
     });
   });
 
   it("skips the call for a signed-out caller", async () => {
-    const boot = await bsb.bootstrap({ rpc: "home" });
+    const boot = await bsb.currentUser({ rpc: "home" });
     expect(boot).toEqual({
       session: { kind: "none", reason: "none" },
       sessionActive: false,
@@ -433,10 +433,10 @@ describe("bsb.bootstrap()", () => {
 
   it("redirects a signed-out caller under require: user", async () => {
     await expect(
-      bsb.bootstrap({ rpc: "home", redirect: "/sign-in", require: "user" }),
+      bsb.currentUser({ rpc: "home", redirect: "/sign-in", require: "user" }),
     ).rejects.toThrow("NEXT_REDIRECT /sign-in?reason=signed_out");
     await expect(
-      bsb.bootstrap({
+      bsb.currentUser({
         rpc: "home",
         redirect: "/sign-in",
         require: "user",
@@ -449,14 +449,14 @@ describe("bsb.bootstrap()", () => {
   it("refuses require: user without redirect", async () => {
     await expect(
       // @ts-expect-error -- require: "user" needs redirect
-      bsb.bootstrap({ rpc: "home", require: "user" }),
-    ).rejects.toThrow('bsb.bootstrap({ require: "user" }) needs redirect');
+      bsb.currentUser({ rpc: "home", require: "user" }),
+    ).rejects.toThrow('bsb.currentUser({ require: "user" }) needs redirect');
   });
 
   it("returns the user session under require: user", async () => {
     await signIn();
 
-    const boot = await bsb.bootstrap({
+    const boot = await bsb.currentUser({
       rpc: "home",
       redirect: "/sign-in",
       require: "user",
@@ -484,14 +484,14 @@ describe("bsb.bootstrap()", () => {
         env,
         cacheTags: false,
         auth: { jwks: signer.jwks },
-        bootstrapSchema: "app",
+        currentUserSchema: "app",
       },
     );
 
     await signIn();
-    await recorded.bootstrap({ rpc: "home" });
-    await overridden.bootstrap({ rpc: "home" });
-    await recorded.bootstrap({ rpc: "home", schema: "own" });
+    await recorded.currentUser({ rpc: "home" });
+    await overridden.currentUser({ rpc: "home" });
+    await recorded.currentUser({ rpc: "home", schema: "own" });
 
     expect(calls.map((call) => call.profile)).toEqual(["api", "app", "own"]);
   });
@@ -504,7 +504,7 @@ describe("bsb.bootstrap()", () => {
         { status: 404 },
       ),
     );
-    await expect(bsb.bootstrap({ rpc: "missing" })).rejects.toMatchObject({
+    await expect(bsb.currentUser({ rpc: "missing" })).rejects.toMatchObject({
       name: "DbException",
     });
   });
@@ -591,7 +591,7 @@ describe("root params", () => {
   });
 });
 
-describe("bsb.bootstrap() tables", () => {
+describe("bsb.currentUser() tables", () => {
   const withTables = (tables?: Record<string, readonly string[]>) =>
     createNext(
       createSupabase(
@@ -623,7 +623,7 @@ describe("bsb.bootstrap() tables", () => {
 
   it("tags the entry with the tables gen recorded for the rpc", async () => {
     await signIn({ tenant_id: "org-1" });
-    await withTables({ home: ["customers", "notes"] }).bootstrap({
+    await withTables({ home: ["customers", "notes"] }).currentUser({
       rpc: "home",
     });
 
@@ -640,7 +640,7 @@ describe("bsb.bootstrap() tables", () => {
   it("adds the call's own tables and leaves other rpcs alone", async () => {
     await signIn({ tenant_id: "org-1" });
     const bsb = withTables({ home: ["customers"] });
-    await bsb.bootstrap({ rpc: "home", tables: ["notes"] });
+    await bsb.currentUser({ rpc: "home", tables: ["notes"] });
 
     expect(mocks.cacheTag).toHaveBeenLastCalledWith(
       `bsb:session:${USER}`,
@@ -651,7 +651,7 @@ describe("bsb.bootstrap() tables", () => {
       "bsb:customers@*",
     );
 
-    await bsb.bootstrap({ rpc: "other" });
+    await bsb.currentUser({ rpc: "other" });
 
     expect(mocks.cacheTag).toHaveBeenLastCalledWith(
       `bsb:session:${USER}`,

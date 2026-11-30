@@ -42,9 +42,9 @@ import type { ACCOUNT_PARTS, AccountParts } from "./account-parts.ts";
 import type {
   Access,
   AccessForOptions,
-  Bootstrap,
-  BootstrapCallOptions,
-} from "./bootstrap.ts";
+  CurrentUser,
+  CurrentUserCallOptions,
+} from "./current-user.ts";
 import type { LiteDriver } from "./lite.ts";
 import type { ReplicaState } from "./replicas.ts";
 import type { RequestIdOptions } from "./request-ids.ts";
@@ -222,7 +222,7 @@ export interface ServerOptions<
    * the sessions block (`blocks.sessions.api`, then `sql.api`, then its
    * `schema`), else `better_supabase`.
    */
-  readonly bootstrapSchema?: string;
+  readonly currentUserSchema?: string;
 }
 
 /** How the server reads the approval id a client resumes with. */
@@ -582,10 +582,10 @@ export interface BetterServer<
    * Calls with the same key share one query per request. A false
    * `sessionActive` evicts the user.
    */
-  bootstrapFor<T = unknown, S extends ReadSet = ReadSet>(
+  currentUserFor<T = unknown, S extends ReadSet = ReadSet>(
     request: Request,
-    options: BootstrapCallOptions<S>,
-  ): Promise<Bootstrap<C, P, T, ReadSetResult<S>>>;
+    options: CurrentUserCallOptions<S>,
+  ): Promise<CurrentUser<C, P, T, ReadSetResult<S>>>;
   /**
    * The context, tenant and permission checks for a request or a snapshot,
    * bound to one authorization version (the bootstrap's when you pass it).

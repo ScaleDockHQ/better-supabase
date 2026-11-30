@@ -13,18 +13,18 @@ export type SessionsSqlOptions = {
    * Wrapper name to `schema.function`, to `{ readSet: "name" }` for the read
    * set `defineReadSet(db, "name", ...)` installs as `public.rs_name`, or to `{
    * readSets, shell? }`: the caller picks one of the read sets per call with
-   * `bsb.bootstrap({ rpc, readSet, params })`, and `shell` is an optional
+   * `bsb.currentUser({ rpc, readSet, params })`, and `shell` is an optional
    * function whose result is `data`. Either form takes `subject`, a no-argument
    * function whose jsonb result the authorizer reads (`accessFor` seeds it, so
    * the check skips its own subject query). Without it, an entry takes the
    * authorization provider's `functions.subject`; `subject: false` opts out.
    * String entries take the provider's too. `{ function, tables?, subject? }`
    * is the string form with options. Every object form takes `tables`, the
-   * tables the payload reads (model keys): `bsb.bootstrap({ rpc })` tags its
+   * tables the payload reads (model keys): `bsb.currentUser({ rpc })` tags its
    * cache entry with them, and without `tables` `gen` derives them from the
    * function body. Renders `better_supabase.bootstrap_<name>`. With the
    * provider's `functions.bootstrapPermissions` the wrapper also returns the
-   * caller's permissions (`Bootstrap.permissions`) for a call that names a
+   * caller's permissions (`CurrentUser.permissions`) for a call that names a
    * tenant (`permissions: "tenant"`, the default). `permissions: "all"` also
    * returns them for a call without a tenant, covering every tenant the caller
    * belongs to, and `permissions: false` leaves them out.

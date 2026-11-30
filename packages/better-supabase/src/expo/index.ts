@@ -13,11 +13,11 @@ import type { AnyFunctions, AnyModels } from "../schema/types.ts";
 import type {
   Access,
   AccessForOptions,
-  Bootstrap,
-  BootstrapCallOptions,
-  BootstrapMemo,
-  BootstrapRow,
-} from "../server/bootstrap.ts";
+  CurrentUser,
+  CurrentUserCallOptions,
+  CurrentUserMemo,
+  CurrentUserRow,
+} from "../server/current-user.ts";
 import type { GuardOptions, MiddlewareOptions } from "../server/respond.ts";
 import type {
   BetterServer,
@@ -36,16 +36,16 @@ import { toProblem } from "../core/problem.ts";
 import { adapterBase } from "../server/adapter-base.ts";
 import { unexpectedResponse } from "../server/adapter.ts";
 import {
-  accessOf,
-  bootstrapSchema,
-  bootstrapWith,
-} from "../server/bootstrap.ts";
-import {
   sessionIdTag,
   tableTags,
   userSessionTags,
 } from "../server/cache-tags.ts";
 import { withBetterSupabase } from "../server/composite.ts";
+import {
+  accessOf,
+  currentUserSchema,
+  currentUserWith,
+} from "../server/current-user.ts";
 import { refreshFor } from "../server/request-kind.ts";
 import { guard, respond } from "../server/respond.ts";
 import { createServer, extendServer } from "../server/server.ts";
@@ -65,8 +65,8 @@ export type { ExpoParams, ToExpoOptions } from "../bridges/expo.ts";
 export type {
   Access,
   AccessForOptions,
-  Bootstrap,
-} from "../server/bootstrap.ts";
+  CurrentUser,
+} from "../server/current-user.ts";
 
 export interface ExpoOptions<
   V extends AuthzVersionCache = AuthzVersionCache,
@@ -91,9 +91,9 @@ export interface ExpoContextOptions
   readonly refresh?: boolean;
 }
 
-export interface ExpoBootstrapOptions<
+export interface ExpoCurrentUserOptions<
   S extends ReadSet = ReadSet,
-> extends BootstrapCallOptions<S> {
+> extends CurrentUserCallOptions<S> {
   /** As `ExpoContextOptions.refresh`. */
   readonly refresh?: boolean;
 }
@@ -168,10 +168,10 @@ export interface BetterExpo<
    * the request, the session and the arguments. A signed-out caller makes no
    * call.
    */
-  bootstrap<T = unknown, S extends ReadSet = ReadSet>(
+  currentUser<T = unknown, S extends ReadSet = ReadSet>(
     request: ExpoRequest,
-    options: ExpoBootstrapOptions<S>,
-  ): Promise<Bootstrap<C, P, T, ReadSetResult<S>>>;
+    options: ExpoCurrentUserOptions<S>,
+  ): Promise<CurrentUser<C, P, T, ReadSetResult<S>>>;
   /**
    * The caller's tenant, live version and `can(permission)`. Pass the bootstrap
    * result so `can` checks against its live version.
@@ -258,7 +258,7 @@ interface Handoff {
 const BOOTSTRAP_TTL_MS = 10_000;
 
 interface BootEntry {
-  readonly call: Promise<BootstrapRow>;
+  readonly call: Promise<CurrentUserRow>;
   readonly expires: number;
 }
 
@@ -399,9 +399,9 @@ export function createExpo<
     (await options.tenant?.(toRequest(incoming), ctx.auth)) ??
     tenantOf(toSession(ctx.auth), tenantClaim);
 
-  const bootMemo = (incoming: ExpoRequest): BootstrapMemo =>
+  const bootMemo = (incoming: ExpoRequest): CurrentUserMemo =>
     Object.assign(
-      (key: string, run: () => Promise<BootstrapRow>) =>
+      (key: string, run: () => Promise<CurrentUserRow>) =>
         bootCall(incoming, key, run),
       { has: (key: string) => boots.has(`${handoffKey(incoming)}\n${key}`) },
     );
@@ -409,8 +409,8 @@ export function createExpo<
   const bootCall = (
     incoming: ExpoRequest,
     key: string,
-    run: () => Promise<BootstrapRow>,
-  ): Promise<BootstrapRow> => {
+    run: () => Promise<CurrentUserRow>,
+  ): Promise<CurrentUserRow> => {
     const now = Date.now();
 
     // Insertion order is expiry order, so the expired entries lead.
@@ -463,10 +463,10 @@ export function createExpo<
   return extendServer<BetterExpo<M, F, E, C, P, B, V>>(server, {
     request,
 
-    async bootstrap<T, S extends ReadSet = ReadSet>(
+    async currentUser<T, S extends ReadSet = ReadSet>(
       incoming: ExpoRequest,
-      call: ExpoBootstrapOptions<S>,
-    ): Promise<Bootstrap<C, P, T, ReadSetResult<S>>> {
+      call: ExpoCurrentUserOptions<S>,
+    ): Promise<CurrentUser<C, P, T, ReadSetResult<S>>> {
       const { refresh, ...rest } = call;
 
       const ctx = await request(incoming, {
@@ -474,10 +474,10 @@ export function createExpo<
         ...(rest.tenant === undefined ? {} : { tenant: rest.tenant }),
       });
 
-      return bootstrapWith<C, P, T, S>(
+      return currentUserWith<C, P, T, S>(
         {
           schema: (options_) =>
-            bootstrapSchema(options_, options, betterSupabase),
+            currentUserSchema(options_, options, betterSupabase),
           evictSession: (userId) => server.evictSession(userId),
           versions: server.versions,
         },
@@ -494,7 +494,7 @@ export function createExpo<
       }
 
       const explicit =
-        accessOptions.tenant ?? accessOptions.bootstrap?.tenant ?? undefined;
+        accessOptions.tenant ?? accessOptions.currentUser?.tenant ?? undefined;
 
       const ctx = await request(
         source,
@@ -504,7 +504,7 @@ export function createExpo<
       return accessOf(ctx, {
         tenant: (await tenantFor(source, ctx, explicit)) ?? null,
         authzVersion:
-          accessOptions.bootstrap?.authzVersion ??
+          accessOptions.currentUser?.authzVersion ??
           snapshotOf(ctx.auth)?.authzVersion ??
           null,
         authorizer: server.authorizer,

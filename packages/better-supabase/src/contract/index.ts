@@ -69,8 +69,8 @@ export type { ApprovalOptions } from "../server/server-types.ts";
 export type { BlockTable, BlockTables } from "../sql/block-tables.ts";
 
 export type {
-  BootstrapPermissions,
-  BootstrapPermissionsCompact,
-  BootstrapPermissionsFull,
-  BootstrapPermissionsWire,
-} from "../core/bootstrap-permissions.ts";
+  CurrentUserPermissions,
+  CurrentUserPermissionsCompact,
+  CurrentUserPermissionsFull,
+  CurrentUserPermissionsWire,
+} from "../core/current-user-permissions.ts";

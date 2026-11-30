@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSupabase } from "../../src/core/define.ts";
 import { defineReadSet } from "../../src/core/read-set.ts";
 import { defineSchema } from "../../src/schema/define.ts";
-import { bootstrapWith, mapBootstrapMemo } from "../../src/server/bootstrap.ts";
+import {
+  currentUserWith,
+  mapCurrentUserMemo,
+} from "../../src/server/current-user.ts";
 import { createServer } from "../../src/server/server.ts";
 import { createTestSigner } from "../../src/testing/jwt.ts";
 import { schema } from "../fixtures/generated-camel.ts";
@@ -82,13 +85,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("server.bootstrapFor()", () => {
+describe("server.currentUserFor()", () => {
   it("makes one call per request and seeds the live version", async () => {
     const request = await signedIn({ authz_ver: 5 });
 
     const [first, second] = await Promise.all([
-      server.bootstrapFor<{ unread: number }>(request, { rpc: "home" }),
-      server.bootstrapFor<{ unread: number }>(request, { rpc: "home" }),
+      server.currentUserFor<{ unread: number }>(request, { rpc: "home" }),
+      server.currentUserFor<{ unread: number }>(request, { rpc: "home" }),
     ]);
 
     expect(first).toMatchObject({
@@ -104,7 +107,7 @@ describe("server.bootstrapFor()", () => {
     ]);
     expect(seed).toHaveBeenCalledWith(USER, 7);
 
-    await server.bootstrapFor(await signedIn(), { rpc: "home" });
+    await server.currentUserFor(await signedIn(), { rpc: "home" });
     expect(calls).toHaveLength(2);
   });
 
@@ -115,7 +118,7 @@ describe("server.bootstrapFor()", () => {
     };
 
     expect(
-      (await server.bootstrapFor(await signedIn(), { rpc: "home" }))
+      (await server.currentUserFor(await signedIn(), { rpc: "home" }))
         .permissions,
     ).toEqual({ apiVersion: 1, tenants: { t1: ["a.read"] }, platform: [] });
 
@@ -133,7 +136,7 @@ describe("server.bootstrapFor()", () => {
     };
 
     expect(
-      (await server.bootstrapFor(await signedIn(), { rpc: "home" }))
+      (await server.currentUserFor(await signedIn(), { rpc: "home" }))
         .permissions,
     ).toEqual({
       apiVersion: 1,
@@ -144,7 +147,7 @@ describe("server.bootstrapFor()", () => {
 
   it("reports a partial team_ids claim", async () => {
     expect(
-      (await server.bootstrapFor(await signedIn(), { rpc: "home" }))
+      (await server.currentUserFor(await signedIn(), { rpc: "home" }))
         .teamIdsTruncated,
     ).toBe(false);
 
@@ -152,7 +155,7 @@ describe("server.bootstrapFor()", () => {
 
     expect(
       (
-        await server.bootstrapFor(
+        await server.currentUserFor(
           await signedIn({ team_ids_truncated: true }),
           { rpc: "home" },
         )
@@ -171,7 +174,7 @@ describe("server.bootstrapFor()", () => {
 
     expect(
       (
-        await named.bootstrapFor(
+        await named.currentUserFor(
           await signedIn({ team_ids_truncated: true, teams_partial: true }),
           { rpc: "home" },
         )
@@ -182,9 +185,10 @@ describe("server.bootstrapFor()", () => {
 
     expect(
       (
-        await named.bootstrapFor(await signedIn({ team_ids_truncated: true }), {
-          rpc: "home",
-        })
+        await named.currentUserFor(
+          await signedIn({ team_ids_truncated: true }),
+          { rpc: "home" },
+        )
       ).teamIdsTruncated,
     ).toBe(false);
   });
@@ -193,14 +197,14 @@ describe("server.bootstrapFor()", () => {
     row = { ...row, permissions: { apiVersion: 2, tenants: {} } };
 
     expect(
-      (await server.bootstrapFor(await signedIn(), { rpc: "home" }))
+      (await server.currentUserFor(await signedIn(), { rpc: "home" }))
         .permissions,
     ).toBeNull();
 
     row = { ...row, permissions: undefined };
 
     expect(
-      (await server.bootstrapFor(await signedIn(), { rpc: "other" }))
+      (await server.currentUserFor(await signedIn(), { rpc: "other" }))
         .permissions,
     ).toBeNull();
   });
@@ -208,7 +212,7 @@ describe("server.bootstrapFor()", () => {
   it("runs a read set in the wrapper call and decodes its reads", async () => {
     row = { ...row, reads: { customers: { rows: null, count: 4 } } };
 
-    const boot = await server.bootstrapFor(await signedIn(), {
+    const boot = await server.currentUserFor(await signedIn(), {
       rpc: "home",
       readSet: hub,
       params: {},
@@ -226,12 +230,12 @@ describe("server.bootstrapFor()", () => {
   it("runs only the read set when the request already ran the wrapper", async () => {
     const request = await signedIn();
 
-    await server.bootstrapFor(request, { rpc: "home" });
+    await server.currentUserFor(request, { rpc: "home" });
     expect(calls).toHaveLength(1);
 
     row = { customers: { rows: null, count: 9 } };
 
-    const boot = await server.bootstrapFor(request, {
+    const boot = await server.currentUserFor(request, {
       rpc: "home",
       readSet: other,
       params: {},
@@ -246,7 +250,7 @@ describe("server.bootstrapFor()", () => {
   });
 
   it("makes no call for a signed-out caller", async () => {
-    const boot = await server.bootstrapFor(new Request("https://app.test/"), {
+    const boot = await server.currentUserFor(new Request("https://app.test/"), {
       rpc: "home",
     });
 
@@ -257,7 +261,7 @@ describe("server.bootstrapFor()", () => {
   it("evicts a user whose session ended and returns no data", async () => {
     row = { ...row, session_active: false, end_reason: "session_not_found" };
 
-    const boot = await server.bootstrapFor(await signedIn(), { rpc: "home" });
+    const boot = await server.currentUserFor(await signedIn(), { rpc: "home" });
 
     expect(boot).toMatchObject({ sessionActive: false, data: null });
     expect(evicted).toHaveBeenCalledWith(USER);
@@ -269,7 +273,7 @@ describe("server.bootstrapFor()", () => {
     delete row["end_reason"];
 
     await expect(
-      server.bootstrapFor(await signedIn(), { rpc: "home" }),
+      server.currentUserFor(await signedIn(), { rpc: "home" }),
     ).rejects.toThrow("bsb sql upgrade");
   });
 });
@@ -284,11 +288,11 @@ describe("server.accessFor()", () => {
 
   it("prefers the bootstrap's live version and tenant", async () => {
     const request = await signedIn({ authz_ver: 4 });
-    const bootstrap = await server.bootstrapFor(request, { rpc: "home" });
+    const bootstrap = await server.currentUserFor(request, { rpc: "home" });
     const snapshot = await server.snapshot(request);
 
     const access = await server.accessFor(snapshot, {
-      bootstrap: { ...bootstrap, tenant: "acme" },
+      currentUser: { ...bootstrap, tenant: "acme" },
     });
 
     expect(access).toMatchObject({ authzVersion: 7, tenant: "acme" });
@@ -325,11 +329,11 @@ describe("accessFor() with a bootstrap subject", () => {
     });
 
     const request = await signedIn({ authz_ver: 4 });
-    const bootstrap = await seeded.bootstrapFor(request, { rpc: "home" });
+    const bootstrap = await seeded.currentUserFor(request, { rpc: "home" });
     const snapshot = await seeded.snapshot(request);
 
     const access = await seeded.accessFor(snapshot, {
-      bootstrap: { ...bootstrap, subject: { roles: ["admin"] } },
+      currentUser: { ...bootstrap, subject: { roles: ["admin"] } },
     });
 
     await access.can("posts.read");
@@ -384,9 +388,9 @@ describe("accessFor() with a tenant-scoped bootstrap subject", () => {
     row = { ...row, subject: { roles: ["admin"] }, ...extra };
 
     const request = await signedIn({ authz_ver: 4 });
-    const bootstrap = await target.bootstrapFor(request, { rpc: "home" });
+    const bootstrap = await target.currentUserFor(request, { rpc: "home" });
     const snapshot = await target.snapshot(request);
-    const access = await target.accessFor(snapshot, { bootstrap });
+    const access = await target.accessFor(snapshot, { currentUser: bootstrap });
 
     await access.can("posts.read");
 
@@ -408,7 +412,7 @@ describe("accessFor() with a tenant-scoped bootstrap subject", () => {
   });
 });
 
-describe("bootstrapWith() in a support session", () => {
+describe("currentUserWith() in a support session", () => {
   const supportCtx = (rpc: (name: string) => unknown) => ({
     auth: {
       kind: "user" as const,
@@ -437,9 +441,9 @@ describe("bootstrapWith() in a support session", () => {
   it("runs the wrapper as the target and reports the session active", async () => {
     const keys: string[] = [];
 
-    const boot = await bootstrapWith(
+    const boot = await currentUserWith(
       deps,
-      // SAFETY: the context carries the parts bootstrapWith reads.
+      // SAFETY: the context carries the parts currentUserWith reads.
       supportCtx(() => row) as never,
       { rpc: "home" },
       undefined,
@@ -455,9 +459,9 @@ describe("bootstrapWith() in a support session", () => {
   });
 
   it("does not evict the target when the support session ended", async () => {
-    const boot = await bootstrapWith(
+    const boot = await currentUserWith(
       deps,
-      // SAFETY: the context carries the parts bootstrapWith reads.
+      // SAFETY: the context carries the parts currentUserWith reads.
       supportCtx(() => ({
         ...row,
         session_active: false,
@@ -473,7 +477,7 @@ describe("bootstrapWith() in a support session", () => {
   });
 });
 
-describe("bootstrapWith() errors and memoized read sets", () => {
+describe("currentUserWith() errors and memoized read sets", () => {
   const ctxOf = (
     executor: Record<string, unknown>,
     extra: Record<string, unknown> = {},
@@ -500,8 +504,8 @@ describe("bootstrapWith() errors and memoized read sets", () => {
   const call = { rpc: "home" };
 
   const run = (ctx: unknown) =>
-    // SAFETY: the context carries the parts bootstrapWith reads.
-    bootstrapWith(deps, ctx as never, call, undefined, direct as never);
+    // SAFETY: the context carries the parts currentUserWith reads.
+    currentUserWith(deps, ctx as never, call, undefined, direct as never);
 
   const wrapper = (data: unknown) => ({
     rpc: () => Promise.resolve({ ok: true, data }),
@@ -581,9 +585,9 @@ describe("bootstrapWith() errors and memoized read sets", () => {
   it("reads a set separately when the shell was memoized without it", async () => {
     const many = vi.fn(async () => ({ ok: true as const, data: { a: 2 } }));
 
-    const boot = await bootstrapWith(
+    const boot = await currentUserWith(
       deps,
-      // SAFETY: the context carries the parts bootstrapWith reads.
+      // SAFETY: the context carries the parts currentUserWith reads.
       ctxOf(wrapper({}), { $many: many, $decodeReadSet: vi.fn() }) as never,
       { rpc: "home", readSet },
       undefined,
@@ -597,9 +601,9 @@ describe("bootstrapWith() errors and memoized read sets", () => {
   it("decodes the payload of a memoized set and throws a failed decode", async () => {
     const decode = vi.fn(async () => ({ ok: true as const, data: { a: 3 } }));
 
-    const boot = await bootstrapWith(
+    const boot = await currentUserWith(
       deps,
-      // SAFETY: the context carries the parts bootstrapWith reads.
+      // SAFETY: the context carries the parts currentUserWith reads.
       ctxOf(wrapper({}), { $many: vi.fn(), $decodeReadSet: decode }) as never,
       { rpc: "home", readSet },
       undefined,
@@ -609,7 +613,7 @@ describe("bootstrapWith() errors and memoized read sets", () => {
     expect(boot.reads).toEqual({ a: 3 });
 
     await expect(
-      bootstrapWith(
+      currentUserWith(
         deps,
         ctxOf(wrapper({}), {
           $many: vi.fn(),
@@ -617,7 +621,7 @@ describe("bootstrapWith() errors and memoized read sets", () => {
             ok: false as const,
             error: { code: "unexpected", message: "bad" },
           }),
-          // SAFETY: the context carries the parts bootstrapWith reads.
+          // SAFETY: the context carries the parts currentUserWith reads.
         }) as never,
         { rpc: "home", readSet },
         undefined,
@@ -627,9 +631,9 @@ describe("bootstrapWith() errors and memoized read sets", () => {
   });
 });
 
-describe("mapBootstrapMemo()", () => {
+describe("mapCurrentUserMemo()", () => {
   it("runs a key once and reports the keys it holds", async () => {
-    const memo = mapBootstrapMemo(new Map());
+    const memo = mapCurrentUserMemo(new Map());
     const run = vi.fn(async () => ({}) as never);
 
     expect(memo.has?.("a")).toBe(false);

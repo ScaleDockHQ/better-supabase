@@ -13,7 +13,10 @@ import type { Result } from "../core/result.ts";
 import type { CacheEntryStat } from "../core/stats.ts";
 import type { Operation } from "../ir/types.ts";
 import type { SchemaMeta } from "../schema/types.ts";
-import type { BootstrapMemo, BootstrapRow } from "../server/bootstrap.ts";
+import type {
+  CurrentUserMemo,
+  CurrentUserRow,
+} from "../server/current-user.ts";
 import type { TenantShare } from "../server/tenant-share.ts";
 import type {
   CacheScope,
@@ -180,11 +183,11 @@ export interface DurableCacheBinding<Ctx, C = unknown, P = unknown> {
     scope: DurableCacheScope<Ctx, C, P>,
     call: {
       readonly rpc: string;
-      readonly durable?: BootstrapDurableOptions | undefined;
+      readonly durable?: CurrentUserDurableOptions | undefined;
       readonly tables?: readonly string[] | undefined;
     },
-    memo: BootstrapMemo,
-  ) => BootstrapMemo;
+    memo: CurrentUserMemo,
+  ) => CurrentUserMemo;
   /** `ctx.db` of a `bsb.cached({ durableReads })` scope, with its reads kept. */
   readonly durableDb: <
     Db extends { $wrapExecutor: (wrap: (e: Executor) => Executor) => Db },
@@ -203,8 +206,8 @@ export interface DurableCacheBinding<Ctx, C = unknown, P = unknown> {
   readonly expireTagsNow: (tags: readonly string[]) => Promise<void>;
 }
 
-/** `BootstrapOptions.durable`. */
-type BootstrapDurableOptions =
+/** `CurrentUserOptions.durable`. */
+type CurrentUserDurableOptions =
   | true
   | { readonly life?: { readonly revalidate?: number } };
 
@@ -575,11 +578,11 @@ export function durableCacheBinding<
     scope: DurableCacheScope<Ctx, C, P>,
     call: {
       readonly rpc: string;
-      readonly durable?: BootstrapDurableOptions | undefined;
+      readonly durable?: CurrentUserDurableOptions | undefined;
       readonly tables?: readonly string[] | undefined;
     },
-    memo: BootstrapMemo,
-  ): BootstrapMemo => {
+    memo: CurrentUserMemo,
+  ): CurrentUserMemo => {
     const keep = call.durable;
 
     if (!keep || scope.ctx.support || scope.ctx.auth.kind === "invalid") {
@@ -590,10 +593,10 @@ export function durableCacheBinding<
       (keep === true ? undefined : keep.life?.revalidate) ?? 30;
 
     return Object.assign(
-      (key: string, run: () => Promise<BootstrapRow>) =>
+      (key: string, run: () => Promise<CurrentUserRow>) =>
         memo(key, () =>
           build((_ctx: Ctx, _key: string) => run(), {
-            name: `bootstrap:${call.rpc}`,
+            name: `current-user:${call.rpc}`,
             tables: [
               ...new Set([
                 ...(call.tables ?? []),

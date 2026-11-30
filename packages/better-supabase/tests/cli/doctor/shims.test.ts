@@ -22,9 +22,9 @@ const HIT: Readonly<Record<string, string>> = {
   BS612:
     'import { bsb } from "@/lib/supabase";\nexport function proxy() {}\nconst cookies = { setAll(list) {} };',
   BS613:
-    'import { bsb } from "@/lib/supabase";\nawait bsb.bootstrap({});\nawait supabase.auth.getUser();',
+    'import { bsb } from "@/lib/supabase";\nawait bsb.currentUser({});\nawait supabase.auth.getUser();',
   BS614:
-    'import { bsb } from "@/lib/supabase";\nawait bsb.bootstrap({});\nseedAuthzVersion(1);',
+    'import { bsb } from "@/lib/supabase";\nawait bsb.currentUser({});\nseedAuthzVersion(1);',
   BS615:
     'import { bsb } from "@/lib/supabase";\ncomments.filter((c) => !c.deletedAt);',
   BS616: 'import { bsb } from "@/lib/supabase";\nhydrateStoredComments(rows);',

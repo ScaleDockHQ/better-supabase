@@ -217,10 +217,13 @@ app, and `better-supabase doctor` (BS260) to find the ones left.
 
 | Kind     | Old                                                         | New                                                                                 | Since |
 | -------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------- | ----- |
+| function | `bsb.bootstrap()`                                           | `bsb.currentUser()`                                                                 | 0.94  |
+| type     | `Bootstrap`, `UserBootstrap`, `BootstrapOptions`            | `CurrentUser`, `SignedInCurrentUser`, `CurrentUserOptions`                          | 0.94  |
+| type     | `BootstrapPermissions`                                      | `CurrentUserPermissions`                                                            | 0.94  |
 | function | `bsb.kept()`                                                | `bsb.durableCached()`                                                               | 0.94  |
 | option   | `createNext({ kept })`                                      | `createNext({ durableCache })`                                                      | 0.94  |
 | option   | `bsb.cached({ keep })`                                      | `bsb.cached({ durableReads })`                                                      | 0.94  |
-| option   | `bsb.bootstrap({ kept })`                                   | `bsb.bootstrap({ durable })`                                                        | 0.94  |
+| option   | `bsb.currentUser({ kept })`                                 | `bsb.currentUser({ durable })`                                                      | 0.94  |
 | type     | `KeptStore`, `KeptLease`                                    | `DurableCacheStore`, `DurableCacheLease`                                            | 0.94  |
 | function | `memoryKeptStore`, `postgresKeptStore`, `postgresKeptLease` | `memoryDurableCacheStore`, `postgresDurableCacheStore`, `postgresDurableCacheLease` | 0.94  |
 | env      | `AUTH_HOOK_SECRET`                                          | `BETTER_SUPABASE_AUTH_HOOK_SECRET`                                                  | 0.54  |

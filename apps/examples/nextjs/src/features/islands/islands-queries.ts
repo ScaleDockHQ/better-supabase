@@ -1,4 +1,4 @@
-import type { Bootstrap } from "better-supabase/next";
+import type { CurrentUser } from "better-supabase/next";
 
 import "server-only";
 
@@ -46,7 +46,7 @@ export interface Islands {
 async function getIslands(): Promise<Islands> {
   "use cache: private";
 
-  const boot = await bsbCore.bootstrap<IslandCounts>({
+  const boot = await bsbCore.currentUser<IslandCounts>({
     rpc: "islands",
     tables: ISLAND_TABLES,
     durable: true,
@@ -65,7 +65,7 @@ async function getIslands(): Promise<Islands> {
 const getRemoteIslands = bsbCore.remote(async (key): Promise<Islands> => {
   "use cache: remote";
 
-  const boot = await bsbCore.bootstrap<IslandCounts>({
+  const boot = await bsbCore.currentUser<IslandCounts>({
     rpc: "islands",
     scope: "remote",
     key,
@@ -83,7 +83,7 @@ export function getIslandsIn(scope: IslandScope): Promise<Islands> {
 }
 
 function islandsFrom(
-  boot: Bootstrap<unknown, unknown, IslandCounts>,
+  boot: CurrentUser<unknown, unknown, IslandCounts>,
   canWrite: boolean,
 ): Islands {
   const { session } = boot;

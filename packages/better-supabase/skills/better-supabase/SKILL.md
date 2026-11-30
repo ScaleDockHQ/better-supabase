@@ -104,7 +104,7 @@ Name the definition `betterSupabase` (in `lib/supabase/index.ts`) and every runt
 - Astro: `bsb.locals(Astro).db`; SolidStart: `(await bsb.require()).db`
 - A supabase-js client on the server (Storage, Realtime, a call no repository covers): `bsb.contextClient(ctx.auth)` sends the caller's token to PostgREST, Storage and Realtime, so RLS applies. `bsb.admin().$client` is the shared secret-key client, for work no user owns
 - Browser: `bsb.db`, or the hooks from `createHooks<typeof bsb>()`
-- Expo Router loaders: `bsb.loader(fn)` from `createExpo`, with `bsb.bootstrap(request, { rpc })` for the session, the live authorization version and the page data in one call. iOS and Android with PowerSync: `syncWithAuth` plus the native `SessionProvider`; the `better-supabase-auth` skill's `references/native.md` has both
+- Expo Router loaders: `bsb.loader(fn)` from `createExpo`, with `bsb.currentUser(request, { rpc })` for the session, the live authorization version and the page data in one call. iOS and Android with PowerSync: `syncWithAuth` plus the native `SessionProvider`; the `better-supabase-auth` skill's `references/native.md` has both
 - Vue, Solid and Svelte, TanStack DB collections and a local SQLite database: [references/frontend.md](references/frontend.md)
 - Which block or preset fits a feature, and the block catalog (`BLOCK_CATALOG`): [references/blocks-and-presets.md](references/blocks-and-presets.md)
 - Writing a port adapter (route optimizer, bank feed, tax report format, prescription gateway) and its conformance kit: [references/ports-and-adapters.md](references/ports-and-adapters.md)

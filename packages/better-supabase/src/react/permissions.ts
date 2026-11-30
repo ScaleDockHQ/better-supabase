@@ -2,11 +2,11 @@ import type { ReactNode } from "react";
 
 import { createContext, createElement, useContext } from "react";
 
-import type { BootstrapPermissions } from "../core/bootstrap-permissions.ts";
+import type { CurrentUserPermissions } from "../core/current-user-permissions.ts";
 
-import { expandBootstrapPermissions } from "../core/bootstrap-permissions.ts";
+import { expandCurrentUserPermissions } from "../core/current-user-permissions.ts";
 
-const PermissionsContext = createContext<BootstrapPermissions | undefined>(
+const PermissionsContext = createContext<CurrentUserPermissions | undefined>(
   undefined,
 );
 
@@ -15,7 +15,7 @@ const PermissionsContext = createContext<BootstrapPermissions | undefined>(
  * any tenant that holds the key matches.
  */
 export function can(
-  permissions: BootstrapPermissions | undefined,
+  permissions: CurrentUserPermissions | undefined,
   key: string,
   tenant?: string,
 ): boolean {
@@ -50,7 +50,7 @@ export function PermissionsProvider({
 }): ReactNode {
   return createElement(
     PermissionsContext,
-    { value: expandBootstrapPermissions(value) },
+    { value: expandCurrentUserPermissions(value) },
     children,
   );
 }

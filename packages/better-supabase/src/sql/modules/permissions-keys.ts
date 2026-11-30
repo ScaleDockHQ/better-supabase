@@ -14,7 +14,7 @@ import { accessModel } from "./permissions-model.ts";
 /**
  * `bootstrap_permissions`: one compact payload for every tenant the caller
  * belongs to, instead of `my_permissions` once per tenant. The bitset matches
- * `compactBootstrapPermissions` (least significant bit first, base64url).
+ * `compactCurrentUserPermissions` (least significant bit first, base64url).
  */
 export function bootstrapPermissionsSql(memberIds: string): string {
   return `-- Compact permissions for the caller: keys once, then a bitset per tenant.

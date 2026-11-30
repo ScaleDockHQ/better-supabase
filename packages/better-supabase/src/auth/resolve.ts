@@ -158,8 +158,9 @@ export interface ResolveAuthOptions {
   readonly verifySession?: boolean;
   /**
    * How the session behind a cookie's access token ended, when something other
-   * than Auth found out, such as `bsb.bootstrap()` (`endedSessionOf`). An ended
-   * session resolves like a `verifySession` rejection, without the Auth call.
+   * than Auth found out, such as `bsb.currentUser()` (`endedSessionOf`). An
+   * ended session resolves like a `verifySession` rejection, without the Auth
+   * call.
    */
   readonly endedSession?: (token: string) => "ended" | "banned" | undefined;
   /**
