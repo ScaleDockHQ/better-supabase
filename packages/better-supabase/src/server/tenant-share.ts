@@ -138,7 +138,10 @@ export interface TenantShareSource {
   readonly versions?: AuthorizerRuntime["versions"];
 }
 
-/** `tenantShareOf` for a server context, as `bsb.kept` and `bsb.remote` call it. */
+/**
+ * `tenantShareOf` for a server context, as `bsb.durableCached` and `bsb.remote`
+ * call it.
+ */
 export function tenantShareFor(
   source: TenantShareSource,
 ): (
@@ -598,11 +601,12 @@ function wrapAs<T extends object>(
 }
 
 /**
- * `db` for an app-built service inside a `bsb.kept()` or `bsb.remote()` fill:
- * in a `share: "tenant"` fill it reads only the entry's tables and functions,
- * and a refusal keeps the entry from being stored, like `ctx.db`. The db must
- * run as the caller (its `$context.claims` carry the caller's `sub` and role),
- * so RLS still decides the rows. In any other fill it returns `db` unchanged.
+ * `db` for an app-built service inside a `bsb.durableCached()` or
+ * `bsb.remote()` fill: in a `share: "tenant"` fill it reads only the entry's
+ * tables and functions, and a refusal keeps the entry from being stored, like
+ * `ctx.db`. The db must run as the caller (its `$context.claims` carry the
+ * caller's `sub` and role), so RLS still decides the rows. In any other fill it
+ * returns `db` unchanged.
  */
 export function shareGuard<T extends object>(ctx: object, db: T): T {
   const guard = guards.get(ctx);

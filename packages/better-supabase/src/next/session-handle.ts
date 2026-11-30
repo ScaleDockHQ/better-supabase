@@ -3,7 +3,7 @@ import { after } from "next/server.js";
 import type { SessionSnapshot } from "../auth/snapshot.ts";
 import type { CacheShare, RemoteCacheKey } from "./types.ts";
 
-import { schemaHashOf } from "../core/kept-cache.ts";
+import { schemaHashOf } from "../core/durable-cache.ts";
 import { VERSION } from "../core/version.ts";
 import { handOff } from "./remote-handoff.ts";
 

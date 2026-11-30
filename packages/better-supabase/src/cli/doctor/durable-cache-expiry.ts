@@ -74,16 +74,16 @@ export function nextCacheCalls(text: string): NextCacheCall[] {
   return calls;
 }
 
-/** Whether any source keeps a read with `bsb.kept(`. */
+/** Whether any source keeps a read with `bsb.durableCached(`. */
 const keepsReads = (context: DoctorContext): boolean =>
-  context.sources.some((file) => /\bkept\s*\(/.test(file.text));
+  context.sources.some((file) => /\bdurableCached\s*\(/.test(file.text));
 
 /**
  * `updateTag` or `revalidateTag` in an app that keeps reads (BS648): they
- * expire Next's cache and leave the kept entry, which a Runtime Cache or
- * Postgres store keeps for every instance. `bsb.expireTags` does both.
+ * expire Next's cache and leave the durable cache entry, which a Runtime Cache
+ * or Postgres store keeps for every instance. `bsb.expireTags` does both.
  */
-function tagCallsBesideKept(context: DoctorContext): FindingInput[] {
+function tagCallsBesideDurableCache(context: DoctorContext): FindingInput[] {
   if (!keepsReads(context)) {
     return [];
   }
@@ -95,7 +95,7 @@ function tagCallsBesideKept(context: DoctorContext): FindingInput[] {
         const line = lineColumn(file.text, call.start).line;
 
         return {
-          message: `${file.path} calls ${call.name}() and the app keeps reads with bsb.kept(). That expires Next's cache but not the kept store, so the next read on any instance serves the old entry until its life ends. Call \`await bsb.expireTags([...])\` instead, which expires both and resolves once the store has them. \`better-supabase codemod expire-tags\` lists the calls to change.`,
+          message: `${file.path} calls ${call.name}() and the app keeps reads with bsb.durableCached(). That expires Next's cache but not the durable cache store, so the next read on any instance serves the old entry until its life ends. Call \`await bsb.expireTags([...])\` instead, which expires both and resolves once the store has them. \`better-supabase codemod expire-tags\` lists the calls to change.`,
           target: `${file.path}:${String(line)}`,
           location: { file: file.path, line },
         };
@@ -109,8 +109,8 @@ const WRITES = /\.(?:insert|update|upsert|delete|rpc|\$rpc)\s*\(|\.action\s*\(/;
 /**
  * `refresh()` with no tag expiry in the same file, in an app that keeps reads
  * (BS649), when the file writes: a retry button that only re-renders has
- * nothing to expire. The re-render reads the kept entries again, so a write
- * that expired nothing shows the old data.
+ * nothing to expire. The re-render reads the durable cache entries again, so a
+ * write that expired nothing shows the old data.
  */
 function refreshWithoutTags(context: DoctorContext): FindingInput[] {
   if (!keepsReads(context)) {
@@ -134,7 +134,7 @@ function refreshWithoutTags(context: DoctorContext): FindingInput[] {
 
     return [
       {
-        message: `${file.path} calls refresh() and expires no tags, while the app keeps reads with bsb.kept(). The re-render reads the kept entries again, so the page shows the data from before the write. Expire what the write changed with \`await bsb.expireTags(tableTags("table"))\` (or name \`invalidates\` on bsb.action), then refresh.`,
+        message: `${file.path} calls refresh() and expires no tags, while the app keeps reads with bsb.durableCached(). The re-render reads the durable cache entries again, so the page shows the data from before the write. Expire what the write changed with \`await bsb.expireTags(tableTags("table"))\` (or name \`invalidates\` on bsb.action), then refresh.`,
         target: `${file.path}:${String(line)}`,
         location: { file: file.path, line },
       },
@@ -146,17 +146,17 @@ export const KEPT_EXPIRY_RULES: readonly Rule[] = [
   {
     code: "BS648",
     severity: "warning",
-    title: "updateTag or revalidateTag beside bsb.kept",
+    title: "updateTag or revalidateTag beside bsb.durableCached",
     description:
-      "`updateTag` and `revalidateTag` expire Next's cache and leave the entries of `bsb.kept()`, which a shared store keeps for every instance. Call `bsb.expireTags()`, which expires both.",
-    check: tagCallsBesideKept,
+      "`updateTag` and `revalidateTag` expire Next's cache and leave the entries of `bsb.durableCached()`, which a shared store keeps for every instance. Call `bsb.expireTags()`, which expires both.",
+    check: tagCallsBesideDurableCache,
   },
   {
     code: "BS649",
     severity: "info",
-    title: "refresh() without expiring tags beside bsb.kept",
+    title: "refresh() without expiring tags beside bsb.durableCached",
     description:
-      "A file calls `refresh()` from `next/cache` and expires no tags while the app keeps reads with `bsb.kept()`. The re-render reads the kept entries again and shows the data from before the write. Expire the changed tags with `bsb.expireTags()`, then refresh.",
+      "A file calls `refresh()` from `next/cache` and expires no tags while the app keeps reads with `bsb.durableCached()`. The re-render reads the durable cache entries again and shows the data from before the write. Expire the changed tags with `bsb.expireTags()`, then refresh.",
     check: refreshWithoutTags,
   },
 ];

@@ -40,7 +40,7 @@ interface Row {
   readonly codeHash: string;
   readonly public: boolean;
   readonly remote: boolean;
-  /** Whether a process other than this one filled the kept entry. */
+  /** Whether a process other than this one filled the durable cache entry. */
   readonly kept: boolean;
   readonly probeMs: number;
 }
@@ -102,10 +102,10 @@ function run(args: readonly string[], env: NodeJS.ProcessEnv): Promise<number> {
 }
 
 /**
- * Creates and empties the cache tables the Postgres kept store reads, with the
- * example's own setup file.
+ * Creates and empties the cache tables the Postgres durable cache store reads,
+ * with the example's own setup file.
  */
-function resetKeptStore(env: NodeJS.ProcessEnv): Promise<void> {
+function resetDurableCacheStore(env: NodeJS.ProcessEnv): Promise<void> {
   return new Promise((done, fail) => {
     const child = spawn(
       "node",
@@ -122,7 +122,7 @@ function resetKeptStore(env: NodeJS.ProcessEnv): Promise<void> {
       if (code === 0) {
         done();
       } else {
-        fail(new Error(`the kept store setup exited ${String(code)}`));
+        fail(new Error(`the durable cache store setup exited ${String(code)}`));
       }
     });
   });
@@ -263,7 +263,7 @@ describe.skipIf(!enabled || !existsSync(ENV_FILE))(
           await rename(NEXT, kept);
         }
 
-        await resetKeptStore(env);
+        await resetDurableCacheStore(env);
 
         try {
           await step("fill", true);
@@ -313,7 +313,7 @@ describe.skipIf(!enabled || !existsSync(ENV_FILE))(
           rows.map((row) => [row.scenario, [row.public, row.remote, row.kept]]),
         );
 
-        // The kept entry's key holds the schema hash and the library version,
+        // The durable cache entry's key holds the schema hash and the library version,
         // not the build: it survives a rebuild, an app code change and a
         // restart, misses on a new schema hash, and is read again once the
         // schema is back.

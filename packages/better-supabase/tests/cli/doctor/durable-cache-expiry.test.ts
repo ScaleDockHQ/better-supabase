@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { DoctorContext, TextFile } from "../../../src/cli/doctor/rules.ts";
 
-import { KEPT_EXPIRY_RULES } from "../../../src/cli/doctor/kept-expiry.ts";
+import { KEPT_EXPIRY_RULES } from "../../../src/cli/doctor/durable-cache-expiry.ts";
 
 const KEPT: TextFile = {
   path: "src/lib/reads.ts",
-  text: 'export const read = bsb.kept(async () => 1, { name: "a", tables: ["notes"] });',
+  text: 'export const read = bsb.durableCached(async () => 1, { name: "a", tables: ["notes"] });',
 };
 
 const run = (code: string, sources: readonly TextFile[]) => {
@@ -22,7 +22,7 @@ const run = (code: string, sources: readonly TextFile[]) => {
 };
 
 describe("BS648", () => {
-  it("names updateTag and revalidateTag beside a kept read", () => {
+  it("names updateTag and revalidateTag beside a durable cached read", () => {
     const findings = run("BS648", [
       KEPT,
       {
@@ -39,7 +39,7 @@ describe("BS648", () => {
     expect(findings[0]?.message).toContain("bsb.expireTags");
   });
 
-  it("is quiet without a kept read", () => {
+  it("is quiet without a durable cached read", () => {
     expect(
       run("BS648", [
         {

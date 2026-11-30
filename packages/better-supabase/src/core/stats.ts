@@ -29,10 +29,11 @@ export interface DbStats {
   /** Calls per phase, for the phases the request used. */
   readonly phases?: Readonly<Partial<Record<StatsPhase, number>>>;
   /**
-   * Kept entries served without a fill (`bsb.kept()` and `bsb.cached({ keep })`
-   * reads that hit), per phase, so an action shows what its reads saved.
+   * Durable cache entries served without a fill (`bsb.durableCached()` and
+   * `bsb.cached({ durable })` reads that hit), per phase, so an action shows
+   * what its reads saved.
    */
-  readonly keptHits?: Readonly<Partial<Record<StatsPhase, number>>>;
+  readonly durableHits?: Readonly<Partial<Record<StatsPhase, number>>>;
   /** Calls made with the service role while serving a user request. */
   readonly adminCalls: number;
   /**
@@ -45,7 +46,7 @@ export interface DbStats {
    * expires many tags shows which ones (and so which entries it refills).
    */
   readonly expiredTags?: readonly string[];
-  /** One record per `bsb.kept` and `bsb.remote` call the request made. */
+  /** One record per `bsb.durableCached` and `bsb.remote` call the request made. */
   readonly entries?: readonly CacheEntryStat[];
   /**
    * Every call in start order, with its wave and phase. Times are milliseconds
@@ -81,8 +82,8 @@ interface OpenTrace {
  */
 export interface CacheEntryStat {
   /**
-   * The kept function's `name`, the remote function's name, or for a private or
-   * public entry its first table or tag.
+   * The durable cached function's `name`, the remote function's name, or for a
+   * private or public entry its first table or tag.
    */
   readonly id: string;
   /**
@@ -90,11 +91,11 @@ export interface CacheEntryStat {
    * only a miss, when the wrapped body runs; a hit never runs it, so the
    * harness counts hits as visits minus misses.
    */
-  readonly kind: "remote" | "kept" | "private" | "public";
+  readonly kind: "remote" | "durable" | "private" | "public";
   readonly outcome: "hit" | "miss" | "stale" | "wait";
   readonly fillMs?: number;
   /**
-   * The size of the cached value as JSON, in bytes. Recorded for `kept`
+   * The size of the cached value as JSON, in bytes. Recorded for `durable`
    * entries; the value of a `remote`, `private` or `public` entry never reaches
    * the recorder (the sample's remote handler counts its own bytes).
    */
@@ -128,7 +129,7 @@ export const EMPTY_STATS: DbStats = {
   verifications: 0,
   decodes: 0,
   phases: {},
-  keptHits: {},
+  durableHits: {},
   adminCalls: 0,
   tagCalls: 0,
   expiredTags: [],
@@ -223,8 +224,9 @@ export class StatsRecorder {
   entry(record: CacheEntryStat): void {
     this.#entries.push(record);
 
-    if (record.kind === "kept" && record.outcome !== "miss") {
-      this.#keptHits[this.#phase] = (this.#keptHits[this.#phase] ?? 0) + 1;
+    if (record.kind === "durable" && record.outcome !== "miss") {
+      this.#durableHits[this.#phase] =
+        (this.#durableHits[this.#phase] ?? 0) + 1;
     }
 
     this.#parent?.entry(record);
@@ -277,7 +279,7 @@ export class StatsRecorder {
     };
   }
 
-  #keptHits: Partial<Record<StatsPhase, number>> = {};
+  #durableHits: Partial<Record<StatsPhase, number>> = {};
 
   #phaseCounts(): Partial<Record<StatsPhase, number>> {
     const counts: Partial<Record<StatsPhase, number>> = {};
@@ -302,7 +304,7 @@ export class StatsRecorder {
       verifications: this.#verifications,
       decodes: this.#decodes,
       phases: this.#phaseCounts(),
-      keptHits: { ...this.#keptHits },
+      durableHits: { ...this.#durableHits },
       adminCalls: this.#adminCalls,
       tagCalls: this.#tagCalls,
       expiredTags: [...this.#expiredTags],

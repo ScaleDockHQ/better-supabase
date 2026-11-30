@@ -140,13 +140,13 @@ describe("StatsRecorder cache details", () => {
     const request = new StatsRecorder();
 
     request.setPhase("action");
-    request.entry({ id: "a", kind: "kept", outcome: "hit" });
-    request.entry({ id: "a", kind: "kept", outcome: "miss" });
+    request.entry({ id: "a", kind: "durable", outcome: "hit" });
+    request.entry({ id: "a", kind: "durable", outcome: "miss" });
     request.setPhase("render");
-    request.entry({ id: "a", kind: "kept", outcome: "stale" });
+    request.entry({ id: "a", kind: "durable", outcome: "stale" });
     request.entry({ id: "b", kind: "remote", outcome: "hit" });
 
-    expect(request.snapshot().keptHits).toEqual({ action: 1, render: 1 });
+    expect(request.snapshot().durableHits).toEqual({ action: 1, render: 1 });
   });
 
   it("measures a value as JSON bytes", () => {

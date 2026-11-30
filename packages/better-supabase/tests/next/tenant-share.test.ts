@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { KeptSkip } from "../../src/core/kept-cache.ts";
+import type { DurableCacheSkip } from "../../src/core/durable-cache.ts";
 import type { SchemaMeta } from "../../src/schema/types.ts";
 import type { schema } from "../fixtures/generated-camel.ts";
 
 import { permissionsShareKey } from "../../src/blocks/permissions/share-key.ts";
 import { defineAuthorizationHooks } from "../../src/core/contracts/authorization-hooks.ts";
 import { createSupabase } from "../../src/core/define.ts";
-import { memoryKeptStore } from "../../src/core/kept-cache.ts";
+import { memoryDurableCacheStore } from "../../src/core/durable-cache.ts";
 import { createNext } from "../../src/next/index.ts";
 import { postgresExecutor } from "../../src/postgres/executor.ts";
 import { defineSchema } from "../../src/schema/define.ts";
@@ -98,10 +98,10 @@ const hooks = defineAuthorizationHooks({
   shareKey: permissionsShareKey(),
 });
 
-describe('bsb.kept({ share: "tenant" })', () => {
-  const store = memoryKeptStore();
+describe('bsb.durableCached({ share: "tenant" })', () => {
+  const store = memoryDurableCacheStore();
   const set = vi.spyOn(store, "set");
-  const skips: KeptSkip[] = [];
+  const skips: DurableCacheSkip[] = [];
   const requests: { path: string; key: string | null }[] = [];
 
   const bsb = createNext(createSupabase(shared), {
@@ -109,12 +109,12 @@ describe('bsb.kept({ share: "tenant" })', () => {
     cacheTags: false,
     auth: { jwks: signer.jwks },
     authorization: hooks,
-    kept: { store, onSkip: (skip) => skips.push(skip) },
+    durableCache: { store, onSkip: (skip) => skips.push(skip) },
   });
 
   const admin = vi.fn<(calls: number) => undefined>();
 
-  const customers = bsb.kept(
+  const customers = bsb.durableCached(
     async (ctx) => {
       const rows = await ctx.db.customers.list({ select: ["id", "name"] });
       admin(ctx.stats().adminCalls);
@@ -178,7 +178,7 @@ describe('bsb.kept({ share: "tenant" })', () => {
   });
 
   it("refuses a row table and keeps the entry per user", async () => {
-    const notes = bsb.kept(
+    const notes = bsb.durableCached(
       async (ctx) => ctx.db.notes.list({ select: ["id"] }),
       { name: "notes", tables: ["notes"], share: "tenant", tenant: () => ORG },
     );
@@ -194,12 +194,10 @@ describe('bsb.kept({ share: "tenant" })', () => {
   });
 
   it("refuses a table the provider doesn't list", async () => {
-    const tags = bsb.kept(async (ctx) => ctx.db.tags.list({ select: ["id"] }), {
-      name: "tags",
-      tables: ["tags"],
-      share: "tenant",
-      tenant: () => ORG,
-    });
+    const tags = bsb.durableCached(
+      async (ctx) => ctx.db.tags.list({ select: ["id"] }),
+      { name: "tags", tables: ["tags"], share: "tenant", tenant: () => ORG },
+    );
 
     await signIn(ALICE);
     await tags();
@@ -209,7 +207,7 @@ describe('bsb.kept({ share: "tenant" })', () => {
   });
 
   it("refuses a read outside the declared tables and stores nothing", async () => {
-    const outside = bsb.kept(
+    const outside = bsb.durableCached(
       async (ctx) => {
         const read = await ctx.db.contacts.list({ select: ["id"] });
 
@@ -233,7 +231,7 @@ describe('bsb.kept({ share: "tenant" })', () => {
   });
 
   it("refuses the raw client and function calls inside a shared fill", async () => {
-    const raw = bsb.kept(
+    const raw = bsb.durableCached(
       async (ctx) => {
         const call = await ctx.db.$rpc("customer_stats" as never, {} as never);
 
@@ -255,7 +253,7 @@ describe('bsb.kept({ share: "tenant" })', () => {
   });
 
   it("shares a function the provider declares and the entry lists", async () => {
-    const payload = bsb.kept(
+    const payload = bsb.durableCached(
       async (ctx) => {
         const call = await ctx.db.$rpc(
           "customer_payload" as never,
@@ -285,7 +283,7 @@ describe('bsb.kept({ share: "tenant" })', () => {
   });
 
   it("refuses a listed function the provider doesn't declare", async () => {
-    const stats = bsb.kept(
+    const stats = bsb.durableCached(
       async (ctx) =>
         (await ctx.db.$rpc("customer_stats" as never, {} as never)).ok,
       {
@@ -307,7 +305,7 @@ describe('bsb.kept({ share: "tenant" })', () => {
   });
 
   it("refuses a function that reads a row table", async () => {
-    const notes = bsb.kept(
+    const notes = bsb.durableCached(
       async (ctx) =>
         (await ctx.db.$rpc("note_payload" as never, {} as never)).ok,
       {
@@ -326,7 +324,7 @@ describe('bsb.kept({ share: "tenant" })', () => {
   });
 
   it("refuses a declared function the entry doesn't list", async () => {
-    const unlisted = bsb.kept(
+    const unlisted = bsb.durableCached(
       async (ctx) => {
         const call = await ctx.db.$rpc(
           "customer_payload" as never,
@@ -365,7 +363,7 @@ describe('bsb.kept({ share: "tenant" })', () => {
     it("gates an app-built db that runs as the caller", async () => {
       const own = appDb({ sub: ALICE, role: "authenticated" });
 
-      const service = bsb.kept(
+      const service = bsb.durableCached(
         async (ctx) => {
           const db = shareGuard(ctx, own.db);
           const rows = await db.customers.list({ select: ["id"] });
@@ -396,7 +394,7 @@ describe('bsb.kept({ share: "tenant" })', () => {
       ]) {
         const other = appDb(claims);
 
-        const service = bsb.kept(
+        const service = bsb.durableCached(
           async (ctx) => {
             const read = await shareGuard(ctx, other.db).customers.list();
 
@@ -420,7 +418,7 @@ describe('bsb.kept({ share: "tenant" })', () => {
     it("returns the db unchanged outside a shared fill", async () => {
       const own = appDb({ sub: ALICE, role: "authenticated" });
 
-      const perUser = bsb.kept(
+      const perUser = bsb.durableCached(
         async (ctx) => shareGuard(ctx, own.db) === own.db,
         { name: "per-user", tables: ["customers"] },
       );

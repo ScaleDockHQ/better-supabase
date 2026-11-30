@@ -1,26 +1,26 @@
-import type { KeptStore } from "better-supabase/server";
+import type { DurableCacheStore } from "better-supabase/server";
 
 import * as v from "valibot";
 
 /**
  * The kept-store half of the Vercel probe. The route runs it on
  * `vercelRuntimeCacheAdapter(getCache)` and `scripts/probe-vercel-tags.ts
- * --local` on `memoryKeptStore()`.
+ * --local` on `memoryDurableCacheStore()`.
  */
-export type ProbeStore = Pick<KeptStore, "expireTags" | "get" | "set">;
+export type ProbeStore = Pick<DurableCacheStore, "expireTags" | "get" | "set">;
 
 /** One id per module instance, so two requests show whether they met. */
 const INSTANCE: string = crypto.randomUUID().slice(0, 8);
 
 const VERSION_KEY = "bsb-probe:version";
 
-export interface KeptWrite {
+export interface DurableCacheWrite {
   readonly key: string;
   readonly instance: string;
   readonly ms: number;
 }
 
-export interface KeptRead {
+export interface DurableCacheRead {
   readonly key: string;
   readonly found: boolean;
   readonly writtenBy: string | null;
@@ -87,8 +87,10 @@ const sleep = (ms: number): Promise<void> =>
     setTimeout(resolve, ms);
   });
 
-/** Stores an entry another request can read with `keptRead`. */
-export async function keptWrite(store: ProbeStore): Promise<KeptWrite> {
+/** Stores an entry another request can read with `durableCacheRead`. */
+export async function durableCacheWrite(
+  store: ProbeStore,
+): Promise<DurableCacheWrite> {
   const key = `bsb-probe:kept:${crypto.randomUUID()}`;
 
   const [, ms] = await timed(() =>
@@ -102,11 +104,11 @@ export async function keptWrite(store: ProbeStore): Promise<KeptWrite> {
   return { key, instance: INSTANCE, ms: round(ms) };
 }
 
-/** Reads an entry `keptWrite` stored, maybe on another instance. */
-export async function keptRead(
+/** Reads an entry `durableCacheWrite` stored, maybe on another instance. */
+export async function durableCacheRead(
   store: ProbeStore,
   key: string,
-): Promise<KeptRead> {
+): Promise<DurableCacheRead> {
   const [value, ms] = await timed(() => store.get(key));
 
   const written = v.safeParse(Written, value);

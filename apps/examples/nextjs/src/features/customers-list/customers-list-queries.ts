@@ -18,7 +18,7 @@ export async function getCustomers() {
 
   const { db } = await bsb.cached({
     tables: ["customers", "notes"],
-    keep: { name: "customers-list" },
+    durableReads: { name: "customers-list" },
   });
 
   cacheTag(tags.customers());
@@ -33,7 +33,7 @@ export async function getCustomer(id: string) {
   const { db } = await bsb.cached({
     tables: ["customers", "notes"],
     id,
-    keep: { name: "customer" },
+    durableReads: { name: "customer" },
   });
 
   cacheTag(tags.customers());

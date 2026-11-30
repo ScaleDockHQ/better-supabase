@@ -147,10 +147,10 @@ tag per row for a bulk write.
 
 ### Runtime Cache operations per page view
 
-With `bsb.cached({ keep })` a page view makes one Runtime Cache read for each
-kept read it contains, and one write for each of those that missed. A write to
+With `bsb.cached({ durableReads })` a page view makes one Runtime Cache read for each
+durable cached read it contains, and one write for each of those that missed. A write to
 a table adds one `expireTag` call per 16 tags. The request's stats show the
-numbers: `keptHits` plus `keptMisses` are the reads, `keptMisses` the writes,
+numbers: `durableHits` plus `durableMisses` are the reads, `durableMisses` the writes,
 and `tagCalls` the expiry calls. Vercel meters the Runtime Cache by operation
 and size, so read the unit prices on your plan in the Vercel dashboard and
 multiply them by these counts.
@@ -165,7 +165,7 @@ that anyone may see, use [`bsb.public()`](/docs/concepts/caching#cache-public-da
 A repository write expires its tags in two places. The Next.js tags go
 through `updateTag` inside a Server Action and through
 `revalidateTag(tag, { expire: 0 })` everywhere else. The entries of
-[`bsb.kept()`](/docs/concepts/caching#keep-reads-across-requests-and-deploys)
+[`bsb.durableCached()`](/docs/concepts/caching#keep-reads-across-requests-and-deploys)
 live in their own store, so the same tags also go to that store's
 `expireTags`, which the Runtime Cache store sends as one `expireTag` call per
 16 tags.
@@ -201,13 +201,13 @@ it.
 `updateTag` is expected to throw in a Route Handler, since Next.js allows it
 only in Server Actions; the probe records the error.
 
-The same run then checks the kept store, through
+The same run then checks the durable cache store, through
 `vercelRuntimeCacheAdapter(getCache)`: it stores an entry and reads it back,
 reads an entry the previous deployment wrote under a fixed key, times 40 set,
 hit and miss round trips, and starts 250 `expireTags` calls in one second.
 Add `--second` to read the entry from up to 10 more requests until one lands
 on another instance. Run a redeploy between two runs to see whether entries
-survive a deploy. `--local` runs the kept steps on `memoryKeptStore()` with
+survive a deploy. `--local` runs the kept steps on `memoryDurableCacheStore()` with
 no preview, as a baseline.
 
 | Kept store step                      | Vercel, fra1           | `--local`            |
@@ -217,9 +217,9 @@ no preview, as a baseline.
 | Set, hit and miss p50 / p95          | pending maintainer run | under 0.05 ms each   |
 | 250 `expireTags` calls in one second | pending maintainer run | 250 accepted, 1.13 s |
 
-The `--local` column is a `memoryKeptStore()` run on an Apple M5 Max in
+The `--local` column is a `memoryDurableCacheStore()` run on an Apple M5 Max in
 November 2026; it shows the probe's own cost, not Vercel's.
 
-A kept read after a deploy is untested on Vercel. Until the "Entry from the
+A durable cached read after a deploy is untested on Vercel. Until the "Entry from the
 previous deployment" row has a result, plan for a cold kept tier after every
 deploy: the first read of each entry fills it again, under the caller's RLS.

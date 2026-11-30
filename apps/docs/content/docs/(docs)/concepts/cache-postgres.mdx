@@ -78,7 +78,7 @@ default) for that entry, then renders itself; the lease runs out after
 `bsb_cache_lease` function hands the lease to exactly one caller, and
 `postgresCacheSql()` creates it with the `bsb_cache_leases` table. On Vercel,
 the remote handler Next.js ships can't be changed, so there only the entries of
-[`bsb.kept()`](#kept-reads) are coordinated across instances.
+[`bsb.durableCached()`](#kept-reads) are coordinated across instances.
 
 A database error on a read is a miss, and one on a write skips the write; pass
 `onError` to log it. A failed `updateTag` throws, because a lost invalidation
@@ -114,24 +114,24 @@ export default postgresCacheHandler({
 `deletePath(path)` removes the entries of a path. Use them when you know the
 entry, and a tag when you know what changed.
 
-## Kept reads
+## Durable cached reads
 
-`postgresKeptStore()` stores the entries of
-[`bsb.kept()`](/docs/concepts/caching#keep-reads-across-requests-and-deploys)
+`postgresDurableCacheStore()` stores the entries of
+[`bsb.durableCached()`](/docs/concepts/caching#keep-reads-across-requests-and-deploys)
 in the same tables, under keys that start with `kept:`. It takes the same
 `client`, transport and table options as `postgresCacheStore()`.
 
 ```ts title="src/lib/supabase/server.ts"
 import "server-only";
 
-import { postgresKeptStore } from "better-supabase/cache-postgres";
+import { postgresDurableCacheStore } from "better-supabase/cache-postgres";
 
 export const bsb = createNext(betterSupabase, {
-  kept: { store: postgresKeptStore({ client: cacheClient }) },
+  durableCache: { store: postgresDurableCacheStore({ client: cacheClient }) },
 });
 ```
 
-`postgresKeptLease()` takes the same options and returns only the fill lease,
+`postgresDurableCacheLease()` takes the same options and returns only the fill lease,
 for a store whose own lease is weaker: pass it as the `lease` option of
 `vercelRuntimeCacheAdapter` to keep the entries in the Runtime Cache while one
 instance fills a missing key. See

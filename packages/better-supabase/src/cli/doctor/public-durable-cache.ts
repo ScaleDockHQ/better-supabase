@@ -32,13 +32,16 @@ const stringsOf = (node: Node): readonly string[] =>
       )
     : [];
 
-/** The `bsb.kept(fn, { share: "public", tables })` calls in the app's sources. */
+/**
+ * The `bsb.durableCached(fn, { share: "public", tables })` calls in the app's
+ * sources.
+ */
 function publicEntries(context: DoctorContext): PublicEntry[] {
   const found: PublicEntry[] = [];
 
   for (const source of context.sources) {
-    // A call to `.kept` names it in the text, so the rest need no parse.
-    if (!source.text.includes("kept")) {
+    // A call to `.durableCached` names it in the text, so the rest need no parse.
+    if (!source.text.includes("durableCached")) {
       continue;
     }
 
@@ -49,7 +52,7 @@ function publicEntries(context: DoctorContext): PublicEntry[] {
           node.callee.type !== "MemberExpression" ||
           node.callee.computed ||
           node.callee.property.type !== "Identifier" ||
-          node.callee.property.name !== "kept"
+          node.callee.property.name !== "durableCached"
         ) {
           return;
         }
@@ -127,11 +130,11 @@ function anonBlock(table: CatalogTable): string | undefined {
 }
 
 /**
- * A `share: "public"` kept entry that reads a table `anon` can't select
- * (BS645): the fill runs as `anon`, so it keeps an empty or failed read for
- * every visitor until the entry expires.
+ * A `share: "public"` durable cache entry that reads a table `anon` can't
+ * select (BS645): the fill runs as `anon`, so it keeps an empty or failed read
+ * for every visitor until the entry expires.
  */
-function publicKeptTables(context: DoctorContext): FindingInput[] {
+function publicDurableCacheTables(context: DoctorContext): FindingInput[] {
   const tables = catalogOf(context).tables;
 
   return publicEntries(context).flatMap((entry) =>
@@ -151,7 +154,7 @@ function publicKeptTables(context: DoctorContext): FindingInput[] {
 
       return [
         {
-          message: `bsb.kept("${entry.name}") shares its entry with every visitor and reads ${qualified(table)}, which \`anon\` can't select (${blocked}). The fill runs as \`anon\`, so it would keep an empty read. Add an anon select policy for the public rows, or read the table per user.`,
+          message: `bsb.durableCached("${entry.name}") shares its entry with every visitor and reads ${qualified(table)}, which \`anon\` can't select (${blocked}). The fill runs as \`anon\`, so it would keep an empty read. Add an anon select policy for the public rows, or read the table per user.`,
           target: `${entry.file}:${entry.name}:${qualified(table)}`,
           location: { file: entry.file, line: entry.line },
           object: { kind: "table", schema: table.schema, name: table.name },
@@ -161,19 +164,19 @@ function publicKeptTables(context: DoctorContext): FindingInput[] {
   );
 }
 
-// `kept: { store: ... }` in the options of createNext.
-const KEPT_STORE_OPTION = /\bkept\s*:\s*\{[^}]*\bstore\b/s;
-const MEMORY_STORE_OPTION = /\bstore\s*:\s*memoryKeptStore\s*\(/;
+// `durableCache: { store: ... }` in the options of createNext.
+const DURABLE_CACHE_STORE_OPTION = /\bdurableCache\s*:\s*\{[^}]*\bstore\b/s;
+const MEMORY_STORE_OPTION = /\bstore\s*:\s*memoryDurableCacheStore\s*\(/;
 
 /**
- * `bsb.kept` calls whose entries live in the memory store (BS647): the app
- * names no `kept.store`, or names `memoryKeptStore()`. Each instance then fills
- * and expires its own copy, so a second instance misses what the first kept and
- * a write on one never expires the others.
+ * `bsb.durableCached` calls whose entries live in the memory store (BS647): the
+ * app names no `durableCache.store`, or names `memoryDurableCacheStore()`. Each
+ * instance then fills and expires its own copy, so a second instance misses
+ * what the first kept and a write on one never expires the others.
  */
-function keptOnMemoryStore(context: DoctorContext): FindingInput[] {
+function durableCacheOnMemoryStore(context: DoctorContext): FindingInput[] {
   const configured = context.sources.some((source) =>
-    KEPT_STORE_OPTION.test(source.text),
+    DURABLE_CACHE_STORE_OPTION.test(source.text),
   );
 
   const memory = context.sources.find((source) =>
@@ -185,7 +188,7 @@ function keptOnMemoryStore(context: DoctorContext): FindingInput[] {
   }
 
   for (const source of context.sources) {
-    if (!source.text.includes(".kept(")) {
+    if (!source.text.includes(".durableCached(")) {
       continue;
     }
 
@@ -199,7 +202,7 @@ function keptOnMemoryStore(context: DoctorContext): FindingInput[] {
           node.callee.type === "MemberExpression" &&
           !node.callee.computed &&
           node.callee.property.type === "Identifier" &&
-          node.callee.property.name === "kept"
+          node.callee.property.name === "durableCached"
         ) {
           line = lineColumn(source.text, node.start).line;
         }
@@ -209,8 +212,8 @@ function keptOnMemoryStore(context: DoctorContext): FindingInput[] {
     if (line !== undefined) {
       return [
         {
-          message: `${source.path} calls \`bsb.kept()\`, and ${memory ? `${memory.path} sets` : "no source sets"} \`kept.store\` ${memory ? "to `memoryKeptStore()`" : "in createNext"}. The entries then live in each instance's memory: a second instance fills its own copy, and a write on one instance never expires the others. Pass \`kept: { store: postgresKeptStore({ client }) }\` or \`vercelRuntimeCacheAdapter(getCache, { lease })\` to createNext when the app runs more than one instance.`,
-          target: `${source.path}:kept`,
+          message: `${source.path} calls \`bsb.durableCached()\`, and ${memory ? `${memory.path} sets` : "no source sets"} \`kept.store\` ${memory ? "to `memoryDurableCacheStore()`" : "in createNext"}. The entries then live in each instance's memory: a second instance fills its own copy, and a write on one instance never expires the others. Pass \`durableCache: { store: postgresDurableCacheStore({ client }) }\` or \`vercelRuntimeCacheAdapter(getCache, { lease })\` to createNext when the app runs more than one instance.`,
+          target: `${source.path}:durableCached`,
           location: { file: source.path, line },
         },
       ];
@@ -224,17 +227,17 @@ export const PUBLIC_KEPT_RULES: readonly Rule[] = [
   {
     code: "BS647",
     severity: "warning",
-    title: "bsb.kept runs on the memory store",
+    title: "bsb.durableCached runs on the memory store",
     description:
-      "`bsb.kept()` keeps entries in `memoryKeptStore()` unless createNext gets `kept: { store }`. With more than one instance, each one fills and expires its own copy: a second instance misses what the first kept, and a write on one never expires the others. Doctor reports a source that calls `bsb.kept()` while no source sets `kept.store`, or one sets it to `memoryKeptStore()`.",
-    check: keptOnMemoryStore,
+      "`bsb.durableCached()` keeps entries in `memoryDurableCacheStore()` unless createNext gets `durableCache: { store }`. With more than one instance, each one fills and expires its own copy: a second instance misses what the first kept, and a write on one never expires the others. Doctor reports a source that calls `bsb.durableCached()` while no source sets `kept.store`, or one sets it to `memoryDurableCacheStore()`.",
+    check: durableCacheOnMemoryStore,
   },
   {
     code: "BS645",
     severity: "warning",
-    title: "A public kept entry reads a table anon can't select",
+    title: "A public durable cache entry reads a table anon can't select",
     description:
-      '`bsb.kept(fn, { share: "public" })` fills as the `anon` role and keeps one entry for every visitor. Doctor reads the `tables` of each such call in the app\'s sources and reports a table without an `anon` select grant, or with RLS and no select policy that applies to `anon`: the entry would hold an empty read.',
-    check: publicKeptTables,
+      '`bsb.durableCached(fn, { share: "public" })` fills as the `anon` role and keeps one entry for every visitor. Doctor reads the `tables` of each such call in the app\'s sources and reports a table without an `anon` select grant, or with RLS and no select policy that applies to `anon`: the entry would hold an empty read.',
+    check: publicDurableCacheTables,
   },
 ];

@@ -3,7 +3,7 @@ import type { MockInstance } from "vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createSupabase } from "../../src/core/define.ts";
-import { memoryKeptStore } from "../../src/core/kept-cache.ts";
+import { memoryDurableCacheStore } from "../../src/core/durable-cache.ts";
 import { createNext } from "../../src/next/index.ts";
 import { createTestSigner } from "../../src/testing/jwt.ts";
 import { schema } from "../fixtures/generated-camel.ts";
@@ -42,7 +42,7 @@ const tick = () =>
     setTimeout(resolve, 2);
   });
 
-describe("bsb.cached({ keep })", () => {
+describe("bsb.cached({ durableReads })", () => {
   let rest: MockInstance<typeof fetch>;
 
   beforeEach(() => {
@@ -55,7 +55,7 @@ describe("bsb.cached({ keep })", () => {
     rest.mockRestore();
   });
 
-  const make = (store = memoryKeptStore()) =>
+  const make = (store = memoryDurableCacheStore()) =>
     createNext(createSupabase(schema), {
       env: {
         url: PROJECT_URL,
@@ -64,7 +64,7 @@ describe("bsb.cached({ keep })", () => {
       },
       cacheTags: false,
       auth: { jwks: signer.jwks },
-      kept: { store },
+      durableCache: { store },
     });
 
   const dataCalls = () =>
@@ -72,7 +72,7 @@ describe("bsb.cached({ keep })", () => {
       .length;
 
   const page = async (bsb: ReturnType<typeof make>) => {
-    const ctx = await bsb.cached({ keep: { name: "page" } });
+    const ctx = await bsb.cached({ durableReads: { name: "page" } });
 
     return ctx.db.customers.list();
   };
@@ -87,7 +87,7 @@ describe("bsb.cached({ keep })", () => {
   });
 
   it("serves a restarted instance from the shared store", async () => {
-    const store = memoryKeptStore();
+    const store = memoryDurableCacheStore();
     await signIn(ALICE);
     await page(make(store));
     rest.mockClear();
@@ -137,7 +137,7 @@ describe("bsb.cached({ keep })", () => {
 
     const read = async () => {
       const ctx = await bsb.cached({
-        keep: { name: "by-status", tables: ["customers"] },
+        durableReads: { name: "by-status", tables: ["customers"] },
       });
 
       return ctx.db.$rpc("customers_by_status", {
@@ -157,7 +157,7 @@ describe("bsb.cached({ keep })", () => {
     await signIn(ALICE);
 
     for (let i = 0; i < 2; i += 1) {
-      const ctx = await bsb.cached({ keep: { name: "by-status" } });
+      const ctx = await bsb.cached({ durableReads: { name: "by-status" } });
 
       await ctx.db.$rpc("customers_by_status", {
         p_status: "active",
@@ -174,7 +174,7 @@ describe("bsb.cached({ keep })", () => {
 
     const read = async () => {
       const ctx = await bsb.cached({
-        keep: { name: "import", tables: ["customers"] },
+        durableReads: { name: "import", tables: ["customers"] },
       });
 
       return ctx.db.$rpc("import_customer", {
@@ -191,13 +191,13 @@ describe("bsb.cached({ keep })", () => {
   });
 
   it("does not keep a signed-out bootstrap", async () => {
-    const store = memoryKeptStore();
+    const store = memoryDurableCacheStore();
     mocks.headers = new Headers();
 
     const boot = (bsb: ReturnType<typeof make>) =>
       bsb.bootstrap({
         rpc: "app",
-        kept: true,
+        durable: true,
         require: "user",
         redirect: "/login",
       });
@@ -216,14 +216,14 @@ describe("bsb.cached({ keep })", () => {
       }),
     );
 
-    const row = await make(store).bootstrap({ rpc: "app", kept: true });
+    const row = await make(store).bootstrap({ rpc: "app", durable: true });
 
     expect(row.data).toEqual({ name: "Alice" });
     expect(dataCalls()).toBe(1);
   });
 
   it("keeps a bootstrap answer across instances", async () => {
-    const store = memoryKeptStore();
+    const store = memoryDurableCacheStore();
     await signIn(ALICE);
 
     rest.mockImplementation(async () =>
@@ -236,7 +236,7 @@ describe("bsb.cached({ keep })", () => {
     );
 
     const boot = async (bsb: ReturnType<typeof make>) =>
-      bsb.bootstrap({ rpc: "app", kept: true });
+      bsb.bootstrap({ rpc: "app", durable: true });
 
     const first = await boot(make(store));
     const second = await boot(make(store));

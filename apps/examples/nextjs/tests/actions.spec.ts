@@ -163,7 +163,7 @@ async function callAction(
     misses,
     tagCalls: body.tagCalls ?? 0,
     expiredTags: body.expiredTags?.length ?? 0,
-    keptBytes: entries.reduce((sum, e) => sum + (e.bytes ?? 0), 0),
+    durableBytes: entries.reduce((sum, e) => sum + (e.bytes ?? 0), 0),
   });
 }
 

@@ -412,16 +412,19 @@ export type {
   VercelRuntimeCacheTags,
 } from "../core/cache-vercel.ts";
 
-export { KEPT_LIMITS, memoryKeptStore } from "../core/kept-cache.ts";
+export {
+  DURABLE_CACHE_LIMITS,
+  memoryDurableCacheStore,
+} from "../core/durable-cache.ts";
 
 export type {
-  KeptEnvelope,
-  KeptLease,
-  KeptSetOptions,
-  KeptSkip,
-  KeptSkipReason,
-  KeptStore,
-} from "../core/kept-cache.ts";
+  DurableCacheEnvelope,
+  DurableCacheLease,
+  DurableCacheSetOptions,
+  DurableCacheSkip,
+  DurableCacheSkipReason,
+  DurableCacheStore,
+} from "../core/durable-cache.ts";
 
 export { sessionIdTag, sessionTag, tableTags } from "./cache-tags.ts";
 

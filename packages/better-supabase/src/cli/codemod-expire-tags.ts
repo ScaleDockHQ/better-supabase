@@ -1,7 +1,7 @@
 import type { ReviewLine } from "./codemod.ts";
 
 import { lineColumn } from "./config-document/parse.ts";
-import { nextCacheCalls } from "./doctor/kept-expiry.ts";
+import { nextCacheCalls } from "./doctor/durable-cache-expiry.ts";
 
 /**
  * Lists each `updateTag` and `revalidateTag` call and the `bsb.expireTags` call

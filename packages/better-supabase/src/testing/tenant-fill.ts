@@ -10,10 +10,11 @@ export interface TenantFillResult<T> {
 }
 
 /**
- * Runs `body` with the context a `share: "tenant"` fill of `bsb.kept()` or
- * `bsb.remote()` hands it: `ctx.db` reads only `tables`, and `shareGuard(ctx,
- * db)` gates a db the app builds itself. Use it to test an app's own services
- * under the table guard without a Next.js request.
+ * Runs `body` with the context a `share: "tenant"` fill of
+ * `bsb.durableCached()` or `bsb.remote()` hands it: `ctx.db` reads only
+ * `tables`, and `shareGuard(ctx, db)` gates a db the app builds itself. Use it
+ * to test an app's own services under the table guard without a Next.js
+ * request.
  */
 export async function inTenantFill<Ctx extends object, T>(
   ctx: Ctx,

@@ -14,9 +14,12 @@ export type {
   AstroPostgresCacheOptions,
 } from "./astro/index.ts";
 
-export { postgresKeptLease, postgresKeptStore } from "./kept.ts";
+export {
+  postgresDurableCacheLease,
+  postgresDurableCacheStore,
+} from "./durable-cache.ts";
 
-export type { KeptLease } from "../core/kept-cache.ts";
+export type { DurableCacheLease } from "../core/durable-cache.ts";
 
 export { postgresCacheSql } from "./sql.ts";
 

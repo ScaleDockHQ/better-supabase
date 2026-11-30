@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { KeptSkip } from "../../src/core/kept-cache.ts";
+import type { DurableCacheSkip } from "../../src/core/durable-cache.ts";
 
 import { createSupabase } from "../../src/core/define.ts";
-import { memoryKeptStore } from "../../src/core/kept-cache.ts";
+import { memoryDurableCacheStore } from "../../src/core/durable-cache.ts";
 import { createNext } from "../../src/next/index.ts";
 import { createTestSigner } from "../../src/testing/jwt.ts";
 import { schema } from "../fixtures/generated-camel.ts";
@@ -44,23 +44,23 @@ async function signIn(userId: string): Promise<void> {
   mocks.headers = new Headers({ authorization: `Bearer ${token}` });
 }
 
-describe("bsb.kept()", () => {
-  const store = memoryKeptStore();
+describe("bsb.durableCached()", () => {
+  const store = memoryDurableCacheStore();
   const set = vi.spyOn(store, "set");
-  const skips: KeptSkip[] = [];
+  const skips: DurableCacheSkip[] = [];
 
   const bsb = createNext(createSupabase(schema), {
     env,
     cacheTags: false,
     auth: { jwks: signer.jwks },
-    kept: { store, onSkip: (skip) => skips.push(skip) },
+    durableCache: { store, onSkip: (skip) => skips.push(skip) },
   });
 
   const fill = vi.fn((userId: string | null, id: string) =>
     Promise.resolve({ userId, id }),
   );
 
-  const read = bsb.kept(
+  const read = bsb.durableCached(
     (ctx, id: string) =>
       fill(ctx.auth.kind === "user" ? ctx.auth.user.id : null, id),
     { name: "customer", tables: ["customers"] },
@@ -99,7 +99,7 @@ describe("bsb.kept()", () => {
   it("keeps one entry per organization of the same user", async () => {
     await signIn(ALICE);
 
-    const shell = bsb.kept(
+    const shell = bsb.durableCached(
       (ctx, org: string) =>
         fill(ctx.auth.kind === "user" ? ctx.auth.user.id : null, org),
       { name: "shell-by-org", tenant: (org) => org },
@@ -114,7 +114,7 @@ describe("bsb.kept()", () => {
   });
 
   it("fills again for the member whose role changed, not for others", async () => {
-    const role = bsb.kept(
+    const role = bsb.durableCached(
       (ctx, id: string) =>
         fill(ctx.auth.kind === "user" ? ctx.auth.user.id : null, id),
       { name: "role-shell" },
@@ -198,7 +198,7 @@ describe("bsb.kept()", () => {
   it("starts new entries when the version changes", async () => {
     await signIn(ALICE);
 
-    const v2 = bsb.kept(
+    const v2 = bsb.durableCached(
       (ctx, id: string) =>
         fill(ctx.auth.kind === "user" ? ctx.auth.user.id : null, id),
       { name: "customer", tables: ["customers"], version: "2" },
@@ -213,9 +213,10 @@ describe("bsb.kept()", () => {
   it("reports an entry it could not store", async () => {
     await signIn(ALICE);
 
-    const big = bsb.kept(() => Promise.resolve("x".repeat(3 * 1024 * 1024)), {
-      name: "big",
-    });
+    const big = bsb.durableCached(
+      () => Promise.resolve("x".repeat(3 * 1024 * 1024)),
+      { name: "big" },
+    );
 
     await big();
 
@@ -231,21 +232,21 @@ const waitTick = (): Promise<void> =>
   });
 
 describe("bsb.expireTags()", () => {
-  const store = memoryKeptStore();
+  const store = memoryDurableCacheStore();
 
   const make = () =>
     createNext(createSupabase(schema), {
       env,
       cacheTags: false,
       auth: { jwks: signer.jwks },
-      kept: { store },
+      durableCache: { store },
     });
 
   const reader = make();
   const writer = make();
   const fill = vi.fn((id: string) => Promise.resolve({ id }));
 
-  const read = reader.kept((_ctx, id: string) => fill(id), {
+  const read = reader.durableCached((_ctx, id: string) => fill(id), {
     name: "customer",
     tables: ["customers"],
   });

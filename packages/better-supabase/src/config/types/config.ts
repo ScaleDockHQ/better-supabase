@@ -185,8 +185,9 @@ export interface FlatConfig {
   readonly authorization?: AuthorizationProvider;
   /**
    * Tables and functions the app shares per tenant, next to the authorization
-   * provider's. `share: "tenant"` is a read RLS still checks, so `bsb.kept` and
-   * `bsb.remote` may share one entry between the tenant's members.
+   * provider's. `share: "tenant"` is a read RLS still checks, so
+   * `bsb.durableCached` and `bsb.remote` may share one entry between the
+   * tenant's members.
    */
   readonly shares?: SharesConfig;
   /**

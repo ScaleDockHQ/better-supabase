@@ -1,6 +1,7 @@
 import type { AuthState } from "../auth/resolve.ts";
 import type { AuthSession } from "../auth/view.ts";
 import type { CacheAdapter } from "../core/cache.ts";
+import type { DurableCache, DurableCacheStore } from "../core/durable-cache.ts";
 import type { EventHub } from "../core/events.ts";
 import type {
   ExecuteContext,
@@ -8,7 +9,6 @@ import type {
   Executor,
   RpcContext,
 } from "../core/executor.ts";
-import type { KeptCache, KeptStore } from "../core/kept-cache.ts";
 import type { Result } from "../core/result.ts";
 import type { CacheEntryStat } from "../core/stats.ts";
 import type { Operation } from "../ir/types.ts";
@@ -18,21 +18,21 @@ import type { TenantShare } from "../server/tenant-share.ts";
 import type {
   CacheScope,
   CachedOptions,
-  KeepReadsOptions,
-  KeptFunction,
-  KeptOptions,
-  NextKeptOptions,
+  DurableReadsOptions,
+  DurableCachedFunction,
+  DurableCachedOptions,
+  NextDurableCacheOptions,
   SessionHandle,
 } from "./types.ts";
 
 import { snapshotOf } from "../auth/snapshot.ts";
 import { canonicalJson } from "../core/canonical-json.ts";
 import {
-  createKeptCache,
-  keptKey,
-  keptVersionOf,
-  memoryKeptStore,
-} from "../core/kept-cache.ts";
+  createDurableCache,
+  durableCacheKey,
+  durableCacheVersionOf,
+  memoryDurableCacheStore,
+} from "../core/durable-cache.ts";
 import { rpcFunction } from "../core/rpc-result.ts";
 import { cacheTagsOf } from "../core/tags.ts";
 import {
@@ -52,12 +52,12 @@ const DEFAULT_EXPIRE = 86_400;
  * A function call that must not be stored. Thrown from the fill so the kept
  * store never writes the envelope, then caught and returned as the result.
  */
-class UnkeptRpc extends Error {
+class UncachedRpc extends Error {
   readonly result: Result<unknown>;
 
   constructor(result: Result<unknown>) {
-    super("kept rpc");
-    this.name = "UnkeptRpc";
+    super("durable cache rpc");
+    this.name = "UncachedRpc";
     this.result = result;
   }
 }
@@ -114,28 +114,28 @@ function keepsRpc(
   return fn === undefined;
 }
 
-interface KeptScope<Ctx, C, P> {
+interface DurableCacheScope<Ctx, C, P> {
   readonly ctx: Ctx;
   readonly view: AuthSession<C, P>;
   readonly scope: CacheScope;
   readonly tenant: string | undefined;
 }
 
-type KeptContext<C, P> = {
+type DurableCacheContext<C, P> = {
   readonly auth: AuthState<C, P>;
   readonly support?: { readonly session: { readonly id: string } } | null;
 };
 
-/** What `bsb.kept()` needs from `createNext`. */
-export interface KeptDeps<Ctx extends KeptContext<C, P>, C, P> {
+/** What `bsb.durableCached()` needs from `createNext`. */
+export interface DurableCacheDeps<Ctx extends DurableCacheContext<C, P>, C, P> {
   readonly events: EventHub;
   readonly attach: (adapter: CacheAdapter) => void;
-  readonly options: NextKeptOptions | undefined;
+  readonly options: NextDurableCacheOptions | undefined;
   readonly meta: unknown;
   readonly scopeOf: (
     source: SessionHandle | undefined,
     tenant: string | undefined,
-  ) => Promise<KeptScope<Ctx, C, P>>;
+  ) => Promise<DurableCacheScope<Ctx, C, P>>;
   readonly userTags: (userId: string) => readonly string[];
   readonly waitUntil: (work: Promise<unknown>) => void;
   /** Records the store's tag calls on the current request. */
@@ -148,7 +148,7 @@ export interface KeptDeps<Ctx extends KeptContext<C, P>, C, P> {
     value: unknown,
   ) => void;
   /** The `anon` context a `share: "public"` entry fills with. */
-  readonly publicScope: () => KeptScope<Ctx, C, P>;
+  readonly publicScope: () => DurableCacheScope<Ctx, C, P>;
   /** How a `share: "tenant"` entry of `ctx` that reads `tables` is keyed. */
   readonly tenantShare: (
     ctx: Ctx,
@@ -158,52 +158,53 @@ export interface KeptDeps<Ctx extends KeptContext<C, P>, C, P> {
   ) => Promise<TenantShare>;
 }
 
-export interface KeptBinding<Ctx, C = unknown, P = unknown> {
-  readonly kept: <A extends readonly unknown[], R>(
+export interface DurableCacheBinding<Ctx, C = unknown, P = unknown> {
+  readonly durableCached: <A extends readonly unknown[], R>(
     fn: (ctx: Ctx, ...args: A) => Promise<R>,
-    options: KeptOptions<string, A>,
-  ) => KeptFunction<A, R>;
+    options: DurableCachedOptions<string, A>,
+  ) => DurableCachedFunction<A, R>;
   /**
-   * The wrapper `bsb.cached({ keep })` puts around a client's executor: its
-   * reads go through the kept store, keyed on the user and the operation.
+   * The wrapper `bsb.cached({ durableReads })` puts around a client's executor:
+   * its reads go through the durable cache store, keyed on the user and the
+   * operation.
    */
-  readonly keepReads: (
-    scope: KeptScope<Ctx, C, P>,
-    keep: KeepReadsOptions,
+  readonly durableReads: (
+    scope: DurableCacheScope<Ctx, C, P>,
+    keep: DurableReadsOptions,
   ) => (executor: Executor) => Executor;
   /**
-   * `memo` with each answer kept for `bootstrap({ kept })`; `memo` itself for a
-   * call without it, a support session or a token that failed to verify.
+   * `memo` with each answer kept for `bootstrap({ durable })`; `memo` itself
+   * for a call without it, a support session or a token that failed to verify.
    */
-  readonly keepMemo: (
-    scope: KeptScope<Ctx, C, P>,
+  readonly durableMemo: (
+    scope: DurableCacheScope<Ctx, C, P>,
     call: {
       readonly rpc: string;
-      readonly kept?: BootstrapOptionsKept | undefined;
+      readonly durable?: BootstrapDurableOptions | undefined;
       readonly tables?: readonly string[] | undefined;
     },
     memo: BootstrapMemo,
   ) => BootstrapMemo;
-  /** `ctx.db` of a `bsb.cached({ keep })` scope, with its reads kept. */
-  readonly keepDb: <
+  /** `ctx.db` of a `bsb.cached({ durableReads })` scope, with its reads kept. */
+  readonly durableDb: <
     Db extends { $wrapExecutor: (wrap: (e: Executor) => Executor) => Db },
   >(
-    scope: KeptScope<Ctx, C, P>,
+    scope: DurableCacheScope<Ctx, C, P>,
     db: Db,
     options: CachedOptions,
   ) => Db;
   /**
-   * Expires `tags` in the kept store, as `invalidateAll` does for Next.js. A
-   * store the app named is opened for it; the default memory store only when a
-   * kept function already ran. Failures are logged.
+   * Expires `tags` in the durable cache store, as `invalidateAll` does for
+   * Next.js. A store the app named is opened for it; the default memory store
+   * only when a kept function already ran. Failures are logged.
    */
   readonly expireTags: (tags: readonly string[]) => void;
   /** The same, resolving once the store has expired them; rejects on failure. */
   readonly expireTagsNow: (tags: readonly string[]) => Promise<void>;
 }
 
-/** `BootstrapOptions.kept`. */
-type BootstrapOptionsKept =
+/** `BootstrapOptions.durable`. */
+type BootstrapDurableOptions =
   | true
   | { readonly life?: { readonly revalidate?: number } };
 
@@ -212,23 +213,25 @@ const batches = (tags: readonly string[]): number =>
   Math.ceil(tags.length / 16);
 
 /** The memory store of an app that names none, one per `betterSupabase`. */
-const defaultStores = new WeakMap<EventHub, KeptStore>();
+const defaultStores = new WeakMap<EventHub, DurableCacheStore>();
 
-/** The kept cache of each store, so two `createNext` calls share one. */
-const caches = new WeakMap<KeptStore, KeptCache>();
+/** The durable cache of each store, so two `createNext` calls share one. */
+const caches = new WeakMap<DurableCacheStore, DurableCache>();
 
-/** `bsb.kept()`, bound to one `createNext`. */
-export function keptBinding<Ctx extends KeptContext<C, P>, C, P>(
-  deps: KeptDeps<Ctx, C, P>,
-): KeptBinding<Ctx, C, P> {
-  let cache: KeptCache | undefined;
+/** `bsb.durableCached()`, bound to one `createNext`. */
+export function durableCacheBinding<
+  Ctx extends DurableCacheContext<C, P>,
+  C,
+  P,
+>(deps: DurableCacheDeps<Ctx, C, P>): DurableCacheBinding<Ctx, C, P> {
+  let cache: DurableCache | undefined;
   let version: Promise<string> | undefined;
   // SAFETY: `createNext` passes the generated schema's meta, or nothing.
   const schemaMeta = deps.meta as SchemaMeta | undefined;
   /** Functions whose `share: "tenant"` refusal was logged. */
   const warned = new Set<string>();
 
-  const cacheOf = (): KeptCache => {
+  const cacheOf = (): DurableCache => {
     if (cache) {
       return cache;
     }
@@ -236,7 +239,7 @@ export function keptBinding<Ctx extends KeptContext<C, P>, C, P>(
     const store =
       deps.options?.store ??
       defaultStores.get(deps.events) ??
-      memoryKeptStore();
+      memoryDurableCacheStore();
 
     defaultStores.set(deps.events, defaultStores.get(deps.events) ?? store);
 
@@ -244,14 +247,15 @@ export function keptBinding<Ctx extends KeptContext<C, P>, C, P>(
 
     cache =
       existing ??
-      createKeptCache({
+      createDurableCache({
         store,
         ...(deps.options?.onSkip ? { onSkip: deps.options.onSkip } : {}),
         wait: deps.options?.wait,
         onError: (cause) => {
-          deps.events.logger.warn("bsb.kept() could not reach its store", {
-            cause,
-          });
+          deps.events.logger.warn(
+            "bsb.durableCached() could not reach its store",
+            { cause },
+          );
         },
       });
 
@@ -274,7 +278,7 @@ export function keptBinding<Ctx extends KeptContext<C, P>, C, P>(
   };
 
   const schemaVersion = (): Promise<string> => {
-    version ??= keptVersionOf(deps.meta).catch(() => "0");
+    version ??= durableCacheVersionOf(deps.meta).catch(() => "0");
 
     return version;
   };
@@ -290,7 +294,7 @@ export function keptBinding<Ctx extends KeptContext<C, P>, C, P>(
 
   const expireTags = (tags: readonly string[]): void => {
     expireTagsNow(tags).catch((cause: unknown) => {
-      deps.events.logger.warn("bsb.kept() could not expire its tags", {
+      deps.events.logger.warn("bsb.durableCached() could not expire its tags", {
         cause,
       });
     });
@@ -298,9 +302,9 @@ export function keptBinding<Ctx extends KeptContext<C, P>, C, P>(
 
   const build = <A extends readonly unknown[], R>(
     fn: (ctx: Ctx, ...args: A) => Promise<R>,
-    options: KeptOptions<string, A>,
-  ): KeptFunction<A, R> & {
-    in(resolved: KeptScope<Ctx, C, P>, ...args: A): Promise<R>;
+    options: DurableCachedOptions<string, A>,
+  ): DurableCachedFunction<A, R> & {
+    in(resolved: DurableCacheScope<Ctx, C, P>, ...args: A): Promise<R>;
   } => {
     const revalidate = options.life?.revalidate ?? DEFAULT_REVALIDATE;
     const expire = Math.max(options.life?.expire ?? DEFAULT_EXPIRE, revalidate);
@@ -308,7 +312,7 @@ export function keptBinding<Ctx extends KeptContext<C, P>, C, P>(
     const run = async (
       source: SessionHandle | undefined,
       args: A,
-      resolved?: KeptScope<Ctx, C, P>,
+      resolved?: DurableCacheScope<Ctx, C, P>,
     ): Promise<R> => {
       const open = options.share === "public";
 
@@ -387,7 +391,7 @@ export function keptBinding<Ctx extends KeptContext<C, P>, C, P>(
         }),
       );
 
-      const key = await keptKey({
+      const key = await durableCacheKey({
         name: options.name,
         args,
         share,
@@ -398,7 +402,7 @@ export function keptBinding<Ctx extends KeptContext<C, P>, C, P>(
         if (!warned.has(options.name)) {
           warned.add(options.name);
           deps.events.logger.warn(
-            `bsb.kept("${options.name}") keeps its entries per user: ${decided.error.message}`,
+            `bsb.durableCached("${options.name}") keeps its entries per user: ${decided.error.message}`,
             { error: decided.error },
           );
         }
@@ -444,7 +448,7 @@ export function keptBinding<Ctx extends KeptContext<C, P>, C, P>(
       deps.onEntry?.(
         {
           id: options.name,
-          kind: "kept",
+          kind: "durable",
           outcome: served.outcome,
           ...(served.fillMs === undefined ? {} : { fillMs: served.fillMs }),
         },
@@ -460,20 +464,20 @@ export function keptBinding<Ctx extends KeptContext<C, P>, C, P>(
         (source: SessionHandle) =>
         (...args: A) =>
           run(source, args),
-      in: (resolved: KeptScope<Ctx, C, P>, ...args: A) =>
+      in: (resolved: DurableCacheScope<Ctx, C, P>, ...args: A) =>
         run(undefined, args, resolved),
     });
   };
 
-  const kept = <A extends readonly unknown[], R>(
+  const durableCached = <A extends readonly unknown[], R>(
     fn: (ctx: Ctx, ...args: A) => Promise<R>,
-    options: KeptOptions<string, A>,
-  ): KeptFunction<A, R> => build(fn, options);
+    options: DurableCachedOptions<string, A>,
+  ): DurableCachedFunction<A, R> => build(fn, options);
 
-  const keepReads =
+  const durableReads =
     (
-      scope: KeptScope<Ctx, C, P>,
-      keep: KeepReadsOptions,
+      scope: DurableCacheScope<Ctx, C, P>,
+      keep: DurableReadsOptions,
     ): ((executor: Executor) => Executor) =>
     (inner) => {
       const read = (
@@ -542,7 +546,7 @@ export function keptBinding<Ctx extends KeptContext<C, P>, C, P>(
             const result = await call(name, args, context);
 
             if (!result.ok) {
-              throw new UnkeptRpc(result);
+              throw new UncachedRpc(result);
             }
 
             return result;
@@ -556,7 +560,7 @@ export function keptBinding<Ctx extends KeptContext<C, P>, C, P>(
         );
 
         return fn.in(scope, canonical).catch((error: unknown) => {
-          if (error instanceof UnkeptRpc) {
+          if (error instanceof UncachedRpc) {
             return error.result;
           }
 
@@ -567,16 +571,16 @@ export function keptBinding<Ctx extends KeptContext<C, P>, C, P>(
       return { ...inner, execute: read, rpc };
     };
 
-  const keepMemo = (
-    scope: KeptScope<Ctx, C, P>,
+  const durableMemo = (
+    scope: DurableCacheScope<Ctx, C, P>,
     call: {
       readonly rpc: string;
-      readonly kept?: BootstrapOptionsKept | undefined;
+      readonly durable?: BootstrapDurableOptions | undefined;
       readonly tables?: readonly string[] | undefined;
     },
     memo: BootstrapMemo,
   ): BootstrapMemo => {
-    const keep = call.kept;
+    const keep = call.durable;
 
     if (!keep || scope.ctx.support || scope.ctx.auth.kind === "invalid") {
       return memo;
@@ -603,19 +607,26 @@ export function keptBinding<Ctx extends KeptContext<C, P>, C, P>(
     );
   };
 
-  const keepDb = <
+  const durableDb = <
     Db extends { $wrapExecutor: (wrap: (e: Executor) => Executor) => Db },
   >(
-    scope: KeptScope<Ctx, C, P>,
+    scope: DurableCacheScope<Ctx, C, P>,
     db: Db,
     options: CachedOptions,
   ): Db => {
-    const keep = "keep" in options ? options.keep : undefined;
+    const keep = "durableReads" in options ? options.durableReads : undefined;
 
     return !keep || scope.ctx.support || scope.ctx.auth.kind === "invalid"
       ? db
-      : db.$wrapExecutor(keepReads(scope, keep));
+      : db.$wrapExecutor(durableReads(scope, keep));
   };
 
-  return { kept, keepReads, keepDb, keepMemo, expireTags, expireTagsNow };
+  return {
+    durableCached,
+    durableReads,
+    durableDb,
+    durableMemo,
+    expireTags,
+    expireTagsNow,
+  };
 }

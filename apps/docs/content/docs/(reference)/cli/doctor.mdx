@@ -2591,7 +2591,7 @@ stays the same.
 **Error: a table the provider shares per tenant has row-level reads.** An
 authorization provider's `tables` entry with `share: "tenant"` says every
 caller with the same permissions in a tenant reads the same rows, so
-`bsb.kept` and `bsb.remote` with `share: "tenant"` keep one entry for all of
+`bsb.durableCached` and `bsb.remote` with `share: "tenant"` keep one entry for all of
 them. Doctor reads the table's permissive select policies for `authenticated`
 and reports:
 
@@ -2622,7 +2622,7 @@ An identical entry is a restated default (BS427).
 **Error: a function the provider shares per tenant reads past its tables.** An
 authorization provider's `sharedFunctions` entry says a database function
 returns the same rows to every caller with the entry's permissions in a
-tenant, so a `share: "tenant"` fill of `bsb.kept` or `bsb.remote` may call it
+tenant, so a `share: "tenant"` fill of `bsb.durableCached` or `bsb.remote` may call it
 and keep one entry for all of them. Doctor reads the function from the catalog
 and reports, in one finding, every reason it fails. A function fails when it:
 
@@ -3292,8 +3292,8 @@ the bytes that user's object takes in the cookie. See
 
 ### BS645
 
-**Warning: a public kept entry reads a table `anon` can't select.**
-`bsb.kept(fn, { share: "public" })` fills as the `anon` role and keeps one
+**Warning: a public durable cache entry reads a table `anon` can't select.**
+`bsb.durableCached(fn, { share: "public" })` fills as the `anon` role and keeps one
 entry for every visitor. Doctor reads the `tables` of each such call in the
 app's sources and reports a table without an `anon` select grant, or with RLS
 and no permissive select policy that applies to `anon`. The fill would keep an
@@ -3311,17 +3311,17 @@ your code and the generated schema, not the database's policies or the
 Supabase project. A migration that changes only a policy or a function body
 keeps the old entries, and so does a deployment on another Supabase project
 that shares the cache handler. Expire the tables' tags after such a
-migration, keep one cache handler per Supabase project, or use `bsb.kept()`
+migration, keep one cache handler per Supabase project, or use `bsb.durableCached()`
 with a `version`. See
 [durable use cache entries](/docs/frameworks/next-cache-components#durable-use-cache-entries).
 
 ### BS647
 
-**Warning: `bsb.kept` runs on the memory store.** A source calls `bsb.kept()`
-and no source gives createNext a `kept: { store }`, or one sets it to
-`memoryKeptStore()`. The entries then live in each instance's memory: a second
+**Warning: `bsb.durableCached` runs on the memory store.** A source calls `bsb.durableCached()`
+and no source gives createNext a `durableCache: { store }`, or one sets it to
+`memoryDurableCacheStore()`. The entries then live in each instance's memory: a second
 instance fills its own copy, and a write on one instance never expires the
-others. Pass `postgresKeptStore({ client })` or
+others. Pass `postgresDurableCacheStore({ client })` or
 `vercelRuntimeCacheAdapter(getCache, { lease })` when the app runs more than one
 instance. Doctor can't see the instance count, so it reports every app that
 keeps entries without a durable store. See
@@ -3329,18 +3329,18 @@ keeps entries without a durable store. See
 
 ### BS648
 
-**Warning: `updateTag` or `revalidateTag` beside `bsb.kept`.** A source calls
-one of them from `next/cache` and the app keeps reads with `bsb.kept()`. The
-call expires Next's cache and leaves the kept entry, which the store keeps for
+**Warning: `updateTag` or `revalidateTag` beside `bsb.durableCached`.** A source calls
+one of them from `next/cache` and the app keeps reads with `bsb.durableCached()`. The
+call expires Next's cache and leaves the durable cache entry, which the store keeps for
 every instance until its life ends. Call `await bsb.expireTags([...])`, which
 expires both and resolves once the store has the tags.
 `better-supabase codemod expire-tags` lists each call with its replacement.
 
 ### BS649
 
-**Info: `refresh()` without expiring tags beside `bsb.kept`.** A file calls
+**Info: `refresh()` without expiring tags beside `bsb.durableCached`.** A file calls
 `refresh()` from `next/cache`, writes, expires no tags, and the app keeps reads with
-`bsb.kept()`. The re-render reads the kept entries again, so the page shows the
+`bsb.durableCached()`. The re-render reads the durable cache entries again, so the page shows the
 data from before the write. Expire what the write changed with
 `bsb.expireTags()` (or name `invalidates` on `bsb.action`), then refresh.
 

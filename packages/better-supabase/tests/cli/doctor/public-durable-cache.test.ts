@@ -33,12 +33,12 @@ function snapshot(change: (notes: MutableTable) => void): Snapshot {
 }
 
 const SOURCE = `
-export const plans = bsb.kept(async (ctx) => ctx.db.notes.list(), {
+export const plans = bsb.durableCached(async (ctx) => ctx.db.notes.list(), {
   name: "plans",
   tables: ["notes"],
   share: "public",
 });
-export const mine = bsb.kept(async (ctx) => ctx.db.notes.list(), {
+export const mine = bsb.durableCached(async (ctx) => ctx.db.notes.list(), {
   name: "mine",
   tables: ["notes"],
 });
@@ -63,7 +63,7 @@ const run = (snap: Snapshot) =>
   );
 
 describe("BS645", () => {
-  it("reports a public kept entry on a table with no anon select policy", async () => {
+  it("reports a public durable cache entry on a table with no anon select policy", async () => {
     const findings = await run(
       snapshot((notes) => {
         notes.rls = true;
@@ -73,7 +73,7 @@ describe("BS645", () => {
     );
 
     expect(findings).toHaveLength(1);
-    expect(findings[0]?.message).toContain('bsb.kept("plans")');
+    expect(findings[0]?.message).toContain('bsb.durableCached("plans")');
     expect(findings[0]?.message).toContain("no select policy applies to anon");
     expect(findings[0]?.location).toMatchObject({ file: "src/lib/plans.ts" });
   });
@@ -118,7 +118,8 @@ describe("BS647", () => {
     sources: texts.map((text, index) => ({ path: `src/f${index}.ts`, text })),
   });
 
-  const KEPT = 'export const a = bsb.kept(async () => 1, { name: "a" });\n';
+  const KEPT =
+    'export const a = bsb.durableCached(async () => 1, { name: "a" });\n';
 
   it("warns when no source sets kept.store", () => {
     const findings = rule.check(withSources(KEPT));
@@ -130,19 +131,19 @@ describe("BS647", () => {
     const findings = rule.check(
       withSources(
         KEPT,
-        "createNext(x, { kept: { store: memoryKeptStore() } });",
+        "createNext(x, { durableCache: { store: memoryDurableCacheStore() } });",
       ),
     );
 
     expect(findings).toHaveLength(1);
   });
 
-  it("is quiet with a durable store or without kept entries", () => {
+  it("is quiet with a durable store or without durable cache entries", () => {
     expect(
       rule.check(
         withSources(
           KEPT,
-          "createNext(x, { kept: { store: postgresKeptStore({ client }) } });",
+          "createNext(x, { durableCache: { store: postgresDurableCacheStore({ client }) } });",
         ),
       ),
     ).toStrictEqual([]);

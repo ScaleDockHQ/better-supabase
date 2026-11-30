@@ -15,7 +15,7 @@ export async function getWorkspaceSummary() {
   "use cache: private";
 
   const { db, session } = await bsb.cached({
-    keep: { name: "workspace-summary", tables: ["customers", "notes"] },
+    durableReads: { name: "workspace-summary", tables: ["customers", "notes"] },
   });
 
   cacheTag(tags.customers());
@@ -40,10 +40,11 @@ const DAY_MS = 86_400_000;
 /**
  * New customers over the last 30 days against the 30 before, and how many of
  * them are leads or active (the metrics SQL module, read live with `rollup:
- * false`). `bsb.kept` keeps the three counts per user and organization across
- * requests and deploys; a write through `db` to `customers` expires them.
+ * false`). `bsb.durableCached` keeps the three counts per user and organization
+ * across requests and deploys; a write through `db` to `customers` expires
+ * them.
  */
-export const getCustomerCounts = bsb.kept(
+export const getCustomerCounts = bsb.durableCached(
   async ({ db }, organizationId: string): Promise<CustomerCounts> => {
     const until = Temporal.Now.instant();
 

@@ -1072,7 +1072,7 @@ over the provider's.
 Doctor reports a config value equal to the provider's (BS427).
 
 `tables` says which tables every caller with the same permissions in a tenant
-reads alike. `share: "tenant"` lets `bsb.kept` and `bsb.remote` with
+reads alike. `share: "tenant"` lets `bsb.durableCached` and `bsb.remote` with
 `share: "tenant"` keep one entry for those callers; `share: "row"` (or no
 entry) keeps one per user. The hooks' `shareKey` names the caller's grant, and
 `permissionsShareKey()` reads it from the permissions claim. Doctor BS428
@@ -1097,7 +1097,7 @@ sharedFunctions: {
 ```
 
 The entry then lists it in `functions` instead of `tables`:
-`bsb.kept(fn, { name, functions: ["customer_payload"], share: "tenant" })`.
+`bsb.durableCached(fn, { name, functions: ["customer_payload"], share: "tenant" })`.
 Inside the fill `$rpc` passes only the listed functions. Doctor
 [BS430](/docs/cli/doctor#bs430) fails a function that is security definer,
 isn't `language sql`, is volatile, reads the caller (`auth.uid()`,

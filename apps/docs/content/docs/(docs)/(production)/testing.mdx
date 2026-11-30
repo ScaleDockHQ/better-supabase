@@ -429,7 +429,7 @@ a command before a test has to.
 ## Services in a shared fill
 
 `inTenantFill(ctx, tables, body)` runs `body` with the context a
-`share: "tenant"` fill of `bsb.kept()` hands it, and returns its value with
+`share: "tenant"` fill of `bsb.durableCached()` hands it, and returns its value with
 the first refused read. Use it to check that an app's own service, given a db
 through [`shareGuard`](/docs/concepts/caching#run-your-own-services-in-a-shared-fill),
 reads only the entry's tables:

@@ -148,14 +148,14 @@ export const cacheLines = (
   const tiers = (scenario: string): readonly (string | number)[] => {
     const remote = sum(scenario, "remoteHits");
     const remoteAll = remote + sum(scenario, "remoteMisses");
-    const kept = sum(scenario, "keptHits");
-    const keptAll = kept + sum(scenario, "keptMisses");
+    const kept = sum(scenario, "durableHits");
+    const durableAll = kept + sum(scenario, "durableMisses");
 
     return [
       scenario,
       sum(scenario, "calls"),
       ratio(remote, remoteAll),
-      ratio(kept, keptAll),
+      ratio(kept, durableAll),
       ratio(privateVisits - sum(scenario, "privateMisses"), privateVisits),
       ratio(publicVisits - sum(scenario, "publicMisses"), publicVisits),
       sum(scenario, "handlerBytesRead"),

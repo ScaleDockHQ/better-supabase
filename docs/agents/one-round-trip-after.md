@@ -22,7 +22,7 @@ Final numbers, taken on the merged tree (`feat/one-round-trip-ship` on top of `m
 
 Composites (calls to waves): `inviteWithinSeats` 6 to 3 waves, `offboardEmployee` 8 calls in 2 waves, `reconcileAccount` 2 calls, `onboardEmployee` 8 calls, `bookWithReminder` 8 calls, `payDueBills` 6 calls, `openTicket` 4 calls in 2 waves, `closeAccountingPeriod` 2 calls in 2 waves. The generated report in [example-perf.md](example-perf.md) holds every row.
 
-What changed: the shared session memo and bitset permission claim, the shell bootstrap with a kept entry, `heldPermissions` for record loaders, the `funding_award_usage` lateral aggregate, the proxy trim, and the composites as SQL functions (`book_with_reminder` and `pay_payment_batch` are on `main` as migrations 078 and 079; this branch adds `create_task_with_sla` at 124 and `close_period_if_clear` at 125).
+What changed: the shared session memo and bitset permission claim, the shell bootstrap with a durable cache entry, `heldPermissions` for record loaders, the `funding_award_usage` lateral aggregate, the proxy trim, and the composites as SQL functions (`book_with_reminder` and `pay_payment_batch` are on `main` as migrations 078 and 079; this branch adds `create_task_with_sla` at 124 and `close_period_if_clear` at 125).
 
 Verification on the merged tree:
 
@@ -42,7 +42,7 @@ Verification on the merged tree:
 Manual steps for the maintainer:
 
 1. Apply the migrations to the hosted project (`20270120010124` and `20270120010125`, after `main`'s newest `...123`).
-2. Set `BSB_KEPT_STORE=vercel` in the Development, Preview and Production environments, then run the kept-entry probe against a preview. A kept read after a deploy is untested on Vercel.
+2. Set `BSB_KEPT_STORE=vercel` in the Development, Preview and Production environments, then run the kept-entry probe against a preview. A durable cached read after a deploy is untested on Vercel.
 3. Apply the plans anon-read migration (`20270120010074` and `20270120010080`) before the plan catalog read as `anon` goes out.
 4. Adopters run `better-supabase upgrade` to pick up the composite functions and the bitset claim; a part's TypeScript hooks no longer fire inside a composite, the composite's own hook does.
 
@@ -216,14 +216,14 @@ cells are database calls per hard load, before then after.
 | `/islands?scope=remote` | 1 to 1      | 0 to 0      | 1 to 1      | 1 to 1          |
 
 The call each page lost is the shell's `shell_bootstrap`: the kept shell entry
-(item 2) is read from the Postgres kept store by the second user and by the
+(item 2) is read from the Postgres durable cache store by the second user and by the
 process that started after the restart, where a `"use cache: private"` entry
 could not be. The entry is 8.3 kB. The home page went from one wave to two on the three
 loads that read it from the store; I did not find out why. Private entries still miss five to eight times per load on every route:
 they live in the browser, so none survives a hard load, and nothing else moves
 them. The islands remote entry is a hit on the second hard load only; it did
 not survive the restart in either run, which is the Next.js handler's key (it
-holds the build), not the kept store.
+holds the build), not the durable cache store.
 
 ### Items not done, and why
 
@@ -300,11 +300,11 @@ The `h1` check (a sign-in, then every openable route with a 6 second wait for a 
 
 ### Skipped, with the reason
 
-| Item                                        | Reason                                                                                                                                 |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Dependent entry, keyset page entry          | The page spike finds no route where one call beats the parallel calls. A keyset cursor entry fails at compile time ("Invalid cursor"). |
-| Page rollout, tenant-shared `bsb.kept`      | No gain in the spike, so no kit rollout and no shared reference data.                                                                  |
-| Lazy Supabase client parts                  | The client is one 235 KB chunk; splitting it needs an upstream change.                                                                 |
-| Per-area block sets, finance pages split    | Not measured to pay off before the baselines can be regenerated on a quiet machine.                                                    |
-| Lazy kanban and drag and drop (about 50 KB) | Left for the bundle pass; the pages that use them are not the chatty ones.                                                             |
-| Instant lock on search params               | `@next/playwright` cannot lock a navigation that only changes search params.                                                           |
+| Item                                            | Reason                                                                                                                                 |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Dependent entry, keyset page entry              | The page spike finds no route where one call beats the parallel calls. A keyset cursor entry fails at compile time ("Invalid cursor"). |
+| Page rollout, tenant-shared `bsb.durableCached` | No gain in the spike, so no kit rollout and no shared reference data.                                                                  |
+| Lazy Supabase client parts                      | The client is one 235 KB chunk; splitting it needs an upstream change.                                                                 |
+| Per-area block sets, finance pages split        | Not measured to pay off before the baselines can be regenerated on a quiet machine.                                                    |
+| Lazy kanban and drag and drop (about 50 KB)     | Left for the bundle pass; the pages that use them are not the chatty ones.                                                             |
+| Instant lock on search params                   | `@next/playwright` cannot lock a navigation that only changes search params.                                                           |

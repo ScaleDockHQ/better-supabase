@@ -378,13 +378,13 @@ function describePhases(stats: DbStats): string {
     .map(([phase, calls]) => `${phase}:${calls}`)
     .join(",");
 
-  const hits = Object.entries(stats.keptHits ?? {})
+  const hits = Object.entries(stats.durableHits ?? {})
     .map(([phase, count]) => `${phase}:${count}`)
     .join(",");
 
   return [
     phases === "" ? "" : ` phases=${phases}`,
-    hits === "" ? "" : ` keptHits=${hits}`,
+    hits === "" ? "" : ` durableHits=${hits}`,
     stats.decodes ? ` decodes=${stats.decodes}` : "",
   ].join("");
 }
