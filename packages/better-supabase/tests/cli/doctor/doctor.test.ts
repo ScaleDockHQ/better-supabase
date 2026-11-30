@@ -3000,6 +3000,24 @@ describe("doctor command", () => {
     ).toBeUndefined();
   });
 
+  it("locates an object in the first file that declares it, in any case", () => {
+    const files = [
+      { path: "supabase/schemas/a.sql", text: "create table public.other ();" },
+      {
+        path: "supabase/schemas/b.sql",
+        text: '-- notes\nCREATE TABLE "public"."Notes" (\n  id int\n);',
+      },
+      { path: "supabase/schemas/c.sql", text: "create table public.notes ();" },
+    ];
+
+    expect(
+      locate(files, { kind: "table", schema: "public", name: "notes" }),
+    ).toEqual({ file: "supabase/schemas/b.sql", line: 2 });
+    expect(
+      locate(files, { kind: "table", schema: "public", name: "missing" }),
+    ).toBeUndefined();
+  });
+
   it("locates a policy on its own table when several tables share the name", () => {
     const files = [
       {
