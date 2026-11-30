@@ -661,7 +661,10 @@ export function serverCurrentUser<
 }
 
 export interface AccessForOptions<C = unknown, P = unknown> {
-  /** The `bsb.currentUser()` result the page loaded: its tenant and live version. */
+  /**
+   * The `bsb.currentUser()` result the page loaded: its tenant and live
+   * version.
+   */
   readonly currentUser?: CurrentUser<C, P>;
   /** The active tenant. Defaults to the current user's, then the token's claim. */
   readonly tenant?: string;

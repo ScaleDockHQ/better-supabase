@@ -560,7 +560,7 @@ $$;
 revoke execute on function better_supabase.caller_authz_version() from public, anon;
 grant execute on function better_supabase.caller_authz_version() to authenticated;
 
--- blocks['sessions'].options.bootstrap: bsb.bootstrap({ rpc }) calls these.
+-- blocks['sessions'].options.bootstrap: bsb.currentUser({ rpc }) calls these.
 -- Each checks the session and returns the caller's authorization version
 -- (the live one when the database keeps it, and the token's) with the app
 -- function's data, so a cache miss is one query.

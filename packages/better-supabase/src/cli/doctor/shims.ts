@@ -40,22 +40,22 @@ export const SHIMS: readonly Shim[] = [
   },
   {
     code: "BS613",
-    title: "An extra Auth call follows bootstrap",
-    found: "`auth.getUser()` or `auth.getClaims()` next to `bootstrap`",
+    title: "An extra Auth call follows currentUser",
+    found: "`auth.getUser()` or `auth.getClaims()` next to `currentUser`",
     replacement:
       "`CurrentUser.endReason`, which says why a session ended without a second Auth call",
     since: "0.44",
     pattern: /\bauth\.(?:getUser|getClaims)\s*\(/,
-    also: /\bbootstrap\s*\(/,
+    also: /\b(?:currentUser|bootstrap)\s*\(/,
   },
   {
     code: "BS614",
-    title: "The authorization version is seeded by hand after bootstrap",
+    title: "The authorization version is seeded by hand after currentUser",
     found: "a manual authorization version seed",
-    replacement: "the seed `bootstrap` already makes from the live version",
+    replacement: "the seed `currentUser` already makes from the live version",
     since: "0.44",
     pattern: /\b(?:seedAuthzVersion|seedAuthorizerVersion|seedVersion)\s*\(/,
-    also: /\bbootstrap\b/,
+    also: /\b(?:currentUser|bootstrap)\b/,
   },
   {
     code: "BS615",

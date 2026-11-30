@@ -3371,11 +3371,11 @@ provider's own rows, so an import has to run them.
 
 ### BS613
 
-**Info: an extra Auth call follows `bootstrap`.** `auth.getUser()` or `auth.getClaims()` next to a bootstrap call. Since 0.44, `CurrentUser.endReason` says why a session ended without a second Auth call.
+**Info: an extra Auth call follows `currentUser`.** `auth.getUser()` or `auth.getClaims()` next to a `bsb.currentUser()` call. Since 0.44, `CurrentUser.endReason` says why a session ended without a second Auth call.
 
 ### BS614
 
-**Info: the authorization version is seeded by hand after `bootstrap`.** The bootstrap already seeds the live version.
+**Info: the authorization version is seeded by hand after `currentUser`.** `bsb.currentUser()` already seeds the live version.
 
 ### BS615
 
