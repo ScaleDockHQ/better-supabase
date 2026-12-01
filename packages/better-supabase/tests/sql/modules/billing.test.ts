@@ -101,8 +101,9 @@ describe("billing module", () => {
     expect(unnamedChecks(sql)).toContain(
       `"billing_stripe_rows"(billing_tax_ids.tenant, 'tax_ids', 100)`,
     );
+    expect(unnamedChecks(sql)).toContain("'created', t -> 'created'");
     expect(unnamedChecks(sql)).toContain(
-      "'created', coalesce(t -> 'created', t -> '_raw_data' -> 'created')",
+      "select (coalesce(to_jsonb(x.*) -> ''_raw_data'', ''{}''::jsonb) || (to_jsonb(x.*) - ''_raw_data'')) as row from stripe.%I x",
     );
     expect(unnamedChecks(sql)).toContain(
       `grant execute on function "better_supabase"."billing_tax_ids"(uuid) to authenticated, service_role;`,
@@ -111,6 +112,31 @@ describe("billing module", () => {
       `"billing_stripe_rows"(billing_invoices.tenant, 'invoices'`,
     );
     expect(unnamedChecks(sql)).toContain("BILLING_FORBIDDEN");
+  });
+
+  it("reads Sync Engine 1.x and 0.48 subscription items alike", () => {
+    const sql = unnamedChecks(billing());
+    const start = sql.indexOf('"billing_subscription_item"(tenant');
+    const item = sql.slice(start, sql.indexOf("$$;", start));
+    const price = "coalesce(r.item -> 'price' ->> 'id', r.item ->> 'price')";
+
+    expect(item).toContain(
+      "cross join lateral (select (coalesce(to_jsonb(i.*) -> '_raw_data', '{}'::jsonb) || (to_jsonb(i.*) - '_raw_data')) as item) r",
+    );
+    expect(item).toContain(`'price', ${price}`);
+    expect(item).toContain(`($2::text is null or ${price} = $2)`);
+    expect(item).toContain(
+      "and not coalesce((r.item ->> 'deleted')::boolean, false)",
+    );
+    expect(item).not.toContain("i.price");
+    expect(sql).toContain(
+      "where i.subscription = s.id and not coalesce((r.item ->> 'deleted')::boolean, false)",
+    );
+    expect(sql).toContain("($1::text is null or s.status::text = $1)");
+    expect(sql).toContain("($1::text is null or x.status::text = $1)");
+    expect(sql).toContain(
+      "x.row -> 'parent' -> 'subscription_details' ->> 'subscription'",
+    );
   });
 
   it("compares the Sync Engine's enum statuses as text in the platform lists", () => {

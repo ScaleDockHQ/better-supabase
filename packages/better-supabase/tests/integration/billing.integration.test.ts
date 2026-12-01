@@ -562,6 +562,249 @@ describe.skipIf(!live)("billing", () => {
     }
   });
 
+  it("reads the tables of Stripe Sync Engine 1.x", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      await s.install(["organizations", "billing"]);
+      const owner = await s.user("owner");
+      const member = await s.user("member");
+      const organization = await s.organization(owner, { member });
+      await s.service();
+
+      // The shape @stripe/sync-engine 1.0.32 creates for Stripe API 2026-11-01:
+      // the object in _raw_data and a generated column per field. The
+      // rollback in close() restores the local stack's 0.48 stubs.
+      await s.rows(`drop table if exists stripe.customers, stripe.subscriptions,
+        stripe.subscription_items, stripe.prices, stripe.invoices,
+        stripe.payment_methods, stripe.tax_ids cascade;
+        create schema if not exists stripe;
+        ${syncEngineTables}`);
+      await s.rows(
+        "select better_supabase.link_billing_customer($1, 'cus_1x')",
+        [organization],
+      );
+
+      const item = (id: string, price: string, quantity: number) => ({
+        id,
+        object: "subscription_item",
+        subscription: "sub_1x",
+        price: { id: price, object: "price", unit_amount: 1200 },
+        quantity,
+        created: 2_240_000_000,
+        current_period_start: 2_240_000_000,
+        current_period_end: 2_242_592_000,
+      });
+
+      const rows: [string, object][] = [
+        [
+          "customers",
+          {
+            id: "cus_1x",
+            object: "customer",
+            email: "owner@example.com",
+            name: "Example Ltd",
+            created: 2_240_000_000,
+            customer_account: "acct_1x",
+          },
+        ],
+        [
+          "subscriptions",
+          {
+            id: "sub_1x",
+            object: "subscription",
+            customer: "cus_1x",
+            status: "active",
+            created: 2_240_000_000,
+            cancel_at_period_end: false,
+            currency: "eur",
+            items: {
+              object: "list",
+              data: [item("si_1x_new", "price_pro", 3)],
+            },
+          },
+        ],
+        // The engine stores an item's price as its id.
+        [
+          "subscription_items",
+          { ...item("si_1x_new", "price_pro", 3), price: "price_pro" },
+        ],
+        [
+          "subscription_items",
+          {
+            ...item("si_1x_old", "price_old", 9),
+            price: "price_old",
+            deleted: true,
+          },
+        ],
+        [
+          "prices",
+          {
+            id: "price_pro",
+            object: "price",
+            unit_amount: 1200,
+            currency: "eur",
+            recurring: { interval: "month", interval_count: 1 },
+            metadata: { plan: "pro" },
+          },
+        ],
+        [
+          "invoices",
+          {
+            id: "in_1x",
+            object: "invoice",
+            customer: "cus_1x",
+            status: "paid",
+            total: 3600,
+            created: 2_240_000_100,
+            parent: {
+              type: "subscription_details",
+              subscription_details: { subscription: "sub_1x" },
+            },
+          },
+        ],
+        [
+          "payment_methods",
+          {
+            id: "pm_1x",
+            object: "payment_method",
+            customer: "cus_1x",
+            type: "card",
+            card: { brand: "visa", last4: "4242" },
+            created: 2_240_000_000,
+          },
+        ],
+        [
+          "tax_ids",
+          {
+            id: "txi_1x",
+            object: "tax_id",
+            customer: { id: "cus_1x", object: "customer" },
+            type: "eu_vat",
+            value: "DE123456789",
+            country: "DE",
+            verification: { status: "verified" },
+            created: 2_240_000_000,
+          },
+        ],
+      ];
+
+      for (const [table, row] of rows) {
+        await s.rows(
+          `insert into stripe.${table} (_raw_data, _account_id) values ($1, 'acct_test')`,
+          [JSON.stringify(row)],
+        );
+      }
+
+      const calls: unknown[] = [];
+
+      const billing = createBilling({
+        stripe: {
+          subscriptionItems: {
+            update: async (id: string, params: unknown) => {
+              calls.push({ id, params });
+
+              return { id };
+            },
+          },
+        } as unknown as StripeClient,
+        transport: sqlTransport(s.sql),
+      });
+
+      await s.asRole(owner);
+      expect(await billing.status(organization).orThrow()).toMatchObject({
+        customerId: "cus_1x",
+        subscription: {
+          subscriptionId: "sub_1x",
+          itemId: "si_1x_new",
+          price: "price_pro",
+          quantity: 3,
+          status: "active",
+        },
+      });
+
+      const subscription = await billing.subscription(organization).orThrow();
+
+      expect(subscription).toMatchObject({
+        id: "sub_1x",
+        currency: "eur",
+        _account_id: "acct_test",
+        items: [
+          {
+            id: "si_1x_new",
+            price: "price_pro",
+            current_period_end: 2_242_592_000,
+          },
+        ],
+      });
+      expect(subscription).not.toHaveProperty("_raw_data");
+      expect(
+        (
+          await billing.invoices({ organizationId: organization }).orThrow()
+        ).map((row) => [row["id"], row["created"]]),
+      ).toEqual([["in_1x", 2_240_000_100]]);
+      expect(
+        (await billing.paymentMethods(organization).orThrow()).map(
+          (row) => (row["card"] as { last4: string }).last4,
+        ),
+      ).toEqual(["4242"]);
+      expect(
+        await billing
+          .taxIds({ organizationId: organization, options: { from: "sync" } })
+          .orThrow(),
+      ).toMatchObject([
+        { id: "txi_1x", type: "eu_vat", verification: { status: "verified" } },
+      ]);
+      expect(
+        (await billing.customerDetails(organization).orThrow())?.[
+          "customer_account"
+        ],
+      ).toBe("acct_1x");
+
+      await s.service();
+      expect(
+        await billing
+          .syncSeats({ organizationId: organization, key: "1x" })
+          .orThrow(),
+      ).toEqual({ quantity: 2, previousQuantity: 3, changed: true });
+      expect(calls).toMatchObject([
+        { id: "si_1x_new", params: { quantity: 2 } },
+      ]);
+      expect(
+        await s.rows(
+          `select s.price, s.plan, s.quantity, s.amount, s.recurring_interval,
+             s.current_period_end = to_timestamp(2242592000) as period_end, s.customer_email
+           from better_supabase.billing_platform_subscriptions() s where s.tenant = $1`,
+          [organization],
+        ),
+      ).toEqual([
+        {
+          price: "price_pro",
+          plan: null,
+          quantity: "3",
+          amount: "3600",
+          recurring_interval: "month",
+          period_end: true,
+          customer_email: "owner@example.com",
+        },
+      ]);
+      expect(
+        await s.rows(
+          `select i.invoice, i.subscription, i.created = to_timestamp(2240000100) as created
+           from better_supabase.billing_platform_invoices() i where i.tenant = $1`,
+          [organization],
+        ),
+      ).toEqual([{ invoice: "in_1x", subscription: "sub_1x", created: true }]);
+      expect(
+        (await billing.allSubscriptions({ status: "active" }).orThrow())
+          .filter((entry) => entry.organizationId === organization)
+          .map((entry) => entry.row["id"]),
+      ).toEqual(["sub_1x"]);
+    } finally {
+      await s.close();
+    }
+  });
+
   it("lists every linked customer for platform staff", async () => {
     const s = await BlockSession.open(pool);
 
@@ -817,3 +1060,87 @@ describe.skipIf(!live)("billing", () => {
     }
   });
 });
+
+// One table as @stripe/sync-engine 1.0.32 creates it: `_raw_data`, the sync
+// metadata, and a generated column per field. Expandable references hold the
+// id; objects and arrays are jsonb; integers are bigint.
+const syncEngineTable = (
+  name: string,
+  columns: Record<string, "text" | "ref" | "jsonb" | "bigint" | "boolean">,
+): string => {
+  const generated = Object.entries(columns).map(([column, type]) => {
+    const value =
+      type === "ref"
+        ? `case when jsonb_typeof(_raw_data -> '${column}') = 'object' and _raw_data -> '${column}' ? 'id' then _raw_data -> '${column}' ->> 'id' else _raw_data ->> '${column}' end`
+        : type === "jsonb"
+          ? `_raw_data -> '${column}'`
+          : type === "text"
+            ? `_raw_data ->> '${column}'`
+            : `nullif(_raw_data ->> '${column}', '')::${type}`;
+
+    return `"${column}" ${type === "ref" ? "text" : type} generated always as (${value}) stored`;
+  });
+
+  return `create table stripe.${name} (
+    _raw_data jsonb not null,
+    _last_synced_at timestamptz,
+    _updated_at timestamptz not null default now(),
+    _account_id text not null,
+    id text generated always as (_raw_data ->> 'id') stored primary key,
+    ${generated.join(",\n    ")}
+  );`;
+};
+
+const syncEngineTables = [
+  syncEngineTable("customers", {
+    email: "text",
+    name: "text",
+    created: "bigint",
+    deleted: "boolean",
+    customer_account: "text",
+  }),
+  syncEngineTable("subscriptions", {
+    customer: "ref",
+    status: "text",
+    created: "bigint",
+    cancel_at_period_end: "boolean",
+    currency: "text",
+    items: "jsonb",
+  }),
+  syncEngineTable("subscription_items", {
+    subscription: "text",
+    price: "jsonb",
+    quantity: "bigint",
+    created: "bigint",
+    deleted: "boolean",
+    current_period_start: "bigint",
+    current_period_end: "bigint",
+  }),
+  syncEngineTable("prices", {
+    unit_amount: "bigint",
+    currency: "text",
+    recurring: "jsonb",
+    metadata: "jsonb",
+  }),
+  syncEngineTable("invoices", {
+    customer: "ref",
+    status: "text",
+    total: "bigint",
+    created: "bigint",
+    parent: "jsonb",
+  }),
+  syncEngineTable("payment_methods", {
+    customer: "ref",
+    type: "text",
+    card: "jsonb",
+    created: "bigint",
+  }),
+  syncEngineTable("tax_ids", {
+    customer: "ref",
+    type: "text",
+    value: "text",
+    country: "text",
+    verification: "jsonb",
+    created: "bigint",
+  }),
+].join("\n");

@@ -108,23 +108,23 @@ describe(`pgvector iterative index scans (${SPEC_PINS.pgvector}+)`, () => {
   });
 });
 
+// 1.0.32 makes each `stripe` object table at run time from Stripe's OpenAPI
+// spec for the configured API version: `_raw_data` holds the object and every
+// field is a generated column. `OPENAPI_COMPATIBILITY_COLUMNS` in the release
+// (`src/openapi/runtimeMappings.ts`, bundled into `dist/chunk-UGTBDMRI.js`)
+// adds these to `active_entitlements` whatever the version, and `id` comes
+// from `_raw_data` like on every table.
+const ACTIVE_ENTITLEMENT_COLUMNS = new Set([
+  "id",
+  "customer",
+  "object",
+  "feature",
+  "livemode",
+  "lookup_key",
+]);
+
 describe(`Stripe Sync Engine schema (${SPEC_PINS.stripeSyncEngine})`, () => {
-  it("reads only columns that stripe.active_entitlements has at the pinned release", async () => {
-    const migration = await readFile(
-      new URL(
-        `schemas/stripe-sync-engine-${SPEC_PINS.stripeSyncEngine}-active-entitlements.sql`,
-        import.meta.url,
-      ),
-      "utf-8",
-    );
-
-    const columns = new Set(
-      [...migration.matchAll(/^\s+"([a-z_]+)" [a-z]/gm)].map(
-        (match) => match[1],
-      ),
-    );
-
-    expect(columns).toContain("customer");
+  it("reads only columns that stripe.active_entitlements has at the pinned release", () => {
     const sql = contents("entitlements", ENTITLEMENTS).contents;
     expect(sql).toContain("from stripe.active_entitlements e");
     const from = sql.indexOf("from stripe.active_entitlements e");
@@ -141,8 +141,29 @@ describe(`Stripe Sync Engine schema (${SPEC_PINS.stripeSyncEngine})`, () => {
     expect(used.size).toBeGreaterThan(0);
 
     for (const column of used) {
-      expect(columns).toContain(column);
+      expect(ACTIVE_ENTITLEMENT_COLUMNS).toContain(column);
     }
+  });
+
+  it("unwraps the _raw_data column the pinned release keeps each object in", async () => {
+    const bootstrap = await readFile(
+      new URL(
+        `schemas/stripe-sync-engine-${SPEC_PINS.stripeSyncEngine}-bootstrap.sql`,
+        import.meta.url,
+      ),
+      "utf-8",
+    );
+
+    expect(bootstrap).toContain(`"_raw_data" jsonb NOT NULL`);
+    expect(bootstrap).toContain(
+      `"id" text GENERATED ALWAYS AS ((_raw_data->>'id')::text) STORED`,
+    );
+
+    const billing = contents("billing").contents;
+
+    expect(billing).toContain(
+      "(coalesce(to_jsonb(s.*) -> '_raw_data', '{}'::jsonb) || (to_jsonb(s.*) - '_raw_data'))",
+    );
   });
 
   it("returns no entitlements until the engine's table exists", () => {
