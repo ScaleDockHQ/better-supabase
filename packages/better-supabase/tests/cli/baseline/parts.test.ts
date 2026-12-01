@@ -1,4 +1,12 @@
-import { access, chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  access,
+  chmod,
+  mkdir,
+  mkdtemp,
+  rm,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -200,6 +208,24 @@ describe("pgTool", () => {
     expect(pgTool("psql", env, dir)).toBe(
       join(cache, "17.10.0", platform, "bin", "psql"),
     );
+  });
+
+  it("reads the hashed cache layout and prefers the newest version", async () => {
+    const cache = join(dir, ".supabase/cache/stack/slim-services/postgres");
+    const platform = `${process.platform}-${process.arch}`;
+    const legacy = join(cache, "17.11.0.002-r0", platform, "bin");
+    const older = join(cache, "17.12.0.002-r0", platform, "aaa", "bin");
+    const newer = join(cache, "17.12.0.002-r0", platform, "bbb", "bin");
+
+    for (const folder of [legacy, older, newer]) {
+      await mkdir(folder, { recursive: true });
+      await writeFile(join(folder, "psql"), "");
+    }
+
+    await writeFile(join(cache, "17.12.0.002-r0", platform, "bbb.lock"), "");
+    await utimes(older, new Date(1000), new Date(1000));
+
+    expect(pgTool("psql", env, dir)).toBe(join(newer, "psql"));
   });
 
   it("falls back to the PATH without a cache", () => {
