@@ -67,6 +67,7 @@ describe("relayRealtimeClient", () => {
       onChange,
       onStatus: (status) => statuses.push(status),
       debounceMs: 0,
+      lingerMs: 0,
     });
 
     await live.ready;

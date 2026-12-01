@@ -238,7 +238,7 @@ describe("useLiveQuery", () => {
 
     const view = mount(
       browser,
-      () => useLiveQuery(current, { debounceMs: 1 }),
+      () => useLiveQuery(current, { debounceMs: 1, lingerMs: 0 }),
       { queryClient: cache.queryClient },
     );
 

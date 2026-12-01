@@ -115,6 +115,8 @@ function watcher() {
   return { watch, statuses, last: () => statuses.at(-1) };
 }
 
+const LINGER_OFF = { lingerMs: 0 };
+
 const flush = () =>
   new Promise((resolve) => {
     setTimeout(resolve, 0);
@@ -172,12 +174,14 @@ describe("watchTopic", () => {
       realtime.supabase,
       "chat:c1",
       first.watch,
+      LINGER_OFF,
     );
 
     const { leave: leaveSecond } = watchTopic(
       realtime.supabase,
       "chat:c1",
       second.watch,
+      LINGER_OFF,
     );
 
     await flush();
@@ -193,7 +197,7 @@ describe("watchTopic", () => {
     expect(second.watch.onMessage).toHaveBeenCalledOnce();
 
     leaveSecond();
-    await flush();
+    await settle();
     expect(realtime.client.removeChannel).toHaveBeenCalledOnce();
     expect(second.last()).toBe("closed");
   });
@@ -202,8 +206,15 @@ describe("watchTopic", () => {
     const realtime = fakeRealtime();
     const mounted = watcher();
     // StrictMode runs the effect, its cleanup and the effect again.
-    watchTopic(realtime.supabase, "chat:c1", mounted.watch).leave();
-    const { leave } = watchTopic(realtime.supabase, "chat:c1", mounted.watch);
+    watchTopic(realtime.supabase, "chat:c1", mounted.watch, LINGER_OFF).leave();
+
+    const { leave } = watchTopic(
+      realtime.supabase,
+      "chat:c1",
+      mounted.watch,
+      LINGER_OFF,
+    );
+
     await settle();
     expect(realtime.client.removeChannel).not.toHaveBeenCalled();
     expect(realtime.subscribe).toHaveBeenCalledOnce();
@@ -211,17 +222,29 @@ describe("watchTopic", () => {
     realtime.emit("chat:c1", "message.saved");
     expect(mounted.watch.onMessage).toHaveBeenCalledOnce();
     leave();
-    await flush();
+    await settle();
     expect(realtime.client.removeChannel).toHaveBeenCalledOnce();
   });
 
   it("joins again after the last watcher left", async () => {
     const realtime = fakeRealtime();
-    watchTopic(realtime.supabase, "chat:c1", watcher().watch).leave();
+    watchTopic(
+      realtime.supabase,
+      "chat:c1",
+      watcher().watch,
+      LINGER_OFF,
+    ).leave();
     await settle();
     expect(realtime.client.removeChannel).toHaveBeenCalledOnce();
     const next = watcher();
-    const { leave } = watchTopic(realtime.supabase, "chat:c1", next.watch);
+
+    const { leave } = watchTopic(
+      realtime.supabase,
+      "chat:c1",
+      next.watch,
+      LINGER_OFF,
+    );
+
     await flush();
     expect(next.last()).toBe("subscribed");
     leave();

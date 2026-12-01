@@ -653,6 +653,8 @@ export function realtimeRelay(
               false,
               topic.presence === true,
               subscriber,
+              // A closed stream leaves at once: no remount reuses the channel.
+              { lingerMs: 0 },
             ).leave;
           } catch {
             finish("upstream_error");

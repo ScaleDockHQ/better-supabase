@@ -736,7 +736,7 @@ describe("useBroadcast", () => {
           room,
           values,
           { created, "*": other },
-          { onInvalid, self: true },
+          { onInvalid, self: true, lingerMs: 0 },
         ),
       null as { roomId: string } | null,
       { client: browser },
@@ -906,7 +906,7 @@ describe("useLiveQuery", () => {
     const cache = cachedClient(["bsb", "customers"], ["bsb", "organizations"]);
 
     const view = renderHook(
-      () => useLiveQuery(spec, { debounceMs: 1 }),
+      () => useLiveQuery(spec, { debounceMs: 1, lingerMs: 0 }),
       undefined,
       { client: browser, queryClient: cache.queryClient },
     );

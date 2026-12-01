@@ -29,44 +29,59 @@ export type TopicPort = (topic: string, watch: TopicWatch) => TopicHandle;
 
 const CLOSED: TopicHandle = { leave: () => undefined, send: () => undefined };
 
+/** How long a watched topic's channel stays joined after the last watch leaves. */
+export interface WatchTopicOptions {
+  /** Milliseconds; defaults to 3000. See `SubscribeOptions.lingerMs`. */
+  readonly lingerMs?: number;
+}
+
 /**
  * Joins a private topic and returns its handle. Watches on the same client and
  * topic share one channel, as `defineTopic` subscriptions do, and the channel
- * closes when the last one leaves.
+ * closes `lingerMs` after the last one leaves.
  */
 export function watchTopic(
   supabase: RealtimeClient,
   topic: string,
   watch: TopicWatch,
+  options: WatchTopicOptions = {},
 ): TopicHandle {
   let joined = false;
   let left = false;
   let joinedTopic: ReturnType<typeof joinTopic>;
 
   try {
-    joinedTopic = joinTopic(supabase, topic, true, false, false, {
-      onStatus: (status) => {
-        if (left) {
-          return;
-        }
-
-        if (status === "subscribed") {
-          // Broadcasts sent while disconnected are lost: reload on rejoin.
-          if (joined) {
-            watch.onRejoin();
+    joinedTopic = joinTopic(
+      supabase,
+      topic,
+      true,
+      false,
+      false,
+      {
+        onStatus: (status) => {
+          if (left) {
+            return;
           }
 
-          joined = true;
-        }
+          if (status === "subscribed") {
+            // Broadcasts sent while disconnected are lost: reload on rejoin.
+            if (joined) {
+              watch.onRejoin();
+            }
 
-        watch.onStatus(status);
+            joined = true;
+          }
+
+          watch.onStatus(status);
+        },
+        receive: (message) => {
+          if (!left) {
+            watch.onMessage(message.event, message.payload);
+          }
+        },
       },
-      receive: (message) => {
-        if (!left) {
-          watch.onMessage(message.event, message.payload);
-        }
-      },
-    });
+      options,
+    );
   } catch {
     // The topic is already joined with other `self` or `presence` settings.
     watch.onStatus("error");
@@ -100,6 +115,9 @@ export function watchTopic(
 }
 
 /** The realtime port over a supabase-js client. */
-export function topicPort(supabase: RealtimeClient): TopicPort {
-  return (topic, watch) => watchTopic(supabase, topic, watch);
+export function topicPort(
+  supabase: RealtimeClient,
+  options: WatchTopicOptions = {},
+): TopicPort {
+  return (topic, watch) => watchTopic(supabase, topic, watch, options);
 }

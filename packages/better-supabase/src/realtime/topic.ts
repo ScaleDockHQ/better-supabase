@@ -134,6 +134,14 @@ export interface TopicOptions<
    * and the ones it receives. Defaults to `false`.
    */
   readonly presence?: R;
+  /**
+   * After a rejoin, asks Realtime to replay the broadcasts sent while the
+   * channel was down (private topics, and only stored broadcasts: those from
+   * `realtime.send` in the database or `httpSend` with `persist`). Handlers get
+   * them with `message.replayed`, and `onResync` runs when the replay can't
+   * cover the gap. Pass `{ limit }` for fewer than 25. Defaults to `false`.
+   */
+  readonly replay?: boolean | { readonly limit?: number };
 }
 
 /** A topic's instance permission. */
@@ -157,6 +165,11 @@ export interface TopicMessage {
   readonly event: string;
   readonly payload: unknown;
   readonly topic: string;
+  /**
+   * `true` for a broadcast Realtime replayed after a rejoin (see the topic's
+   * `replay` option): it was sent while this client was disconnected.
+   */
+  readonly replayed?: true;
 }
 
 type Output<S> = S extends StandardSchemaV1
@@ -196,6 +209,27 @@ export interface SubscribeOptions {
   /** Receive your own broadcasts. */
   readonly self?: boolean;
   readonly onStatus?: (status: SubscriptionStatus, error?: Error) => void;
+  /**
+   * Called after a rejoin when broadcasts sent while disconnected may be
+   * missing: the topic has no `replay`, or the replay was full or the gap too
+   * long. Reload what the messages would have changed.
+   */
+  readonly onResync?: () => void;
+  /**
+   * How long the topic's channel stays joined after its last subscription
+   * leaves, in ms, presence included, so a remount (React Strict Mode,
+   * `<Activity>`) keeps it. Defaults to 3000. With a linger, `unsubscribe()`
+   * resolves before the channel leaves.
+   */
+  readonly lingerMs?: number;
+  /**
+   * The user this subscription is for, or `null` for none: a channel lingering
+   * after a leave is reused only for the same subject, so a subscribe after a
+   * sign-in or sign-out joins with the new token. Defaults to the `sub` of the
+   * Realtime token, which supabase-js updates asynchronously after an auth
+   * change, so pass it when the caller knows the user.
+   */
+  readonly subject?: string | null;
   /** Called when a payload fails its event schema. The handler is skipped. */
   readonly onInvalid?: (
     message: TopicMessage,
@@ -1169,6 +1203,9 @@ export function defineTopic<
           );
         },
         ...(hasPresence ? { sync: (state) => void sync(state) } : {}),
+        ...(subscribeOptions.onResync
+          ? { resync: subscribeOptions.onResync }
+          : {}),
       };
 
       const { shared, leave } = joinTopic(
@@ -1178,6 +1215,20 @@ export function defineTopic<
         subscribeOptions.self ?? false,
         hasPresence,
         subscriber,
+        {
+          replay:
+            options.replay === true
+              ? {}
+              : options.replay === undefined || options.replay === false
+                ? false
+                : options.replay,
+          ...(subscribeOptions.lingerMs === undefined
+            ? {}
+            : { lingerMs: subscribeOptions.lingerMs }),
+          ...(subscribeOptions.subject === undefined
+            ? {}
+            : { subject: subscribeOptions.subject }),
+        },
       );
 
       let closed = false;

@@ -10,6 +10,8 @@ import type { SchemaMeta } from "../schema/types.ts";
 import type { RealtimeClient, SubscriptionStatus } from "./index.ts";
 
 import { refreshRealtimeAuth } from "./auth.ts";
+import { DEFAULT_LINGER_MS, realtimeSubject } from "./linger.ts";
+import { createReplayCursor, heartbeatOf } from "./replay.ts";
 
 /**
  * What `liveQuery` needs from `betterSupabase`: metadata and the tables a spec
@@ -51,6 +53,29 @@ export interface LiveQueryOptions {
    * time, up to 30 s. Pass `false` to stay in `error`. Defaults to `true`.
    */
   readonly retry?: boolean;
+  /**
+   * After a rejoin, asks Realtime to replay the change signals sent while the
+   * channel was down, and calls `onChange` only for tables that changed. Pass
+   * `false` for a Realtime server without broadcast replay: every rejoin then
+   * counts as a change. Defaults to `true`. The first live query on a table
+   * decides for the channel it shares.
+   */
+  readonly replay?: boolean;
+  /**
+   * How long a table's channel stays joined after its last live query leaves,
+   * in ms, so a remount (React Strict Mode, `<Activity>`) keeps it. Defaults to 3000.
+   * With a linger, `unsubscribe()` resolves before the channel leaves.
+   */
+  readonly lingerMs?: number;
+  /**
+   * Waits up to this many ms after the join for Realtime to report the
+   * replication connection ready (`replication_ready`) before `ready` resolves,
+   * so a read made after `ready` misses no change. `false` (the default)
+   * resolves on the join.
+   */
+  readonly replicationReady?: number | false;
+  /** See `SubscribeOptions.subject`: who the live query runs as. */
+  readonly subject?: string | null;
 }
 
 export interface LiveSubscription extends Disposable, AsyncDisposable {
@@ -129,15 +154,50 @@ interface SharedChannel {
   readonly listeners: Set<() => void>;
   readonly statuses: Set<StatusListener>;
   readonly ready: Promise<void>;
+  /** The Realtime token's subject at the join; see `realtimeSubject`. */
+  readonly subject: string | null;
+  /** Pending removal after the last listener left. */
+  linger: ReturnType<typeof setTimeout> | undefined;
+}
+
+interface JoinSettings {
+  readonly subject: string | null | undefined;
+  readonly replay: boolean;
+  readonly lingerMs: number;
+  readonly replicationReady: number | false;
 }
 
 const channels = new WeakMap<RealtimeClient, Map<string, SharedChannel>>();
+
+/**
+ * Resolves once Realtime reports the replication connection behind the channel
+ * ready (`replication_ready`), or after `ms` when the server sends no such
+ * event.
+ */
+function replicationReady(channel: RealtimeChannel, ms: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+
+    channel.on("system", {}, (payload: unknown) => {
+      const status =
+        typeof payload === "object" && payload !== null && "status" in payload
+          ? payload.status
+          : undefined;
+
+      if (status === "ok" || status === "error") {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+  });
+}
 
 function join(
   client: RealtimeClient,
   topic: string,
   listener: () => void,
-  onStatus?: StatusListener,
+  onStatus: StatusListener | undefined,
+  settings: JoinSettings,
 ): { ready: Promise<void>; leave: () => Promise<void> } {
   let byTopic = channels.get(client);
 
@@ -148,15 +208,54 @@ function join(
 
   let shared = byTopic.get(topic);
 
+  const subject =
+    settings.subject === undefined
+      ? realtimeSubject(client.realtime)
+      : settings.subject;
+
+  // A channel lingering after its last listener left is reused only by the
+  // same user: another one must join with its own token.
+  if (shared?.listeners.size === 0 && shared.subject !== subject) {
+    byTopic.delete(topic);
+    void client.removeChannel(shared.channel);
+    shared = undefined;
+  }
+
   if (!shared) {
-    const channel = client.channel(topic, { config: { private: true } });
+    const waitMs = settings.replicationReady;
+
+    const channel = client.channel(topic, {
+      config: {
+        private: true,
+        ...(waitMs === false ? {} : { broadcast: { replication_ready: true } }),
+      },
+    });
+
     const listeners = new Set<() => void>();
     const statuses = new Set<StatusListener>();
-    channel.on("broadcast", { event: "change" }, () => {
-      for (const notify of listeners) {
+
+    const notify = (): void => {
+      for (const each of listeners) {
+        each();
+      }
+    };
+
+    const cursor = createReplayCursor(channel, {
+      enabled: settings.replay,
+      heartbeatMs: heartbeatOf(client.realtime),
+      // A full replay may have left older changes out.
+      overflow: notify,
+    });
+
+    channel.on("broadcast", { event: "change" }, (raw) => {
+      if (cursor.accept(raw.meta)) {
         notify();
       }
     });
+
+    const replicated =
+      waitMs === false ? undefined : replicationReady(channel, waitMs);
+
     let joined = false;
 
     const evict = (): void => {
@@ -174,14 +273,15 @@ function join(
         channel.subscribe((status, error) => {
           switch (status) {
             case REALTIME_SUBSCRIBE_STATES.SUBSCRIBED: {
-              // Broadcasts sent while disconnected are lost: a rejoin counts as a change.
               if (joined) {
-                for (const notify of listeners) {
+                // Broadcasts sent while disconnected arrive as a replay; without
+                // one, a rejoin counts as a change.
+                if (!cursor.rejoined()) {
                   notify();
                 }
 
-                for (const notify of statuses) {
-                  notify("subscribed");
+                for (const each of statuses) {
+                  each("subscribed");
                 }
               }
 
@@ -205,8 +305,10 @@ function join(
 
               // Settled already once joined: listeners hear it instead.
               if (joined) {
-                for (const notify of statuses) {
-                  notify("error", failure);
+                cursor.lost();
+
+                for (const each of statuses) {
+                  each("error", failure);
                 }
               }
 
@@ -229,15 +331,29 @@ function join(
           }
         });
       });
+
+      // A change committed before the replication connection streams is not
+      // broadcast, so a read after `ready` would miss it.
+      await replicated;
     })();
 
     ready.catch(() => undefined);
-    const entry: SharedChannel = { channel, listeners, statuses, ready };
+
+    const entry: SharedChannel = {
+      channel,
+      listeners,
+      statuses,
+      ready,
+      subject,
+      linger: undefined,
+    };
+
     shared = entry;
     byTopic.set(topic, entry);
   }
 
   const current = shared;
+  current.linger = undefined;
   current.listeners.add(listener);
 
   if (onStatus) {
@@ -264,18 +380,32 @@ function join(
         return;
       }
 
-      // A join in the same tick (React StrictMode remounts) keeps the channel:
-      // removing it first would hand the new listener a closing channel.
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 0);
+      // Stays joined a moment: a join in that window (React StrictMode
+      // remounts, an `<Activity>` shown again) keeps the channel instead of
+      // leaving and rejoining. Workaround for supabase/supabase-js#2968:
+      // remove once realtime-js delays the leave itself.
+      const removed = new Promise<void>((resolve) => {
+        const timer = setTimeout(() => {
+          // A join since then took the channel back, or a later leave owns it.
+          if (current.linger !== timer || byTopic.get(topic) !== current) {
+            resolve();
+
+            return;
+          }
+
+          current.linger = undefined;
+
+          byTopic.delete(topic);
+          void client.removeChannel(current.channel).finally(resolve);
+        }, settings.lingerMs);
+
+        current.linger = timer;
       });
 
-      if (current.listeners.size > 0 || byTopic.get(topic) !== current) {
-        return;
+      // A linger runs in the background; only a zero one is waited for.
+      if (settings.lingerMs <= 0) {
+        await removed;
       }
-
-      byTopic.delete(topic);
-      await client.removeChannel(current.channel);
     },
   };
 }
@@ -366,9 +496,22 @@ export function liveQuery(
     topic: liveTopic(betterSupabase.meta, table, options.tenant, options.user),
   }));
 
+  const settings: JoinSettings = {
+    subject: options.subject,
+    replay: options.replay ?? true,
+    lingerMs: options.lingerMs ?? DEFAULT_LINGER_MS,
+    replicationReady: options.replicationReady ?? false,
+  };
+
   const joinAll = () =>
     topics.map(({ table, topic }) =>
-      join(client, topic, onTableChange(table), onChannelStatus(topic)),
+      join(
+        client,
+        topic,
+        onTableChange(table),
+        onChannelStatus(topic),
+        settings,
+      ),
     );
 
   let memberships = joinAll();
@@ -530,14 +673,17 @@ export function liveCount(
     });
   };
 
+  const {
+    onCount: _onCount,
+    onError: _onError,
+    immediate: _immediate,
+    since: _since,
+    ...liveOptions
+  } = options;
+
   const live = liveQuery(betterSupabase, client, spec, {
+    ...liveOptions,
     onChange: refetch,
-    ...(options.tenant === undefined ? {} : { tenant: options.tenant }),
-    ...(options.user === undefined ? {} : { user: options.user }),
-    ...(options.debounceMs === undefined
-      ? {}
-      : { debounceMs: options.debounceMs }),
-    ...(options.onStatus ? { onStatus: options.onStatus } : {}),
   });
 
   if (options.immediate ?? true) {
@@ -581,6 +727,10 @@ export interface RealtimeChangesOptions {
   readonly user?: string | (() => string | undefined);
   /** Waits this long after the last change. Defaults to 100 ms. */
   readonly debounceMs?: number;
+  /** See `LiveQueryOptions.replay`. Defaults to `true`. */
+  readonly replay?: boolean;
+  /** See `LiveQueryOptions.lingerMs`. Defaults to 3000. */
+  readonly lingerMs?: number;
 }
 
 const valueOf = (
@@ -621,6 +771,10 @@ export function realtimeChanges(
           ...(options.debounceMs === undefined
             ? {}
             : { debounceMs: options.debounceMs }),
+          ...(options.replay === undefined ? {} : { replay: options.replay }),
+          ...(options.lingerMs === undefined
+            ? {}
+            : { lingerMs: options.lingerMs }),
         },
       );
 

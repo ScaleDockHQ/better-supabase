@@ -73,6 +73,7 @@ describe("explicit resource management", () => {
         client,
         { organizationId: "o1", userId: "u1" },
         {},
+        { lingerMs: 0 },
       );
 
       await sync.ready;
@@ -83,6 +84,7 @@ describe("explicit resource management", () => {
         client,
         { organizationId: "o1", userId: "u2" },
         {},
+        { lingerMs: 0 },
       );
 
       await async.ready;

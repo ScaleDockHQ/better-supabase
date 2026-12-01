@@ -22,7 +22,12 @@ export type {
   SubjectPresenceValues,
 } from "./subject-presence.ts";
 
-export type { TopicHandle, TopicPort, TopicWatch } from "./watch-topic.ts";
+export type {
+  TopicHandle,
+  TopicPort,
+  TopicWatch,
+  WatchTopicOptions,
+} from "./watch-topic.ts";
 
 export type {
   EventSchemas,

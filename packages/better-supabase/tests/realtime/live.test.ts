@@ -26,7 +26,7 @@ const typed = createSupabase(schema);
 function fakeClient(
   first: (topic: string) => readonly [string, unknown?] = () => ["SUBSCRIBED"],
 ) {
-  const channels = new Map<string, Set<() => void>>();
+  const channels = new Map<string, Set<(message: unknown) => void>>();
 
   const statusCallbacks = new Map<
     string,
@@ -35,13 +35,19 @@ function fakeClient(
 
   const client = {
     channel: vi.fn((topic: string, _options: unknown) => {
-      const listeners = new Set<() => void>();
+      const listeners = new Set<(message: unknown) => void>();
       channels.set(topic, listeners);
 
       const channel = {
         topic,
-        on: (_type: string, _filter: unknown, listener: () => void) => {
-          listeners.add(listener);
+        on: (
+          type: string,
+          _filter: unknown,
+          listener: (message: unknown) => void,
+        ) => {
+          if (type === "broadcast") {
+            listeners.add(listener);
+          }
 
           return channel;
         },
@@ -69,7 +75,7 @@ function fakeClient(
 
   const emit = (topic: string) => {
     for (const listener of channels.get(topic) ?? []) {
-      listener();
+      listener({ type: "broadcast", event: "change", payload: {} });
     }
   };
 
@@ -278,6 +284,7 @@ describe("liveQuery join states", () => {
 
     const failed = liveQuery(betterSupabase, client, ["notes"], {
       onChange: vi.fn(),
+      lingerMs: 0,
     });
 
     await expect(failed.ready).rejects.toThrow(
@@ -287,6 +294,7 @@ describe("liveQuery join states", () => {
 
     const retried = liveQuery(betterSupabase, client, ["notes"], {
       onChange: vi.fn(),
+      lingerMs: 0,
     });
 
     await retried.ready;
@@ -366,6 +374,7 @@ describe("liveQuery join states", () => {
 
     const live = liveQuery(betterSupabase, client, ["notes"], {
       onChange,
+      lingerMs: 0,
       debounceMs: 5,
       onStatus: (status) => statuses.push(status),
     });
@@ -385,6 +394,7 @@ describe("liveQuery join states", () => {
     {
       using live = liveQuery(betterSupabase, client, ["notes"], {
         onChange: vi.fn(),
+        lingerMs: 0,
       });
 
       await live.ready;
@@ -439,11 +449,13 @@ describe("liveQuery", () => {
 
     const a = liveQuery(betterSupabase, client, ["notes"], {
       onChange: first,
+      lingerMs: 0,
       debounceMs: 1,
     });
 
     const b = liveQuery(betterSupabase, client, ["notes"], {
       onChange: second,
+      lingerMs: 0,
       debounceMs: 1,
     });
 
@@ -466,6 +478,7 @@ describe("liveQuery", () => {
 
     const first = liveQuery(betterSupabase, client, ["notes"], {
       onChange: vi.fn(),
+      lingerMs: 0,
     });
 
     await first.ready;
@@ -474,6 +487,7 @@ describe("liveQuery", () => {
 
     const second = liveQuery(betterSupabase, client, ["notes"], {
       onChange,
+      lingerMs: 0,
       debounceMs: 1,
     });
 
@@ -657,6 +671,7 @@ describe("realtimeChanges", () => {
     const changes = realtimeChanges(betterSupabase, client, {
       tenant: () => tenant,
       debounceMs: 0,
+      lingerMs: 0,
     });
 
     const onChange = vi.fn();
@@ -696,5 +711,221 @@ describe("realtimeChanges", () => {
 
     expect(raw.channel).toHaveBeenCalledOnce();
     stop();
+  });
+});
+
+/** A channel fake with a join payload and `system` events, for replay. */
+function replayClient() {
+  const broadcast = new Map<string, (message: unknown) => void>();
+  const system = new Map<string, (payload: unknown) => void>();
+  const callbacks = new Map<string, (status: string) => void>();
+  const payloads = new Map<string, Record<string, unknown>>();
+
+  const client = {
+    channel: vi.fn((topic: string, options: { config: unknown }) => {
+      payloads.set(topic, { config: options.config });
+
+      const channel = {
+        topic,
+        joinPush: { payload: () => payloads.get(topic) },
+        updateJoinPayload: (next: Record<string, unknown>) => {
+          payloads.set(topic, { ...payloads.get(topic), ...next });
+        },
+        on: (
+          type: string,
+          _filter: unknown,
+          listener: (message: unknown) => void,
+        ) => {
+          (type === "system" ? system : broadcast).set(topic, listener);
+
+          return channel;
+        },
+        subscribe: (callback: (status: string) => void) => {
+          callbacks.set(topic, callback);
+          queueMicrotask(() => {
+            callback("SUBSCRIBED");
+          });
+
+          return channel;
+        },
+      };
+
+      return channel;
+    }),
+    removeChannel: vi.fn(async () => "ok" as const),
+    realtime: {
+      setAuth: vi.fn(async () => undefined),
+      accessTokenValue: null as string | null,
+    },
+  };
+
+  return {
+    // SAFETY: liveQuery calls only these members.
+    client: client as unknown as RealtimeClient,
+    raw: client,
+    send: (topic: string, meta?: { id: string; replayed?: boolean }) =>
+      broadcast.get(topic)?.({
+        type: "broadcast",
+        event: "change",
+        payload: {},
+        ...(meta ? { meta } : {}),
+      }),
+    system: (topic: string, status: string) =>
+      system.get(topic)?.({ extension: "system", status }),
+    status: (topic: string, value: string) => callbacks.get(topic)?.(value),
+    payload: (topic: string) => payloads.get(topic),
+  };
+}
+
+const token = (sub: string) =>
+  `x.${Buffer.from(JSON.stringify({ sub })).toString("base64url")}.y`;
+
+describe("liveQuery replay", () => {
+  const topic = "bsb:t:public.notes";
+
+  it("waits for replayed changes instead of refetching on a rejoin", async () => {
+    const { client, send, status, payload } = replayClient();
+    const onChange = vi.fn();
+
+    const live = liveQuery(betterSupabase, client, ["notes"], {
+      onChange,
+      debounceMs: 0,
+      lingerMs: 0,
+    });
+
+    await live.ready;
+    send(topic, { id: "m1" });
+    await wait(2);
+    expect(onChange).toHaveBeenCalledOnce();
+
+    status(topic, "CHANNEL_ERROR");
+    expect(payload(topic)).toMatchObject({
+      config: { broadcast: { replay: { limit: 25 } } },
+    });
+    status(topic, "SUBSCRIBED");
+    await wait(2);
+    expect(onChange).toHaveBeenCalledOnce();
+
+    // A copy of a change already handled is dropped; a missed one refetches.
+    send(topic, { id: "m1", replayed: true });
+    await wait(2);
+    expect(onChange).toHaveBeenCalledOnce();
+    send(topic, { id: "m2", replayed: true });
+    await wait(2);
+    expect(onChange).toHaveBeenCalledTimes(2);
+    await live.unsubscribe();
+  });
+
+  it("refetches on a rejoin with replay off", async () => {
+    const { client, status } = replayClient();
+    const onChange = vi.fn();
+
+    const live = liveQuery(betterSupabase, client, ["notes"], {
+      onChange,
+      debounceMs: 0,
+      lingerMs: 0,
+      replay: false,
+    });
+
+    await live.ready;
+    status(topic, "CHANNEL_ERROR");
+    status(topic, "SUBSCRIBED");
+    await wait(2);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(["notes"]);
+    await live.unsubscribe();
+  });
+
+  it("waits for replication_ready before ready, or the timeout", async () => {
+    const { client, raw, system } = replayClient();
+    let resolved = false;
+
+    const live = liveQuery(betterSupabase, client, ["notes"], {
+      onChange: vi.fn(),
+      lingerMs: 0,
+      replicationReady: 1000,
+    });
+
+    void live.ready.then(() => {
+      resolved = true;
+
+      return true;
+    });
+    expect(raw.channel).toHaveBeenCalledWith(topic, {
+      config: { private: true, broadcast: { replication_ready: true } },
+    });
+    await wait(5);
+    expect(resolved).toBe(false);
+    system(topic, "ok");
+    await live.ready;
+    await live.unsubscribe();
+
+    const { client: silent } = replayClient();
+
+    const timed = liveQuery(betterSupabase, silent, ["notes"], {
+      onChange: vi.fn(),
+      lingerMs: 0,
+      replicationReady: 5,
+    });
+
+    await timed.ready;
+    await timed.unsubscribe();
+  });
+});
+
+describe("liveQuery linger", () => {
+  it("keeps the channel through a remount and leaves after the linger", async () => {
+    vi.useFakeTimers();
+
+    try {
+      const { client, raw } = replayClient();
+
+      const first = liveQuery(betterSupabase, client, ["notes"], {
+        onChange: vi.fn(),
+        lingerMs: 1000,
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      await first.unsubscribe();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(raw.removeChannel).not.toHaveBeenCalled();
+
+      const second = liveQuery(betterSupabase, client, ["notes"], {
+        onChange: vi.fn(),
+        lingerMs: 1000,
+      });
+
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(raw.channel).toHaveBeenCalledOnce();
+      expect(raw.removeChannel).not.toHaveBeenCalled();
+      await second.unsubscribe();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(raw.removeChannel).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("joins again for another user instead of reusing a lingering channel", async () => {
+    const { client, raw } = replayClient();
+    raw.realtime.accessTokenValue = token("u1");
+
+    const first = liveQuery(betterSupabase, client, ["notes"], {
+      onChange: vi.fn(),
+      lingerMs: 1000,
+    });
+
+    await first.ready;
+    await first.unsubscribe();
+    raw.realtime.accessTokenValue = token("u2");
+
+    const second = liveQuery(betterSupabase, client, ["notes"], {
+      onChange: vi.fn(),
+      lingerMs: 0,
+    });
+
+    expect(raw.removeChannel).toHaveBeenCalledOnce();
+    expect(raw.channel).toHaveBeenCalledTimes(2);
+    await second.ready;
+    await second.unsubscribe();
   });
 });

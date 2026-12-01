@@ -114,7 +114,7 @@ describe("realtimeRelay", () => {
       client,
       { organizationId: "o1", userId: "u1" },
       { created },
-      { onStatus: (status) => statuses.push(status) },
+      { onStatus: (status) => statuses.push(status), lingerMs: 0 },
     );
 
     await sub.ready;
