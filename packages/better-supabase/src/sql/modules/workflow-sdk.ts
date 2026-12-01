@@ -128,6 +128,9 @@ const SERVICE_FUNCTIONS: readonly (readonly [string, string])[] = [
   ...EVE_SERVICE_FUNCTIONS,
 ];
 
+// dispatch_workflow_deliveries pushes due messages with pg_net and an HMAC
+// signature. Workaround for Supabase discussion #54447: switch to Queues push
+// delivery once it posts with a Standard Webhooks signature and retries.
 function build(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom") {
     return "";

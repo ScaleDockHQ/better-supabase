@@ -137,7 +137,8 @@ export function projectRefOf(url: string): string | undefined {
  * `source` with each `<prefix>_NAME` also set as `NAME`, the way Vercel names
  * the variables of an integration connected with a custom prefix. A prefixed
  * name replaces the plain one; empty values are skipped. The prefix may end
- * with the underscore Vercel adds.
+ * with the underscore Vercel adds. Workaround for supabase/server#230: pass the
+ * prefix to `resolveEnv` once it takes one.
  */
 export function withEnvPrefix(source: EnvSource, prefix: string): EnvSource {
   const bare = prefix.replace(/_+$/, "");
