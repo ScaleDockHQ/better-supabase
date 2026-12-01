@@ -859,6 +859,20 @@ describe("liveQuery replay", () => {
     await live.ready;
     await live.unsubscribe();
 
+    const failing = replayClient();
+
+    const refused = liveQuery(betterSupabase, failing.client, ["notes"], {
+      onChange: vi.fn(),
+      lingerMs: 0,
+      replicationReady: 1000,
+    });
+
+    await wait(2);
+    failing.system(topic, "pending");
+    failing.system(topic, "error");
+    await refused.ready;
+    await refused.unsubscribe();
+
     const { client: silent } = replayClient();
 
     const timed = liveQuery(betterSupabase, silent, ["notes"], {
