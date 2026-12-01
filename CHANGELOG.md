@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.94.1 (2026-11-30)
+
+- `better-supabase doctor` runs faster on a large project and reports the same findings. It reads source trees through oxc-parser's raw transfer where the platform supports it, starts the authorization provider's doctor (BS705) while the other rules run, looks up line numbers with an index instead of splitting the text again, and locates each SQL object once, in the files that name it.
+- Block functions now filter in forms an index can serve: a nullable tenant matches through `notDistinct`, text ids compare through `try_column_type` instead of casting the id column to text, child tables get indexes that start with the parent column, and `search.watch` triggers match the tenant column. `upgrade` adds the new indexes and replaces the functions; no config change is needed.
+
 ## 0.94.0 (2026-11-30)
 
 - `bsb.bootstrap()` is now `bsb.currentUser()`: it returns the signed-in user with their session state, authorization version and the app function's data. This is a breaking rename with no alias. The SQL wrappers (`bootstrap_<rpc>`) and the sessions block's `bootstrap` option keep their names for now.

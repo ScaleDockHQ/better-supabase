@@ -1,5 +1,13 @@
 # better-supabase
 
+## 0.94.1
+
+### Patch Changes
+
+- [#1202](https://github.com/ScaleDockHQ/better-supabase/pull/1202) [`416710c`](https://github.com/ScaleDockHQ/better-supabase/commit/416710cc5e96dc531ada50f268bc64689fb4c6a8) Thanks [@mick340](https://github.com/mick340)! - `better-supabase doctor` runs faster on a large project and reports the same findings. It reads source trees through oxc-parser's raw transfer where the platform supports it, starts the authorization provider's doctor (BS705) while the other rules run, looks up line numbers with an index instead of splitting the text again, and locates each SQL object once, in the files that name it.
+
+- [#1201](https://github.com/ScaleDockHQ/better-supabase/pull/1201) [`90c3a9b`](https://github.com/ScaleDockHQ/better-supabase/commit/90c3a9b134534175439280af68733fdeb041766b) Thanks [@martijn00](https://github.com/martijn00)! - Block functions now filter in forms an index can serve: a nullable tenant matches through `notDistinct`, text ids compare through `try_column_type` instead of casting the id column to text, child tables get indexes that start with the parent column, and `search.watch` triggers match the tenant column. `upgrade` adds the new indexes and replaces the functions; no config change is needed.
+
 ## 0.94.0
 
 ### Minor Changes
