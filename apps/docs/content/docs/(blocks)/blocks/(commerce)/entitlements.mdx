@@ -6,7 +6,7 @@ description: Stripe entitlements per tenant in the access token, in RLS, and fre
 [Stripe Entitlements](https://docs.stripe.com/billing/entitlements) attach
 features (`exports`, `sso`) to products; a customer's active entitlements
 follow their subscriptions. The
-[Stripe Sync Engine](https://github.com/supabase/stripe-sync-engine)
+[Stripe Sync Engine](https://github.com/stripe/sync-engine)
 mirrors them into `stripe.active_entitlements`. The `entitlements` SQL module
 reads that table per tenant, so the UI can hide what a plan doesn't include
 and RLS can refuse it.
@@ -37,9 +37,25 @@ export default defineConfig({
 
 `add` writes `tenant_stripe_customer(tenant)` for that column, so the
 file fails to apply if the column doesn't exist, rather than failing on every
-request later. The module reads the tables of Stripe Sync Engine 0.48.5
-(`SPEC_PINS.stripeSyncEngine`). Before the engine is installed, every tenant
-has no entitlements.
+request later. The module reads the tables of Stripe Sync Engine 1.0.32
+(`@stripe/sync-engine`, `SPEC_PINS.stripeSyncEngine`), and those of 0.48
+(`@supabase/stripe-sync-engine`) too: both keep `customer` and `lookup_key`
+columns on `stripe.active_entitlements`. Before the engine is installed, every
+tenant has no entitlements.
+
+Sync Engine 1.0.32 fills `stripe.active_entitlements` only from the
+`entitlements.active_entitlement_summary.updated` event, and its
+`processWebhook` skips that event. Hand it to the summary handler yourself:
+
+```ts title="app/api/stripe/sync/route.ts"
+const event = stripe.webhooks.constructEvent(body, signature, secret);
+
+if (event.type === "entitlements.active_entitlement_summary.updated") {
+  await sync.webhook.handleAnyEvent(event, sync.accountId);
+} else {
+  await sync.webhook.processEvent(event);
+}
+```
 
 ### Other sources
 

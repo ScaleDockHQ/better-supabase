@@ -351,8 +351,9 @@ await billing.markInvoiceUncollectible({ organizationId, invoiceId });
 `changePlan` moves the subscription item to the new price with prorations
 (`prorationBehavior`) and clears a scheduled cancellation unless
 `resume: false`. `invoices` and `paymentMethods` read the Stripe Sync
-Engine's `stripe.invoices` and `stripe.payment_methods` rows as stored
-(`billing_invoices`, `billing_payment_methods`), newest first, for callers
+Engine's `stripe.invoices` and `stripe.payment_methods` rows as Stripe
+objects (`billing_invoices`, `billing_payment_methods`; see
+[Stripe Sync Engine versions](#stripe-sync-engine-versions)), newest first, for callers
 with `billing.read`; they return `[]` until the Sync Engine has the tables.
 `voidInvoice` and `markInvoiceUncollectible` act only on the tenant's own
 invoices (`BILLING_INVOICE_NOT_FOUND` otherwise).
@@ -590,6 +591,48 @@ const proration = await subscriptions
 ```
 
 `prorateChange` (SQL `prorate_change`) takes the part of the period that is left at the instant of the change (now by default). The credit is that part of the old price times the old quantity, the charge is that part of the new price times the new quantity, and `net` is charge minus credit, negative for a downgrade. With the `ledger` block installed, a non-zero net posts as one `billing.proration` transaction between a receivable and a proration revenue account per currency. A second call for the same subscription and instant returns the first transaction. Renewing a period is not part of this block yet: update `period_starts_at` and `period_ends_at` from your own job.
+
+## Stripe Sync Engine versions
+
+The block reads the tables of Stripe Sync Engine 1.0.32
+([`@stripe/sync-engine`](https://github.com/stripe/sync-engine),
+`SPEC_PINS.stripeSyncEngine`) and of 0.48 (`@supabase/stripe-sync-engine`),
+whose table shapes differ:
+
+|                                                 | 0.48                                               | 1.x                                                                                                         |
+| ----------------------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Stripe object                                   | one column per field, from the engine's migrations | `_raw_data` (`jsonb`), plus a generated column per field of the Stripe API version the tables were made for |
+| Epoch seconds (`created`, `current_period_end`) | `integer`, which ends in 2038                      | `bigint`                                                                                                    |
+| `subscription_items.price`                      | the price id (`text`)                              | the price id as a JSON string (`jsonb`)                                                                     |
+| Sync metadata                                   | `updated_at`, `last_synced_at`                     | `_updated_at`, `_last_synced_at`, `_account_id`                                                             |
+
+Every read turns a row into one Stripe object: the `_raw_data` object with the
+row's columns over it. A field that 1.x has no column for, such as
+`current_period_end` on items or `parent` on invoices under Stripe API
+versions from `2025-03-31`, still reaches the result, and
+`billing_platform_invoices()` takes the invoice's subscription from
+`parent.subscription_details` when the invoice has no `subscription`. Rows
+returned as stored carry the 1.x metadata columns but not `_raw_data`. Both
+versions mark a subscription item removed from its subscription `deleted`
+instead of deleting it; the reads skip those items.
+
+To move an app's engine from 0.48 to 1.x:
+
+1. Install `@stripe/sync-engine` in place of `@supabase/stripe-sync-engine`,
+   and pass `stripeApiVersion` as a bare date (`2026-11-01`) to
+   `runMigrations` and `StripeSync.create`.
+2. Expect the first `runMigrations` to run `drop schema stripe cascade`: it
+   deletes every synced row and every view or foreign key outside the schema
+   that depends on it. Recreate those afterwards.
+3. Run a full backfill (`sync.fullSync()`). 1.0.32 skips canceled
+   subscriptions in the backfill; later webhooks record them.
+4. Send `entitlements.active_entitlement_summary.updated` to
+   `sync.webhook.handleAnyEvent(event, sync.accountId)` after checking its
+   signature, because 1.0.32's `processWebhook` skips it (see
+   [Entitlements](/docs/blocks/entitlements)).
+
+[ADR 1272](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1272-stripe-sync-engine-1x.md)
+records what changed and why.
 
 ## Subscriptions without the Sync Engine
 

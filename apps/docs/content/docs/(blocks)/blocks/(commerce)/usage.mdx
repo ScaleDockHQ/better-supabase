@@ -108,10 +108,13 @@ schema, `public` by default) that returns the current window:
 create function public.usage_billing_period(tenant uuid)
 returns table (starts_at timestamptz, ends_at timestamptz)
 language sql stable security definer set search_path = '' as $$
-  select to_timestamp(s.current_period_start), to_timestamp(s.current_period_end)
+  select
+    to_timestamp(coalesce(s._raw_data ->> 'current_period_start', i._raw_data ->> 'current_period_start')::bigint),
+    to_timestamp(coalesce(s._raw_data ->> 'current_period_end', i._raw_data ->> 'current_period_end')::bigint)
   from stripe.subscriptions s
+  join stripe.subscription_items i on i.subscription = s.id and i.deleted is not true
   join better_supabase.billing_customers c on c.stripe_customer_id = s.customer
-  where c.organization_id = tenant and s.status in ('active', 'trialing')
+  where c.tenant_id = tenant and s.status in ('active', 'trialing')
   order by s.created desc
   limit 1
 $$;
