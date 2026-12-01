@@ -1,6 +1,5 @@
 import { io } from "next/cache.js";
 import { cookies } from "next/headers.js";
-import { cache } from "react";
 
 import type { AuthResolution } from "../auth/resolve.ts";
 import type { SessionSnapshot } from "../auth/snapshot.ts";
@@ -109,6 +108,7 @@ import { proxyRuntime } from "./proxy-runtime.ts";
 import { recordAtServer, recordServer } from "./record.ts";
 import { handOff, noteFill, takeHandoff } from "./remote-handoff.ts";
 import { remoteKeyOf } from "./remote-key.ts";
+import { requestCache } from "./request-memo.ts";
 import { requestRecording } from "./request-recording.ts";
 import { adminForRequest, verifyOption } from "./request-stats.ts";
 import { RESOURCES_HOST } from "./resources.ts";
@@ -176,7 +176,7 @@ export function createNext<
     development,
     waitUntil,
     flushAfter,
-  } = proxyRuntime(betterSupabase, options);
+  } = proxyRuntime(betterSupabase, options, { serves: true });
 
   const recording = requestRecording(collector);
   const { statsForId, statsForHandle, recordOn, missed } = recording;
@@ -247,7 +247,7 @@ export function createNext<
    * it and stores the committed session, so the cached reads below miss once
    * and answer from it; a render that never commits keys every read on 0.
    */
-  const box = cache(
+  const box = requestCache(
     (): {
       generation: number;
       committed:
@@ -263,7 +263,7 @@ export function createNext<
    * One token verification per render scope backs `context()`, `claims()` and
    * `cached()`.
    */
-  const incomingAt = cache(
+  const incomingAt = requestCache(
     async (
       _generation: number,
     ): Promise<{
@@ -298,7 +298,7 @@ export function createNext<
   const incoming = (): ReturnType<typeof incomingAt> =>
     incomingAt(box().generation);
 
-  const getClaimsAt = cache(
+  const getClaimsAt = requestCache(
     (generation: number): Promise<SessionSnapshot<C> | null> =>
       timeFirst("claims", async () =>
         snapshotOf((await incomingAt(generation)).resolution.auth),
@@ -356,7 +356,7 @@ export function createNext<
     );
 
   /** `null` runs `NextOptions.tenant`; a string is the caller's explicit tenant. */
-  const scopedAt = cache(
+  const scopedAt = requestCache(
     async (
       explicit: string | null,
       _generation: number,
@@ -404,7 +404,7 @@ export function createNext<
       : current(first?.tenant ?? contextOptions?.tenant);
 
   /** In a support session, the target's view: `impersonator` names the admin. */
-  const sessionAt = cache(
+  const sessionAt = requestCache(
     async (_generation: number): Promise<AuthSession<C, P>> =>
       toSession(
         options.support
@@ -607,7 +607,7 @@ export function createNext<
   };
 
   /** The bootstrap calls of one request, by session key, schema, rpc and args. */
-  const bootstrapCalls = cache(
+  const bootstrapCalls = requestCache(
     () => new Map<string, Promise<CurrentUserRow>>(),
   );
 

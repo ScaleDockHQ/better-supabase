@@ -21,11 +21,32 @@ export interface ProxyRuntime {
   readonly statsHeader: string;
   /** The stats header's value, with `debug.coldStart`'s `cold=` field. */
   readonly statsValue: (stats: DbStats) => string;
-  readonly statsRoute: string;
+  /**
+   * Where the `x-bsb-stats` header points: the proxy's own `debug.route`, else
+   * the route a `createNext` in this process serves, else `/api/bsb-stats`.
+   */
+  readonly statsRoute: () => string;
   readonly development: boolean;
   readonly waitUntil: (work: Promise<unknown>) => void;
   /** Keeps the function alive for event sink sends the handler started. */
   readonly flushAfter: () => void;
+}
+
+const DEFAULT_STATS_ROUTE = "/api/bsb-stats";
+
+const SERVED_ROUTE = Symbol.for("better-supabase.next.stats-route");
+
+// SAFETY: SERVED_ROUTE is a registered symbol only this module writes.
+const servedSlot = globalThis as { [SERVED_ROUTE]?: string };
+
+/**
+ * Records the `debug.route` a `createNext` serves `bsb.debugRoute()` at, so a
+ * `createProxy` in the same process without its own `debug.route` links there.
+ */
+export function serveStatsRoute(route: string | undefined): void {
+  if (route !== undefined) {
+    servedSlot[SERVED_ROUTE] = route;
+  }
 }
 
 /** Runs the work after the response, or answers `false` outside a request. */
@@ -59,11 +80,39 @@ export function requestLog(
 export function proxyRuntime(
   betterSupabase: { readonly events: EventHub },
   options: Pick<NextOptions, "debug" | "devRoundTripBudget">,
+  /** `createNext` serves `bsb.debugRoute()` at its `debug.route`. */
+  side: { readonly serves?: boolean } = {},
 ): ProxyRuntime {
   const debug = options.debug;
+
+  if (side.serves) {
+    serveStatsRoute(debug?.route);
+  }
+
   const statsHeader = debug?.header ?? "x-bsb-db-calls";
-  const statsRoute = debug?.route ?? "/api/bsb-stats";
   const development = process.env["NODE_ENV"] === "development";
+  let warnedRoute = false;
+
+  // Read per request: `createNext` may load after the proxy's first request.
+  const statsRoute = (): string => {
+    const served = servedSlot[SERVED_ROUTE];
+    const own = debug?.route;
+
+    if (
+      development &&
+      !warnedRoute &&
+      own !== undefined &&
+      served !== undefined &&
+      own !== served
+    ) {
+      warnedRoute = true;
+      betterSupabase.events.logger.warn(
+        `The proxy links request stats to ${own}, but createNext serves bsb.debugRoute() at ${served}. Pass the same debug.route to createProxy and createNext, or leave it out of createProxy.`,
+      );
+    }
+
+    return own ?? served ?? DEFAULT_STATS_ROUTE;
+  };
 
   const roundTrips = options.devRoundTripBudget ?? DEFAULT_ROUND_TRIPS;
   const watching = development && roundTrips !== false;

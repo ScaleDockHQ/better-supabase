@@ -44,7 +44,7 @@ export interface ProxyHandlerInput<C, P> {
   readonly collector: CollectorView | undefined;
   readonly statsHeader: string;
   readonly statsValue: (stats: DbStats) => string;
-  readonly statsRoute: string;
+  readonly statsRoute: () => string;
   readonly flushAfter: () => void;
 }
 
@@ -191,7 +191,7 @@ export function proxyHandler<C, P>(
 
     if (id) {
       response.headers.set(REQUEST_ID_HEADER, id);
-      response.headers.set(STATS_URL_HEADER, `${statsRoute}?id=${id}`);
+      response.headers.set(STATS_URL_HEADER, `${statsRoute()}?id=${id}`);
 
       // Headers leave before the render runs, so this carries the proxy's own
       // verification; the render's totals come from the stats route.

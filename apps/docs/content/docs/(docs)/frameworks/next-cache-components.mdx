@@ -1046,6 +1046,12 @@ export const GET = bsb.debugRoute();
   Pages stream, so their headers leave before the render finishes; their
   totals are served by `bsb.debugRoute()` at the URL in the `x-bsb-stats`
   response header.
+- Mount `bsb.debugRoute()` at `debug.route` (`/api/bsb-stats` by default).
+  The proxy writes that path into `x-bsb-stats`. A `createProxy()` without its
+  own `debug.route` links to the route the `createNext()` in the same process
+  serves, and in development it warns once when its own `debug.route` names
+  another path. Where the proxy runs apart from the server, pass both the same
+  `debug.route`.
 - Outside development, collecting is off and the debug route answers 404 with
   a JSON body that names the reason (`{ error, reason }`). Set `debug.enabled`
   for e2e runs against `next start`.
