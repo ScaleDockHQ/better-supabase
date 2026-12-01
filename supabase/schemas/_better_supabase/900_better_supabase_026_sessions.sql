@@ -1,6 +1,6 @@
 -- better-supabase module: sessions
 -- @bsb-block sessions@1 managed
--- @bsb-hash sha256:c01942ccf943c5d4f24a7535156dab76d02abb5c8fc8a52a50a5b627dab384db
+-- @bsb-hash sha256:5656b33774730d82b132a98de6df80a932499e661c4558145de5b192576b550e
 -- session_active() for restrictive policies: false once the caller's session was signed out or expired, or the user was banned or deleted, so revoked access tokens stop working before they expire. options.policies writes the policy on every table.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,6 +10,10 @@
 -- Tokens without a session_id claim (signed by the app) and support tokens
 -- (with an act claim, whose session the support module ends) pass.
 -- authenticated can't read auth.sessions, so the check runs as the owner.
+-- The answer is kept for the rest of the transaction in bsb.session_active,
+-- keyed on the session and user ids, so every statement of one request
+-- (each nested statement of a SQL function, too) looks the session up once,
+-- and a token for another session or user in the same transaction reads again.
 create or replace function better_supabase.session_active()
 returns boolean
 language plpgsql
@@ -20,6 +24,9 @@ as $$
 declare
   claims jsonb := auth.jwt();
   session text := claims ->> 'session_id';
+  memo_key text;
+  memo text;
+  active boolean;
 begin
   if claims -> 'act' is not null or session is null then
     return true;
@@ -27,7 +34,15 @@ begin
   if session !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     return false;
   end if;
-  return exists (
+  memo_key := session || ':' || coalesce(claims ->> 'sub', '');
+  memo := current_setting('bsb.session_active', true);
+  if memo = memo_key || ':t' then
+    return true;
+  end if;
+  if memo = memo_key || ':f' then
+    return false;
+  end if;
+  active := exists (
     select 1
     from auth.sessions s
     join auth.users u on u.id = s.user_id
@@ -37,6 +52,12 @@ begin
       and (u.banned_until is null or u.banned_until <= now())
       and u.deleted_at is null
   );
+  perform set_config(
+    'bsb.session_active',
+    memo_key || case when active then ':t' else ':f' end,
+    true
+  );
+  return active;
 end;
 $$;
 

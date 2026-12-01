@@ -874,6 +874,10 @@ export const SESSIONS: BlockSqlDefinition = {
 -- Tokens without a session_id claim (signed by the app) and support tokens
 -- (with an act claim, whose session the support module ends) pass.
 -- authenticated can't read auth.sessions, so the check runs as the owner.
+-- The answer is kept for the rest of the transaction in bsb.session_active,
+-- keyed on the session and user ids, so every statement of one request
+-- (each nested statement of a SQL function, too) looks the session up once,
+-- and a token for another session or user in the same transaction reads again.
 create or replace function better_supabase.session_active()
 returns boolean
 language plpgsql
@@ -884,6 +888,9 @@ as $$
 declare
   claims jsonb := auth.jwt();
   session text := claims ->> 'session_id';
+  memo_key text;
+  memo text;
+  active boolean;
 begin
   if claims -> 'act' is not null or session is null then
     return true;
@@ -891,7 +898,15 @@ begin
   if session !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     return false;
   end if;
-  return exists (
+  memo_key := session || ':' || coalesce(claims ->> 'sub', '');
+  memo := current_setting('bsb.session_active', true);
+  if memo = memo_key || ':t' then
+    return true;
+  end if;
+  if memo = memo_key || ':f' then
+    return false;
+  end if;
+  active := exists (
     select 1
     from auth.sessions s
     join auth.users u on u.id = s.user_id
@@ -901,6 +916,12 @@ begin
       and (u.banned_until is null or u.banned_until <= now())
       and u.deleted_at is null
   );
+  perform set_config(
+    'bsb.session_active',
+    memo_key || case when active then ':t' else ':f' end,
+    true
+  );
+  return active;
 end;
 $$;
 
