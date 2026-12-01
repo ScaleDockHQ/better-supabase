@@ -244,6 +244,23 @@ write per binding and write name. A second call replaces the input and shares
 the first promise, and a queued write that the page leaves settles with a
 `network` error.
 
+Pass the browser supabase-js client as `client` to also pause its background
+work offline: `OfflineBoundary` (or `useOfflineConnection(client)`) stops
+token refreshes, which would fail and could end the session, and disconnects
+the Realtime socket instead of letting it retry. When the connection returns it
+starts both again, the channels rejoin and live queries replay or refetch what
+changed, then `onOnline` runs (for example `router.refresh()`).
+
+```tsx
+<OfflineBoundary client={supabase} onOnline={() => router.refresh()}>
+  {children}
+</OfflineBoundary>
+```
+
+auth-js stops following the tab's visibility once its auto refresh is started
+or stopped by hand, so after the first offline period the bridge does that
+itself: refreshes run while the tab is visible and online.
+
 An engine over a local database (`powersyncEngine`, `sqliteEngine`) never
 waits, because the device answers its reads and writes. Outside Next.js, call
 `setOffline` on the controllers yourself: `createDataList(target, args, {

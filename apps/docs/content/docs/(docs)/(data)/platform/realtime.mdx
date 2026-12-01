@@ -521,6 +521,37 @@ service, is kept: `subscribe`, `send`, `useBroadcast`, `usePresence` and `useLiv
 refresh a token that came from the session. Payloads that fail their schema
 skip the handler and go to `onInvalid`.
 
+After the last subscription ends, the channel stays joined for 3 seconds
+(`lingerMs` in the subscribe options), presence included, so a React Strict
+Mode remount or an `<Activity>` shown again keeps it. With a linger,
+`unsubscribe()` resolves before the channel leaves; pass `lingerMs: 0` to wait
+for the leave. A subscription for another user joins afresh: the hooks pass
+the signed-in user as `subject`, and without it the `sub` of the Realtime token
+decides.
+
+### Missed messages
+
+Broadcasts sent while a client is disconnected don't reach it. Set `replay` on
+the topic to have Realtime replay them after a rejoin, then handlers receive
+them with `message.replayed`. Only stored broadcasts replay: those a database
+trigger sends with `realtime.send`, and `httpSend` with `persist`. Replay needs
+a private topic.
+
+```ts
+const orders = defineTopic("org:{organizationId}:orders", {
+  events: { changed: orderChange },
+  replay: true, // or { limit: 10 }; Realtime replays at most 25
+});
+
+using sub = orders.subscribe(supabase, { organizationId }, handlers, {
+  onResync: () => reloadOrders(), // the replay can't cover the gap
+});
+```
+
+`onResync` runs after a rejoin whenever messages may still be missing: the
+topic has no `replay`, the replay returned its limit, or the gap was longer
+than an hour.
+
 ## Send
 
 ```ts

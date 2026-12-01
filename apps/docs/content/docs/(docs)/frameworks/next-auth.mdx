@@ -384,6 +384,35 @@ commit's writes, so they see the new session where that cache doesn't apply
 `tenant` resolver on `createNext` that parses another cookie from
 `request.headers` sees that rebuilt header, with each value percent-encoded.
 
+## Follow the session in the browser
+
+With a browser client (`createClient` from `better-supabase/client`),
+`useAuthRouter` from `better-supabase/next/client` keeps the router in step
+with the session. Another user or a sign-out loads the page again as a full
+document load, which drops the previous user's client state; a sign-in or new
+claims (an organization switch, a role change) call `router.refresh()`. A
+token refresh or a repeated `SIGNED_IN` event does neither.
+
+```tsx title="app/auth-router.tsx"
+"use client";
+
+import { useAuthRouter } from "better-supabase/next/client";
+
+export function AuthRouter({ userId }: { userId: string | null }) {
+  useAuthRouter(bsb.auth, { initialUserId: userId, redirect: "/sign-in" });
+  return null;
+}
+```
+
+`initialUserId` is the user the server rendered the page for, so a session
+that changed before hydration also counts. Pass `onChange` to handle each
+change (`user_changed`, `signed_out`, `signed_in`, `claims_changed`) yourself.
+
+The server can rotate or clear the session cookie without the browser client
+hearing of it: a Server Action in another tab, or the proxy. The client reads
+the stored session again whenever the tab becomes visible and reports a change
+then (`watchStorage`, on by default in `bindClient` and `createClient`).
+
 ## Offline
 
 A sign-in or sign-out Server Action submitted offline stays pending under
