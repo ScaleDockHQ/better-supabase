@@ -3,6 +3,10 @@ import type { AuthError, SupabaseClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 
 import type {
+  PasskeyChallenge,
+  PasskeyCredentialJSON,
+} from "../auth/passkey.ts";
+import type {
   AuthResolution,
   AuthState,
   ResolveAuthOptions,
@@ -27,6 +31,11 @@ import type {
   VerifyOtpParams,
 } from "./types.ts";
 
+import {
+  PASSKEY_UNSUPPORTED,
+  passkeyApi,
+  passkeyFailure,
+} from "../auth/passkey.ts";
 import { clientIp } from "../auth/resolve.ts";
 import { applyCookieWrites, sessionCookieName } from "../auth/session.ts";
 import {
@@ -53,11 +62,27 @@ interface Granted {
   readonly user?: unknown;
 }
 
+/** `startPasskeySignIn` input. */
+export interface PasskeySignInStart {
+  /** The CAPTCHA token, when Auth has CAPTCHA protection on. */
+  readonly captchaToken?: string;
+}
+
+/** `finishPasskeySignIn` input. */
+export interface PasskeySignInFinish {
+  readonly challengeId: string;
+  /** `credential.toJSON()` of the `navigator.credentials.get()` result. */
+  readonly credential: PasskeyCredentialJSON;
+  readonly next?: string | null;
+}
+
 /** One flow's `createServerClient` and the cookie writes it buffered. */
 interface Flow {
   readonly auth: SupabaseClient["auth"];
   readonly writes: CookieWrite[];
   failed(error: AuthError, what: string): ActionResult<never>;
+  /** Like `failed`, for a passkey flow's `WebAuthnError` or `AuthError`. */
+  passkeyFailed(error: Error, what: string): ActionResult<never>;
 }
 
 /**
@@ -165,6 +190,27 @@ export interface AuthFlows {
    */
   exchangeCodeForSession(
     params: ExchangeCodeParams,
+    options?: SignInOptions,
+  ): Promise<ActionResult<SignedIn>>;
+  /**
+   * Starts a passkey sign-in (beta in Supabase Auth): Auth returns a challenge
+   * and the WebAuthn request options. The browser passes `options` to
+   * `PublicKeyCredential.parseRequestOptionsFromJSON()` and
+   * `navigator.credentials.get()`, then sends `credential.toJSON()` with
+   * `challengeId` to `finishPasskeySignIn`. Needs supabase-js 2.120 or later;
+   * older releases fail with `unsupported`.
+   */
+  startPasskeySignIn(
+    params?: PasskeySignInStart,
+  ): Promise<ActionResult<PasskeyChallenge>>;
+  /**
+   * Verifies the browser's passkey assertion against the challenge from
+   * `startPasskeySignIn`, then commits the session like `signInWithPassword`. A
+   * passkey sign-in reaches `aal1`, so `mfa` is true for a user with a verified
+   * MFA factor.
+   */
+  finishPasskeySignIn(
+    params: PasskeySignInFinish,
     options?: SignInOptions,
   ): Promise<ActionResult<SignedIn>>;
   /**
@@ -319,6 +365,11 @@ function authFlows<C, P>(deps: AuthFlowDeps<C, P>): AuthFlows {
         ok: false,
         data: null,
         error: authFailure(error, what, timedOut),
+      }),
+      passkeyFailed: (error, what) => ({
+        ok: false,
+        data: null,
+        error: passkeyFailure(error, what, timedOut),
       }),
     };
   };
@@ -569,6 +620,61 @@ function authFlows<C, P>(deps: AuthFlowDeps<C, P>): AuthFlows {
       }
 
       return commit(data.session, started.writes, params.next, options);
+    },
+
+    async startPasskeySignIn(params = {}) {
+      const started = await flow();
+      const passkey = passkeyApi(started.auth);
+
+      if (!passkey) {
+        return { ok: false, data: null, error: PASSKEY_UNSUPPORTED };
+      }
+
+      const { data, error } = await passkey.startAuthentication(
+        params.captchaToken === undefined
+          ? undefined
+          : { options: { captchaToken: params.captchaToken } },
+      );
+
+      if (error) {
+        return started.passkeyFailed(error, "Passkey sign-in");
+      }
+
+      return {
+        ok: true,
+        data: {
+          challengeId: data.challenge_id,
+          options: data.options,
+          expiresAt: data.expires_at,
+        },
+        error: null,
+      };
+    },
+
+    async finishPasskeySignIn(params, options = {}) {
+      const started = await flow();
+      const passkey = passkeyApi(started.auth);
+
+      if (!passkey) {
+        return { ok: false, data: null, error: PASSKEY_UNSUPPORTED };
+      }
+
+      const { data, error } = await passkey.verifyAuthentication({
+        challengeId: params.challengeId,
+        // SAFETY: the same AuthenticationResponseJSON shape; Auth verifies
+        // every field of the assertion.
+        credential: params.credential as Parameters<
+          typeof passkey.verifyAuthentication
+        >[0]["credential"],
+      });
+
+      if (error) {
+        return started.passkeyFailed(error, "Passkey sign-in");
+      }
+
+      return data.session
+        ? commit(data.session, started.writes, params.next, options)
+        : noSession("Passkey sign-in");
     },
 
     async verifyMfa(params, options = {}) {

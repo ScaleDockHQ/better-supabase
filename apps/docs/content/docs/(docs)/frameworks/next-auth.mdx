@@ -16,6 +16,7 @@ once.
 | `signInWithPassword`                             | `POST /auth/v1/token?grant_type=password`       |
 | `verifyOtp`                                      | `POST /auth/v1/verify`                          |
 | `signInWithOAuth`, then `exchangeCodeForSession` | `/auth/v1/authorize`, then `grant_type=pkce`    |
+| `startPasskeySignIn`, then `finishPasskeySignIn` | `POST /auth/v1/passkeys/authentication/*`       |
 | `verifyMfa`                                      | `POST /auth/v1/factors/:id/challenge`, `verify` |
 | `signOut`                                        | `POST /auth/v1/logout`, then the cookies        |
 | `signInWithOtp`                                  | `POST /auth/v1/otp`                             |
@@ -257,6 +258,62 @@ export async function GET(request: Request): Promise<never> {
   redirect(result.ok ? result.data.redirectTo : "/sign-in?error=oauth");
 }
 ```
+
+## Passkeys
+
+Supabase Auth's passkey sign-in is in beta, and auth-js has it from
+supabase-js 2.120. `startPasskeySignIn` asks Auth for a challenge and returns
+it with the WebAuthn request options. The browser runs the ceremony and sends
+the assertion back, and `finishPasskeySignIn` verifies it and commits the
+session like `signInWithPassword`. Both run in Server Actions, so the session
+cookies are written on the server.
+
+```ts title="src/features/auth/passkey-actions.ts"
+"use server";
+
+import type { PasskeyCredentialJSON } from "better-supabase/next/sign-in";
+import { createAuthFlows } from "better-supabase/next/sign-in";
+import { bsb } from "@/lib/supabase/server";
+
+export async function startPasskey() {
+  return createAuthFlows(bsb).startPasskeySignIn();
+}
+
+export async function finishPasskey(
+  challengeId: string,
+  credential: PasskeyCredentialJSON,
+  next: string,
+) {
+  return createAuthFlows(bsb).finishPasskeySignIn({
+    challengeId,
+    credential,
+    next,
+  });
+}
+```
+
+```ts title="src/features/auth/passkey-button.tsx"
+const started = await startPasskey();
+if (!started.ok) return;
+
+const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(
+  started.data.options,
+);
+const credential = await navigator.credentials.get({ publicKey });
+const signed = await finishPasskey(
+  started.data.challengeId,
+  (credential as PublicKeyCredential).toJSON(),
+  next,
+);
+if (signed.ok) router.push(signed.data.redirectTo);
+```
+
+A passkey sign-in reaches `aal1`, so `mfa` is true for a user with a verified
+MFA factor. A malformed assertion fails with `invalid_request`, and one Auth
+rejects with `unauthorized` and Auth's code. On supabase-js before 2.120 both
+helpers fail with `unsupported` (`passkey_unsupported`). Users list, register,
+rename and remove their passkeys with `createPasskeyController` from the
+[MFA block](/docs/blocks/mfa#sign-in-passkeys).
 
 ## MFA
 

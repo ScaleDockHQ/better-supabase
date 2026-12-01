@@ -43,8 +43,30 @@ export interface WebAuthnApi {
   }): PromiseLike<AuthReply<unknown>>;
 }
 
+/**
+ * `supabase.auth.mfa.recoveryCodes` of supabase-js 2.120 and later. auth-js
+ * throws on every call unless the client was created with `auth: {
+ * experimental: { recoveryCodes: true } }`, and Auth must have recovery codes
+ * on.
+ */
+export interface RecoveryCodesApi {
+  getStatus(): PromiseLike<
+    AuthReply<{ readonly total: number; readonly remaining: number }>
+  >;
+  generate(params?: {
+    friendlyName?: string;
+  }): PromiseLike<AuthReply<{ readonly codes: readonly string[] }>>;
+  regenerate(): PromiseLike<AuthReply<{ readonly codes: readonly string[] }>>;
+  verify(params: { code: string }): PromiseLike<AuthReply<unknown>>;
+}
+
 /** The part of `supabase.auth.mfa` the MFA controllers call. */
 export interface MfaApi {
+  /**
+   * Present on supabase-js 2.120 and later; the controllers use it only with
+   * `recoveryCodes: true`.
+   */
+  readonly recoveryCodes?: RecoveryCodesApi;
   /**
    * Present when the client supports passkeys; without it they report
    * unsupported.
@@ -121,6 +143,43 @@ const webauthnParams = (
   },
 });
 
+/** The refusal when recovery codes are off or the client has none. */
+const RECOVERY_CODES_OFF = (): DbError =>
+  dbError(
+    "invalid_input",
+    "Recovery codes are off: pass recoveryCodes: true to the controller and create the client with auth.experimental.recoveryCodes",
+    { code: "MFA_RECOVERY_CODES_OFF" },
+  );
+
+/** How many of the user's recovery codes are left. */
+export interface RecoveryCodesStatus {
+  readonly total: number;
+  readonly remaining: number;
+}
+
+/** The recovery codes API when the controller has them on, else `undefined`. */
+const recoveryApi = (
+  mfa: MfaApi,
+  enabled: boolean | undefined,
+): RecoveryCodesApi | undefined =>
+  enabled === true ? mfa.recoveryCodes : undefined;
+
+/**
+ * The status, or `null` when the user has no recovery codes yet (Auth answers
+ * `mfa_factor_not_found`).
+ */
+async function getRecoveryStatus(
+  api: RecoveryCodesApi,
+): Promise<Result<RecoveryCodesStatus | null>> {
+  const result = await authResult(() => api.getStatus());
+
+  if (result.ok) {
+    return ok({ total: result.data.total, remaining: result.data.remaining });
+  }
+
+  return result.error.code === "mfa_factor_not_found" ? ok(null) : result;
+}
+
 export interface MfaAssurance {
   /** The session's level; `undefined` until the first load. */
   readonly level: Aal | undefined;
@@ -169,6 +228,12 @@ export interface MfaControllerOptions {
   readonly auth: AuthPort;
   /** The issuer authenticator apps show; default: the Auth Site URL's host. */
   readonly issuer?: string;
+  /**
+   * Reads and generates MFA recovery codes (experimental in Supabase Auth).
+   * Create the client with `auth: { experimental: { recoveryCodes: true } }`
+   * too. Off by default.
+   */
+  readonly recoveryCodes?: boolean;
 }
 
 export interface MfaSnapshot extends MfaAssurance {
@@ -179,6 +244,11 @@ export interface MfaSnapshot extends MfaAssurance {
   /** Whether an enrol, verify or unenrol call is in flight. */
   readonly pending: boolean;
   readonly error: DbError | undefined;
+  /**
+   * The user's recovery codes with `recoveryCodes: true`: `null` when none were
+   * generated, `undefined` until the first load or with the option off.
+   */
+  readonly recoveryCodes: RecoveryCodesStatus | null | undefined;
 }
 
 export interface MfaActions {
@@ -202,6 +272,14 @@ export interface MfaActions {
   readonly cancel: () => Promise<void>;
   /** Removes a factor; removing a verified one needs an `aal2` session. */
   readonly unenroll: (factorId: string) => Promise<Result<boolean>>;
+  /**
+   * Generates the user's recovery codes, or replaces the set they have. The
+   * codes are returned once and never kept in the snapshot: show them and let
+   * the user save them. Needs an `aal2` session and another verified factor.
+   */
+  readonly generateRecoveryCodes: (input?: {
+    readonly name?: string;
+  }) => Promise<Result<readonly string[]>>;
   /** Forgets `error`. */
   readonly dismiss: () => void;
   readonly refresh: () => Promise<void>;
@@ -227,17 +305,20 @@ export function createMfaController(
       enrollment: undefined,
       pending: false,
       error: undefined,
+      recoveryCodes: undefined,
     },
     (state) => {
       let ticket = 0;
+      const recovery = recoveryApi(mfa, options.recoveryCodes);
 
       const refresh = async (): Promise<void> => {
         ticket += 1;
         const request = ticket;
 
-        const [factors, assurance] = await Promise.all([
+        const [factors, assurance, codes] = await Promise.all([
           getFactors(mfa),
           getAssurance(mfa),
+          recovery ? getRecoveryStatus(recovery) : undefined,
         ]);
 
         if (request !== ticket) {
@@ -256,7 +337,17 @@ export function createMfaController(
           return;
         }
 
-        state.set({ factors: factors.data, ...assurance.data });
+        if (codes?.ok === false) {
+          state.set({ error: codes.error });
+
+          return;
+        }
+
+        state.set({
+          factors: factors.data,
+          ...assurance.data,
+          ...(codes?.ok ? { recoveryCodes: codes.data } : {}),
+        });
       };
 
       const settle = async <T>(result: Result<T>): Promise<Result<T>> => {
@@ -377,6 +468,30 @@ export function createMfaController(
 
             return settle(result.ok ? ok(true) : result);
           },
+          generateRecoveryCodes: async (input) => {
+            if (!recovery) {
+              const off = RECOVERY_CODES_OFF();
+              state.set({ error: off });
+
+              return err(off);
+            }
+
+            state.set({ pending: true, error: undefined });
+
+            const generated = await authResult(() =>
+              state.get().recoveryCodes
+                ? recovery.regenerate()
+                : recovery.generate(
+                    input?.name === undefined
+                      ? {}
+                      : { friendlyName: input.name },
+                  ),
+            );
+
+            return settle(
+              generated.ok ? ok([...generated.data.codes]) : generated,
+            );
+          },
         },
         start: () =>
           whileSignedIn(options.auth, () => {
@@ -393,6 +508,11 @@ export interface StepUpControllerOptions {
   /** `supabase.auth.mfa` of the browser client. */
   readonly mfa: MfaApi;
   readonly auth: AuthPort;
+  /**
+   * Lets `verifyRecoveryCode` raise the session with a recovery code
+   * (experimental in Supabase Auth). Off by default.
+   */
+  readonly recoveryCodes?: boolean;
 }
 
 export interface StepUpSnapshot extends MfaAssurance {
@@ -423,6 +543,12 @@ export interface StepUpActions {
   readonly verifyPasskey: (
     input?: PasskeyOptions & { readonly factorId?: string },
   ) => Promise<Result<MfaAssurance>>;
+  /**
+   * Raises the session with one of the user's recovery codes, for a user who
+   * lost their other factors. Each code works once; Auth signs out the user's
+   * other `aal1` sessions. Needs `recoveryCodes: true`.
+   */
+  readonly verifyRecoveryCode: (code: string) => Promise<Result<MfaAssurance>>;
   readonly dismiss: () => void;
   readonly refresh: () => Promise<void>;
 }
@@ -494,7 +620,13 @@ export function createStepUpController(
             state.set({ error: undefined });
           },
           verify: async ({ code, factorId }) => {
-            const id = factorId ?? state.get().factors?.[0]?.id;
+            // A code never verifies the recovery codes factor through a
+            // challenge; verifyRecoveryCode does that.
+            const id =
+              factorId ??
+              state
+                .get()
+                .factors?.find((factor) => factor.type !== "recovery_code")?.id;
 
             if (id === undefined) {
               const missing = dbError(
@@ -513,6 +645,28 @@ export function createStepUpController(
               mfa.challengeAndVerify({ factorId: id, code }),
             );
 
+            const result = verified.ok ? await getAssurance(mfa) : verified;
+            state.set(
+              result.ok
+                ? { verifying: false, ...assured(result.data) }
+                : { verifying: false, error: result.error },
+            );
+
+            return result;
+          },
+          verifyRecoveryCode: async (code) => {
+            const recovery = recoveryApi(mfa, options.recoveryCodes);
+
+            if (!recovery) {
+              const off = RECOVERY_CODES_OFF();
+              state.set({ error: off });
+
+              return err(off);
+            }
+
+            state.set({ verifying: true, error: undefined });
+
+            const verified = await authResult(() => recovery.verify({ code }));
             const result = verified.ok ? await getAssurance(mfa) : verified;
             state.set(
               result.ok

@@ -2127,6 +2127,11 @@
     "types": [
       "AuthFlows",
       "EmailRedirect",
+      "PasskeyChallenge",
+      "PasskeyCredentialJSON",
+      "PasskeyRequestOptionsJSON",
+      "PasskeySignInFinish",
+      "PasskeySignInStart",
       "ResendParams",
       "ResetPasswordParams",
       "SignInOptions",
@@ -4417,6 +4422,7 @@
   "./blocks/mfa": {
     "values": [
       "createMfaController",
+      "createPasskeyController",
       "createStepUpController",
       "mfaBlock",
       "needsStepUp"
@@ -4430,8 +4436,17 @@
       "MfaEnrollment",
       "MfaFactor",
       "MfaSnapshot",
+      "Passkey",
+      "PasskeyActions",
+      "PasskeyApi",
+      "PasskeyController",
+      "PasskeyControllerOptions",
       "PasskeyOptions",
+      "PasskeySnapshot",
       "RawMfaFactor",
+      "RawPasskey",
+      "RecoveryCodesApi",
+      "RecoveryCodesStatus",
       "StepUpActions",
       "StepUpController",
       "StepUpControllerOptions",
