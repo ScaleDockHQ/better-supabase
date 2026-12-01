@@ -75,6 +75,8 @@ export function fromAuthError(raw: unknown): DbError {
     return dbError("not_found", message, base);
   }
 
+  // Workaround for supabase/auth#2972: Auth reports a refused delete only as
+  // `unexpected_failure`, so the message is matched; use its code once it has one.
   if (/database error deleting user/i.test(message)) {
     return dbError("conflict", message, {
       ...base,

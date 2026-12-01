@@ -143,9 +143,8 @@ const uploadFailed = (status?: number): DbError =>
 
 /**
  * The default `send`: a PUT to the signed URL with upload progress. Workaround
- * for TODO(upstream-link: storage-upload-progress) and
- * supabase/supabase-js#2899: send through storage-js once its uploads report
- * progress (or resume over TUS).
+ * for supabase/supabase-js#2944 and supabase/supabase-js#2899: send through
+ * storage-js once its uploads report progress (or resume over TUS).
  */
 export const xhrSend: AttachmentSend = (ticket, body, progress, signal) =>
   new Promise((resolve) => {

@@ -34,7 +34,7 @@ export function jwtClaimsOf<C>(auth: AuthState<C>): (JWTClaims & C) | null {
   if (auth.kind === "apiKey") {
     // API key claims are synthesized, not parsed by the claims schema.
     // SAFETY: downstream entries (withPostgresClient, withOpenFeature) read only `sub` and `role`.
-    // Workaround for TODO(upstream-link: server-jwt-claims-generic): drop the
+    // Workaround for supabase/server#212: drop the
     // cast once `@supabase/server` makes `JWTClaims` generic over custom claims.
     return auth.claims as JWTClaims & C;
   }

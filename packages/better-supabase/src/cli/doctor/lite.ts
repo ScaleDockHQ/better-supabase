@@ -94,6 +94,8 @@ function missingLiteFeature(context: DoctorContext): FindingInput[] {
 }
 
 export const LITE_RULES: readonly Rule[] = [
+  // supabase/supabase#54381: Lite's SQLite drivers have no rpc(); retire BS328
+  // once they do.
   {
     code: "BS328",
     severity: "warning",

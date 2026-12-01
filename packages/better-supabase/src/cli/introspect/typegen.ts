@@ -134,9 +134,8 @@ where p.prokind = 'f'
 /**
  * `rpcFunctions` is derived from `functions`, so it goes stale when they are
  * reordered, renumbered or filtered. Generators resolve it again when it is
- * absent. Workaround for TODO(upstream-link: typegen-rpc-functions): remove
- * once postgrest-typegen derives `rpcFunctions` when it generates, not when it
- * introspects.
+ * absent. Workaround for supabase/supabase#54369: remove once postgrest-typegen
+ * derives `rpcFunctions` when it generates, not when it introspects.
  */
 function withoutRpcFunctions({
   rpcFunctions: _derived,
@@ -573,8 +572,8 @@ export function tsTypeOf(
  * `introspect()` returns every type in the database (hundreds of built-ins).
  * Keep the ones in the read schemas and those referenced by columns, functions
  * and composite attributes; built-in scalars resolve by name. Workaround for
- * TODO(upstream-link: typegen-prune-types): remove once `introspect()` returns
- * only the types the included schemas use.
+ * supabase/supabase#54366: remove once `introspect()` returns only the types
+ * the included schemas use.
  */
 function pruneTypes(
   metadata: GeneratorMetadata,

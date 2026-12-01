@@ -214,9 +214,8 @@ function unreachable(
  * never race between parallel requests (prefetches, islands, a burst of
  * navigations). Every other request passes through.
  *
- * Workaround for TODO(upstream-link: auth-refresh-coordinator) and
- * supabase/ssr#315: remove once `@supabase/ssr` or auth-js shares one refresh
- * per token across clients.
+ * Workaround for supabase/supabase-js#2940 and supabase/ssr#315: remove once
+ * `@supabase/ssr` or auth-js shares one refresh per token across clients.
  */
 function coalescingFetch(
   options: CookieRefreshOptions,

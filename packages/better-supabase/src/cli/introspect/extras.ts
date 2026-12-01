@@ -18,6 +18,7 @@ import { triggerFills } from "./trigger-fills.ts";
  * Catalog details `@supabase/postgrest-typegen` leaves out: named unique and
  * CHECK constraints, foreign key actions, ordered primary keys, indexes,
  * policies, triggers, grants, buckets and the realtime publication.
+ * supabase/supabase#54368 asks postgrest-typegen to include them.
  *
  * The SQL takes no bind parameters because `Queryable.query` passes only a
  * query string (it matches postgrest-typegen's signature); schema names are

@@ -97,7 +97,8 @@ export function joinTopic(
     });
 
     // realtime-js refuses presence listeners after `subscribe()`, so the
-    // shared channel registers one for every subscriber up front.
+    // shared channel registers one for every subscriber up front. Workaround
+    // for supabase/supabase-js#2948: register on demand once it allows that.
     if (presence) {
       channel.on("presence", { event: "sync" }, () => {
         entry.synced = true;

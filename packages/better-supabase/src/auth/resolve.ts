@@ -1087,7 +1087,9 @@ export async function resolveAuth(
 
       case "raced": {
         // The request that won the rotation sets the new cookies; clearing
-        // them here would sign the user out.
+        // them here would sign the user out. Keep this after
+        // supabase/supabase-js#2940 until its coordinator also covers requests
+        // that arrive after the reuse window.
         return resolution(
           (await stillValid()) ?? { kind: "none", reason: "expired" },
           cookies,

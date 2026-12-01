@@ -88,8 +88,8 @@ export async function getLite(): Promise<LiteRuntime | undefined> {
  * The Supabase tables block policies are written on, which a Supabase project
  * always has and Lite does not: Realtime's `messages` with `topic()`, and
  * Storage's `objects`. Module files create their policies on them without a
- * guard. Workaround for TODO(upstream-link: lite-platform-tables): remove the
- * shims once Supabase Lite creates these tables.
+ * guard. Workaround for supabase/supabase#54380: remove the shims once Supabase
+ * Lite creates these tables.
  */
 export const LITE_PLATFORM_SQL: Readonly<
   Record<"realtime" | "storage", string>

@@ -432,8 +432,8 @@ const DEFAULT_URL_LENGTH_LIMIT = 6000;
 
 /**
  * `urlLengthLimit` on a bare `PostgrestClient`, or on supabase-js's `rest`
- * client. Workaround for TODO(upstream-link: postgrest-url-length-limit): read
- * the public getter once postgrest-js and supabase-js expose one.
+ * client. Workaround for supabase/supabase-js#2947: read the public getter once
+ * postgrest-js and supabase-js expose one.
  */
 function clientUrlLengthLimit(client: PostgrestClientLike): number | undefined {
   // SAFETY: both fields are read only after a typeof check.

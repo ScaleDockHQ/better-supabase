@@ -129,8 +129,8 @@ export interface ChunkedRead {
  * disjoint, and an order is re-applied in memory on columns that sort the same
  * in JavaScript.
  *
- * Workaround for TODO(upstream-link: postgrest-in-chunks): remove once
- * postgrest-js splits or posts reads whose query string is too long.
+ * Postgrest-js doesn't split long reads, so this stays after
+ * supabase/supabase-js#2947, which only makes the URL length limit readable.
  */
 export function chunkRead(
   op: SelectOp,

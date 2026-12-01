@@ -144,6 +144,8 @@ export function supabaseMcpHandler<
         loadPlatform(),
       ]);
 
+      // supabase/mcp#659: the handler binds the platform and token when it is
+      // built, so one is built per request and closed when the response ends.
       const handler = server.createSupabaseMcpHandler({
         platform: platform.createSupabaseApiPlatform({
           accessToken: token.data.token,
