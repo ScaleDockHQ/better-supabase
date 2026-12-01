@@ -75,7 +75,7 @@ catalog:
   "@tanstack/query-core": 5.108.4
   "@tanstack/react-query": 5.108.4
   "@tanstack/react-query-persist-client": 5.108.4
-  "@tanstack/react-start": 1.169.7
+  "@tanstack/react-start": 1.170.0
   "@tanstack/react-table": 9.3.1
   "@tanstack/react-virtual": 3.14.28
   "@types/express": 5.0.6
@@ -109,7 +109,7 @@ catalog:
   "@workflow/world-postgres": 5.5.0
   "@workflow/world-testing": 5.1.6
   "@wrksz/themes": 2.1.2
-  "@xyflow/react": 12.12.1
+  "@xyflow/react": 13.0.3
   ai: 7.0.184
   ajv: 8.20.0
   ajv-formats: 3.0.1
@@ -170,7 +170,7 @@ catalog:
   knip: 6.49.0
   koa: 3.3.0
   lefthook: 2.2.4
-  lucide-react: 1.83.0
+  lucide-react: 1.84.0
   magic-string: 1.4.5
   next: 16.4.6
   next-intl: 4.16.2
@@ -211,7 +211,7 @@ catalog:
   server-only: 0.0.1
   shadcn: 4.23.1
   shiki: 4.6.0
-  simple-icons: 16.38.1
+  simple-icons: 16.39.0
   smol-toml: 1.9.1
   solid-js: 1.9.19
   sonner: 2.0.8
