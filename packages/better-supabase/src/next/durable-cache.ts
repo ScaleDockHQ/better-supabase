@@ -24,6 +24,7 @@ import type {
   DurableReadsOptions,
   DurableCachedFunction,
   DurableCachedOptions,
+  DurableCachedServed,
   NextDurableCacheOptions,
   SessionHandle,
 } from "./types.ts";
@@ -316,7 +317,7 @@ export function durableCacheBinding<
       source: SessionHandle | undefined,
       args: A,
       resolved?: DurableCacheScope<Ctx, C, P>,
-    ): Promise<R> => {
+    ): Promise<DurableCachedServed<R>> => {
       const open = options.share === "public";
 
       // A public entry never reads the request, so it runs in a plain
@@ -363,7 +364,7 @@ export function durableCacheBinding<
       // A support session reads with restrictions a shared entry can't carry,
       // and a failed auth must reach the function to report it.
       if (ctx.support || ctx.auth.kind === "invalid") {
-        return fn(ctx, ...args);
+        return { value: await fn(ctx, ...args), stale: false };
       }
 
       const tables = entry.tables ?? [];
@@ -459,16 +460,21 @@ export function durableCacheBinding<
         served.value,
       );
 
-      return served.value;
+      return { value: served.value, stale: served.outcome === "stale" };
     };
 
-    return Object.assign((...args: A) => run(undefined, args), {
+    const valueOf = async (
+      pending: Promise<DurableCachedServed<R>>,
+    ): Promise<R> => (await pending).value;
+
+    return Object.assign((...args: A) => valueOf(run(undefined, args)), {
       as:
         (source: SessionHandle) =>
         (...args: A) =>
-          run(source, args),
+          valueOf(run(source, args)),
+      served: (...args: A) => run(undefined, args),
       in: (resolved: DurableCacheScope<Ctx, C, P>, ...args: A) =>
-        run(undefined, args, resolved),
+        valueOf(run(undefined, args, resolved)),
     });
   };
 

@@ -161,6 +161,11 @@ never reads them, and passing them pulls their stores and drivers into its
 bundle and its cold start. `CreateProxyOptions` is that type, and a JavaScript
 caller that passes one gets a warning.
 
+`debug` is one of the shared options. A proxy without its own `debug.route`
+links `x-bsb-stats` to the `debug.route` of the `createNext()` in the same
+process, read on each request. Pass the same `debug.route` to both when they
+may run apart, and in development the proxy warns once when the two differ.
+
 For a JWKS shared through the Vercel Runtime Cache, import `vercelRuntimeCache`
 from `better-supabase/next/proxy` instead of `better-supabase/server`, so the
 proxy does not load the server entry:
@@ -340,9 +345,14 @@ export default async function Customers() {
 }
 ```
 
-`bsb.context()` is memoized per request with React `cache()`, so layouts and
-pages share one context. It verifies the token locally and builds a
-stateless client; no auth call happens during rendering.
+`bsb.context()` is memoized per request, so layouts and pages share one
+context. A render memoizes with React `cache()`. A Server Action body and a
+route handler have no render for React `cache()` to key on, so there the
+memo keys on the incoming request instead, and every `bsb.context()`,
+`bsb.claims()` and `bsb.getClaims()` call in one action shares one token
+verification and one client. The render after an action starts fresh. It
+verifies the token locally and builds a stateless client; no auth call
+happens during rendering.
 
 `bsb.context({ tenant })` scopes the context to a tenant from the route
 params, in place of the `memberships` resolver, which has no request URL here.

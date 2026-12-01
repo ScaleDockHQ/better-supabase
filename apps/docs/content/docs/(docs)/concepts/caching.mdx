@@ -213,6 +213,16 @@ enclosing entry, so a write expires both. In a scope that can't read the
 request, pass the handle from `bsb.sessionHandle()`:
 `openInvoices.as(session)(customerId)`.
 
+A stale entry answers at once while its refresh runs in the background, so a
+value can be up to `life.expire` seconds old. Call `served()` instead of the
+function itself to learn whether it was: it resolves to `{ value, stale }`.
+Check `stale` before you trust a security-relevant field, such as an
+authorization version, and read it again from the database when it is `true`.
+
+```ts
+const { value, stale } = await openInvoices.served(customerId);
+```
+
 ### Keep the reads of a cached function
 
 Pass `keep` to `bsb.cached()` and every read of `ctx.db` in that function goes

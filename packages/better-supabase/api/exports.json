@@ -1983,6 +1983,7 @@
       "DbStats",
       "DurableCachedFunction",
       "DurableCachedOptions",
+      "DurableCachedServed",
       "EmailOtpType",
       "EmailRedirect",
       "ExchangeCodeParams",

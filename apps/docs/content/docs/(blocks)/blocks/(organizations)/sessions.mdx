@@ -9,6 +9,13 @@ banned or deleted, so a revoked access token stops working right away
 instead of at its expiry. The `policies` option writes the restrictive policy
 on every table.
 
+The policy calls it once per table per statement. The function keeps its
+answer for the rest of the transaction in the `bsb.session_active` setting,
+keyed on the token's session and user ids, so one request looks the session
+up once even when a SQL function runs many statements over protected tables.
+A token for another session or user in the same transaction looks its own
+session up. A session ended during a transaction counts from the next one.
+
 ```bash
 better-supabase add sessions
 ```
