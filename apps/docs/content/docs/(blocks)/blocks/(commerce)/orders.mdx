@@ -263,7 +263,10 @@ are whole units unless you set `options.quantityScale`; see
 
 `fromQuote` needs the [quotes block](/docs/blocks/quotes) and an accepted
 quote (`ORDERS_QUOTE_NOT_ACCEPTED`). It copies the counted lines and the
-quote's totals, and orders a quote once. A quote line counts as a variant
+quote's totals, and orders a quote once. Each line's discount is its
+percentage and its fixed amount, and the line keeps its unit and the columns
+your app adds to both line tables under the same name, such as a discount
+kind. A quote line counts as a variant
 line when its `product` is a `product_variant`. A line with a fractional
 quantity can't be ordered (`ORDERS_QUANTITY_INVALID`).
 

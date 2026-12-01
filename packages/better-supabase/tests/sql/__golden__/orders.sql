@@ -2970,7 +2970,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_084_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@5 managed
--- @bsb-hash sha256:176428f36c84d89f3d07753095c8f143547ee8bc27d48b8b0b1c334e26c01338
+-- @bsb-hash sha256:3e5d3787b4645e02ec6b594a054590d9d02ae5d030da46057d9555df84d07f35
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4593,11 +4593,11 @@ begin
       'tax', (case when v_quote."prices_include_tax" then (s.subtotal - s.discount) - round((s.subtotal - s.discount) * 10000.0 / (10000 + s.rate))
         else round((s.subtotal - s.discount) * s.rate / 10000.0) end)::bigint::text,
       'total', (s.subtotal - s.discount)::text,
-      'requiresShipping', coalesce(cp."kind" = 'physical', false)) order by x."position"), '[]'::jsonb)
+      'requiresShipping', coalesce(cp."kind" = 'physical', false)) || case when x."unit" is null then '{}'::jsonb else jsonb_build_object('unit', x."unit"::text) end order by x."position"), '[]'::jsonb)
   into v_lines
   from "better_supabase"."quote_lines" x
   cross join lateral (select round(x."quantity" * x."unit_amount")::bigint as subtotal,
-    round(round(x."quantity" * x."unit_amount") * x."discount_bps" / 10000.0)::bigint as discount,
+    (round(round(x."quantity" * x."unit_amount") * x."discount_bps" / 10000.0) + least(coalesce(x."discount_amount", 0), greatest(round(x."quantity" * x."unit_amount") - round(round(x."quantity" * x."unit_amount") * x."discount_bps" / 10000.0), 0)))::bigint as discount,
     x."tax_rate_bps" as rate) s
   left join "better_supabase"."product_variants" cv on x."product_type"::text = 'product_variant' and x."product_id" ~* '^[0-9a-f-]{36}$' and cv."id" = x."product_id"::uuid and cv."tenant_id" = v_quote."tenant_id"
   left join "better_supabase"."products" cp on cp."id" = cv."product_id"
