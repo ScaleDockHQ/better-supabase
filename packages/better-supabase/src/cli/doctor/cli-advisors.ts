@@ -111,7 +111,7 @@ export interface CliAdvisorOptions {
 }
 
 /** `url` without its password, and the password for `PGPASSWORD`. */
-export function withoutPassword(url: string): {
+function withoutPassword(url: string): {
   readonly url: string;
   readonly password?: string;
 } {
