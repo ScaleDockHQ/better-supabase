@@ -45,11 +45,17 @@ tenant has no entitlements.
 
 Sync Engine 1.0.32 fills `stripe.active_entitlements` only from the
 `entitlements.active_entitlement_summary.updated` event, and its
-`processWebhook` skips that event. Hand it to the summary handler yourself:
+`processWebhook` skips that event
+([stripe/sync-engine#337](https://github.com/stripe/sync-engine/issues/337#issuecomment-7308285125)).
+Hand it to the summary handler yourself, and send every event to
+`processEvent` again once a release fixes the issue. Check that release still
+deletes the entitlements that drop out of the summary: the upstream rewrite
+on `dev` handles the event but may not.
 
 ```ts title="app/api/stripe/sync/route.ts"
 const event = stripe.webhooks.constructEvent(body, signature, secret);
 
+// stripe/sync-engine#337: processEvent skips this event in 1.0.32.
 if (event.type === "entitlements.active_entitlement_summary.updated") {
   await sync.webhook.handleAnyEvent(event, sync.accountId);
 } else {

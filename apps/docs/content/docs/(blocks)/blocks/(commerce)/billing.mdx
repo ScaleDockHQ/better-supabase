@@ -623,13 +623,32 @@ To move an app's engine from 0.48 to 1.x:
    `runMigrations` and `StripeSync.create`.
 2. Expect the first `runMigrations` to run `drop schema stripe cascade`: it
    deletes every synced row and every view or foreign key outside the schema
-   that depends on it. Recreate those afterwards.
+   that depends on it. Recreate those afterwards
+   ([stripe/sync-engine#357](https://github.com/stripe/sync-engine/issues/357);
+   this step goes once a release keeps a 0.48 install's data).
 3. Run a full backfill (`sync.fullSync()`). 1.0.32 skips canceled
-   subscriptions in the backfill; later webhooks record them.
+   subscriptions in the backfill; later webhooks record them
+   ([stripe/sync-engine#336](https://github.com/stripe/sync-engine/issues/336#issuecomment-7308285610);
+   this note goes once a 1.x release lists with `status: 'all'`).
 4. Send `entitlements.active_entitlement_summary.updated` to
    `sync.webhook.handleAnyEvent(event, sync.accountId)` after checking its
    signature, because 1.0.32's `processWebhook` skips it (see
-   [Entitlements](/docs/blocks/entitlements)).
+   [Entitlements](/docs/blocks/entitlements) and
+   [stripe/sync-engine#337](https://github.com/stripe/sync-engine/issues/337#issuecomment-7308285125);
+   this step goes once a release stores the event through `processWebhook`).
+5. List the webhook endpoint's events with
+   `sync.webhook.getSupportedEventTypes()`: the `SUPPORTED_WEBHOOK_EVENTS`
+   export is `undefined` at run time in 1.0.32
+   ([stripe/sync-engine#358](https://github.com/stripe/sync-engine/issues/358)).
+
+1.0.32 also keeps the older state when two events for one object arrive in
+the same second
+([stripe/sync-engine#268](https://github.com/stripe/sync-engine/issues/268#issuecomment-7308286179));
+`revalidateObjectsViaStripeApi` refetches those objects instead. The npm
+release was built from commit `f6747ea`, which is on no branch, and the
+repository's default branch `dev` is an unreleased rewrite with another table
+shape, so read the 1.0.32 tarball, not `dev`, when checking what the engine
+writes.
 
 [ADR 1272](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1272-stripe-sync-engine-1x.md)
 records what changed and why.

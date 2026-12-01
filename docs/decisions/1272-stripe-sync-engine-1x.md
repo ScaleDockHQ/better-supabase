@@ -9,7 +9,9 @@ The `billing` and `entitlements` modules read the `stripe` schema that the
 Stripe Sync Engine writes, pinned to `@supabase/stripe-sync-engine` 0.48.5
 (`SPEC_PINS.stripeSyncEngine`). That package is frozen. The engine moved to
 `github.com/stripe/sync-engine` and ships as `@stripe/sync-engine`; 1.0.32 is
-the latest release and has no git tag, so the npm tarball is the source.
+the latest release and has no git tag. It was built from commit `f6747ea`,
+which is on no branch, so the npm tarball is the source. The default branch,
+`dev`, is an unreleased rewrite with another table shape.
 
 1.0.32 changes the table shape. Its bootstrap migration
 (`dist/migrations/0000_initial_migration.sql`) creates only the sync metadata
@@ -74,13 +76,17 @@ Moving an app's engine from 0.48 to 1.x:
    synced row goes, and so does every object outside the schema that depends
    on it (views, foreign keys), so recreate those afterwards. `runMigrations`
    reads the OpenAPI spec from GitHub unless `openApiSpecPath` points at a
-   local copy.
+   local copy. Upstream:
+   [stripe/sync-engine#357](https://github.com/stripe/sync-engine/issues/357);
+   drop this warning once a release keeps the data of a 0.48 install.
 3. Build the client with `await StripeSync.create({ stripeSecretKey,
    stripeWebhookSecret, poolConfig, stripeApiVersion })` instead of `new
    StripeSync(...)`, and call `sync.webhook.processWebhook(body, signature)`.
    `sync.webhook.getSupportedEventTypes()` lists the events for the
    endpoint; the `SUPPORTED_WEBHOOK_EVENTS` export in the type declarations
-   is `undefined` at run time.
+   is `undefined` at run time
+   ([stripe/sync-engine#358](https://github.com/stripe/sync-engine/issues/358);
+   switch the docs to the constant once a release exports it).
 4. Route `entitlements.active_entitlement_summary.updated` around
    `processWebhook`: 1.0.32 skips it because its object type is not in the
    resource registry, so `stripe.active_entitlements` stays empty and the
@@ -88,10 +94,19 @@ Moving an app's engine from 0.48 to 1.x:
    `stripe.webhooks.constructEvent` and call
    `sync.webhook.handleAnyEvent(event, sync.accountId)` for that type, which
    reaches the summary handler. 1.0.32 has no backfill for active
-   entitlements either.
+   entitlements either. Upstream:
+   [stripe/sync-engine#337](https://github.com/stripe/sync-engine/issues/337)
+   ([comment](https://github.com/stripe/sync-engine/issues/337#issuecomment-7308285125)).
+   The `dev` rewrite handles the event but may no longer delete entitlements
+   that drop out of the summary. Remove the routing once a release stores the
+   event through `processWebhook` and still deletes those rows.
 5. Backfill everything again with `sync.fullSync()`. 1.0.32 lists
    subscriptions without `status: 'all'`, so the backfill skips canceled ones
-   (0.48 passed it); webhooks still record cancellations.
+   (0.48 passed it); webhooks still record cancellations. Upstream:
+   [stripe/sync-engine#336](https://github.com/stripe/sync-engine/issues/336)
+   ([comment](https://github.com/stripe/sync-engine/issues/336#issuecomment-7308285610));
+   PR #338 fixes only `dev`. Drop this note once a 1.x release lists with
+   `status: 'all'`.
 
 ## Alternatives considered
 
@@ -111,8 +126,11 @@ Moving an app's engine from 0.48 to 1.x:
 - Billing reads return the 1.x metadata columns (`_updated_at`,
   `_last_synced_at`, `_account_id`) and no `_raw_data`.
 - 1.0.32 still drops an event whose `created` second equals the row's
-  `_last_synced_at` (`stripe/sync-engine#268`), so two subscription events in
-  the same second can leave the older state. `revalidateObjectsViaStripeApi`
-  works around it.
+  `_last_synced_at`
+  ([stripe/sync-engine#268](https://github.com/stripe/sync-engine/issues/268),
+  [comment](https://github.com/stripe/sync-engine/issues/268#issuecomment-7308286179)),
+  so two subscription events in the same second can leave the older state.
+  `revalidateObjectsViaStripeApi` works around it. `dev` compares with `>=`,
+  and PRs #279 and #303 are open for 1.x; drop this note once one ships.
 - Revisit when the source and destination rewrite on the upstream `dev`
   branch ships, since it writes another table shape.
