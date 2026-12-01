@@ -110,7 +110,7 @@ const passkeys = createPasskeyController({
   auth,
 });
 await passkeys.actions.register();
-await passkeys.actions.rename(passkeyId, "Work laptop");
+await passkeys.actions.rename({ passkeyId, name: "Work laptop" });
 ```
 
 Each passkey has `id`, `name`, `createdAt` and `lastUsedAt`. Sign in with one

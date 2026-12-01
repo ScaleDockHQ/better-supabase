@@ -69,7 +69,7 @@ describe("createPasskeyController", () => {
     expect(await view().register()).toMatchObject({ ok: true });
     expect(view().passkeys?.map((each) => each.id)).toEqual(["p1", "p2"]);
 
-    await view().rename("p2", "Phone");
+    await view().rename({ passkeyId: "p2", name: "Phone" });
     expect(passkey.update).toHaveBeenCalledWith({
       passkeyId: "p2",
       friendlyName: "Phone",

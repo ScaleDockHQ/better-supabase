@@ -66,7 +66,10 @@ export interface PasskeyActions {
   readonly register: (input?: {
     readonly signal?: AbortSignal;
   }) => Promise<Result<true>>;
-  readonly rename: (passkeyId: string, name: string) => Promise<Result<true>>;
+  readonly rename: (input: {
+    readonly passkeyId: string;
+    readonly name: string;
+  }) => Promise<Result<true>>;
   readonly remove: (passkeyId: string) => Promise<Result<true>>;
   /** Forgets `error`. */
   readonly dismiss: () => void;
@@ -161,7 +164,7 @@ export function createPasskeyController(
               ),
             );
           },
-          rename: (passkeyId, name) =>
+          rename: ({ passkeyId, name }) =>
             run(() => passkey.update({ passkeyId, friendlyName: name })),
           remove: (passkeyId) => run(() => passkey.delete({ passkeyId })),
         },

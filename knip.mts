@@ -205,16 +205,6 @@ const config: KnipConfig = {
     },
     // The suite runs `next` inside apps/examples/nextjs, which declares it.
     "tests/next-durable-cache": { ignoreBinaries: ["next"] },
-    // check.ts reads the declarations from disk and resolves the entry points
-    // in a generated file, so the dependencies look unused.
-    "tests/types/declarations": {
-      entry: ["check.ts"],
-      ignoreDependencies: [
-        "@supabase/supabase-js",
-        "@types/react",
-        "better-supabase",
-      ],
-    },
     "tests/types/shared": { entry: ["*.ts"] },
     "tests/types/ts-*": {
       ignoreDependencies: ["@better-supabase/types-shared"],
