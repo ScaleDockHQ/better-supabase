@@ -496,8 +496,10 @@ export function traceBlockEvents(
 
 /**
  * A `fetch` that adds W3C `traceparent`/`tracestate` from the active context.
- * Pass it to `createClient(url, key, { global: { fetch } })` so PostgREST, Auth
- * and Storage calls join the trace.
+ * supabase-js 2.120 propagates the trace for PostgREST, Storage and Functions
+ * with `tracePropagation: true`; pass this one as `auth.fetch` for the Auth
+ * calls it skips (supabase/supabase-js#2963), or as `global.fetch` on older
+ * releases.
  */
 export function tracedFetch(base: typeof fetch = fetch): typeof fetch {
   return (input, init) => {
