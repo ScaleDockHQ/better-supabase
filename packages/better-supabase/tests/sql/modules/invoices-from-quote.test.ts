@@ -315,6 +315,59 @@ returns boolean language sql stable as $$ select permission <> 'invoices.write' 
     ).rejects.toThrow(/no such quote you can invoice/);
   });
 
+  it("carries the line discount kind and unit to the invoice line's fields and its credit note", async () => {
+    await expect(
+      run(
+        `do $$
+declare
+  v_quote uuid;
+  v_invoice jsonb;
+  v_id uuid;
+  v_credit uuid;
+begin
+  ${SERVICE}
+  v_quote := (better_supabase.create_quote('${TENANT}', '{"title": "Work", "currency": "EUR", "discountBps": 500}'::jsonb,
+    '[{"description": "Work", "quantity": 2, "unitAmount": "50000", "taxRateBps": 2100, "discountKind": "percentage", "discountBps": 1000, "unit": "hour"},
+      {"description": "Parts", "quantity": 1, "unitAmount": "80000", "taxRateBps": 2100, "discountKind": "fixed", "discountAmount": "10000", "unit": "pcs"},
+      {"description": "Fee", "quantity": 1, "unitAmount": "1000", "taxRateBps": 2100}]'::jsonb) ->> 'id')::uuid;
+  perform better_supabase.send_quote(v_quote);
+  perform better_supabase.decide_quote(v_quote, 'accepted', null, 'Ann');
+  v_invoice := better_supabase.invoice_from_quote(v_quote, null);
+  v_id := (v_invoice ->> 'id')::uuid;
+  if (select jsonb_agg(jsonb_build_array(l.discount_kind, l.unit, l.discount_bps, l.discount_amount) order by l.position)
+      from better_supabase.invoice_lines l where l.parent_id = v_id)
+    <> '[["percent", "hour", 1000, 0], ["fixed", "pcs", 0, 10000], ["none", null, 0, 0]]'::jsonb
+    or (v_invoice ->> 'total')::bigint <> (select total from better_supabase.quotes where id = v_quote) then
+    raise exception 'lines % total % quote %', (select jsonb_agg(l) from better_supabase.invoice_lines l where l.parent_id = v_id),
+      v_invoice ->> 'total', (select total from better_supabase.quotes where id = v_quote);
+  end if;
+  perform better_supabase.issue_invoice(v_id, current_date);
+  v_credit := (better_supabase.credit_invoice(v_id, null, null) ->> 'id')::uuid;
+  if (select jsonb_agg(jsonb_build_array(l.discount_kind, l.unit) order by l.position)
+      from better_supabase.invoice_lines l where l.parent_id = v_credit)
+    <> '[["percent", "hour"], ["fixed", "pcs"], ["none", null]]'::jsonb then
+    raise exception 'credit note %', (select jsonb_agg(l) from better_supabase.invoice_lines l where l.parent_id = v_credit);
+  end if;
+end;
+$$;`,
+        {
+          quotes: SHARED["quotes"] ?? {},
+          invoices: {
+            columns: { invoices: OPT_IN },
+            options: {
+              lineExtraColumns: {
+                discount_kind:
+                  "text not null default 'none' check (discount_kind in ('none', 'percent', 'fixed'))",
+                unit: "text",
+              },
+              quoteLineValues: { discount_kind: { percentage: "percent" } },
+            },
+          },
+        },
+      ),
+    ).resolves.toBeUndefined();
+  });
+
   it("keeps the discount lines and the deposit markers by default", () => {
     const sql = sqlOf({});
     expect(sql).toContain("'description', 'Discount'");
