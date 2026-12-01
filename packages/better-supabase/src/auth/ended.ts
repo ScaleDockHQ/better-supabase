@@ -70,6 +70,8 @@ export async function sessionStatus(
   const baseFetch = options.fetch ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
+  // Workaround for supabase/supabase-js#2942: pass a signal to getUser
+  // instead of wrapping fetch once auth-js takes one per call.
   const client = createClient(options.url, options.publishableKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
@@ -85,6 +87,8 @@ export async function sessionStatus(
   }
 
   // auth-js reports Auth's 403 `session_not_found` as a missing session.
+  // Workaround for supabase/supabase-js#2892: check the code once auth-js
+  // keeps it.
   if (isAuthSessionMissingError(error)) {
     return "ended";
   }

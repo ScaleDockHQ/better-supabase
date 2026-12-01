@@ -1,6 +1,9 @@
 import { importOptionalPeer } from "./optional-peer.ts";
 
-/** The feature groups Supabase's MCP server turns on with `features`. */
+/**
+ * The feature groups Supabase's MCP server turns on with `features`, as
+ * `FeatureGroup` in `@supabase/mcp-server-supabase` lists them.
+ */
 export type SupabaseMcpFeature =
   | "account"
   | "branching"
@@ -8,7 +11,9 @@ export type SupabaseMcpFeature =
   | "debugging"
   | "development"
   | "docs"
+  | "feedback"
   | "functions"
+  | "notebooks"
   | "storage";
 
 /** Which project and tools a Supabase MCP server exposes. */

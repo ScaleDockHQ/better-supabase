@@ -63,7 +63,9 @@ export interface XhrError {
 
 /**
  * PUTs `body` to a signed upload URL with upload progress events. Resolves with
- * `undefined` on success or the failure to map.
+ * `undefined` on success or the failure to map. Workaround for
+ * supabase/supabase-js#2944 and supabase/supabase-js#2898: use storage-js once
+ * its uploads report progress and take an `AbortSignal`.
  */
 export function xhrUpload(
   Request: XhrConstructor,

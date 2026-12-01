@@ -76,4 +76,12 @@ describe("planSteps", () => {
       expect(step.args).toContain("--no-error-on-unmatched-pattern");
     }
   });
+
+  it("passes format when every changed file is format-ignored", () => {
+    const format = planSteps(["pnpm-lock.yaml"]).find((step) =>
+      step.name.startsWith("format"),
+    );
+
+    expect(format?.args).toContain("--no-error-on-unmatched-pattern");
+  });
 });

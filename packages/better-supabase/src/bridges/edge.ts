@@ -41,6 +41,8 @@ export function toEdge<const Entries extends readonly AnyEntry[]>(
     env: unknown,
   ) => Response | Promise<Response>,
 ): EdgeHandler {
+  // Workaround for supabase/middleware#53: the execution context rides on ctx
+  // under this symbol until the pipeline passes `waitUntil` through itself.
   const EXECUTION = Symbol("toEdge.execution");
   const ENV = Symbol("toEdge.env");
 

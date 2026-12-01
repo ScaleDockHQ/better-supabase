@@ -37,7 +37,9 @@ const topicChannels = new WeakMap<RealtimeClient, Map<string, SharedTopic>>();
 /**
  * One channel per topic and client, shared by every `subscribe()` on it:
  * supabase-js hands back the open channel for a topic, so a second join or an
- * early `removeChannel` would break the first subscription.
+ * early `removeChannel` would break the first subscription. Workaround for
+ * supabase/supabase-js#2896: remove the sharing once realtime-js counts
+ * subscribers per channel.
  */
 export function joinTopic(
   client: RealtimeClient,
@@ -95,7 +97,8 @@ export function joinTopic(
     });
 
     // realtime-js refuses presence listeners after `subscribe()`, so the
-    // shared channel registers one for every subscriber up front.
+    // shared channel registers one for every subscriber up front. Workaround
+    // for supabase/supabase-js#2948: register on demand once it allows that.
     if (presence) {
       channel.on("presence", { event: "sync" }, () => {
         entry.synced = true;

@@ -216,7 +216,7 @@ export const planSteps = (files: string[]): Step[] => {
     steps.push({
       name: `format ${formatted.length} files`,
       command: bin("oxfmt"),
-      args: ["--check", ...formatted],
+      args: ["--check", "--no-error-on-unmatched-pattern", ...formatted],
       cwd: repoRoot,
     });
   }

@@ -117,7 +117,9 @@ const sqlLiteral = (value: string): string =>
 /**
  * The argument order postgrest-typegen loses: its catalog query aggregates the
  * arguments without an order, so two unnamed arguments (pgvector's operators,
- * citext casts) swap places between database resets.
+ * citext casts) swap places between database resets. Workaround for
+ * supabase/sdk#382: remove this query and `orderArgsByPosition` once the pinned
+ * postgrest-typegen orders the arguments itself.
  */
 function argumentPositionsSql(schemas: readonly string[]): string {
   return `select p.oid::int8 as id,
@@ -132,7 +134,8 @@ where p.prokind = 'f'
 /**
  * `rpcFunctions` is derived from `functions`, so it goes stale when they are
  * reordered, renumbered or filtered. Generators resolve it again when it is
- * absent.
+ * absent. Workaround for supabase/supabase#54369: remove once postgrest-typegen
+ * derives `rpcFunctions` when it generates, not when it introspects.
  */
 function withoutRpcFunctions({
   rpcFunctions: _derived,
@@ -187,7 +190,8 @@ const FIRST_NORMAL_OID = 16_384;
  * Replaces the oids of user objects with ids derived from their names and
  * zeroes size estimates, so a snapshot of the same schema is byte-identical
  * after `supabase db reset` or on another machine. Returns the id mapping for
- * data keyed by the old oids.
+ * data keyed by the old oids. Workaround for supabase/sdk#385: use the upstream
+ * option once postgrest-typegen can emit stable ids.
  */
 export function stabilizeMetadata(metadata: GeneratorMetadata): {
   metadata: GeneratorMetadata;
@@ -567,7 +571,9 @@ export function tsTypeOf(
 /**
  * `introspect()` returns every type in the database (hundreds of built-ins).
  * Keep the ones in the read schemas and those referenced by columns, functions
- * and composite attributes; built-in scalars resolve by name.
+ * and composite attributes; built-in scalars resolve by name. Workaround for
+ * supabase/supabase#54366: remove once `introspect()` returns only the types
+ * the included schemas use.
  */
 function pruneTypes(
   metadata: GeneratorMetadata,

@@ -563,7 +563,11 @@ export function lineItemsSql(
   const given = (column: string): string => `x.value ? ${sqlString(column)}`;
 
   const raw = (column: string, value: string): string =>
-    column === "discountKind" ? ctx.cast(items.lines, column, value) : value;
+    column === "discountKind"
+      ? replaces
+        ? `nullif(${value}, 'none')`
+        : ctx.cast(items.lines, column, value)
+      : value;
 
   const kept = (column: string, value: string, existing: string): string =>
     `case when ${given(column)} then ${raw(column, value)} else ${existing} end`;

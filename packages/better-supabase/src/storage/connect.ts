@@ -768,6 +768,8 @@ export function connectBucket<
           signedUrl: data.signedUrl,
         }));
       }),
+    // Storage doesn't bind a signed resumable upload to a size or content type
+    // (supabase/storage#1779); only the bucket's limits apply until it does.
     reserveResumable: (target, options) =>
       AsyncResult.from(async () => {
         const path = resolve(target);
