@@ -67,6 +67,8 @@ export async function supabaseMcp(
   const module = await load();
 
   // SAFETY: createToolSchemas returns Zod input and output schemas by tool name, the shape McpToolSchemas describes.
+  // The cast stays: SupabaseMcpModule lives in the core, which imports no AI SDK types, so it can't
+  // name McpToolSchemas, and upstream's own return type is only known once the optional peer loads.
   const schemas = module.createToolSchemas({
     ...(options.features === undefined ? {} : { features: options.features }),
     projectScoped: options.projectRef !== undefined,

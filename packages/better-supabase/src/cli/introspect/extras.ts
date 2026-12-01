@@ -18,9 +18,13 @@ import { triggerFills } from "./trigger-fills.ts";
  * Catalog details `@supabase/postgrest-typegen` leaves out: named unique and
  * CHECK constraints, foreign key actions, ordered primary keys, indexes,
  * policies, triggers, grants, buckets and the realtime publication.
+ * supabase/supabase#54368 asks postgrest-typegen to include them.
  *
- * The SQL takes no bind parameters because the Management API endpoint only
- * accepts a query string; schema names are inlined as escaped literals.
+ * The SQL takes no bind parameters because `Queryable.query` passes only a
+ * query string (it matches postgrest-typegen's signature); schema names are
+ * inlined as escaped literals. The Management API query endpoints accept a
+ * `parameters` array, so this can move to bind parameters once `Queryable`
+ * carries them for both the `pg` and the Management API sources.
  */
 const literalArray = (values: readonly string[]): string =>
   `array[${values.map((value) => `'${value.replaceAll("'", "''")}'`).join(", ")}]::text[]`;

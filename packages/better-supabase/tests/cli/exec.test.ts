@@ -44,6 +44,23 @@ describe("runProcess", () => {
     expect(result).toEqual({ code: 3, stdout: "seen", stderr: "warn" });
   });
 
+  it("adds per-process variables on top of the run's environment", async () => {
+    const env = parseEnv({ ...processEnv, BSB_EXEC_PROBE: "seen" });
+
+    const result = await runProcess(
+      execPath,
+      [
+        "-e",
+        "process.stdout.write(process.env.BSB_EXEC_PROBE + ' ' + process.env.PGPASSWORD)",
+      ],
+      cwd,
+      env,
+      { env: { PGPASSWORD: "secret" } },
+    );
+
+    expect(result.stdout).toBe("seen secret");
+  });
+
   it("publishes each run to the trace channel", async () => {
     const events: unknown[] = [];
 

@@ -27,6 +27,7 @@ const lint = (name: string): Lint => ({
 
 const ok = (stdout: string): ExecResult => ({ code: 0, stdout, stderr: "" });
 const LOCAL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_NO_PASSWORD = "postgresql://postgres@127.0.0.1:54322/postgres";
 
 describe("versionAtLeast", () => {
   it("compares releases", () => {
@@ -88,10 +89,11 @@ describe("cliAdvisors", () => {
         "db",
         "advisors",
         "--db-url",
-        LOCAL,
+        LOCAL_NO_PASSWORD,
         "-o",
         "json",
       ]),
+      { env: { PGPASSWORD: "postgres" } },
     );
   });
 });
@@ -187,7 +189,8 @@ describe("a saved `supabase db advisors -o json` document", () => {
 
     await source?.lints("performance");
     expect(run).toHaveBeenLastCalledWith(
-      expect.arrayContaining(["--db-url", LOCAL]),
+      expect.arrayContaining(["--db-url", LOCAL_NO_PASSWORD]),
+      { env: { PGPASSWORD: "postgres" } },
     );
   });
 
@@ -199,17 +202,58 @@ describe("a saved `supabase db advisors -o json` document", () => {
     const source = await cliAdvisors({ run, dbUrl: LOCAL });
 
     expect(await source?.lints("performance")).toHaveLength(3);
-    expect(run).toHaveBeenLastCalledWith([
-      "db",
-      "advisors",
-      `--remote=${LOCAL}`,
-      "--type",
-      "performance",
-      "--level",
-      "info",
-      "-o",
-      "json",
-    ]);
+    expect(run).toHaveBeenLastCalledWith(
+      [
+        "db",
+        "advisors",
+        `--remote=${LOCAL_NO_PASSWORD}`,
+        "--type",
+        "performance",
+        "--level",
+        "info",
+        "-o",
+        "json",
+      ],
+      { env: { PGPASSWORD: "postgres" } },
+    );
+  });
+
+  it("keeps an encoded password off the command line", async () => {
+    const run = vi.fn((args: readonly string[]) =>
+      Promise.resolve(args[0] === "--version" ? ok("3.4.0") : ok(saved)),
+    );
+
+    const source = await cliAdvisors({
+      run,
+      dbUrl: "postgresql://postgres:p%40ss%3Aword@localhost:54322/postgres",
+    });
+
+    await source?.lints("security");
+
+    const [args, options] = run.mock.lastCall as unknown as [
+      readonly string[],
+      { readonly env?: Record<string, string> },
+    ];
+
+    expect(args.join(" ")).not.toContain("p%40ss");
+    expect(args).toContain(
+      "--remote=postgresql://postgres@localhost:54322/postgres",
+    );
+    expect(options.env).toEqual({ PGPASSWORD: "p@ss:word" });
+  });
+
+  it("sets no PGPASSWORD for a URL without a password", async () => {
+    const run = vi.fn((args: readonly string[]) =>
+      Promise.resolve(args[0] === "--version" ? ok("3.4.0") : ok(saved)),
+    );
+
+    const source = await cliAdvisors({ run, dbUrl: LOCAL_NO_PASSWORD });
+
+    await source?.lints("security");
+    expect(run).toHaveBeenLastCalledWith(
+      expect.arrayContaining([`--remote=${LOCAL_NO_PASSWORD}`]),
+      {},
+    );
   });
 
   it("falls back to splinter when a newer CLI prints another shape", async () => {

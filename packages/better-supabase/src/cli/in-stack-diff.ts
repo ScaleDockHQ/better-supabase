@@ -345,6 +345,8 @@ export async function inStackDiff(
 
     const strictCoverage = options.strictCoverage !== false;
 
+    // Workaround for supabase/pg-toolbelt#604: call `isBlockingDiagnostic` once
+    // a pg-delta release exports it.
     const blocking = diagnostics.filter((diagnostic) =>
       delta.hasBlockingDiagnostics([diagnostic], { strictCoverage }),
     );
@@ -420,7 +422,8 @@ const quoteIdent = (name: string): string => `"${name.replaceAll('"', '""')}"`;
  * Copies the stack's database with `create database ... template`, which needs
  * no other session on the source. The stack's services are disconnected first
  * and reconnect on their own. Retries once because a service can reconnect
- * between the disconnect and the copy.
+ * between the disconnect and the copy. Workaround for supabase/pg-toolbelt#603:
+ * use pg-delta's proof target helper once it ships.
  */
 export async function cloneStackDatabase(
   url: string,

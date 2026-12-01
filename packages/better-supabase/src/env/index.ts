@@ -405,6 +405,7 @@ export function parseEnv(
 
   const jwtSecret = first(source, ENV_VARIABLES.jwtSecret);
 
+  // Lite scaffolds a weak secret (supabase/supabase#54378), so short ones fail.
   if (jwtSecret !== undefined && jwtSecret.length < 32) {
     issues.push({
       variables: ENV_VARIABLES.jwtSecret,

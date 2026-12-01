@@ -50,8 +50,8 @@ relations you show.
 The [jobs block](/docs/blocks/queue) prefers a direct connection. Over the Data
 API, set `blocks.queue.api` and pass `client` with `schema` (often `api`): jobs
 then call the wrappers in that schema and keep the full feature set. A
-`client` without `schema` uses the `pgmq_public` functions, which can send,
-read and archive. It can't:
+`client` without `schema` uses the `pgmq_public` functions, which can send
+(with a `delay`, passed as `sleep_seconds`), read and archive. It can't:
 
 - deduplicate: `dedupeKey` fails with `invalid_request`,
 - schedule or unschedule cron jobs: both fail with `invalid_request`,
@@ -60,7 +60,9 @@ read and archive. It can't:
   runs out, and is archived as dead after `maxAttempts`.
 
 Workers that need these run on the server with `createPostgres()`, or over the
-wrappers with `client` and `schema`.
+wrappers with `client` and `schema`. Supabase discussion
+[#54363](https://github.com/orgs/supabase/discussions/54363) asks for
+`pgmq_public.set_vt`, which would let `extend` and backoff work here too.
 
 ## Acting as a user without Postgres
 

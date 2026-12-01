@@ -985,6 +985,9 @@ export function createMcp<
     ...(options.instructions ? { instructions: options.instructions } : {}),
   };
 
+  // Workaround for supabase/server#213 and #215: the scope and
+  // `insufficient_scope` challenges are built here until `@supabase/server`'s
+  // `unauthorizedResponse` takes RFC 6750 scopes and errors.
   const unauthorized = (request: Request): Response => {
     const response = unauthorizedResponse(request, {
       resourceMetadataUrl: metadataUrl(request),
@@ -1318,6 +1321,8 @@ export function createMcp<
     // The upstream document has no `scopes_supported` or
     // `resource_documentation`, and merging into its body would make this
     // synchronous method async.
+    // Workaround for supabase/server#214: use
+    // `resourceMetadataResponse` for every case once it takes those fields.
     return Response.json(
       {
         resource,

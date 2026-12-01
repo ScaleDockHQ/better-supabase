@@ -153,6 +153,10 @@ const { tools, close } = await connectTools({
 }).orThrow();
 ```
 
+`features` picks the server's feature groups: `account`, `branching`,
+`database`, `debugging`, `development`, `docs`, `feedback`, `functions`,
+`notebooks` and `storage`. Without it the server turns on its defaults.
+
 `supabaseMcp` is read-only unless you pass `readOnly: false`: the URL sets
 `read_only=true`, so SQL runs read-only, and the schemas leave out the tools
 that write, such as `apply_migration`.

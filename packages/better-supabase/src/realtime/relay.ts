@@ -463,6 +463,8 @@ export function relayRealtimeClient(
 
   // SAFETY: `relay` implements every member of RealtimeClient and its channels
   // that `defineTopic`, `watchTopic`, `liveQuery` and the React hooks call.
+  // Workaround for supabase/supabase-js#2897: implement the exported interface
+  // instead of casting once realtime-js publishes one.
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- a structural stand-in for supabase-js's class types, which carry private members.
   return relay as unknown as RealtimeClient;
 }

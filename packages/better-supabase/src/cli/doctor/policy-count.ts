@@ -90,6 +90,8 @@ export const POLICY_COUNT_RULES: readonly Rule[] = [
       });
     },
   },
+  // Supabase discussion #54373 asks for leakproof enum comparisons, which
+  // would make BS642 unnecessary.
   {
     code: "BS642",
     severity: "info",

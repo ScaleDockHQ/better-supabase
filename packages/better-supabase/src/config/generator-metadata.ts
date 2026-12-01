@@ -1,7 +1,8 @@
 /**
  * A copy of `@supabase/postgrest-typegen`'s `GeneratorMetadata` contract
  * (version 1), so the published types don't reference the package: it is an
- * optional peer that only the CLI loads.
+ * optional peer that only the CLI loads. Workaround for supabase/sdk#384:
+ * re-export the types once a release ships its dependency-free types entry.
  * `tests/config/generator-metadata.test-d.ts` checks the copy against the
  * pinned version.
  */
