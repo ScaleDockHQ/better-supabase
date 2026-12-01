@@ -491,6 +491,10 @@ overrides:
   # node-forge <=1.4.0 has a PEM decoding denial of service and PKCS#12 MAC
   # forgery (high); it arrives through @expo/cli and listhen.
   node-forge: ">=1.4.2"
+  # tar 7.5.22 to 7 never finishes a sync extraction after a failing entry
+  # (high), fixed only in 8; it arrives through nitropack > @vercel/nft >
+  # @mapbox/node-pre-gyp, whose latest release still asks for tar 7.
+  "@mapbox/node-pre-gyp>tar": ^8.0.4
 
 # eslint-plugin-turbo peers on eslint but imports nothing from it at runtime;
 # Oxlint loads its rules as a JS plugin. An optional peer keeps pnpm from
