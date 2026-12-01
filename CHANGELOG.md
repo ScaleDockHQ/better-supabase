@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.94.2 (2026-12-01)
+
+- Generated SQL now passes `supabase db lint` when an app maps block columns onto its own enum or uuid columns: the billing lists, timesheet list, task triage functions, invoice allocation, invoice and quote imports and calendar rule writes cast to the column type, and the pgTAP import fixtures use the imports block's column names.
+- A quote line can now clear its discount with `discountKind: "none"`. The block's own lines table stores null, and an app's lines table stores the value its column type or `values` map gives `none`. A line can also clear its unit with `unit: null`.
+- `better-supabase doctor` now runs splinter at its 2026.11.0 release, which adds the `anon_dynamic_sql_function_executable` and `authenticated_dynamic_sql_function_executable` advisor lints, and passes the database password to `supabase db advisors` in `PGPASSWORD` instead of on the command line. `baseline` now finds the Postgres tools newer Supabase CLI releases cache under a content hash, so it no longer falls back to an older cached version. `SupabaseMcpFeature` adds the `notebooks` and `feedback` groups of `@supabase/mcp-server-supabase` 0.21. A new Upstream issues docs page lists the Supabase issues better-supabase works around and what changes when each one is fixed, and the Supabase packages page now shows the current peer ranges.
+
 ## 0.94.1 (2026-11-30)
 
 - `better-supabase doctor` runs faster on a large project and reports the same findings. It reads source trees through oxc-parser's raw transfer where the platform supports it, starts the authorization provider's doctor (BS705) while the other rules run, looks up line numbers with an index instead of splitting the text again, and locates each SQL object once, in the files that name it.

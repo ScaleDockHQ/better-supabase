@@ -1,5 +1,15 @@
 # better-supabase
 
+## 0.94.2
+
+### Patch Changes
+
+- [#1212](https://github.com/ScaleDockHQ/better-supabase/pull/1212) [`1b962e1`](https://github.com/ScaleDockHQ/better-supabase/commit/1b962e15d41ad9a18b8e0ecc9af599a9dbd04265) Thanks [@mick340](https://github.com/mick340)! - Generated SQL now passes `supabase db lint` when an app maps block columns onto its own enum or uuid columns: the billing lists, timesheet list, task triage functions, invoice allocation, invoice and quote imports and calendar rule writes cast to the column type, and the pgTAP import fixtures use the imports block's column names.
+
+- [#1209](https://github.com/ScaleDockHQ/better-supabase/pull/1209) [`f4b3fed`](https://github.com/ScaleDockHQ/better-supabase/commit/f4b3fed436b53526c71c7baa79cbcfdcc6052810) Thanks [@mick340](https://github.com/mick340)! - A quote line can now clear its discount with `discountKind: "none"`. The block's own lines table stores null, and an app's lines table stores the value its column type or `values` map gives `none`. A line can also clear its unit with `unit: null`.
+
+- [#1208](https://github.com/ScaleDockHQ/better-supabase/pull/1208) [`b58ecb8`](https://github.com/ScaleDockHQ/better-supabase/commit/b58ecb82e5288af4b20aad4105f04506af9bedb0) Thanks [@martijn00](https://github.com/martijn00)! - `better-supabase doctor` now runs splinter at its 2026.11.0 release, which adds the `anon_dynamic_sql_function_executable` and `authenticated_dynamic_sql_function_executable` advisor lints, and passes the database password to `supabase db advisors` in `PGPASSWORD` instead of on the command line. `baseline` now finds the Postgres tools newer Supabase CLI releases cache under a content hash, so it no longer falls back to an older cached version. `SupabaseMcpFeature` adds the `notebooks` and `feedback` groups of `@supabase/mcp-server-supabase` 0.21. A new Upstream issues docs page lists the Supabase issues better-supabase works around and what changes when each one is fixed, and the Supabase packages page now shows the current peer ranges.
+
 ## 0.94.1
 
 ### Patch Changes
