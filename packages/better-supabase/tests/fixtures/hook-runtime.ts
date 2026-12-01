@@ -1,9 +1,10 @@
 /**
  * A synchronous stand-in for React's dispatcher, for hooks built on `useState`,
- * `useRef`, `useMemo`, `useCallback`, `useEffect` and `useSyncExternalStore`.
- * No renderer is installed: effects run after each render, and a state update
- * renders again. A test spreads `reactHooks` into its `vi.mock("react")`
- * factory. This module imports nothing from React, so the factory can load it.
+ * `useRef`, `useMemo`, `useCallback`, `useEffect`, `useSyncExternalStore` and
+ * the React Compiler's memo cache. No renderer is installed: effects run after
+ * each render, and a state update renders again. A test spreads `reactHooks`
+ * into its `vi.mock("react")` factory. This module imports nothing from React,
+ * so the factory can load it.
  */
 
 type Deps = readonly unknown[];
@@ -86,7 +87,15 @@ export interface ReactHooks {
     subscribe: (listener: () => void) => () => void,
     getSnapshot: () => unknown,
   ): unknown;
+  /**
+   * The cache the React Compiler's `c(size)` reads (`react/compiler-runtime`,
+   * through `tests/setup/compiler-runtime.ts`).
+   */
+  useMemoCache(size: number): unknown[];
 }
+
+/** What React fills a fresh memo cache with. */
+const MEMO_SENTINEL = Symbol.for("react.memo_cache_sentinel");
 
 export const reactHooks: ReactHooks = {
   createElement(type, props, ...children) {
@@ -175,6 +184,14 @@ export const reactHooks: ReactHooks = {
     cell.value = getSnapshot();
 
     return cell.value;
+  },
+  useMemoCache(size) {
+    const cell = slot();
+
+    cell.value ??= Array.from({ length: size }, () => MEMO_SENTINEL);
+
+    // SAFETY: the line above stored the cache array in this slot.
+    return cell.value as unknown[];
   },
 };
 

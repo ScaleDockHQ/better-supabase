@@ -205,6 +205,16 @@ vi.mock("react", async (importOriginal) => {
 
       return cell.value;
     },
+    // The React Compiler's memo cache (tests/setup/compiler-runtime.ts).
+    useMemoCache: (size: number) => {
+      const cell = slot();
+
+      cell.value ??= Array.from({ length: size }, () =>
+        Symbol.for("react.memo_cache_sentinel"),
+      );
+
+      return cell.value;
+    },
     useEffect: (
       effect: () => (() => void) | undefined,
       deps?: readonly unknown[],
