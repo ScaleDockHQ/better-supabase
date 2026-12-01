@@ -104,6 +104,28 @@ describe("quote rows", () => {
     expect(quote.lines[1]).not.toHaveProperty("discountKind");
   });
 
+  it("sends a cleared line discount kind as none", async () => {
+    const t = transport({ set_quote_lines: () => TOTALS });
+
+    await createQuotes({ transport: t })
+      .setLines({
+        quoteId: "q1",
+        lines: [
+          {
+            description: "Setup",
+            unitAmount: eur(10n),
+            discountBps: 0,
+            discountKind: "none",
+          },
+        ],
+      })
+      .orThrow();
+
+    expect(t.calls[0]![1]["lines"]).toEqual([
+      expect.objectContaining({ discountBps: 0, discountKind: "none" }),
+    ]);
+  });
+
   it("reads periods, tax lines without a rate and the unpublished flag", async () => {
     const t = transport({
       create_quote: () => ({

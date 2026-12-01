@@ -293,7 +293,7 @@ export type QuoteLineInput = (LineInput | CatalogLineInput) & {
   /** The periods a subscription line runs; default 1, `null` for no end. */
   readonly periods?: number | null;
   readonly unit?: string;
-  readonly discountKind?: "percentage" | "fixed";
+  readonly discountKind?: "percentage" | "fixed" | "none";
 };
 
 /** Who acted, for the state machine's history. */
