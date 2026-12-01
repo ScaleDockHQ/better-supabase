@@ -86,7 +86,13 @@ import {
   applyActionEffects,
   finishOutcome,
   firstRefusal,
+  writeContextCookies,
 } from "./action-effects.ts";
+import {
+  actionClaim,
+  settleOnce,
+  splitIdempotencyKey,
+} from "./action-idempotency.ts";
 import { applyCacheTags } from "./cache-tags.ts";
 import {
   invalidateAll,
@@ -102,7 +108,7 @@ import { debugRoute, logActionStats, requestIdOf } from "./collector.ts";
 import { interrupt, rethrowNextControlFlow } from "./control-flow.ts";
 import { durableCacheBinding } from "./durable-cache.ts";
 import { applyCacheEntry, awaitStage, endCurrentUser } from "./entry.ts";
-import { incomingRequest } from "./incoming-request.ts";
+import { incomingRequest, incomingRequestAfterIo } from "./incoming-request.ts";
 import { proxyHandler } from "./proxy-handler.ts";
 import { proxyRuntime } from "./proxy-runtime.ts";
 import { recordAtServer, recordServer } from "./record.ts";
@@ -114,7 +120,11 @@ import { adminForRequest, verifyOption } from "./request-stats.ts";
 import { RESOURCES_HOST } from "./resources.ts";
 import { scopeMembers } from "./scope.ts";
 import { cacheKeyOf, parkUntilResponseEnds } from "./session-handle.ts";
-import { refreshCallerCache, userSessionTags } from "./session-tags.ts";
+import {
+  refreshCallerCache,
+  sessionEviction,
+  userSessionTags,
+} from "./session-tags.ts";
 import { AUTH_FLOWS_HOST } from "./sign-in.ts";
 import { taintObject, taintResolution, taintedAdmin } from "./taint.ts";
 import { gateUserOf } from "./user.ts";
@@ -201,36 +211,6 @@ export function createNext<
     durable.expireTags(tags);
   };
 
-  /** Sets the context's cookies (the replica pin) through Next's cookie jar. */
-  const writeCookies = async (
-    ctx: ServerContext<M, F, E, C, P, B>,
-  ): Promise<void> => {
-    const writes = ctx.cookies();
-
-    if (writes.length === 0) {
-      return;
-    }
-
-    const jar = await cookies();
-
-    for (const write of writes) {
-      jar.set(write.name, write.value, write.options);
-    }
-  };
-
-  /**
-   * The incoming request, once its dynamic APIs are awaited. Auth reads cookies
-   * and then the clock: `io()` marks that as I/O for Cache Components without
-   * blocking a prefetch the way `connection()` does, and awaiting `cookies()`
-   * first keeps the clock read out of the static shell.
-   */
-  const requestScope = async (): Promise<Request> => {
-    await io();
-    await cookies();
-
-    return incomingRequest();
-  };
-
   const userTags = (userId: string): readonly string[] =>
     userSessionTags(base.authorization, userId);
 
@@ -276,7 +256,7 @@ export function createNext<
         return committed;
       }
 
-      const request = await requestScope();
+      const request = await incomingRequestAfterIo();
       const verify = verifyOption(statsFor(request).stats);
 
       // Scopes that resolve the same token share one verification through the
@@ -454,13 +434,7 @@ export function createNext<
     return base.contextFromSession(snapshot, contextOptions);
   };
 
-  const evictSession = async (
-    userId: string,
-    evictOptions: { readonly tags?: readonly string[] } = {},
-  ): Promise<void> => {
-    invalidate([...userTags(userId), ...(evictOptions.tags ?? [])]);
-    await base.evictSession(userId);
-  };
+  const evictSession = sessionEviction(invalidate, userTags, base);
 
   const withAccounts = withExtra(base, {
     context,
@@ -941,7 +915,7 @@ export function createNext<
         } catch (cause) {
           // Next builds the redirect response itself and adds the jar's cookies to it.
           if (current) {
-            await writeCookies(current);
+            await writeContextCookies(current);
           }
 
           throw cause;
@@ -984,7 +958,7 @@ export function createNext<
         finishOutcome(o, actionOptions.result, options.actions?.envelope);
 
       const run = async (...args: unknown[]) => {
-        const input = args.at(-1);
+        const [input, idempotencyKey] = splitIdempotencyKey(args.at(-1));
         const boundArgs = actionOptions.bound ? args.slice(0, -1) : [];
 
         // With a per-input tenant the context waits for the input, so the
@@ -1061,22 +1035,34 @@ export function createNext<
         let settled: Settled;
 
         try {
-          // SAFETY: parsed is the validated input, or the raw input when the
-          // action has no schema; requireTenant refused a missing tenant.
-          settled = await recording.settleIn("action", async () =>
-            adoptValue(
-              options.actions?.from,
-              await fn(
-                parsed as never,
-                withExtra(ctx, caller) as never,
-                bound as never,
+          const claim = await actionClaim({
+            claims: options.actions?.idempotency,
+            name: actionOptions.idempotent,
+            key: idempotencyKey,
+            auth: ctx.auth,
+            tenant,
+            args: [parsed, bound],
+          });
+
+          settled = await settleOnce(claim, () =>
+            recording.settleIn("action", async () =>
+              adoptValue(
+                options.actions?.from,
+                // SAFETY: parsed is the validated input, or the raw input when
+                // the action has no schema; requireTenant refused a missing
+                // tenant.
+                await fn(
+                  parsed as never,
+                  withExtra(ctx, caller) as never,
+                  bound as never,
+                ),
               ),
             ),
           );
         } finally {
           // Also when redirect() or notFound() follows a write.
           flushAfter();
-          await writeCookies(ctx);
+          await writeContextCookies(ctx);
           await logActionStats(
             options.debug?.enabled ? collector : undefined,
             betterSupabase.events.logger,

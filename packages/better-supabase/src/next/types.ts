@@ -23,6 +23,7 @@ import type {
   DurableCacheStore,
 } from "../core/durable-cache.ts";
 import type { DbError } from "../core/errors.ts";
+import type { IdempotencyClaims } from "../core/idempotent-write.ts";
 import type { RequestContext } from "../core/plugin.ts";
 import type { ReadSet, ReadSetResult } from "../core/read-set.ts";
 import type { FunctionSpec, QuerySpec } from "../core/spec.ts";
@@ -93,6 +94,12 @@ export interface NextActions<Ex = unknown> {
     | { readonly ok: true; readonly data: unknown }
     | { readonly ok: false; readonly error: DbError }
     | undefined;
+  /**
+   * Where actions with `idempotent` claim their submit keys:
+   * `createIdempotency(...)` from `better-supabase/blocks/queue` over the
+   * idempotency block. Without it, `idempotent` has no effect.
+   */
+  readonly idempotency?: IdempotencyClaims;
 }
 
 export interface NextOptions extends ServerOptions {
@@ -381,6 +388,14 @@ export interface ActionOptions<
    * router shows the write without each caller doing it.
    */
   readonly refresh?: boolean;
+  /**
+   * Runs the action at most once per submit key (`$idempotencyKey` in the form
+   * data or input), under this name: a form `useOffline` replays, or a double
+   * submit, gets the first call's data back instead of writing twice. Needs
+   * `NextActions.idempotency`. The name keeps one action's keys apart from
+   * another's.
+   */
+  readonly idempotent?: string;
   /**
    * Drops every `bsb.cached()` entry of the caller after a successful call
    * (`bsb.evictSession`), which also re-renders the caller's page. Use it for a

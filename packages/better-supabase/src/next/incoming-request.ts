@@ -1,3 +1,4 @@
+import { io } from "next/cache.js";
 import { cookies, headers } from "next/headers.js";
 
 /**
@@ -21,4 +22,17 @@ export async function incomingRequest(): Promise<Request> {
   }
 
   return new Request("http://next.local/", { headers: forwarded });
+}
+
+/**
+ * The incoming request, once its dynamic APIs are awaited. Auth reads cookies
+ * and then the clock: `io()` marks that as I/O for Cache Components without
+ * blocking a prefetch the way `connection()` does, and awaiting `cookies()`
+ * first keeps the clock read out of the static shell.
+ */
+export async function incomingRequestAfterIo(): Promise<Request> {
+  await io();
+  await cookies();
+
+  return incomingRequest();
 }
