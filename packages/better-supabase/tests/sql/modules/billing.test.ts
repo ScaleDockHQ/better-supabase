@@ -139,6 +139,14 @@ describe("billing module", () => {
     );
   });
 
+  it("compares the Sync Engine's enum statuses as text in the platform lists", () => {
+    const sql = billing();
+
+    expect(sql).toContain("($1::text is null or s.status::text = $1)");
+    expect(sql).toContain("($1::text is null or x.status::text = $1)");
+    expect(sql).not.toMatch(/\b[sx]\.status = \$1/u);
+  });
+
   it("composes the billing page from the status, invoice and usage reads", () => {
     const sql = billing();
     expect(unnamedChecks(sql)).toContain(

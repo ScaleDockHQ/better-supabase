@@ -154,7 +154,9 @@ export const PRESET_CATALOG: PresetCatalog = {
       "title": "pgTAP helpers",
       "category": "database",
       "requires": [],
-      "integrates": [],
+      "integrates": [
+        "imports"
+      ],
       "manifest": "pgtap"
     },
     {

@@ -316,7 +316,7 @@ begin
     left join ${ar} x on x.${a("id")} = s.${t("approval")}
     where s.${t("tenant")} = list_timesheets.tenant
       and (case when v_reader then list_timesheets.user_id is null or s.${t("user")} = list_timesheets.user_id else s.${t("user")} = auth.uid() end)
-      and (list_timesheets.status is null or ${status("s", "x")} = list_timesheets.status)
+      and (list_timesheets.status is null or (${status("s", "x")})::text = list_timesheets.status)
       and (list_timesheets.before is null or s.${t("week")} < list_timesheets.before)
     order by s.${t("week")} desc, s.${t("createdAt")} desc
     limit ${pageSize("list_timesheets.page_size", 50, 200)}

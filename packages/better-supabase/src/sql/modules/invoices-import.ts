@@ -3,6 +3,7 @@ import type { ImportTargetContribution } from "../contributions.ts";
 import type { InvoiceNames } from "./invoices-names.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { asColumnType } from "../column-type.ts";
 import { hasLegalEntityColumn } from "../numbering-sql.ts";
 import { fail, serviceGrant } from "../shared.ts";
 import { openItemsEnabled } from "./invoices-open-items.ts";
@@ -26,6 +27,19 @@ export function invoiceImportFunctions(
   const { fn, t } = n;
   const i = (column: string): string => n.c("invoices", column);
   const has = (logical: string): boolean => ctx.has("invoices", logical);
+
+  const companyId = (): string => {
+    const value = "nullif(v_data ->> 'companyId', '')";
+
+    return ctx.owns("invoices")
+      ? value
+      : asColumnType(
+          t("invoices"),
+          ctx.colName("invoices", "companyId"),
+          value,
+        );
+  };
+
   const tax = linked(ctx, "tax");
   const entity = hasLegalEntityColumn(ctx, "invoices");
   const totals = !n.appTotals;
@@ -155,9 +169,7 @@ export function invoiceImportFunctions(
         ]
       : []),
     ...(has("companyId")
-      ? [
-          `${i("companyId")} = coalesce(nullif(v_data ->> 'companyId', ''), x.${i("companyId")})`,
-        ]
+      ? [`${i("companyId")} = coalesce(${companyId()}, x.${i("companyId")})`]
       : []),
     ...(totals
       ? [

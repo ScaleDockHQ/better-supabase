@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:9a7baa859ea2538d23bfeb935e646d6decb9858006ca9bd7212223bbfb357b4f
+-- @bsb-hash sha256:bc3dfe9a97a3ece9c51dc73de0784dde2353bd7abb299bffd850a6f4883c6572
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4813,10 +4813,7 @@ begin
   update "better_supabase"."invoices" x set
     "paid_total" = x."paid_total" + allocate_existing.amount,
     "paid_at" = coalesce(x."paid_at", allocate_existing.allocated_on::timestamptz),
-    "status" = case
-      when x."paid_total" + allocate_existing.amount >= x."total" then 'paid'
-      else 'partially_paid'
-    end
+    "status" = case when x."paid_total" + allocate_existing.amount >= x."total" then 'paid' else 'partially_paid' end
   where x."id" = v_row."id";
   return jsonb_build_object('id', v_id, 'invoiceId', v_row."id", 'reference', v_reference, 'created', true);
 end;

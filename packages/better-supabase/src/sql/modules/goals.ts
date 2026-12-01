@@ -78,7 +78,7 @@ function metrics(
     const w = (column: string): string => `w.${items.col("items", column)}`;
     const a = (column: string): string => `a.${items.col("assignees", column)}`;
     out["tasks.completed"] = `(select count(*) from ${items.table("items")} w
-      where ${w("tenant")} = x.${c("tenant")} and ${w("state")} = 'completed' and ${window(w("closedAt"))}${
+      where ${w("tenant")} = x.${c("tenant")} and ${items.is("items", "state", w("state"), ["completed"])} and ${window(w("closedAt"))}${
         ctx.has("targets", "team")
           ? `
         and (x.${c("team")} is null or ${w("team")} = x.${c("team")})`

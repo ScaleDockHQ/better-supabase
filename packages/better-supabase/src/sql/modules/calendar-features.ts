@@ -763,9 +763,9 @@ export function insertRule(
       columns.push(dialect.ordinal.position, dialect.ordinal.weekday);
       values.push(
         `(${ordinalDay})::integer`,
-        weekdays(
+        `better_supabase.as_column_type(${weekdays(
           `substring(upper(${source}) from '(?:^|;)BYDAY=[+-]?[0-9]+([A-Z]{2})(?:;|$)')`,
-        ),
+        )}, (null::${rules}).${dialect.ordinal.weekday})`,
       );
     }
   }

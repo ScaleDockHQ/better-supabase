@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:b58ceb4191dd46bc4a00d39227d1697360f9ac7581b6541fe7641e1c24d33794
+-- @bsb-hash sha256:89f449bc7017d12a7b1a6db37740161d6fd96d9809c977177c9a945f2c875454
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4091,10 +4091,7 @@ begin
   update "better_supabase"."invoices" x set
     "paid_total" = x."paid_total" + allocate_existing.amount,
     "paid_at" = coalesce(x."paid_at", allocate_existing.allocated_on::timestamptz),
-    "status" = case
-      when x."paid_total" + allocate_existing.amount >= x."total" then 'paid'
-      else 'partially_paid'
-    end
+    "status" = case when x."paid_total" + allocate_existing.amount >= x."total" then 'paid' else 'partially_paid' end
   where x."id" = v_row."id";
   return jsonb_build_object('id', v_id, 'invoiceId', v_row."id", 'reference', v_reference, 'created', true);
 end;
@@ -4808,7 +4805,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:e93e794b9da418e0b9921a3d3293727898852236d7145e6944654b7b806c2f6b
+-- @bsb-hash sha256:c69644fd0196c610c67008e9b752236efba77e80d6db52741cef44c94565de44
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9318,10 +9315,7 @@ begin
   update "better_supabase"."invoices" x set
     "paid_total" = x."paid_total" + allocate_existing.amount,
     "paid_at" = coalesce(x."paid_at", allocate_existing.allocated_on::timestamptz),
-    "status" = case
-      when x."paid_total" + allocate_existing.amount >= x."total" then 'paid'
-      else 'partially_paid'
-    end
+    "status" = case when x."paid_total" + allocate_existing.amount >= x."total" then 'paid' else 'partially_paid' end
   where x."id" = v_row."id";
   return jsonb_build_object('id', v_id, 'invoiceId', v_row."id", 'reference', v_reference, 'created', true);
 end;
@@ -10627,7 +10621,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:61e67dc36f430cc71f088ec10e6834ec455453eba7e1455e8a77ed93066bcef5
+-- @bsb-hash sha256:0148f27420fd389e2939a3832ce701c6b78e1dd1af932d15ab14d0b34c60aedc
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14722,10 +14716,7 @@ begin
   update "app_private"."invoices" x set
     "paid_total" = x."paid_total" + allocate_existing.amount,
     "paid_at" = coalesce(x."paid_at", allocate_existing.allocated_on::timestamptz),
-    "status" = case
-      when x."paid_total" + allocate_existing.amount >= x."total" then 'paid'
-      else 'partially_paid'
-    end
+    "status" = case when x."paid_total" + allocate_existing.amount >= x."total" then 'paid' else 'partially_paid' end
   where x."id" = v_row."id";
   return jsonb_build_object('id', v_id, 'invoiceId', v_row."id", 'reference', v_reference, 'created', true);
 end;
@@ -15439,7 +15430,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:d49e0a3bd55c7f92a2e5b66086384613904ae6ac06ba81a90472f9ba75059f00
+-- @bsb-hash sha256:3452e4add6301ba22f643a3335e8b47f82543fa183a642e6429107d3f8166104
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -19529,10 +19520,7 @@ begin
   update "better_supabase"."invoices" x set
     "paid_total" = x."paid_total" + allocate_existing.amount,
     "paid_at" = coalesce(x."paid_at", allocate_existing.allocated_on::timestamptz),
-    "status" = case
-      when x."paid_total" + allocate_existing.amount >= x."total" then 'paid'
-      else 'partially_paid'
-    end
+    "status" = case when x."paid_total" + allocate_existing.amount >= x."total" then 'paid' else 'partially_paid' end
   where x."id" = v_row."id";
   return jsonb_build_object('id', v_id, 'invoiceId', v_row."id", 'reference', v_reference, 'created', true);
 end;
@@ -20823,7 +20811,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:225f7a3a0a0a2ac22e2343cfcd3eef372fe1285d2af87eb062f724618845717d
+-- @bsb-hash sha256:939e09a06b8ac6c3c1e94af3531abb519061618b81d5e011afb2f44c6cc1fd6d
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -24877,10 +24865,7 @@ begin
   update "better_supabase"."invoices" x set
     "paid_total" = x."paid_total" + allocate_existing.amount,
     "paid_at" = coalesce(x."paid_at", allocate_existing.allocated_on::timestamptz),
-    "status" = case
-      when x."paid_total" + allocate_existing.amount >= x."total" then 'paid'
-      else 'partially_paid'
-    end
+    "status" = better_supabase.as_column_type(case when x."paid_total" + allocate_existing.amount >= x."total" then 'paid' else 'partially_paid' end, (null::"better_supabase"."invoices")."status")
   where x."id" = v_row."id";
   return jsonb_build_object('id', v_id, 'invoiceId', v_row."id", 'reference', v_reference, 'created', true);
 end;
@@ -25109,7 +25094,7 @@ begin
       "terms_days" = coalesce((v_data ->> 'termsDays')::integer, x."terms_days"),
       "issued_on" = coalesce(nullif(v_data ->> 'issuedOn', '')::date, x."issued_on"),
       "due_on" = coalesce(nullif(v_data ->> 'dueOn', '')::date, x."due_on"),
-      "company_id" = coalesce(nullif(v_data ->> 'companyId', ''), x."company_id"),
+      "company_id" = coalesce(better_supabase.as_column_type(nullif(v_data ->> 'companyId', ''), (null::"better_supabase"."invoices")."company_id"), x."company_id"),
       "subtotal" = coalesce((v_data -> 'totals' ->> 'subtotal')::bigint, x."subtotal"),
       "tax_total" = coalesce((v_data -> 'totals' ->> 'tax')::bigint, x."tax_total"),
       "total" = coalesce((v_data -> 'totals' ->> 'total')::bigint, x."total")
@@ -25594,7 +25579,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:82c8b10742800a63ec3d29e6a92193b660a80222cf0956dd3b4eeb860bdf063e
+-- @bsb-hash sha256:ce2e010166a3142a908bda58aac626d5cc2d259a1bfc64e725cb7743b8777033
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -29684,10 +29669,7 @@ begin
   update "better_supabase"."invoices" x set
     "paid_total" = x."paid_total" + allocate_existing.amount,
     "paid_at" = coalesce(x."paid_at", allocate_existing.allocated_on::timestamptz),
-    "status" = case
-      when x."paid_total" + allocate_existing.amount >= x."total" then 'paid'
-      else 'partially_paid'
-    end
+    "status" = case when x."paid_total" + allocate_existing.amount >= x."total" then 'paid' else 'partially_paid' end
   where x."id" = v_row."id";
   return jsonb_build_object('id', v_id, 'invoiceId', v_row."id", 'reference', v_reference, 'created', true);
 end;
