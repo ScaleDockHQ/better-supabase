@@ -103,7 +103,7 @@ describe("createPasskeyController", () => {
     });
     expect(await view().register()).toMatchObject({
       ok: false,
-      error: { code: "PASSKEY_REGISTER_UNSUPPORTED" },
+      error: { code: "MFA_PASSKEY_REGISTER_UNSUPPORTED" },
     });
     unmount();
   });

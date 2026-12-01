@@ -44,7 +44,7 @@ export interface WebAuthnApi {
 }
 
 /**
- * `supabase.auth.mfa.recoveryCodes` of supabase-js 2.120 and later. auth-js
+ * `supabase.auth.mfa.recoveryCodes` of supabase-js 2.119 and later. auth-js
  * throws on every call unless the client was created with `auth: {
  * experimental: { recoveryCodes: true } }`, and Auth must have recovery codes
  * on.
@@ -63,7 +63,7 @@ export interface RecoveryCodesApi {
 /** The part of `supabase.auth.mfa` the MFA controllers call. */
 export interface MfaApi {
   /**
-   * Present on supabase-js 2.120 and later; the controllers use it only with
+   * Present on supabase-js 2.119 and later; the controllers use it only with
    * `recoveryCodes: true`.
    */
   readonly recoveryCodes?: RecoveryCodesApi;

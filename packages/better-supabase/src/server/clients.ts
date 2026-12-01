@@ -15,7 +15,7 @@ import type { BetterSupabaseEnv } from "../env/index.ts";
 import type { LiteBackend } from "./lite.ts";
 import type { ServerOptions } from "./server-types.ts";
 
-import { withClientInfo } from "../core/client-info.ts";
+import { clientInfoOption } from "../core/client-info.ts";
 import { withBearerGrants } from "./oauth-grants.ts";
 
 /**
@@ -131,7 +131,7 @@ export function createClients(input: ClientsInput): Clients {
   ): SupabaseClientOptions<string> => ({
     global: {
       headers: { ...headers },
-      clientInfo: withClientInfo({ headers }),
+      ...clientInfoOption({ headers }),
       ...(fetch ? { fetch } : customFetch),
     },
     // Realtime reads the token through this callback, not the headers.

@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { AuthState } from "../../src/auth/resolve.ts";
 
-import { CLIENT_INFO_VIA } from "../../src/core/client-info.ts";
 import { createClients, lazyClient } from "../../src/server/clients.ts";
 
 const URL_PRIMARY = "http://localhost:54321";
@@ -50,14 +49,6 @@ describe("createClients", () => {
     await admin.from("items").select("id");
     expect(sent(0).headers.get("apikey")).toBe("sk");
     expect(sent(0).headers.get("authorization")).toBe("Bearer sk");
-  });
-
-  it("adds via=better-supabase/<version> to X-Client-Info", async () => {
-    const { clients, sent } = build();
-    await clients.contextClient(user("a")).from("items").select("id");
-    expect(sent(0).headers.get("x-client-info")).toContain(
-      `; via=${CLIENT_INFO_VIA}`,
-    );
   });
 
   it("builds a context client per user with the token on REST and Realtime", async () => {

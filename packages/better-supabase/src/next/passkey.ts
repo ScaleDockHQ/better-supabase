@@ -2,8 +2,8 @@ import type { AuthError, SupabaseClient } from "@supabase/supabase-js";
 
 import type { DbError } from "../core/errors.ts";
 
+import { authFailure } from "../auth/sign-in.ts";
 import { dbError } from "../core/errors.ts";
-import { authFailure } from "./sign-in.ts";
 
 /**
  * WebAuthn request options in their JSON form
@@ -53,7 +53,7 @@ export interface PasskeyChallenge {
   readonly expiresAt: number;
 }
 
-/** The passkey API of auth-js 2.120 and later, `undefined` before it. */
+/** The passkey API of auth-js, `undefined` on a release without it. */
 export function passkeyApi(
   auth: SupabaseClient["auth"],
 ): SupabaseClient["auth"]["passkey"] | undefined {
@@ -62,7 +62,7 @@ export function passkeyApi(
 
 export const PASSKEY_UNSUPPORTED: DbError = dbError(
   "unsupported",
-  "Passkey sign-in needs @supabase/supabase-js 2.120 or later",
+  "Passkey sign-in needs a @supabase/supabase-js release with auth.passkey",
   { code: "passkey_unsupported" },
 );
 

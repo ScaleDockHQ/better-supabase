@@ -1,7 +1,7 @@
 import { AuthApiError } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 
-import { passkeyApi, passkeyFailure } from "../../src/auth/passkey.ts";
+import { passkeyApi, passkeyFailure } from "../../src/next/passkey.ts";
 
 describe("passkeyFailure", () => {
   it("reads a WebAuthnError as an invalid request with its code", () => {

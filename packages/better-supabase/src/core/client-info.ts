@@ -1,4 +1,4 @@
-import { VERSION } from "../cli/version.ts";
+import { VERSION } from "./version.ts";
 
 /**
  * The `via` parameter the clients better-supabase builds add to
@@ -40,4 +40,15 @@ export function withClientInfo(
   }
 
   return { ...own, via: CLIENT_INFO_VIA };
+}
+
+/**
+ * `{ clientInfo }` to spread into a client's `global` options. A spread, so it
+ * type-checks against supabase-js before 2.120, whose `global` has no
+ * `clientInfo`.
+ */
+export function clientInfoOption(global?: ClientInfoGlobal): {
+  readonly clientInfo?: Readonly<Record<string, string>>;
+} {
+  return { clientInfo: withClientInfo(global) };
 }

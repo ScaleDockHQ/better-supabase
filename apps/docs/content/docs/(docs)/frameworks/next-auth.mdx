@@ -261,8 +261,8 @@ export async function GET(request: Request): Promise<never> {
 
 ## Passkeys
 
-Supabase Auth's passkey sign-in is in beta, and auth-js has it from
-supabase-js 2.120. `startPasskeySignIn` asks Auth for a challenge and returns
+Supabase Auth's passkey sign-in is in beta, and auth-js has it in the
+supabase-js releases better-supabase supports. `startPasskeySignIn` asks Auth for a challenge and returns
 it with the WebAuthn request options. The browser runs the ceremony and sends
 the assertion back, and `finishPasskeySignIn` verifies it and commits the
 session like `signInWithPassword`. Both run in Server Actions, so the session
@@ -310,8 +310,8 @@ if (signed.ok) router.push(signed.data.redirectTo);
 
 A passkey sign-in reaches `aal1`, so `mfa` is true for a user with a verified
 MFA factor. A malformed assertion fails with `invalid_request`, and one Auth
-rejects with `unauthorized` and Auth's code. On supabase-js before 2.120 both
-helpers fail with `unsupported` (`passkey_unsupported`). Users list, register,
+rejects with `unauthorized` and Auth's code. On a supabase-js without
+`auth.passkey` both helpers fail with `unsupported` (`passkey_unsupported`). Users list, register,
 rename and remove their passkeys with `createPasskeyController` from the
 [MFA block](/docs/blocks/mfa#sign-in-passkeys).
 

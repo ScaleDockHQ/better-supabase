@@ -3,10 +3,6 @@ import type { AuthError, SupabaseClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 
 import type {
-  PasskeyChallenge,
-  PasskeyCredentialJSON,
-} from "../auth/passkey.ts";
-import type {
   AuthResolution,
   AuthState,
   ResolveAuthOptions,
@@ -15,6 +11,7 @@ import type { CookieScope, CookieWrite } from "../auth/session.ts";
 import type { ExistingAccount } from "../auth/sign-in.ts";
 import type { SessionSnapshot } from "../auth/snapshot.ts";
 import type { ActionResult } from "../server/kit.ts";
+import type { PasskeyChallenge, PasskeyCredentialJSON } from "./passkey.ts";
 import type {
   ExchangeCodeParams,
   EmailRedirect,
@@ -31,11 +28,6 @@ import type {
   VerifyOtpParams,
 } from "./types.ts";
 
-import {
-  PASSKEY_UNSUPPORTED,
-  passkeyApi,
-  passkeyFailure,
-} from "../auth/passkey.ts";
 import { clientIp } from "../auth/resolve.ts";
 import { applyCookieWrites, sessionCookieName } from "../auth/session.ts";
 import {
@@ -46,8 +38,9 @@ import {
 } from "../auth/sign-in.ts";
 import { authOfSnapshot, snapshotOf } from "../auth/snapshot.ts";
 import { clearCookieSession } from "../auth/ssr-client.ts";
-import { withClientInfo } from "../core/client-info.ts";
+import { clientInfoOption } from "../core/client-info.ts";
 import { dbError } from "../core/errors.ts";
+import { PASSKEY_UNSUPPORTED, passkeyApi, passkeyFailure } from "./passkey.ts";
 
 interface CookieJar {
   getAll(): readonly { readonly name: string; readonly value: string }[];
@@ -85,40 +78,7 @@ interface Flow {
   passkeyFailed(error: Error, what: string): ActionResult<never>;
 }
 
-/**
- * Where to send the user after signing in: the `next` value of the search
- * params (a `URLSearchParams`, a page's `searchParams` object or a request)
- * when it is a same-origin path, else `fallback`.
- *
- * ```ts
- * redirect(postAuthPath(await searchParams, "/dashboard"));
- * ```
- */
-export function postAuthPath(
-  source:
-    | Request
-    | URLSearchParams
-    | Readonly<Record<string, string | readonly string[] | undefined>>,
-  fallback: string,
-): string {
-  if (source instanceof Request) {
-    return safeRedirectPath(
-      new URL(source.url).searchParams.get("next"),
-      fallback,
-    );
-  }
-
-  if (source instanceof URLSearchParams) {
-    return safeRedirectPath(source.get("next"), fallback);
-  }
-
-  const next = source["next"];
-
-  return safeRedirectPath(
-    typeof next === "string" ? next : next?.[0],
-    fallback,
-  );
-}
+export { postAuthPath } from "./post-auth-path.ts";
 
 /** The key `createNext` stores the pieces `createAuthFlows` needs under. */
 export const AUTH_FLOWS_HOST: unique symbol = Symbol.for(
@@ -197,8 +157,8 @@ export interface AuthFlows {
    * and the WebAuthn request options. The browser passes `options` to
    * `PublicKeyCredential.parseRequestOptionsFromJSON()` and
    * `navigator.credentials.get()`, then sends `credential.toJSON()` with
-   * `challengeId` to `finishPasskeySignIn`. Needs supabase-js 2.120 or later;
-   * older releases fail with `unsupported`.
+   * `challengeId` to `finishPasskeySignIn`. Needs a supabase-js with
+   * `auth.passkey`; older releases fail with `unsupported`.
    */
   startPasskeySignIn(
     params?: PasskeySignInStart,
@@ -352,7 +312,7 @@ function authFlows<C, P>(deps: AuthFlowDeps<C, P>): AuthFlows {
         },
         global: {
           fetch: timedFetch,
-          clientInfo: withClientInfo(undefined),
+          ...clientInfoOption(),
           ...(forwarded && ip ? { headers: { "sb-forwarded-for": ip } } : {}),
         },
       },

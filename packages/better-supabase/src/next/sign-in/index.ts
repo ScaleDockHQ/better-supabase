@@ -10,7 +10,7 @@ export type {
   PasskeyChallenge,
   PasskeyCredentialJSON,
   PasskeyRequestOptionsJSON,
-} from "../../auth/passkey.ts";
+} from "../passkey.ts";
 
 export type {
   EmailRedirect,

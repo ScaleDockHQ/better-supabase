@@ -21,7 +21,7 @@ export {
 
 export { permissionsOf, toSession } from "../../auth/view.ts";
 
-export { postAuthPath } from "../sign-in.ts";
+export { postAuthPath } from "../post-auth-path.ts";
 
 export type { NextOptions, ProxyOptions } from "../types.ts";
 

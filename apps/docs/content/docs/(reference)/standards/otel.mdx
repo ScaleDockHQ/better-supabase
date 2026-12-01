@@ -84,8 +84,7 @@ export const bsb = createNext(betterSupabase, {
 
 `tracedFetch()` wraps `fetch` and adds the `traceparent` and `tracestate` of
 the active span to every request it sends, to any host. Passing it as
-`global.fetch` still works on supabase-js before 2.120, where
-`tracePropagation` is missing.
+`global.fetch` also works, for every host the client calls.
 
 ## On Vercel
 

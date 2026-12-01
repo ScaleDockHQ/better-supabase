@@ -23,7 +23,7 @@ import {
   flagContext,
 } from "../blocks/flags/flags.ts";
 import { errorText } from "../core/block-helpers.ts";
-import { withClientInfo } from "../core/client-info.ts";
+import { clientInfoOption } from "../core/client-info.ts";
 import { FLAG_OVERRIDES_COOKIE } from "./cookie.ts";
 
 /** One Flags SDK entity; Vercel Flags targets it as `<name>.id`. */
@@ -254,7 +254,7 @@ function projectTransport(options: FlagsSdkProjectOptions): BlockTransport {
   const client = createClient(options.url, options.secretKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
-      clientInfo: withClientInfo(undefined),
+      ...clientInfoOption(),
       ...(request
         ? {
             fetch: (input: RequestInfo | URL, init?: RequestInit) =>

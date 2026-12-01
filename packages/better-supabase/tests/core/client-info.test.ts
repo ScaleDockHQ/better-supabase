@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { VERSION } from "../../src/cli/version.ts";
-import { CLIENT_INFO_VIA, withClientInfo } from "../../src/core/client-info.ts";
+import {
+  CLIENT_INFO_VIA,
+  clientInfoOption,
+  withClientInfo,
+} from "../../src/core/client-info.ts";
+import { VERSION } from "../../src/core/version.ts";
 
 describe("withClientInfo", () => {
   it("adds the library and its version as via", () => {
@@ -31,5 +35,11 @@ describe("withClientInfo", () => {
     expect(
       withClientInfo({ headers: { "x-client-info": "supabase-ssr/0.12.7" } }),
     ).toEqual({ via: CLIENT_INFO_VIA });
+  });
+
+  it("wraps it for a client's global options", () => {
+    expect(clientInfoOption()).toEqual({
+      clientInfo: { via: CLIENT_INFO_VIA },
+    });
   });
 });

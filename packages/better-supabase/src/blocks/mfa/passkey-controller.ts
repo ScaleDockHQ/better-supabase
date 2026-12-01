@@ -17,7 +17,7 @@ export interface RawPasskey {
 }
 
 /**
- * `supabase.auth.passkey` of supabase-js 2.120 and later: the user's sign-in
+ * `supabase.auth.passkey` of supabase-js 2.119 and later: the user's sign-in
  * passkeys (beta in Supabase Auth). These are first factors, apart from the MFA
  * passkeys of `auth.mfa.webauthn`.
  */
@@ -87,7 +87,7 @@ const toPasskey = (raw: RawPasskey): Passkey => ({
 
 /**
  * A user's sign-in passkeys for a security settings page: list, register,
- * rename and remove (beta in Supabase Auth, supabase-js 2.120 and later). Sign
+ * rename and remove (beta in Supabase Auth, supabase-js 2.119 and later). Sign
  * in with one through `startPasskeySignIn` and `finishPasskeySignIn` from
  * `better-supabase/next/sign-in`, or `auth.signInWithPasskey()`.
  */
@@ -148,7 +148,7 @@ export function createPasskeyController(
               const unsupported = dbError(
                 "invalid_input",
                 "Pass auth.registerPasskey to register sign-in passkeys",
-                { code: "PASSKEY_REGISTER_UNSUPPORTED" },
+                { code: "MFA_PASSKEY_REGISTER_UNSUPPORTED" },
               );
 
               state.set({ error: unsupported });
