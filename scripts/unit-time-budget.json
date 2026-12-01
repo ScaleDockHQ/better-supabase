@@ -2195,6 +2195,7 @@
       "packages/better-supabase/tests/sql/modules/approvals-self-approve-blocks.test.ts > self-decide in the approvals flow > lets an expense owner at the top of the chain approve their own claim while others can": 9277,
       "packages/better-supabase/tests/sql/modules/approvals-self-approve-blocks.test.ts > self-decide in the approvals flow > lets an expense owner nobody else can decide for approve their own claim": 12989,
       "packages/better-supabase/tests/sql/modules/assets-over-app.test.ts > assets over the app's tables > creates, assigns and retires an asset in an enum status column": 10507,
+      "packages/better-supabase/tests/sql/modules/assignment-over-app.test.ts > assignment over the app's tables > rotates records through a queue with an enum strategy": 10325,
       "packages/better-supabase/tests/sql/modules/attachments-offline-db.test.ts > attachments offline > leaves the record pending for Storage's signed upload probe": 8147,
       "packages/better-supabase/tests/sql/modules/attachments-offline-db.test.ts > attachments offline > refuses the sweep to other callers": 8317,
       "packages/better-supabase/tests/sql/modules/attachments-offline-db.test.ts > attachments offline > takes client ids, derives {ext} and marks an upload done from storage": 10745,
