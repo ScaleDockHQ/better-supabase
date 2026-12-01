@@ -17,6 +17,7 @@ import {
   compactDocument,
   createDocumentProvider,
 } from "../../src/yjs/index.ts";
+import { decodeBinaryUpdate, encodeBinaryUpdate } from "../../src/yjs/yjs.ts";
 
 const DOC_ID = "00000000-0000-4000-8000-000000000001";
 
@@ -174,6 +175,7 @@ function fakeBus() {
 
     const channel = {
       topic: "",
+      state: "joined",
       on: (type: string, _filter: unknown, listener: Listener) => {
         if (type === "broadcast") {
           entry.listeners.push(listener);
@@ -219,7 +221,7 @@ function fakeBus() {
       },
       getChannels: () => [channel],
       removeChannel: async () => "ok",
-      realtime: { setAuth: async () => undefined },
+      realtime: { setAuth: async () => undefined, vsn: "2.0.0" },
     };
 
     // SAFETY: the fake implements the channel calls the provider makes.
@@ -246,6 +248,75 @@ function fakeBus() {
 }
 
 const ref = { organizationId: "org", subjectType: "page", subjectId: "p1" };
+
+describe("binary updates", () => {
+  it("round-trips the sequence number and the bytes", () => {
+    const update = new Uint8Array([1, 2, 3]);
+    const decoded = decodeBinaryUpdate(encodeBinaryUpdate(42, update));
+
+    expect(decoded).toEqual({ seq: 42, update });
+    expect(
+      decodeBinaryUpdate(new Uint8Array(encodeBinaryUpdate(7, update))),
+    ).toEqual({ seq: 7, update });
+    expect(decodeBinaryUpdate(new ArrayBuffer(8))).toBeUndefined();
+    expect(decodeBinaryUpdate("AQID")).toBeUndefined();
+
+    const fraction = new Uint8Array(encodeBinaryUpdate(1, update));
+    new DataView(fraction.buffer).setFloat64(0, 1.5);
+    expect(decodeBinaryUpdate(fraction)).toBeUndefined();
+  });
+
+  it("syncs a binary provider with a base64 one", async () => {
+    const server = fakeServer();
+    const bus = fakeBus();
+    const a = new Y.Doc();
+    const b = new Y.Doc();
+    const binary = bus.client();
+
+    const one = createDocumentProvider({
+      documents: server.documents,
+      client: binary.client,
+      doc: a,
+      ref,
+      yjs: Y,
+      encoding: "binary",
+    });
+
+    const two = createDocumentProvider({
+      documents: server.documents,
+      client: bus.client().client,
+      doc: b,
+      ref,
+      yjs: Y,
+    });
+
+    await one.connect().orThrow();
+    await two.connect().orThrow();
+    a.getText("t").insert(0, "hi");
+    await one.flush();
+    expect(b.getText("t").toString()).toBe("hi");
+    expect(binary.channel.send).toHaveBeenCalledWith({
+      type: "broadcast",
+      event: "update.bin",
+      payload: expect.any(ArrayBuffer),
+    });
+
+    b.getText("t").insert(2, "!");
+    await two.flush();
+    expect(a.getText("t").toString()).toBe("hi!");
+
+    // Not joined: send() would fall back to JSON over REST.
+    binary.channel.state = "joining";
+    a.getText("t").insert(0, ">");
+    await one.flush();
+    expect(binary.channel.send).toHaveBeenLastCalledWith(
+      expect.objectContaining({ event: "update" }),
+    );
+    expect(b.getText("t").toString()).toBe(">hi!");
+    await one.destroy();
+    await two.destroy();
+  });
+});
 
 describe("createDocumentProvider", () => {
   it("syncs two documents through the log and the topic", async () => {

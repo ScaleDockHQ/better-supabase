@@ -144,6 +144,14 @@ export interface BindClientOptions {
    * server.
    */
   readonly verifySession?: { readonly rpc: string; readonly schema?: string };
+  /**
+   * Reads the stored session again when the tab becomes visible, so a cookie
+   * the server rotated or cleared (another tab, a Server Action, the proxy)
+   * reaches `auth` without a reload. auth-js re-reads storage then too, but
+   * reports nothing when the session is gone. Defaults to `true` in browsers.
+   * Workaround for supabase/ssr#333.
+   */
+  readonly watchStorage?: boolean;
 }
 
 const LOADING: AuthSnapshot = { status: "loading", user: null, claims: null };
@@ -287,6 +295,28 @@ export function bindClient<
     ? supabase.auth.onAuthStateChange(onChange)
     : undefined;
 
+  const reread = (): void => {
+    if (document.visibilityState === "hidden") {
+      return;
+    }
+
+    supabase.auth.getSession().then(
+      ({ data }) => {
+        onChange("STORAGE", data.session);
+      },
+      () => undefined,
+    );
+  };
+
+  const watchesStorage =
+    followsAuth &&
+    (options.watchStorage ?? true) &&
+    typeof document !== "undefined";
+
+  if (watchesStorage) {
+    document.addEventListener("visibilitychange", reread);
+  }
+
   // A local engine keeps one executor: its database outlives every `db`.
   const local = options.engine?.connect?.(
     postgrestExecutor(supabase, betterSupabase.executorOptions()),
@@ -336,6 +366,11 @@ export function bindClient<
     ),
     dispose: () => {
       subscription?.data.subscription.unsubscribe();
+
+      if (watchesStorage) {
+        document.removeEventListener("visibilitychange", reread);
+      }
+
       listeners.clear();
     },
     auth: {

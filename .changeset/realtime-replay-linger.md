@@ -1,0 +1,7 @@
+---
+"better-supabase": minor
+---
+
+Live queries no longer refetch every table after a reconnect: a channel that rejoins asks Realtime to replay the change signals sent while it was down, so only the tables that changed refetch, and the old refetch remains when the replay is full, the gap is longer than an hour or `replay: false` is set. `defineTopic` takes an opt-in `replay` option, marks replayed messages with `message.replayed`, and subscriptions get an `onResync` callback for when messages may be missing. Channels now stay joined for 3 seconds after their last subscriber leaves (`lingerMs`, presence included), so React Strict Mode and `<Activity>` remounts keep the channel, and a subscription for another user still joins with its own token. `liveQuery` and `liveCount` can wait for `replication_ready` before `ready` resolves (`replicationReady`).
+
+`better-supabase/next/client` adds `useAuthRouter` and `watchAuthIdentity`: another user or a sign-out reloads the page, while a sign-in or new claims call `router.refresh()`, and a token refresh does neither. `bindClient` and `createClient` read the stored session again when the tab becomes visible (`watchStorage`), so a cookie the server rotated or cleared is noticed. `OfflineBoundary` takes a `client` (or use `useOfflineConnection`) to pause token refreshes and the Realtime socket while offline and resume them, with an `onOnline` callback, when the connection returns. The Yjs document provider can send edits as binary broadcasts with `encoding: "binary"` and reads both forms.

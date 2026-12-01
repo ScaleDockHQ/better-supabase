@@ -519,3 +519,81 @@ describe("createClient", () => {
     ).toThrow(EnvValidationError);
   });
 });
+
+describe("bindClient watchStorage", () => {
+  function fakeDocument() {
+    const target = new EventTarget();
+
+    return Object.assign(target, { visibilityState: "visible" });
+  }
+
+  function storageClient(stored: () => Session | null) {
+    const supabase = {
+      auth: {
+        onAuthStateChange: () => ({
+          data: { subscription: { unsubscribe: vi.fn() } },
+        }),
+        getSession: vi.fn(async () => ({
+          data: { session: stored() },
+          error: null,
+        })),
+      },
+    };
+
+    // SAFETY: bindClient reads onAuthStateChange and getSession from it.
+    return supabase as unknown as SupabaseClient & typeof supabase;
+  }
+
+  it("re-reads the stored session when the tab becomes visible", async () => {
+    const doc = fakeDocument();
+    vi.stubGlobal("document", doc);
+
+    try {
+      let stored: Session | null = session(token({ sub: "u1" }), { id: "u1" });
+      const supabase = storageClient(() => stored);
+      const bound = bindClient(betterSupabase, supabase);
+      const seen: (string | null)[] = [];
+
+      bound.auth.subscribe(() => {
+        seen.push(bound.auth.current().user?.id ?? null);
+      });
+
+      doc.dispatchEvent(new Event("visibilitychange"));
+      await flushTimers();
+      expect(seen).toEqual(["u1"]);
+
+      // The server cleared the cookie: auth-js reports nothing.
+      stored = null;
+      doc.visibilityState = "hidden";
+      doc.dispatchEvent(new Event("visibilitychange"));
+      await flushTimers();
+      expect(supabase.auth.getSession).toHaveBeenCalledOnce();
+      doc.visibilityState = "visible";
+      doc.dispatchEvent(new Event("visibilitychange"));
+      await flushTimers();
+      expect(seen).toEqual(["u1", null]);
+
+      bound.dispose();
+      doc.dispatchEvent(new Event("visibilitychange"));
+      await flushTimers();
+      expect(supabase.auth.getSession).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("stays off with watchStorage false", async () => {
+    const doc = fakeDocument();
+    vi.stubGlobal("document", doc);
+
+    try {
+      const supabase = storageClient(() => null);
+      bindClient(betterSupabase, supabase, { watchStorage: false });
+      doc.dispatchEvent(new Event("visibilitychange"));
+      await flushTimers();
+      expect(supabase.auth.getSession).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

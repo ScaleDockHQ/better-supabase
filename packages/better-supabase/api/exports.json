@@ -2138,11 +2138,16 @@
   },
   "./next/client": {
     "values": [
+      "useAuthRouter",
       "useSessionChange",
       "useSessionWatch",
+      "watchAuthIdentity",
       "watchSession"
     ],
     "types": [
+      "AuthIdentityChange",
+      "AuthIdentityEvent",
+      "AuthIdentityWatchOptions",
       "SessionChangeOptions",
       "SessionChangeReason",
       "SessionChangeRouter",
@@ -2152,16 +2157,23 @@
       "SessionWatchOptions",
       "SessionWatchStatus",
       "TokenRefresher",
+      "UseAuthRouterOptions",
       "UseSessionWatchOptions"
     ]
   },
   "./next/offline": {
     "values": [
+      "createConnectionBridge",
       "OfflineBoundary",
       "useBlockMutation",
-      "useBlockQuery"
+      "useBlockQuery",
+      "useOfflineConnection"
     ],
-    "types": []
+    "types": [
+      "ConnectionBridge",
+      "ConnectionBridgeOptions",
+      "OfflineConnectionClient"
+    ]
   },
   "./next/instrumentation": {
     "values": [
