@@ -9,6 +9,30 @@ export interface PlanLookup {
   readonly price: string;
 }
 
+/**
+ * A Stripe Sync Engine row as one Stripe object. 1.x stores the object in
+ * `_raw_data` and derives a column per field from it, so the columns hold only
+ * the fields of the Stripe API version the tables were made for; 0.48 has no
+ * `_raw_data`. The columns win, since they normalize expandable references to
+ * ids. `quoted` doubles the quotes for use inside a SQL string literal.
+ */
+export const stripeRow = (alias: string, quoted = false): string => {
+  const row = `(coalesce(to_jsonb(${alias}.*) -> '_raw_data', '{}'::jsonb) || (to_jsonb(${alias}.*) - '_raw_data'))`;
+
+  return quoted ? row.replaceAll("'", "''") : row;
+};
+
+/** A Stripe price id from a subscription item row, stored as an id or object. */
+export const itemPrice = (row: string): string =>
+  `coalesce(${row} -> 'price' ->> 'id', ${row} ->> 'price')`;
+
+/**
+ * Whether a subscription item row is current: the Sync Engine marks an item
+ * removed from its subscription `deleted` instead of deleting the row.
+ */
+export const liveItem = (row: string): string =>
+  `not coalesce((${row} ->> 'deleted')::boolean, false)`;
+
 const instant = (value: string): string =>
   `(case jsonb_typeof(${value}) when 'number' then to_timestamp((${value})::text::double precision) when 'string' then (${value} #>> '{}')::timestamptz end)`;
 
@@ -28,7 +52,7 @@ export function platformLists(
 
   const customers = `case when to_regclass('stripe.customers') is null
     then 'left join lateral (select null::jsonb as customer_row) cu on true'
-    else 'left join lateral (select to_jsonb(k.*) as customer_row from stripe.customers k where k.id = b.${c("customer").replaceAll("'", "''")}::text) cu on true' end`;
+    else 'left join lateral (select ${stripeRow("k", true)} as customer_row from stripe.customers k where k.id = b.${c("customer").replaceAll("'", "''")}::text) cu on true' end`;
 
   const guard = `if not (${SERVICE_CALLER} or ${viewAll}) then
     ${fail("BILLING_FORBIDDEN", "Not allowed to read every tenant's billing")}
@@ -64,10 +88,10 @@ as $$
 declare
   items text := case when to_regclass('stripe.subscription_items') is null
     then 'left join lateral (select null::jsonb as item) it on true'
-    else 'left join lateral (select to_jsonb(i.*) as item from stripe.subscription_items i where i.subscription = s.id order by i.created nulls last limit 1) it on true' end;
+    else 'left join lateral (select r.item from stripe.subscription_items i cross join lateral (select ${stripeRow("i", true)} as item) r where i.subscription = s.id and ${liveItem("r.item").replaceAll("'", "''")} order by i.created nulls last limit 1) it on true' end;
   prices text := case when to_regclass('stripe.prices') is null
     then 'left join lateral (select null::jsonb as price_row) pr on true'
-    else 'left join lateral (select to_jsonb(p.*) as price_row from stripe.prices p where p.id = coalesce(it.item -> ''price'' ->> ''id'', it.item ->> ''price'')) pr on true' end;
+    else 'left join lateral (select ${stripeRow("p", true)} as price_row from stripe.prices p where p.id = ${itemPrice("it.item").replaceAll("'", "''")}) pr on true' end;
   customers text := ${customers};
 begin
   ${guard}
@@ -83,7 +107,7 @@ begin
       select distinct on (b.${c("tenant")}) b.${c("tenant")} as tenant, b.${c("customer")}::text as customer,
         cu.customer_row ->> 'email' as customer_email, cu.customer_row ->> 'name' as customer_name,
         s.id::text as subscription, x.row ->> 'status' as status,
-        coalesce(it.item -> 'price' ->> 'id', it.item ->> 'price') as price,
+        ${itemPrice("it.item")} as price,
         coalesce(pr.price_row -> 'metadata', it.item -> 'price' -> 'metadata') as price_metadata,
         (it.item ->> 'quantity')::bigint as quantity,
         coalesce((pr.price_row ->> 'unit_amount')::bigint, (it.item -> 'price' ->> 'unit_amount')::bigint) as unit_amount,
@@ -95,7 +119,7 @@ begin
         ${instant("x.row -> 'created'")} as created
       from ${t} b
       join stripe.subscriptions s on s.customer = b.${c("customer")}
-      cross join lateral (select to_jsonb(s.*) as row) x
+      cross join lateral (select ${stripeRow("s")} as row) x
       %s
       %s
       %s
@@ -143,7 +167,8 @@ begin
   end if;
   return query execute format($q$
     select b.${c("tenant")}, b.${c("customer")}::text, v.id::text,
-      coalesce(x.row -> 'subscription' ->> 'id', x.row ->> 'subscription'),
+      coalesce(x.row -> 'subscription' ->> 'id', x.row ->> 'subscription',
+        x.row -> 'parent' -> 'subscription_details' ->> 'subscription'),
       x.row ->> 'number', x.row ->> 'status',
       (x.row ->> 'amount_due')::bigint, (x.row ->> 'amount_paid')::bigint,
       (x.row ->> 'amount_remaining')::bigint, (x.row ->> 'total')::bigint,
@@ -158,7 +183,7 @@ begin
       coalesce(${instant("x.row -> 'updated_at'")}, ${instant("x.row -> '_updated_at'")})
     from ${t} b
     join stripe.invoices v on v.customer = b.${c("customer")}
-    cross join lateral (select to_jsonb(v.*) as row) x
+    cross join lateral (select ${stripeRow("v")} as row) x
     %s
   $q$, customers);
 end;

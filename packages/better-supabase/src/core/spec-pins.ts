@@ -31,7 +31,7 @@ export const SPEC_PINS: {
   readonly jsonSchema: "2020-12";
   readonly postgrestAggregates: "12";
   readonly serverTiming: "WD-20260407";
-  readonly stripeSyncEngine: "0.48.5";
+  readonly stripeSyncEngine: "1.0.32";
   readonly pgvector: "0.8";
   readonly ocsf: "1.9.0";
   readonly openfeature: "0.9.0";
@@ -282,7 +282,7 @@ export const SPEC_PINS: {
   jsonSchema: "2020-12",
   postgrestAggregates: "12",
   serverTiming: "WD-20260407",
-  stripeSyncEngine: "0.48.5",
+  stripeSyncEngine: "1.0.32",
   pgvector: "0.8",
   ocsf: "1.9.0",
   openfeature: "0.9.0",

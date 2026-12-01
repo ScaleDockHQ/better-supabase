@@ -20,7 +20,12 @@ import {
   fail,
   raise,
 } from "../shared.ts";
-import { platformLists } from "./billing-platform.ts";
+import {
+  itemPrice,
+  liveItem,
+  platformLists,
+  stripeRow,
+} from "./billing-platform.ts";
 import { BILLING_READS, billingReads } from "./billing-reads.ts";
 import {
   NATIVE_TABLE,
@@ -307,6 +312,14 @@ function build(ctx: BlockSqlContext): string {
           onDelete: "cascade",
         })}\n`;
 
+  // A synced subscription's current items, oldest first, for `s`.
+  const subscriptionItems = `coalesce((
+      select jsonb_agg(r.item order by i.created nulls last)
+      from stripe.subscription_items i
+      cross join lateral (select ${stripeRow("i")} as item) r
+      where i.subscription = s.id and ${liveItem("r.item")}
+    ), '[]'::jsonb)`;
+
   const subscriptionPrice = ctx.has("subscriptions", "price")
     ? `b.${ctx.col("subscriptions", "price")}`
     : "null::text";
@@ -496,13 +509,15 @@ begin${
   end if;
   execute $q$
     select jsonb_build_object(
-      'subscription', s.id, 'item', i.id, 'price', i.price, 'quantity', i.quantity, 'status', s.status
+      'subscription', s.id, 'item', i.id, 'price', ${itemPrice("r.item")}, 'quantity', r.item -> 'quantity', 'status', s.status
     )
     from stripe.subscriptions s
     join stripe.subscription_items i on i.subscription = s.id
+    cross join lateral (select ${stripeRow("i")} as item) r
     where s.customer = $1
       and s.status in ('active', 'trialing', 'past_due')
-      and ($2::text is null or i.price = $2)
+      and ${liveItem("r.item")}
+      and ($2::text is null or ${itemPrice("r.item")} = $2)
     order by s.created desc nulls last, i.created nulls last
     limit 1
   $q$ into found using customer, price;
@@ -536,8 +551,8 @@ begin
     return '[]'::jsonb;
   end if;
   execute format(
-    'select coalesce(jsonb_agg(to_jsonb(r.*)), ''[]''::jsonb) from (
-       select * from stripe.%I x where %s = $1 order by x.created desc nulls last limit $2
+    'select coalesce(jsonb_agg(r.row), ''[]''::jsonb) from (
+       select ${stripeRow("x", true)} as row from stripe.%I x where %s = $1 order by x.created desc nulls last limit $2
      ) r',
     billing_stripe_rows.source,
     case when billing_stripe_rows.source = 'customers' then 'x.id' else 'x.customer' end
@@ -590,14 +605,14 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', t ->> 'id',
-    'type', coalesce(t ->> 'type', t -> '_raw_data' ->> 'type'),
-    'value', coalesce(t ->> 'value', t -> '_raw_data' ->> 'value'),
-    'country', coalesce(t ->> 'country', t -> '_raw_data' ->> 'country'),
+    'type', t ->> 'type',
+    'value', t ->> 'value',
+    'country', t ->> 'country',
     'verification', case
-      when jsonb_typeof(coalesce(t -> 'verification', t -> '_raw_data' -> 'verification')) = 'object'
-        then jsonb_build_object('status', coalesce(t -> 'verification', t -> '_raw_data' -> 'verification') ->> 'status')
+      when jsonb_typeof(t -> 'verification') = 'object'
+        then jsonb_build_object('status', t -> 'verification' ->> 'status')
     end,
-    'created', coalesce(t -> 'created', t -> '_raw_data' -> 'created')
+    'created', t -> 'created'
   ) order by ord), '[]'::jsonb)
   from jsonb_array_elements(${fn("billing_stripe_rows")}(billing_tax_ids.tenant, 'tax_ids', 100)) with ordinality as r(t, ord)
 $$;
@@ -627,10 +642,7 @@ begin${
     return null;
   end if;
   execute $q$
-    select to_jsonb(s.*) || jsonb_build_object('items', coalesce((
-      select jsonb_agg(to_jsonb(i.*) order by i.created nulls last)
-      from stripe.subscription_items i where i.subscription = s.id
-    ), '[]'::jsonb))
+    select ${stripeRow("s")} || jsonb_build_object('items', ${subscriptionItems})
     from stripe.subscriptions s
     where s.customer = $1
     order by (s.status in ('active', 'trialing', 'past_due')) desc, s.created desc nulls last
@@ -681,13 +693,10 @@ begin
     from (
       select * from (
         select distinct on (b.${c("tenant")}) b.${c("tenant")}::text as tenant, b.${c("customer")} as customer, s.created,
-          to_jsonb(s.*) || jsonb_build_object('items', coalesce((
-            select jsonb_agg(to_jsonb(i.*) order by i.created nulls last)
-            from stripe.subscription_items i where i.subscription = s.id
-          ), '[]'::jsonb)) as subscription
+          ${stripeRow("s")} || jsonb_build_object('items', ${subscriptionItems}) as subscription
         from ${t} b
         join stripe.subscriptions s on s.customer = b.${c("customer")}
-        where ($1::text is null or s.status = $1)
+        where ($1::text is null or s.status::text = $1)
           and ($3::bigint is null or s.created < $3)
         order by b.${c("tenant")}, s.created desc nulls last
       ) r
@@ -720,10 +729,10 @@ begin
   execute $q$
     select coalesce(jsonb_agg(jsonb_build_object('tenant', p.tenant, 'customer', p.customer, 'invoice', p.invoice) order by p.created desc nulls last), '[]'::jsonb)
     from (
-      select b.${c("tenant")}::text as tenant, b.${c("customer")} as customer, x.created, to_jsonb(x.*) as invoice
+      select b.${c("tenant")}::text as tenant, b.${c("customer")} as customer, x.created, ${stripeRow("x")} as invoice
       from ${t} b
       join stripe.invoices x on x.customer = b.${c("customer")}
-      where ($1::text is null or x.status = $1)
+      where ($1::text is null or x.status::text = $1)
         and ($3::bigint is null or x.created < $3)
       order by x.created desc nulls last
       limit greatest(1, least(coalesce($2, 100), 500))
@@ -866,7 +875,7 @@ export const BILLING: BlockSqlDefinition = {
   integrates: ["ledger", "organizations", "usage"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 5,
+  version: 6,
   upgrades: [
     {
       from: 1,
@@ -885,6 +894,12 @@ export const BILLING: BlockSqlDefinition = {
       from: 3,
       description:
         "billing_native_subscriptions keeps subscriptions in Postgres, with prorate_change posting to the ledger.",
+      sql: () => "",
+    },
+    {
+      from: 5,
+      description:
+        "The Stripe Sync Engine reads take the 1.x tables (each object in _raw_data, a jsonb price on subscription items) as well as 0.48's, and skip subscription items the engine marked deleted.",
       sql: () => "",
     },
   ],
