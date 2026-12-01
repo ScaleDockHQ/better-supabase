@@ -4,6 +4,7 @@ import { createClient, isAuthSessionMissingError } from "@supabase/supabase-js";
 import type { CookieOptions } from "./session.ts";
 
 import { decodeJwtPayload } from "../core/base64.ts";
+import { withClientInfo } from "../core/client-info.ts";
 import {
   parseCookies,
   serializeCookie,
@@ -77,6 +78,7 @@ export async function sessionStatus(
     global: {
       fetch: (input, init) =>
         baseFetch(input, { ...init, signal: AbortSignal.timeout(timeoutMs) }),
+      clientInfo: withClientInfo(undefined),
     },
   });
 

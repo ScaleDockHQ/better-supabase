@@ -9,6 +9,8 @@ import type {
   StoredSession,
 } from "./session.ts";
 
+import { withClientInfo } from "../core/client-info.ts";
+
 /**
  * Why a refresh failed: Auth refused the token, another request used it, or
  * Auth was unreachable.
@@ -412,7 +414,10 @@ export async function refreshCookieSession(
       },
       ...(options.encode === undefined ? {} : { encode: options.encode }),
     },
-    global: { fetch: coalescingFetch(options, trace) },
+    global: {
+      fetch: coalescingFetch(options, trace),
+      clientInfo: withClientInfo(undefined),
+    },
   });
 
   // An explicit token always refreshes, also for a token that hasn't expired

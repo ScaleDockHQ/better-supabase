@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 
 import type { PostgresCacheStore, PostgresCacheTables } from "../store-core.ts";
 
+import { withClientInfo } from "../../core/client-info.ts";
 import { postgresCacheNames } from "../names.ts";
 import { createCacheStore, isStore, restBackend } from "../store-core.ts";
 
@@ -244,7 +245,10 @@ export default function astroPostgresCacheProvider(
 
     inner = astroPostgresCache({
       ...config,
-      client: createClient(url, key, { auth: { persistSession: false } }),
+      client: createClient(url, key, {
+        auth: { persistSession: false },
+        global: { clientInfo: withClientInfo(undefined) },
+      }),
     });
 
     return inner;

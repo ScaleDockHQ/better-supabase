@@ -37,6 +37,7 @@ import {
 } from "../auth/sign-in.ts";
 import { authOfSnapshot, snapshotOf } from "../auth/snapshot.ts";
 import { clearCookieSession } from "../auth/ssr-client.ts";
+import { withClientInfo } from "../core/client-info.ts";
 import { dbError } from "../core/errors.ts";
 
 interface CookieJar {
@@ -305,6 +306,7 @@ function authFlows<C, P>(deps: AuthFlowDeps<C, P>): AuthFlows {
         },
         global: {
           fetch: timedFetch,
+          clientInfo: withClientInfo(undefined),
           ...(forwarded && ip ? { headers: { "sb-forwarded-for": ip } } : {}),
         },
       },
