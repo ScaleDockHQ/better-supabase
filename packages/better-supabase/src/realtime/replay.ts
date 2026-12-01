@@ -4,7 +4,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
  * The most messages Realtime replays on a join. A replay that returns this many
  * may have left older ones out, so the caller resyncs.
  */
-export const REPLAY_LIMIT = 25;
+const REPLAY_LIMIT = 25;
 
 /**
  * How far before the detected disconnect a replay starts: the socket can be
@@ -68,7 +68,11 @@ export function createReplayCursor(
     readonly overflow: () => void;
   },
 ): ReplayCursor {
-  const limit = Math.min(Math.max(options.limit ?? REPLAY_LIMIT, 1), 25);
+  const limit = Math.min(
+    Math.max(options.limit ?? REPLAY_LIMIT, 1),
+    REPLAY_LIMIT,
+  );
+
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
 
   const enabled =
