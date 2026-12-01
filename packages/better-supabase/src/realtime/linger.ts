@@ -9,10 +9,10 @@ export const DEFAULT_LINGER_MS = 3000;
 
 /**
  * Who the client's Realtime token belongs to: its `sub`, or `null` without a
- * user token. A lingering channel is reused only for the same subject, so a
+ * user token. A lingering channel is reused only for the same caller, so a
  * subscribe after a sign-in or sign-out joins with the new token.
  */
-export function realtimeSubject(realtime: object): string | null {
+export function realtimeCaller(realtime: object): string | null {
   const token =
     "accessTokenValue" in realtime ? realtime.accessTokenValue : undefined;
 

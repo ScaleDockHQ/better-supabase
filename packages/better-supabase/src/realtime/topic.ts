@@ -223,13 +223,13 @@ export interface SubscribeOptions {
    */
   readonly lingerMs?: number;
   /**
-   * The user this subscription is for, or `null` for none: a channel lingering
-   * after a leave is reused only for the same subject, so a subscribe after a
-   * sign-in or sign-out joins with the new token. Defaults to the `sub` of the
-   * Realtime token, which supabase-js updates asynchronously after an auth
-   * change, so pass it when the caller knows the user.
+   * The user id this subscription runs as, or `null` for none: a channel
+   * lingering after a leave is reused only for the same caller, so a subscribe
+   * after a sign-in or sign-out joins with the new token. Defaults to the `sub`
+   * of the Realtime token, which supabase-js updates asynchronously after an
+   * auth change, so pass it when the caller knows the user.
    */
-  readonly subject?: string | null;
+  readonly caller?: string | null;
   /** Called when a payload fails its event schema. The handler is skipped. */
   readonly onInvalid?: (
     message: TopicMessage,
@@ -1225,9 +1225,9 @@ export function defineTopic<
           ...(subscribeOptions.lingerMs === undefined
             ? {}
             : { lingerMs: subscribeOptions.lingerMs }),
-          ...(subscribeOptions.subject === undefined
+          ...(subscribeOptions.caller === undefined
             ? {}
-            : { subject: subscribeOptions.subject }),
+            : { caller: subscribeOptions.caller }),
         },
       );
 

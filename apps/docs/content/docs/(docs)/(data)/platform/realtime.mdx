@@ -526,7 +526,7 @@ After the last subscription ends, the channel stays joined for 3 seconds
 Mode remount or an `<Activity>` shown again keeps it. With a linger,
 `unsubscribe()` resolves before the channel leaves; pass `lingerMs: 0` to wait
 for the leave. A subscription for another user joins afresh: the hooks pass
-the signed-in user as `subject`, and without it the `sub` of the Realtime token
+the signed-in user as `caller`, and without it the `sub` of the Realtime token
 decides.
 
 ### Missed messages

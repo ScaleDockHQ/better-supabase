@@ -10,7 +10,7 @@ import type { SchemaMeta } from "../schema/types.ts";
 import type { RealtimeClient, SubscriptionStatus } from "./index.ts";
 
 import { refreshRealtimeAuth } from "./auth.ts";
-import { DEFAULT_LINGER_MS, realtimeSubject } from "./linger.ts";
+import { DEFAULT_LINGER_MS, realtimeCaller } from "./linger.ts";
 import { createReplayCursor, heartbeatOf } from "./replay.ts";
 
 /**
@@ -74,8 +74,8 @@ export interface LiveQueryOptions {
    * resolves on the join.
    */
   readonly replicationReady?: number | false;
-  /** See `SubscribeOptions.subject`: who the live query runs as. */
-  readonly subject?: string | null;
+  /** See `SubscribeOptions.caller`: who the live query runs as. */
+  readonly caller?: string | null;
 }
 
 export interface LiveSubscription extends Disposable, AsyncDisposable {
@@ -154,14 +154,14 @@ interface SharedChannel {
   readonly listeners: Set<() => void>;
   readonly statuses: Set<StatusListener>;
   readonly ready: Promise<void>;
-  /** The Realtime token's subject at the join; see `realtimeSubject`. */
-  readonly subject: string | null;
+  /** The caller at the join; see `realtimeCaller`. */
+  readonly caller: string | null;
   /** Pending removal after the last listener left. */
   linger: ReturnType<typeof setTimeout> | undefined;
 }
 
-interface JoinSettings {
-  readonly subject: string | null | undefined;
+interface JoinOptions {
+  readonly caller: string | null | undefined;
   readonly replay: boolean;
   readonly lingerMs: number;
   readonly replicationReady: number | false;
@@ -197,7 +197,7 @@ function join(
   topic: string,
   listener: () => void,
   onStatus: StatusListener | undefined,
-  settings: JoinSettings,
+  settings: JoinOptions,
 ): { ready: Promise<void>; leave: () => Promise<void> } {
   let byTopic = channels.get(client);
 
@@ -208,14 +208,14 @@ function join(
 
   let shared = byTopic.get(topic);
 
-  const subject =
-    settings.subject === undefined
-      ? realtimeSubject(client.realtime)
-      : settings.subject;
+  const caller =
+    settings.caller === undefined
+      ? realtimeCaller(client.realtime)
+      : settings.caller;
 
   // A channel lingering after its last listener left is reused only by the
   // same user: another one must join with its own token.
-  if (shared?.listeners.size === 0 && shared.subject !== subject) {
+  if (shared?.listeners.size === 0 && shared.caller !== caller) {
     byTopic.delete(topic);
     void client.removeChannel(shared.channel);
     shared = undefined;
@@ -344,7 +344,7 @@ function join(
       listeners,
       statuses,
       ready,
-      subject,
+      caller,
       linger: undefined,
     };
 
@@ -496,8 +496,8 @@ export function liveQuery(
     topic: liveTopic(betterSupabase.meta, table, options.tenant, options.user),
   }));
 
-  const settings: JoinSettings = {
-    subject: options.subject,
+  const settings: JoinOptions = {
+    caller: options.caller,
     replay: options.replay ?? true,
     lingerMs: options.lingerMs ?? DEFAULT_LINGER_MS,
     replicationReady: options.replicationReady ?? false,

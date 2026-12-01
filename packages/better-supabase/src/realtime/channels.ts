@@ -13,7 +13,7 @@ import type {
 } from "./topic.ts";
 
 import { refreshRealtimeAuth } from "./auth.ts";
-import { DEFAULT_LINGER_MS, realtimeSubject } from "./linger.ts";
+import { DEFAULT_LINGER_MS, realtimeCaller } from "./linger.ts";
 import { createReplayCursor, heartbeatOf } from "./replay.ts";
 
 export interface Subscriber {
@@ -25,7 +25,7 @@ export interface Subscriber {
 }
 
 /** How a topic's channel replays and lingers; the first subscriber decides. */
-export interface JoinTopicSettings {
+export interface JoinTopicOptions {
   /** Replay missed broadcasts on a rejoin (private topics only). */
   readonly replay?: false | { readonly limit?: number };
   /**
@@ -33,8 +33,8 @@ export interface JoinTopicSettings {
    * ms.
    */
   readonly lingerMs?: number;
-  /** See `SubscribeOptions.subject`. */
-  readonly subject?: string | null;
+  /** See `SubscribeOptions.caller`. */
+  readonly caller?: string | null;
 }
 
 export interface SharedTopic {
@@ -47,8 +47,8 @@ export interface SharedTopic {
   synced: boolean;
   /** The subscriber whose `track` set this client's presence state. */
   tracker: Subscriber | undefined;
-  /** The Realtime token's subject at the join; see `realtimeSubject`. */
-  readonly subject: string | null;
+  /** The caller at the join; see `realtimeCaller`. */
+  readonly caller: string | null;
   /** Pending removal after the last subscriber left. */
   linger: ReturnType<typeof setTimeout> | undefined;
 }
@@ -69,7 +69,7 @@ export function joinTopic(
   self: boolean,
   presence: boolean,
   subscriber: Subscriber,
-  settings: JoinTopicSettings = {},
+  settings: JoinTopicOptions = {},
 ): { shared: SharedTopic; leave: () => Promise<void> } {
   let byTopic = topicChannels.get(client);
 
@@ -81,14 +81,14 @@ export function joinTopic(
   const topics = byTopic;
   let shared = topics.get(topic);
 
-  const subject =
-    settings.subject === undefined
-      ? realtimeSubject(client.realtime)
-      : settings.subject;
+  const caller =
+    settings.caller === undefined
+      ? realtimeCaller(client.realtime)
+      : settings.caller;
 
   // A channel lingering after its last subscriber left is reused only by the
   // same user: another one must join with its own token.
-  if (shared?.subscribers.size === 0 && shared.subject !== subject) {
+  if (shared?.subscribers.size === 0 && shared.caller !== caller) {
     topics.delete(topic);
     void client.removeChannel(shared.channel);
     shared = undefined;
@@ -261,7 +261,7 @@ export function joinTopic(
       subscribed: false,
       synced: false,
       tracker: undefined,
-      subject,
+      caller,
       linger: undefined,
     };
 

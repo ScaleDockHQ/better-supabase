@@ -220,7 +220,7 @@ export interface BroadcastRun<P extends string, E extends EventSchemas> {
    * The user it subscribes as: a channel lingering after a leave is reused only
    * for the same user.
    */
-  readonly subject?: string | null;
+  readonly caller?: string | null;
   /** Read on every message, so handlers can change without a resubscribe. */
   readonly latest: () => {
     readonly handlers: TopicHandlers<E> | undefined;
@@ -336,7 +336,7 @@ export function startBroadcast<P extends string, E extends EventSchemas>(
     {
       ...(self === undefined ? {} : { self }),
       ...lingerOf(run.latest().options),
-      ...(run.subject === undefined ? {} : { subject: run.subject }),
+      ...(run.caller === undefined ? {} : { caller: run.caller }),
       onResync: () => run.latest().options?.onResync?.(),
       onStatus,
       onInvalid: (message, issues) =>
@@ -403,7 +403,7 @@ export function startLiveQuery(run: LiveQueryRun): () => void {
       onStatus: run.onStatus,
       ...(tenant === undefined ? {} : { tenant }),
       ...(userId === null ? {} : { user: userId }),
-      subject: userId,
+      caller: userId,
       ...(options.debounceMs === undefined
         ? {}
         : { debounceMs: options.debounceMs }),
@@ -523,7 +523,7 @@ export function startLiveCount(run: LiveCountRun): () => void {
       onStatus: run.onStatus,
       ...(tenant === undefined ? {} : { tenant }),
       ...(userId === null ? {} : { user: userId }),
-      subject: userId,
+      caller: userId,
       ...(options.debounceMs === undefined
         ? {}
         : { debounceMs: options.debounceMs }),
