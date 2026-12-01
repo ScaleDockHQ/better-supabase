@@ -210,6 +210,31 @@ describe("bsb.durableCached()", () => {
     expect(fill).toHaveBeenCalledTimes(2);
   });
 
+  it("says through served() when it answered from a stale entry", async () => {
+    await signIn(ALICE);
+
+    const versions = bsb.durableCached(
+      (ctx, id: string) =>
+        fill(ctx.auth.kind === "user" ? ctx.auth.user.id : null, id),
+      { name: "authz-version", tables: ["customers"], life: { revalidate: 0 } },
+    );
+
+    expect(await versions.served("c9")).toEqual({
+      value: { userId: ALICE, id: "c9" },
+      stale: false,
+    });
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 2);
+    });
+
+    expect(await versions.served("c9")).toEqual({
+      value: { userId: ALICE, id: "c9" },
+      stale: true,
+    });
+    expect(await versions("c9")).toEqual({ userId: ALICE, id: "c9" });
+  });
+
   it("reports an entry it could not store", async () => {
     await signIn(ALICE);
 

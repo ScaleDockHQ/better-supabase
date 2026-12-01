@@ -1348,6 +1348,23 @@ export interface DurableCachedFunction<A extends readonly unknown[], R> {
    * for a call inside a cache scope that can't read the request.
    */
   as(source: SessionHandle): (...args: A) => Promise<R>;
+  /**
+   * The same call, with whether the value came from a stale entry. A stale
+   * entry is served while a refresh runs in the background, so check `stale`
+   * before trusting a security-relevant field such as an authorization
+   * version.
+   */
+  served(...args: A): Promise<DurableCachedServed<R>>;
+}
+
+/** What `DurableCachedFunction.served()` resolves to. */
+export interface DurableCachedServed<R> {
+  readonly value: R;
+  /**
+   * `true` when the entry was past `life.revalidate` and a background refresh
+   * started; `false` for a fresh entry, a fill, or a call that read through.
+   */
+  readonly stale: boolean;
 }
 
 /**

@@ -88,6 +88,7 @@ export type {
   EmailRedirect,
   DurableCachedFunction,
   DurableCachedOptions,
+  DurableCachedServed,
   NextDurableCacheOptions,
   VerifySessionOptions,
   MfaVerification,
