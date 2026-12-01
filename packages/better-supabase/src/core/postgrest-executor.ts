@@ -75,8 +75,13 @@ export interface PostgrestClientLike {
   rpc?(fn: never, args?: never): unknown;
 }
 
+/** Postgrest-js 2.119 `from()` options; older releases ignore them. */
+interface FromOptions {
+  readonly fetch?: typeof globalThis.fetch;
+}
+
 interface ScopedClient {
-  from(relation: string): unknown;
+  from(relation: string, options?: FromOptions): unknown;
   rpc?(
     fn: string,
     args?: object,
@@ -125,10 +130,15 @@ function fromTable(
   client: PostgrestClientLike,
   schema: string,
   table: string,
+  fetch: typeof globalThis.fetch | undefined,
 ): BuilderLike {
+  const scoped = scope(client, schema);
+
   // SAFETY: from() on a supabase-js or postgrest-js client returns a query
   // builder with these methods.
-  return scope(client, schema).from(table) as BuilderLike;
+  return (
+    fetch === undefined ? scoped.from(table) : scoped.from(table, { fetch })
+  ) as BuilderLike;
 }
 
 /**
@@ -240,8 +250,9 @@ function build(
   client: PostgrestClientLike,
   op: Operation,
   plan: PostgrestPlan,
+  fetch?: typeof globalThis.fetch,
 ): BuilderLike {
-  const base = fromTable(client, op.table.schema, op.table.name);
+  const base = fromTable(client, op.table.schema, op.table.name, fetch);
 
   switch (op.kind) {
     case "select": {
@@ -255,6 +266,9 @@ function build(
         options.head = true;
       }
 
+      // rpc() takes no per-request options, so a function source reads
+      // through the client's fetch. Workaround for supabase/supabase-js#2967:
+      // pass `fetch` to rpc() once it takes one.
       const selected = op.source
         ? fromFunction(client, op.source, options).select(plan.select)
         : base.select(plan.select, options);
@@ -601,7 +615,7 @@ export function postgrestExecutor(
     let query: BuilderLike;
 
     try {
-      query = build(client, op, plan);
+      query = build(client, op, plan, context.fetch);
     } catch (cause) {
       return err(toDbError(cause));
     }
@@ -670,6 +684,9 @@ export function postgrestExecutor(
       }
 
       const encoded = encodeArguments(args);
+
+      // The call's `fetch` does not reach rpc(), which has no per-request
+      // options (supabase/supabase-js#2967).
 
       // SAFETY: rpc() on a supabase-js or postgrest-js client returns a filter
       // builder with these methods.

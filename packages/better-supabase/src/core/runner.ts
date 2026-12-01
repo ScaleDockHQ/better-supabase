@@ -75,6 +75,7 @@ const KNOWN_KEYS = new Set([
   "_max",
   "timeout",
   "retry",
+  "fetch",
   "maxAffected",
   "defaultToNull",
 ]);
@@ -189,8 +190,8 @@ export class OperationRunner {
       return this.fail(op.table, dbError("invalid_request", tuning.invalid));
     }
 
-    const { timeout, retry } = { ...runtime.tuning, ...tuning };
-    const invalid = invalidTuning({ timeout, retry });
+    const { timeout, retry, fetch } = { ...runtime.tuning, ...tuning };
+    const invalid = invalidTuning({ timeout, retry, fetch });
 
     if (invalid) {
       return this.fail(op.table, dbError("invalid_request", invalid));
@@ -244,7 +245,14 @@ export class OperationRunner {
 
     const timed = runtime.events.has("query");
     const started = timed ? performance.now() : 0;
-    const executed = await this.#execute(current, signal, timeout, retry);
+
+    const executed = await this.#execute(
+      current,
+      signal,
+      timeout,
+      retry,
+      fetch,
+    );
 
     const selection =
       current.kind === "select" ? current.selection : current.returning;
@@ -391,6 +399,7 @@ export class OperationRunner {
     signal: AbortSignal | undefined,
     timeout: number | undefined,
     retry: RequestTuning["retry"],
+    fetch?: RequestTuning["fetch"],
   ): Promise<Result<ExecuteResult>> {
     const limit = deadline(signal, timeout);
 
@@ -398,6 +407,7 @@ export class OperationRunner {
       errorMappers: this.runtime.errorMappers,
       ...(limit.signal ? { signal: limit.signal } : {}),
       ...(retry === undefined ? {} : { retry }),
+      ...(fetch === undefined ? {} : { fetch }),
     };
 
     let executed: Result<ExecuteResult>;

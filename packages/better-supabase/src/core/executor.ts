@@ -13,6 +13,11 @@ export interface ExecuteContext {
    * without retries ignore it.
    */
   readonly retry?: boolean;
+  /**
+   * The call's `fetch`. PostgREST sends this one request through it
+   * (postgrest-js 2.119 or later); other executors ignore it.
+   */
+  readonly fetch?: typeof globalThis.fetch;
 }
 
 export interface ExecuteResult {
