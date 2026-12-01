@@ -309,8 +309,8 @@ as $$
 declare
   v_row ${t("items")};
 begin
-  update ${t("items")} x set ${w("state")} = 'backlog', ${w("updatedAt")} = now()
-  where x.${w("id")} = accept_task.task and x.${w("state")} = 'triage' and (${can(`x.${w("tenant")}`)})
+  update ${t("items")} x set ${w("state")} = ${ctx.value("items", "state", "backlog")}, ${w("updatedAt")} = now()
+  where x.${w("id")} = accept_task.task and ${ctx.is("items", "state", `x.${w("state")}`, ["triage"])} and (${can(`x.${w("tenant")}`)})
   returning * into v_row;
   if v_row.${w("id")} is null then
     ${fail("TASK_NOT_FOUND", "no triage item to accept", "P0002")}
@@ -329,7 +329,7 @@ as $$
 declare
   v_row ${t("items")};
 begin
-  update ${t("items")} x set ${w("state")} = 'canceled', ${w("closeReason")} = 'not_planned', ${w("closedAt")} = now(), ${w("updatedAt")} = now()
+  update ${t("items")} x set ${w("state")} = ${ctx.value("items", "state", "canceled")}, ${w("closeReason")} = 'not_planned', ${w("closedAt")} = now(), ${w("updatedAt")} = now()
   where x.${w("id")} = decline_task.task and (${can(`x.${w("tenant")}`)})
   returning * into v_row;
   if v_row.${w("id")} is null then
@@ -400,7 +400,7 @@ begin
   if not (${can(`v_row.${w("tenant")}`)}) then
     ${fail("TASK_FORBIDDEN", "not allowed to change work items", "42501")}
   end if;
-  update ${t("items")} x set ${w("state")} = 'canceled', ${w("closeReason")} = 'duplicate', ${w("duplicateOf")} = v_original.${w("id")}, ${w("closedAt")} = now(), ${w("updatedAt")} = now()
+  update ${t("items")} x set ${w("state")} = ${ctx.value("items", "state", "canceled")}, ${w("closeReason")} = 'duplicate', ${w("duplicateOf")} = v_original.${w("id")}, ${w("closedAt")} = now(), ${w("updatedAt")} = now()
   where x.${w("id")} = v_row.${w("id")}
   returning * into v_row;${copy}
   return to_jsonb(v_row);

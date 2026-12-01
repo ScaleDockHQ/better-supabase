@@ -50,5 +50,11 @@ rollback;
 
 Each check fails the test and names what it found.
 
+With the imports block installed, the file also holds import fixtures:
+`tests.import_run_fixture(source, entities, state)` inserts a run in a given
+state, `tests.age_import_run(run, age)` moves its lease into the past, and
+`tests.bulk_touch_subjects(entity, n)` makes imported subjects look edited. They
+write the imports block's tables under the column names your config gives them.
+
 The [pgTAP section of Testing](/docs/testing#pgtap) covers the full
 signatures and a tenant isolation suite.

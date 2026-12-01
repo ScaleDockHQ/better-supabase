@@ -241,7 +241,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "category": "Database primitives",
       "description": "tests.create_user, tests.authenticate_as and catalog checks (every_table_has_rls, policies_use, no_anon_policies, every_table_audited, partitions_have_rls) for `supabase test db`. Written to supabase/tests, never to your schema.",
       "requires": [],
-      "integrates": [],
+      "integrates": [
+        "imports"
+      ],
       "modes": [
         "managed"
       ],

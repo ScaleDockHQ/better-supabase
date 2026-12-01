@@ -8523,7 +8523,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:3e2aa453dedabd130f6f6c07634d4a9188bace584f71dc2f3375278d1ed85303
+-- @bsb-hash sha256:429bef25c7a25ecf676dfd52121071a453a3e7984da4da1219f6be3a0026732a
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10305,7 +10305,7 @@ begin
       "title" = coalesce(nullif(v_data ->> 'title', ''), y."title"),
       "currency" = coalesce(nullif(v_data ->> 'currency', ''), y."currency"),
       "valid_until" = coalesce(nullif(v_data ->> 'validUntil', '')::date, y."valid_until"),
-      "company_id" = coalesce(nullif(v_data ->> 'companyId', ''), y."company_id")
+      "company_id" = coalesce(better_supabase.as_column_type(nullif(v_data ->> 'companyId', ''), (null::"better_supabase"."quotes")."company_id"), y."company_id")
     where y."id" = v_id;
     if v_same then
       update "better_supabase"."quote_lines" l set

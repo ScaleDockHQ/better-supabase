@@ -1,6 +1,6 @@
 -- better-supabase module: billing
 -- @bsb-block billing@5 managed
--- @bsb-hash sha256:cb4801150ecf1e0f76be18ea3b77f0cf459422e552f5d7591ee12fea5521199f
+-- @bsb-hash sha256:a6b1e7bf4d8d4617f440882ac1ca35f4722a990b5cd3ddf1889bd834ebd1da5b
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -541,7 +541,7 @@ begin
           ), '[]'::jsonb)) as subscription
         from "better_supabase"."billing_customers" b
         join stripe.subscriptions s on s.customer = b."stripe_customer_id"
-        where ($1::text is null or s.status = $1)
+        where ($1::text is null or s.status::text = $1)
           and ($3::bigint is null or s.created < $3)
         order by b."tenant_id", s.created desc nulls last
       ) r
@@ -577,7 +577,7 @@ begin
       select b."tenant_id"::text as tenant, b."stripe_customer_id" as customer, x.created, to_jsonb(x.*) as invoice
       from "better_supabase"."billing_customers" b
       join stripe.invoices x on x.customer = b."stripe_customer_id"
-      where ($1::text is null or x.status = $1)
+      where ($1::text is null or x.status::text = $1)
         and ($3::bigint is null or x.created < $3)
       order by x.created desc nulls last
       limit greatest(1, least(coalesce($2, 100), 500))

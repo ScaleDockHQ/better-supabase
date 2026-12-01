@@ -37,6 +37,7 @@ tests.create_user, tests.authenticate_as and catalog checks (every_table_has_rls
 - Title: pgTAP helpers
 - Docs: https://bettersupabase.com/docs/blocks/pgtap
 - Modes: `managed`
+- Works with: `imports`
 
 ## read-sets
 

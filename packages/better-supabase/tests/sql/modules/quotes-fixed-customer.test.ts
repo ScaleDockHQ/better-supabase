@@ -275,6 +275,22 @@ returns boolean language sql stable as $$ select permission <> 'quotes.write' $$
   });
 });
 
+describe("quotes import with a fixed customer", () => {
+  it("imports a customer id into the app's uuid column", () => {
+    const sql = renderBlocks(["quotes", "invoices", "imports"], {
+      modules: QUOTES,
+      subjects: SUBJECTS,
+      ownTables: OWN,
+    })
+      .map((file) => file.contents)
+      .join("\n");
+
+    expect(sql).toContain(
+      `"customer_id" = coalesce(better_supabase.as_column_type(nullif(v_data ->> 'companyId', ''), (null::"public"."quotes")."customer_id"), y."customer_id")`,
+    );
+  });
+});
+
 describe("quotes with a company type column", () => {
   it("keeps the type and id pair by default", () => {
     const sql = renderBlocks(["quotes"], { modules: {} })

@@ -113,6 +113,21 @@ describe("time tracking without approvals", () => {
     expect(sql).not.toContain("open_approval");
   });
 
+  it("filters list_timesheets by status as text when the status labels are the app's own", () => {
+    const sql = render({
+      "time-entries": {
+        ...BLOCKS["time-entries"],
+        values: { timesheets: { status: {} } },
+      },
+    })
+      .filter((file) => file.module === "time-entries")
+      .map((file) => file.contents)
+      .join("\n");
+
+    expect(sql).toContain(`(s."status")::text = list_timesheets.status`);
+    expect(sql).not.toContain(`s."status" = list_timesheets.status`);
+  });
+
   it("refuses the status mode without a status column", () => {
     expect(() =>
       render({

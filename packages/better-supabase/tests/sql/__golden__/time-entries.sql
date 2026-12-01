@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:69d091d3bbdbb77635aef6df63be7581d8db96a604f495421bddd178f202fe51
+-- @bsb-hash sha256:8e378f3c00adb18a1d434576e5e9fd76d4e24b2d775da9c3daee21ec8b55d7eb
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1310,7 +1310,7 @@ begin
     left join "better_supabase"."approval_requests" x on x."id" = s."approval_id"
     where s."tenant_id" = list_timesheets.tenant
       and (case when v_reader then list_timesheets.user_id is null or s."user_id" = list_timesheets.user_id else s."user_id" = auth.uid() end)
-      and (list_timesheets.status is null or case when s."approved_at" is not null then 'approved' when x."status" = 'pending' then 'submitted' when x."status" = 'rejected' then 'rejected' else 'open' end = list_timesheets.status)
+      and (list_timesheets.status is null or (case when s."approved_at" is not null then 'approved' when x."status" = 'pending' then 'submitted' when x."status" = 'rejected' then 'rejected' else 'open' end)::text = list_timesheets.status)
       and (list_timesheets.before is null or s."week" < list_timesheets.before)
     order by s."week" desc, s."created_at" desc
     limit least(greatest(coalesce(list_timesheets.page_size, 50), 1), 200)
@@ -1382,7 +1382,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:35afa40c62b1faad71782462243540a1c01ded21b542771cb4087c9aaef9a2f3
+-- @bsb-hash sha256:353e8bc20da485c48dda381aa15481a94b85ea63f4e6c667b51a2475d573dd3e
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2727,7 +2727,7 @@ begin
     left join "better_supabase"."approval_requests" x on x."id" = s."approval_id"
     where s."tenant_id" = list_timesheets.tenant
       and (case when v_reader then list_timesheets.user_id is null or s."user_id" = list_timesheets.user_id else s."user_id" = auth.uid() end)
-      and (list_timesheets.status is null or case when s."approved_at" is not null then 'approved' when x."status" = 'pending' then 'submitted' when x."status" = 'rejected' then 'rejected' else 'open' end = list_timesheets.status)
+      and (list_timesheets.status is null or (case when s."approved_at" is not null then 'approved' when x."status" = 'pending' then 'submitted' when x."status" = 'rejected' then 'rejected' else 'open' end)::text = list_timesheets.status)
       and (list_timesheets.before is null or s."week" < list_timesheets.before)
     order by s."week" desc, s."created_at" desc
     limit least(greatest(coalesce(list_timesheets.page_size, 50), 1), 200)
@@ -2803,7 +2803,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:719cfd00a898530e6877350e309788e67cd3d010602b5645b8f0637222ddfdba
+-- @bsb-hash sha256:404589e74fb87e4a775641c9b34f43191f61c53a7724906bfa4bc7bdad1f55f7
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4117,7 +4117,7 @@ begin
     left join "better_supabase"."approval_requests" x on x."id" = s."approval_id"
     where s."tenant_id" = list_timesheets.tenant
       and (case when v_reader then list_timesheets.user_id is null or s."user_id" = list_timesheets.user_id else s."user_id" = auth.uid() end)
-      and (list_timesheets.status is null or case when s."approved_at" is not null then 'approved' when x."status" = 'pending' then 'submitted' when x."status" = 'rejected' then 'rejected' else 'open' end = list_timesheets.status)
+      and (list_timesheets.status is null or (case when s."approved_at" is not null then 'approved' when x."status" = 'pending' then 'submitted' when x."status" = 'rejected' then 'rejected' else 'open' end)::text = list_timesheets.status)
       and (list_timesheets.before is null or s."week" < list_timesheets.before)
     order by s."week" desc, s."created_at" desc
     limit least(greatest(coalesce(list_timesheets.page_size, 50), 1), 200)
@@ -4189,7 +4189,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:4acf1cc435a32dcf3c7b888d264f672945b698f4264f2e5c6f1d63c5da9d3a2b
+-- @bsb-hash sha256:8913d131db3b77747dd908b308d1fedcc0bc19adfad6a495e20c96aaf20a45ee
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5498,7 +5498,7 @@ begin
     left join "better_supabase"."approval_requests" x on x."id" = s."approval_id"
     where s."tenant_id" = list_timesheets.tenant
       and (case when v_reader then list_timesheets.user_id is null or s."user_id" = list_timesheets.user_id else s."user_id" = auth.uid() end)
-      and (list_timesheets.status is null or case when s."approved_at" is not null then 'approved' when x."status" = 'pending' then 'submitted' when x."status" = 'rejected' then 'rejected' else 'open' end = list_timesheets.status)
+      and (list_timesheets.status is null or (case when s."approved_at" is not null then 'approved' when x."status" = 'pending' then 'submitted' when x."status" = 'rejected' then 'rejected' else 'open' end)::text = list_timesheets.status)
       and (list_timesheets.before is null or s."week" < list_timesheets.before)
     order by s."week" desc, s."created_at" desc
     limit least(greatest(coalesce(list_timesheets.page_size, 50), 1), 200)
@@ -5744,7 +5744,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:e1a7a8f3480e0061e510aee748b2788b98bfeced13fc193bc1fce4a200acd96b
+-- @bsb-hash sha256:1ceeeca74c3a04e37fcd4b4fc35c464a5f12376ff014251c936a22da010ffeeb
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7035,7 +7035,7 @@ begin
     left join "better_supabase"."approval_requests" x on x."id" = s."approval_id"
     where s."tenant_id" = list_timesheets.tenant
       and (case when v_reader then list_timesheets.user_id is null or s."user_id" = list_timesheets.user_id else s."user_id" = auth.uid() end)
-      and (list_timesheets.status is null or case when s."approved_at" is not null then 'approved' when x."status" = 'pending' then 'submitted' when x."status" = 'rejected' then 'rejected' else 'open' end = list_timesheets.status)
+      and (list_timesheets.status is null or (case when s."approved_at" is not null then 'approved' when x."status" = 'pending' then 'submitted' when x."status" = 'rejected' then 'rejected' else 'open' end)::text = list_timesheets.status)
       and (list_timesheets.before is null or s."week" < list_timesheets.before)
     order by s."week" desc, s."created_at" desc
     limit least(greatest(coalesce(list_timesheets.page_size, 50), 1), 200)
@@ -7107,7 +7107,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:4e7e20fad404cf081acf064ad45f8ec1edf6aef8c1fd584b248a6242a9600b02
+-- @bsb-hash sha256:2fad04b6808f1de6d7273b7538c6703f9ffee27921dfd0db5c3ab7b461892fac
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8416,7 +8416,7 @@ begin
     left join "better_supabase"."approval_requests" x on x."id" = s."approval_id"
     where s."org_id" = list_timesheets.tenant
       and (case when v_reader then list_timesheets.user_id is null or s."user_id" = list_timesheets.user_id else s."user_id" = auth.uid() end)
-      and (list_timesheets.status is null or case when s."approved_at" is not null then 'approved' when x."status" = 'pending' then 'submitted' when x."status" = 'rejected' then 'rejected' else 'open' end = list_timesheets.status)
+      and (list_timesheets.status is null or (case when s."approved_at" is not null then 'approved' when x."status" = 'pending' then 'submitted' when x."status" = 'rejected' then 'rejected' else 'open' end)::text = list_timesheets.status)
       and (list_timesheets.before is null or s."week" < list_timesheets.before)
     order by s."week" desc, s."created_at" desc
     limit least(greatest(coalesce(list_timesheets.page_size, 50), 1), 200)
