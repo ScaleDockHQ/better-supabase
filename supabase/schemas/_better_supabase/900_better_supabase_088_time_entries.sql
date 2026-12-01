@@ -1,6 +1,6 @@
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:63a77f0d162308c25542076061b5c2315b733b352bd9668888283a758ac7949d
+-- @bsb-hash sha256:6c7dd0489ab2a104a754f2160c0bd807924a59745f81a7b4491fc0b0eb6880ca
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1552,7 +1552,7 @@ begin
     left join "better_supabase"."approval_requests" x on x."id" = s."approval_id"
     where s."tenant_id" = list_timesheets.tenant
       and (case when v_reader then list_timesheets.user_id is null or s."user_id" = list_timesheets.user_id else s."user_id" = auth.uid() end)
-      and (list_timesheets.status is null or case when s."approved_at" is not null then 'approved' when x."status" = 'pending' then 'submitted' when x."status" = 'rejected' then 'rejected' else 'open' end = list_timesheets.status)
+      and (list_timesheets.status is null or (case when s."approved_at" is not null then 'approved' when x."status" = 'pending' then 'submitted' when x."status" = 'rejected' then 'rejected' else 'open' end)::text = list_timesheets.status)
       and (list_timesheets.before is null or s."week" < list_timesheets.before)
     order by s."week" desc, s."created_at" desc
     limit least(greatest(coalesce(list_timesheets.page_size, 50), 1), 200)
