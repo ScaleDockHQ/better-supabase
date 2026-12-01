@@ -1,6 +1,11 @@
 import type { ScanToken } from "@supabase/pg-parser";
 
-/** A SQL text with its tokens, so facts can quote the source they came from. */
+/**
+ * A SQL text with its tokens, so facts can quote the source they came from.
+ * pg-parser reports UTF-8 byte offsets, so the text is kept as bytes.
+ * Workaround for TODO(upstream-link: pg-parser-byte-offsets): index the string
+ * once pg-parser can report character offsets.
+ */
 export class Source {
   readonly bytes: Buffer;
   /** Tokens without comments. */

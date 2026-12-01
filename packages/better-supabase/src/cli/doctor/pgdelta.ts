@@ -226,6 +226,9 @@ export const PGDELTA_RULES: readonly Rule[] = [
     check: ownCopies,
   },
   {
+    // Workaround for TODO(upstream-link: pg-topo-bulk-grant-order) (see also
+    // supabase/pg-toolbelt#595): retire BS317 once pg-topo orders bulk grants
+    // after the objects they cover and before the revokes that narrow them.
     code: "BS317",
     severity: "warning",
     title: "Bulk grant in a pg-delta schema file",

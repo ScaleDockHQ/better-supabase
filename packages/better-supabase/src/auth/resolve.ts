@@ -380,7 +380,8 @@ function sharedOptionsOf(options: ResolveAuthOptions): JwksSourceOptions {
  * The keys to verify `token` with. A JWKS URL goes through the process-wide
  * cache (`sharedJwks`) and is passed inline, so `@supabase/server` never keeps
  * a resolver of its own; a `kid` the cached set lacks refetches it once per
- * cooldown, for key rotations.
+ * cooldown, for key rotations. Workaround for supabase/server#198: pass the URL
+ * once `@supabase/server` keeps one resolver per URL.
  */
 async function keysFor(
   options: ResolveAuthOptions,
@@ -1072,7 +1073,9 @@ export async function resolveAuth(
 
         // The coalescing fetch answers an outage with a 400 so auth-js stops
         // retrying, and auth-js clears the session on that 400; an
-        // unreachable Auth server must not sign anyone out.
+        // unreachable Auth server must not sign anyone out. Workaround for
+        // supabase/supabase-js#2891 and #2715: remove once auth-js keeps the
+        // session and bounds its retries on an outage.
         return resolution(
           kept ?? { kind: "none", reason: "refresh_failed" },
           cookies,

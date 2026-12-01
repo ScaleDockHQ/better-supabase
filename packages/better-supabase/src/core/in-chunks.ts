@@ -128,6 +128,9 @@ export interface ChunkedRead {
  * count or single row qualify, since chunks can't share those; their rows are
  * disjoint, and an order is re-applied in memory on columns that sort the same
  * in JavaScript.
+ *
+ * Workaround for TODO(upstream-link: postgrest-in-chunks): remove once
+ * postgrest-js splits or posts reads whose query string is too long.
  */
 export function chunkRead(
   op: SelectOp,

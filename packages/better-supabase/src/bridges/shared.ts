@@ -64,6 +64,9 @@ export function handoffOf<T>(ctx: object, key: symbol): T {
  * so an entry and the route both see the body. For frameworks that hand the
  * route the same `Request` the middleware saw (TanStack Start, SvelteKit, React
  * Router), where `bufferRequest`'s wrapped copy can't go.
+ *
+ * Workaround for TODO(upstream-link: middleware-body-reuse): remove once
+ * `@supabase/middleware` leaves the body readable for the route.
  */
 export function bufferInPlace(request: Request): void {
   if (!request.body || request.bodyUsed) {

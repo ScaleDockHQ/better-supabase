@@ -339,7 +339,8 @@ catalogs:
     nuqs: ">=2.10.3 <3"
     nuxt: ">=4.7.0 <5"
     # The version @supabase/postgrest-typegen 0.8.1 peers on exactly; the CLI
-    # tests run on the newer oxfmt in the default catalog.
+    # tests run on the newer oxfmt in the default catalog. supabase/sdk#386
+    # widens that peer; raise the floor once a typegen release ships it.
     oxfmt: ">=0.66.0 <1"
     pg: ">=8.23.1 <9"
     react: "^19.3.1"

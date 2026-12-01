@@ -75,7 +75,11 @@ function analysisOf(context: DoctorContext): Promise<Analysis | undefined> {
   return analysis;
 }
 
-/** The file and line a statement id names; ids are `<input:n>` for entry n. */
+/**
+ * The file and line a statement id names; ids are `<input:n>` for entry n.
+ * Workaround for supabase/pg-toolbelt#599: read the name and line from the id
+ * once pg-topo takes named inputs and reports line and column.
+ */
 function locate(
   analysis: Analysis,
   id: StatementId | undefined,
@@ -102,6 +106,8 @@ const refText = (ref: ObjectRef): string =>
  * Types pg-topo reads as `public.<name>` that no schema file creates: built-ins
  * its own list lacks, the `serial` shorthands, and the types of the extensions
  * Supabase offers, which an unqualified name finds through the search path.
+ * Workaround for supabase/pg-toolbelt#596 and #601: drop the built-ins once
+ * pg-topo lists them, and the extension types once it has a Supabase preset.
  */
 const PG_TOPO_BUILTIN_TYPES: ReadonlySet<string> = new Set([
   "pg_snapshot",
@@ -143,7 +149,10 @@ const PG_TOPO_BUILTIN_TYPES: ReadonlySet<string> = new Set([
  * function as `public.<name>`, so a missing function in `public` is not
  * reported (it is usually a built-in); roles, extensions and languages come
  * from the platform. A foreign key also requires the referenced constraint, so
- * constraints are left to the table's own finding.
+ * constraints are left to the table's own finding. Workaround for
+ * supabase/pg-toolbelt#597 and #601: remove the `public` function case once
+ * built-in calls resolve to `pg_catalog`, and the platform schemas once pg-topo
+ * takes schema-level providers.
  */
 function isPlatformRef(ref: ObjectRef): boolean {
   // A `schema` ref names the schema in `name`.
@@ -244,7 +253,8 @@ export const PG_TOPO_RULES: readonly Rule[] = [
       // pg-topo matches a call to a function by its argument types, so a call
       // that leaves out arguments with defaults, or passes untyped literals,
       // finds no producer. A function some file creates under that name is
-      // not reported.
+      // not reported. Workaround for supabase/pg-toolbelt#663 (and #610):
+      // match by type once pg-topo resolves calls the way Postgres does.
       const created = new Set(
         (analysis?.result.ordered ?? []).flatMap((node) =>
           node.provides
@@ -290,7 +300,9 @@ export const PG_TOPO_RULES: readonly Rule[] = [
         // `create extension if not exists`, which are idempotent, so repeats
         // of those are not a copied definition. A unique constraint an app
         // adds next to the module's unique index of the same columns is the
-        // same key, which pg-topo reads as a second producer.
+        // same key, which pg-topo reads as a second producer. Workaround for
+        // supabase/pg-toolbelt#598 and #668: remove once pg-topo stops
+        // reporting both as DUPLICATE_PRODUCER.
         (diagnostic) =>
           !(diagnostic.objectRefs ?? []).every(
             (ref) =>
@@ -298,6 +310,8 @@ export const PG_TOPO_RULES: readonly Rule[] = [
               ref.kind === "extension" ||
               ref.kind === "constraint",
           ) || (diagnostic.objectRefs ?? []).length === 0,
+        // Workaround for supabase/pg-toolbelt#600: read the structured details
+        // instead of splitting `message` once pg-topo reports them.
         (diagnostic, where) =>
           `${where}: ${diagnostic.message.split(". This statement")[0] ?? diagnostic.message}. Keep one definition.`,
       ),

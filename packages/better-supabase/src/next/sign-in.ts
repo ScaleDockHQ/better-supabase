@@ -267,6 +267,8 @@ function authFlows<C, P>(deps: AuthFlowDeps<C, P>): AuthFlows {
     const timeoutMs = auth?.refreshTimeoutMs ?? DEFAULT_TIMEOUT_MS;
     let timedOut = false;
 
+    // Workaround for TODO(upstream-link: auth-signal): remove once auth-js
+    // sign-in calls take an AbortSignal or a timeout.
     const timedFetch: typeof fetch = async (input, init) => {
       const timeout = AbortSignal.timeout(timeoutMs);
 
@@ -514,6 +516,8 @@ function authFlows<C, P>(deps: AuthFlowDeps<C, P>): AuthFlows {
       // auth-js stores a PKCE verifier for the confirmation link even when
       // confirmation is off and the session comes back at once; no link will
       // spend it, so the commit expires it instead.
+      // Workaround for TODO(upstream-link: auth-pkce-verifier): remove once
+      // auth-js skips the verifier when signUp returns a session.
       if (data.session) {
         const writes = started.writes.map((write) =>
           write.name.endsWith("-code-verifier")

@@ -23,7 +23,9 @@ function compareVersions(a: string, b: string): number {
  * The Postgres client tools the native stack engine downloads
  * (`~/.supabase/cache/stack/slim-services/postgres/<version>/<platform>/bin`),
  * the newest first. They match the server the stack runs, which `pg_dump`
- * requires. `$BETTER_SUPABASE_PG_BIN` names another folder and wins.
+ * requires. `$BETTER_SUPABASE_PG_BIN` names another folder and wins. Workaround
+ * for TODO(upstream-link: cli-pg-snapshot): call the Supabase CLI once it can
+ * write a schema snapshot itself, instead of reading its cache.
  */
 function pgBinFolders(env: CliEnv, home: string = homedir()): string[] {
   const named = env.BETTER_SUPABASE_PG_BIN;

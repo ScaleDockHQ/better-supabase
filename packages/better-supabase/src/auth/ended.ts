@@ -85,6 +85,8 @@ export async function sessionStatus(
   }
 
   // auth-js reports Auth's 403 `session_not_found` as a missing session.
+  // Workaround for supabase/supabase-js#2892: check the code once auth-js
+  // keeps it.
   if (isAuthSessionMissingError(error)) {
     return "ended";
   }

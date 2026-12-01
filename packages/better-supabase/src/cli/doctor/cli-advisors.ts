@@ -74,7 +74,8 @@ function parseBody(text: string): unknown {
 
 /**
  * The lints of `supabase db advisors -o json`: a list, or an object with
- * `lints`.
+ * `lints`. Workaround for TODO(upstream-link: cli-advisors-json): read one
+ * shape once the CLI documents a stable JSON output for `db advisors`.
  */
 export function parseAdvisorOutput(text: string): readonly Lint[] {
   // SAFETY: JSON.parse returns any, and each entry is checked below.

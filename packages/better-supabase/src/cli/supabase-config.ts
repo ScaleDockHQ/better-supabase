@@ -199,7 +199,9 @@ interface SupabaseConfigIo {
 /**
  * `@supabase/config` is an optional peer (it needs `effect` and
  * `@effect/platform-node`), so it is imported lazily through a variable:
- * projects without it get smol-toml instead of a load error.
+ * projects without it get smol-toml instead of a load error. supabase/cli#7767
+ * is closed, but `@supabase/config/io` 1.13.0 still needs `effect`; update this
+ * note when a release drops it.
  */
 async function getSupabaseConfig(): Promise<SupabaseConfigIo | undefined> {
   const specifier = "@supabase/config/io";

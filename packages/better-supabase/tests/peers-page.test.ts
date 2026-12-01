@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const repo = join(import.meta.dirname, "../../..");
 
-const [workspace, manifest, page] = await Promise.all([
+const [workspace, manifest, page, packagesPage] = await Promise.all([
   readFile(join(repo, "pnpm-workspace.yaml"), "utf-8"),
   readFile(join(repo, "packages/better-supabase/package.json"), "utf-8"),
   readFile(
@@ -12,6 +12,10 @@ const [workspace, manifest, page] = await Promise.all([
       repo,
       "apps/docs/content/docs/(docs)/(get-started)/getting-started/peers.mdx",
     ),
+    "utf-8",
+  ),
+  readFile(
+    join(repo, "apps/docs/content/docs/(reference)/supabase-packages.mdx"),
     "utf-8",
   ),
 ]);
@@ -94,5 +98,21 @@ describe("the peers page", () => {
       expect(dependencies[name]).toBe("catalog:deps");
       expect(installed.get(name)).toBe(deps.get(name));
     }
+  });
+
+  it("gives the Supabase packages page the same peer ranges", () => {
+    const ranges = [
+      ...packagesPage.matchAll(
+        /^\| \[`(@supabase\/[^`]+)`\][^|]*\|[^|]*\| Optional peer \(`([^`]+)`\)/gmu,
+      ),
+    ].map((match) => [match[1]!, match[2]!] as const);
+
+    expect(ranges.map(([name]) => name)).toEqual([
+      "@supabase/postgrest-typegen",
+      "@supabase/mcp-server-supabase",
+    ]);
+    expect(Object.fromEntries(ranges)).toEqual(
+      Object.fromEntries(ranges.map(([name]) => [name, catalog.get(name)])),
+    );
   });
 });

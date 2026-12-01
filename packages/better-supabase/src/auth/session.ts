@@ -49,7 +49,11 @@ export interface CookieWrite {
   readonly options: CookieOptions;
 }
 
-/** `sb-<first label of the hostname>-auth-token`, the supabase-js default. */
+/**
+ * `sb-<first label of the hostname>-auth-token`, the supabase-js default.
+ * Workaround for TODO(upstream-link: ssr-session-reader): use `@supabase/ssr`'s
+ * cookie name and session reader once it exports them.
+ */
 export function sessionCookieName(url: string): string {
   let name = cookieNames.get(url);
 
@@ -119,6 +123,8 @@ function countDecode(): void {
     });
 }
 
+// Workaround for TODO(upstream-link: ssr-session-reader): decodes the chunked
+// cookie the way `@supabase/ssr` does, without building a client.
 async function getStored(
   cookies: readonly CookieRecord[],
   name: string,

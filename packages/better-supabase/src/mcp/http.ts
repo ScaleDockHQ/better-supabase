@@ -118,7 +118,9 @@ export interface Discovery {
 /**
  * The public URLs of an MCP endpoint. On Supabase Edge Functions they come from
  * the gateway (the request URL is internal there, without `/functions/v1`), and
- * the metadata is advertised at the suffix route.
+ * the metadata is advertised at the suffix route. Workaround for
+ * TODO(upstream-link: server-edge-discovery): use `@supabase/server`'s URLs
+ * once it derives the public resource and metadata URLs behind the gateway.
  */
 export function discovery(
   options: DiscoveryOptions,
