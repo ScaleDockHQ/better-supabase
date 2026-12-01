@@ -104,7 +104,7 @@ describe("quote rows", () => {
     expect(quote.lines[1]).not.toHaveProperty("discountKind");
   });
 
-  it("sends a cleared line discount kind as none", async () => {
+  it("sends a cleared line discount kind as none and a cleared unit as null", async () => {
     const t = transport({ set_quote_lines: () => TOTALS });
 
     await createQuotes({ transport: t })
@@ -116,13 +116,18 @@ describe("quote rows", () => {
             unitAmount: eur(10n),
             discountBps: 0,
             discountKind: "none",
+            unit: null,
           },
         ],
       })
       .orThrow();
 
     expect(t.calls[0]![1]["lines"]).toEqual([
-      expect.objectContaining({ discountBps: 0, discountKind: "none" }),
+      expect.objectContaining({
+        discountBps: 0,
+        discountKind: "none",
+        unit: null,
+      }),
     ]);
   });
 

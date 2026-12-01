@@ -269,16 +269,16 @@ $$;`),
       ).resolves.toBeUndefined();
     });
 
-    it("stores none on the app's discount kind column", async () => {
+    it("stores none on the app's discount kind column and clears the unit", async () => {
       await expect(
         run(`do $$
 declare
   v_id uuid;
 begin
   ${SERVICE}
-  v_id := ${create(`{"description": "Hours", "quantity": 3, "unitAmount": "5000", "discountKind": "percentage", "fields": {"pricing_mode": "hourly"}}`)};
-  perform better_supabase.set_quote_lines(v_id, '[{"description": "Hours", "quantity": 3, "unitAmount": "5000", "discountKind": "none", "fields": {"pricing_mode": "hourly"}}]'::jsonb);
-  if (select string_agg(discount_kind, ',') from public.quote_lines where quote_id = v_id) <> 'none' then
+  v_id := ${create(`{"description": "Hours", "quantity": 3, "unitAmount": "5000", "unit": "hour", "discountKind": "percentage", "fields": {"pricing_mode": "hourly"}}`)};
+  perform better_supabase.set_quote_lines(v_id, '[{"description": "Hours", "quantity": 3, "unitAmount": "5000", "unit": null, "discountKind": "none", "fields": {"pricing_mode": "hourly"}}]'::jsonb);
+  if (select string_agg(discount_kind || ':' || coalesce(unit, '-'), ',') from public.quote_lines where quote_id = v_id) <> 'none:-' then
     raise exception 'cleared %', (select jsonb_agg(l) from public.quote_lines l);
   end if;
 end;
