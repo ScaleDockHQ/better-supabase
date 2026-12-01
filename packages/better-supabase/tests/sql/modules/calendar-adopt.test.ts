@@ -712,7 +712,8 @@ $$;`,
   weekdays text[],
   month_days integer[]
 );`,
-        `create table public.event_rules (
+        `create type public.rule_weekday as enum ('mo', 'tu', 'we', 'th', 'fr', 'sa', 'su');
+create table public.event_rules (
   event_id uuid primary key references public.events (id) on delete cascade,
   frequency public.repeat_freq not null,
   every integer,
@@ -720,7 +721,7 @@ $$;`,
   ends_at timestamptz,
   weekdays text[],
   month_day integer,
-  month_weekday text,
+  month_weekday public.rule_weekday,
   month_ordinal integer
 );`,
       );
@@ -773,7 +774,7 @@ begin
   v_ordinal := (better_supabase.upsert_calendar_event(v_calendar, '{"title": "Board", "startsAt": "2026-03-10T09:00:00Z", "endsAt": "2026-03-10T10:00:00Z", "rrule": "FREQ=MONTHLY;BYDAY=2TU"}') ->> 'id')::uuid;
   v_day := (better_supabase.upsert_calendar_event(v_calendar, '{"title": "Rent", "startsAt": "2026-03-15T09:00:00Z", "endsAt": "2026-03-15T10:00:00Z", "rrule": "FREQ=MONTHLY;BYMONTHDAY=15"}') ->> 'id')::uuid;
   if (select weekdays::text from public.event_rules where event_id = v_weekly) <> '{mo,we}'
-    or (select month_ordinal || month_weekday from public.event_rules where event_id = v_ordinal) <> '2tu'
+    or (select month_ordinal || month_weekday::text from public.event_rules where event_id = v_ordinal) <> '2tu'
     or (select weekdays from public.event_rules where event_id = v_ordinal) is not null
     or (select month_day from public.event_rules where event_id = v_day) <> 15 then
     raise exception 'rules %', (select jsonb_agg(r) from public.event_rules r);

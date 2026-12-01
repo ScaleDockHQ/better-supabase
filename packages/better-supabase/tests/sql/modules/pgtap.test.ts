@@ -25,6 +25,27 @@ describe("pgtap module", () => {
     );
   });
 
+  it("writes the import fixtures with the installed imports block's column names", () => {
+    const sql = renderBlocks(["imports", "pgtap"], {
+      modules: {
+        imports: {
+          columns: {
+            runs: { tenant: "organization_id" },
+            records: { subjectUpdatedAt: "imported_at" },
+          },
+        },
+      },
+    })
+      .filter((file) => file.module === "pgtap")
+      .map((file) => file.contents)
+      .join("\n");
+
+    expect(sql).toContain(
+      `insert into "better_supabase"."import_runs" ("id", "organization_id", "source", "status", "plan", "lease_expires_at", "heartbeat_at")`,
+    );
+    expect(sql).toContain(`set "imported_at" = now() - interval '1 day'`);
+  });
+
   it("keeps authenticate_as itself security invoker, since set role is refused in a definer", () => {
     expect(body()).toMatch(
       /function tests\.authenticate_as\(user_email text\)\s+returns void\s+language plpgsql\s+set search_path/u,
@@ -62,6 +83,25 @@ create schema if not exists auth;
 create table if not exists auth.users (id uuid primary key, email text);
 `;
 
+// The columns of the imports block's tables that the fixtures write.
+const IMPORT_TABLES = `
+create table better_supabase.import_runs (
+  id uuid primary key,
+  tenant_id uuid not null,
+  source text not null,
+  status text not null,
+  plan jsonb not null,
+  lease_expires_at timestamptz,
+  heartbeat_at timestamptz
+);
+create table better_supabase.import_records (
+  id uuid primary key default gen_random_uuid(),
+  entity text not null,
+  subject_imported_updated_at timestamptz
+);
+insert into better_supabase.import_records (entity) values ('invoice'), ('invoice'), ('quote');
+`;
+
 describe("pgtap module in Postgres", BOOT, () => {
   it("loads with only the pgtap block installed", async () => {
     const files = renderBlocks(["pgtap"], {});
@@ -72,6 +112,35 @@ describe("pgtap module in Postgres", BOOT, () => {
       seed: [
         SETUP,
         ...files.map((file) => file.contents.replace(EXTENSION, "")),
+      ],
+    });
+
+    expect(stack.url).not.toBe("");
+  });
+
+  it("runs the import fixtures against the import tables", async () => {
+    const files = renderBlocks(["pgtap"], {});
+
+    await using stack = await liteStack({
+      driver: "pglite",
+      seed: [
+        SETUP,
+        IMPORT_TABLES,
+        ...files.map((file) => file.contents.replace(EXTENSION, "")),
+        `do $$
+declare
+  v_run uuid;
+begin
+  v_run := tests.import_run_fixture('csv', '{}'::jsonb, 'stale');
+  if (select status from better_supabase.import_runs where id = v_run) <> 'running'
+    or (select lease_expires_at from better_supabase.import_runs where id = v_run) > now() then
+    raise exception 'stale run %', (select to_jsonb(r) from better_supabase.import_runs r where id = v_run);
+  end if;
+  if tests.bulk_touch_subjects('invoice', 5) <> 2 then
+    raise exception 'touched other records';
+  end if;
+end;
+$$;`,
       ],
     });
 

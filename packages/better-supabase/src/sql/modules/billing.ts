@@ -687,7 +687,7 @@ begin
           ), '[]'::jsonb)) as subscription
         from ${t} b
         join stripe.subscriptions s on s.customer = b.${c("customer")}
-        where ($1::text is null or s.status = $1)
+        where ($1::text is null or s.status::text = $1)
           and ($3::bigint is null or s.created < $3)
         order by b.${c("tenant")}, s.created desc nulls last
       ) r
@@ -723,7 +723,7 @@ begin
       select b.${c("tenant")}::text as tenant, b.${c("customer")} as customer, x.created, to_jsonb(x.*) as invoice
       from ${t} b
       join stripe.invoices x on x.customer = b.${c("customer")}
-      where ($1::text is null or x.status = $1)
+      where ($1::text is null or x.status::text = $1)
         and ($3::bigint is null or x.created < $3)
       order by x.created desc nulls last
       limit greatest(1, least(coalesce($2, 100), 500))

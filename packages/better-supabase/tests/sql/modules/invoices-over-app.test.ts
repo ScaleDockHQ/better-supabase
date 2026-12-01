@@ -66,6 +66,25 @@ const BLOCKS: AnyBlocksConfig = {
   },
 };
 
+// The same table with a uuid customer column, which turns on party credit and
+// the open item functions.
+const CUSTOMER_APP = APP.replace(
+  "  title text not null,",
+  "  title text not null,\n  customer_id uuid,",
+);
+
+const CUSTOMER_BLOCKS: AnyBlocksConfig = {
+  invoices: {
+    ...BLOCKS["invoices"],
+    columns: {
+      invoices: {
+        ...BLOCKS["invoices"]?.columns?.["invoices"],
+        companyId: "customer_id",
+      },
+    },
+  },
+};
+
 const SERVICE = `perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
   perform set_config('request.jwt.claim.role', 'service_role', true);`;
 
@@ -152,6 +171,46 @@ begin
 end;
 $$;`),
     ).resolves.toBeUndefined();
+  });
+
+  it("allocates an existing receipt into the enum status column", async () => {
+    await expect(
+      run(
+        `do $$
+declare
+  v_id uuid;
+begin
+  ${SERVICE}
+  v_id := (better_supabase.create_invoice('${TENANT}', '{"title": "Website", "currency": "EUR"}'::jsonb,
+    '[{"description": "Design", "quantity": 2, "unitAmount": "5000"}]'::jsonb) ->> 'id')::uuid;
+  perform better_supabase.issue_invoice(v_id, current_date);
+  perform better_supabase.allocate_existing('${TENANT}', v_id, 'bank-1', 4000, 'party-1');
+  if (select state from public.bills where id = v_id) <> 'partially_paid' then
+    raise exception 'part allocation left %', (select state from public.bills where id = v_id);
+  end if;
+  perform better_supabase.allocate_existing('${TENANT}', v_id, 'bank-2', 6000, 'party-1');
+  if (select state from public.bills where id = v_id) <> 'paid' then
+    raise exception 'full allocation left %', (select state from public.bills where id = v_id);
+  end if;
+end;
+$$;`,
+        CUSTOMER_BLOCKS,
+        CUSTOMER_APP,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("imports a customer id into the app's uuid column", () => {
+    const sql = renderBlocks(["invoices", "imports"], {
+      modules: CUSTOMER_BLOCKS,
+      ownTables: OWN_TABLES,
+    })
+      .map((file) => file.contents)
+      .join("\n");
+
+    expect(sql).toContain(
+      `"customer_id" = coalesce(better_supabase.as_column_type(nullif(v_data ->> 'companyId', ''), (null::"public"."bills")."customer_id"), x."customer_id")`,
+    );
   });
 
   it("issues with a due date or none, removes charges and writes off with a reason", async () => {

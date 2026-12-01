@@ -785,10 +785,7 @@ begin
   update ${t("invoices")} x set
     ${i("paidTotal")} = x.${i("paidTotal")} + allocate_existing.amount,
     ${i("paidAt")} = coalesce(x.${i("paidAt")}, allocate_existing.allocated_on::timestamptz),
-    ${i("status")} = case
-      when x.${i("paidTotal")} + allocate_existing.amount >= x.${i("total")} then 'paid'
-      else 'partially_paid'
-    end
+    ${i("status")} = ${ctx.cast("invoices", "status", `case when x.${i("paidTotal")} + allocate_existing.amount >= x.${i("total")} then 'paid' else 'partially_paid' end`)}
   where x.${i("id")} = v_row.${i("id")};
   return jsonb_build_object('id', v_id, 'invoiceId', v_row.${i("id")}, 'reference', v_reference, 'created', true);
 end;

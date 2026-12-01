@@ -3,6 +3,7 @@ import type { ImportTargetContribution } from "../contributions.ts";
 import type { QuoteNames } from "./quotes-functions.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { asColumnType } from "../column-type.ts";
 import { hasLegalEntityColumn } from "../numbering-sql.ts";
 import { fail, serviceGrant } from "../shared.ts";
 
@@ -22,6 +23,15 @@ export function quoteImportFunctions(
   const { fn, t } = n;
   const q = (column: string): string => n.c("quotes", column);
   const has = (logical: string): boolean => ctx.has("quotes", logical);
+
+  const companyId = (): string => {
+    const value = "nullif(v_data ->> 'companyId', '')";
+
+    return ctx.owns("quotes")
+      ? value
+      : asColumnType(t("quotes"), ctx.colName("quotes", "companyId"), value);
+  };
+
   const x = (column: string): string => n.c("taxLines", column);
   const taxTable = ctx.hasTable("taxLines");
 
@@ -128,9 +138,7 @@ export function quoteImportFunctions(
         ]
       : []),
     ...(has("companyId")
-      ? [
-          `${q("companyId")} = coalesce(nullif(v_data ->> 'companyId', ''), y.${q("companyId")})`,
-        ]
+      ? [`${q("companyId")} = coalesce(${companyId()}, y.${q("companyId")})`]
       : []),
   ];
 

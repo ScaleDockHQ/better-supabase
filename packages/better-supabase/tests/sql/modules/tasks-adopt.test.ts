@@ -132,6 +132,16 @@ begin
   if better_supabase.get_task(v_id) ->> 'status' <> 'started' then
     raise exception 'read label %', better_supabase.get_task(v_id);
   end if;
+  if jsonb_array_length(better_supabase.page_tasks('${TENANT}', '{"triage": true}') -> 'items') <> 0
+    or jsonb_array_length(better_supabase.page_tasks('${TENANT}', '{"triage": false}') -> 'items') <> 1 then
+    raise exception 'triage filter %', better_supabase.page_tasks('${TENANT}', '{"triage": false}');
+  end if;
+  begin
+    perform better_supabase.accept_task(v_id);
+    raise exception 'accept_task accepted a work item without a triage state';
+  exception when no_data_found then
+    null;
+  end;
 end;
 $$;`,
         ],

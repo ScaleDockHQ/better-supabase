@@ -576,7 +576,7 @@ begin
           ? `(case when v_reader then (list_timesheets.user_id is null or s.${owner.timesheets} = ${owner.ofUser("list_timesheets.tenant", "list_timesheets.user_id")}) and (list_timesheets.employee_id is null or s.${owner.timesheets} = list_timesheets.employee_id) else s.${owner.timesheets} = ${owner.mine("list_timesheets.tenant")} end)`
           : `(case when v_reader then list_timesheets.user_id is null or s.${t("user")} = list_timesheets.user_id else s.${t("user")} = auth.uid() end)`
       }
-      and (list_timesheets.status is null or ${label("s")} = list_timesheets.status)
+      and (list_timesheets.status is null or (${label("s")})::text = list_timesheets.status)
       and (list_timesheets.before is null or s.${t("week")} < list_timesheets.before)
     order by s.${t("week")} desc, s.${t("createdAt")} desc
     limit ${pageSize("list_timesheets.page_size", 50, 200)}

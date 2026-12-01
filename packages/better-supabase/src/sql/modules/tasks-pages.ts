@@ -121,7 +121,7 @@ export function taskPageSql(
       has("dueAt")
         ? `(v_filters ->> 'dueTo' is null or x.${w("dueAt")} <= (v_filters ->> 'dueTo')::timestamptz)`
         : `(v_filters ->> 'dueTo' is null)`,
-      `(v_filters ->> 'triage' is null or (v_filters ->> 'triage')::boolean = (x.${w("state")} = 'triage'))`,
+      `(v_filters ->> 'triage' is null or (v_filters ->> 'triage')::boolean = (${state(`x.${w("state")}`, ["triage"])}))`,
       has("milestone")
         ? `(v_filters ->> 'milestoneId' is null or x.${w("milestone")} = (v_filters ->> 'milestoneId')::uuid)`
         : `(v_filters ->> 'milestoneId' is null)`,

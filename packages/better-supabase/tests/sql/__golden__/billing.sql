@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@5 managed
--- @bsb-hash sha256:6fa8d5ac36856ef491f0c61616028fffafc6f84845075a646e9413277fe19ae7
+-- @bsb-hash sha256:faec253101db35f42af730c0c04e7df7c3e7b145600511a1f3c09e921ee2e892
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -522,7 +522,7 @@ begin
           ), '[]'::jsonb)) as subscription
         from "better_supabase"."billing_customers" b
         join stripe.subscriptions s on s.customer = b."stripe_customer_id"
-        where ($1::text is null or s.status = $1)
+        where ($1::text is null or s.status::text = $1)
           and ($3::bigint is null or s.created < $3)
         order by b."tenant_id", s.created desc nulls last
       ) r
@@ -558,7 +558,7 @@ begin
       select b."tenant_id"::text as tenant, b."stripe_customer_id" as customer, x.created, to_jsonb(x.*) as invoice
       from "better_supabase"."billing_customers" b
       join stripe.invoices x on x.customer = b."stripe_customer_id"
-      where ($1::text is null or x.status = $1)
+      where ($1::text is null or x.status::text = $1)
         and ($3::bigint is null or x.created < $3)
       order by x.created desc nulls last
       limit greatest(1, least(coalesce($2, 100), 500))
@@ -813,7 +813,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@5 managed
--- @bsb-hash sha256:014c58d901281b788a78df82765788c26fc9579c5cafda2c1524a0777508007b
+-- @bsb-hash sha256:6cae26194a04f1dcae2fb7af6255be2d0057b63ad6c350b8c56f52a29d6efb87
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1354,7 +1354,7 @@ begin
           ), '[]'::jsonb)) as subscription
         from "better_supabase"."billing_customers" b
         join stripe.subscriptions s on s.customer = b."stripe_customer_id"
-        where ($1::text is null or s.status = $1)
+        where ($1::text is null or s.status::text = $1)
           and ($3::bigint is null or s.created < $3)
         order by b."tenant_id", s.created desc nulls last
       ) r
@@ -1390,7 +1390,7 @@ begin
       select b."tenant_id"::text as tenant, b."stripe_customer_id" as customer, x.created, to_jsonb(x.*) as invoice
       from "better_supabase"."billing_customers" b
       join stripe.invoices x on x.customer = b."stripe_customer_id"
-      where ($1::text is null or x.status = $1)
+      where ($1::text is null or x.status::text = $1)
         and ($3::bigint is null or x.created < $3)
       order by x.created desc nulls last
       limit greatest(1, least(coalesce($2, 100), 500))
@@ -1657,7 +1657,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@5 managed
--- @bsb-hash sha256:5fc5f793d2add0386707869a267b860d883108568d081028a4d7fd6358887b35
+-- @bsb-hash sha256:20e15fd35382d36d5052e369fbf2259f908915456d395f21e5bc62c857cb8826
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2183,7 +2183,7 @@ begin
           ), '[]'::jsonb)) as subscription
         from "app_private"."billing_customers" b
         join stripe.subscriptions s on s.customer = b."stripe_customer_id"
-        where ($1::text is null or s.status = $1)
+        where ($1::text is null or s.status::text = $1)
           and ($3::bigint is null or s.created < $3)
         order by b."tenant_id", s.created desc nulls last
       ) r
@@ -2219,7 +2219,7 @@ begin
       select b."tenant_id"::text as tenant, b."stripe_customer_id" as customer, x.created, to_jsonb(x.*) as invoice
       from "app_private"."billing_customers" b
       join stripe.invoices x on x.customer = b."stripe_customer_id"
-      where ($1::text is null or x.status = $1)
+      where ($1::text is null or x.status::text = $1)
         and ($3::bigint is null or x.created < $3)
       order by x.created desc nulls last
       limit greatest(1, least(coalesce($2, 100), 500))
@@ -2474,7 +2474,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@5 managed
--- @bsb-hash sha256:dc32ee299dde0dd968beb04397a36e532f48cee17070b24de2279e279c407d1e
+-- @bsb-hash sha256:09f39ef35506d64552a2c1015fb4fb46c9e937883b2f42b416c1318f9f605337
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2995,7 +2995,7 @@ begin
           ), '[]'::jsonb)) as subscription
         from "better_supabase"."billing_customers" b
         join stripe.subscriptions s on s.customer = b."stripe_customer_id"
-        where ($1::text is null or s.status = $1)
+        where ($1::text is null or s.status::text = $1)
           and ($3::bigint is null or s.created < $3)
         order by b."tenant_id", s.created desc nulls last
       ) r
@@ -3031,7 +3031,7 @@ begin
       select b."tenant_id"::text as tenant, b."stripe_customer_id" as customer, x.created, to_jsonb(x.*) as invoice
       from "better_supabase"."billing_customers" b
       join stripe.invoices x on x.customer = b."stripe_customer_id"
-      where ($1::text is null or x.status = $1)
+      where ($1::text is null or x.status::text = $1)
         and ($3::bigint is null or x.created < $3)
       order by x.created desc nulls last
       limit greatest(1, least(coalesce($2, 100), 500))
@@ -3580,7 +3580,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@5 managed
--- @bsb-hash sha256:202acc3dab585952c411fdf3a55a924ceaa4ae46042172952cbe7f2ab2c56c94
+-- @bsb-hash sha256:7cf0751c52123f4872b14ce3810c1f8054c73f2a6060ba30853f23bd8eea9067
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4098,7 +4098,7 @@ begin
           ), '[]'::jsonb)) as subscription
         from "better_supabase"."billing_customers" b
         join stripe.subscriptions s on s.customer = b."stripe_customer_id"
-        where ($1::text is null or s.status = $1)
+        where ($1::text is null or s.status::text = $1)
           and ($3::bigint is null or s.created < $3)
         order by b."tenant_id", s.created desc nulls last
       ) r
@@ -4134,7 +4134,7 @@ begin
       select b."tenant_id"::text as tenant, b."stripe_customer_id" as customer, x.created, to_jsonb(x.*) as invoice
       from "better_supabase"."billing_customers" b
       join stripe.invoices x on x.customer = b."stripe_customer_id"
-      where ($1::text is null or x.status = $1)
+      where ($1::text is null or x.status::text = $1)
         and ($3::bigint is null or x.created < $3)
       order by x.created desc nulls last
       limit greatest(1, least(coalesce($2, 100), 500))
@@ -4385,7 +4385,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@5 managed
--- @bsb-hash sha256:70e3256b514fd329871aa4a4f618061546ae0cfbb0c60df2e4c1d14b29751ac6
+-- @bsb-hash sha256:5f08450d1267dc1182590329548082aa08671265d8ae00f1478ba6dba942a823
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4906,7 +4906,7 @@ begin
           ), '[]'::jsonb)) as subscription
         from "better_supabase"."billing_customers" b
         join stripe.subscriptions s on s.customer = b."stripe_customer_id"
-        where ($1::text is null or s.status = $1)
+        where ($1::text is null or s.status::text = $1)
           and ($3::bigint is null or s.created < $3)
         order by b."org_id", s.created desc nulls last
       ) r
@@ -4942,7 +4942,7 @@ begin
       select b."org_id"::text as tenant, b."stripe_customer_id" as customer, x.created, to_jsonb(x.*) as invoice
       from "better_supabase"."billing_customers" b
       join stripe.invoices x on x.customer = b."stripe_customer_id"
-      where ($1::text is null or x.status = $1)
+      where ($1::text is null or x.status::text = $1)
         and ($3::bigint is null or x.created < $3)
       order by x.created desc nulls last
       limit greatest(1, least(coalesce($2, 100), 500))

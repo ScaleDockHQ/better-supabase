@@ -1,6 +1,8 @@
+import type { BlockSqlContext } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
-import { sqlString } from "../../core/template.ts";
+import { sqlIdent, sqlString } from "../../core/template.ts";
+import { IMPORT_NAMES } from "./imports-names.ts";
 
 export const PGTAP: BlockSqlDefinition = {
   name: "pgtap",
@@ -8,11 +10,12 @@ export const PGTAP: BlockSqlDefinition = {
   description:
     "tests.create_user, tests.authenticate_as (by id or email), tests.authenticate_as_issued, tests.act_as, tests.visible_row_count and catalog checks (every_table_has_rls, policies_use, no_anon_policies, every_table_audited, partitions_have_rls) for `supabase test db`. Written to supabase/tests, never to your schema.",
   requires: [],
+  integrates: ["imports"],
   target: "test",
-  build: (
-    _ctx,
-    layout,
-  ) => `-- Runs first (000_) and commits, so later test files can use the helpers.
+  build: (ctx, layout) => {
+    const imports = importNames(ctx);
+
+    return `-- Runs first (000_) and commits, so later test files can use the helpers.
 create extension if not exists pgtap with schema extensions;
 create schema if not exists tests;
 grant usage on schema tests to anon, authenticated, service_role;
@@ -324,20 +327,20 @@ set search_path = ''
 as $$
 declare
   v_id uuid := gen_random_uuid();
-  v_status text := case tests.import_run_fixture.state when 'stale' then 'running' else tests.import_run_fixture.state end;
+  v_status text := case import_run_fixture.state when 'stale' then 'running' else import_run_fixture.state end;
 begin
   if v_status not in ('pending', 'running', 'canceled', 'failed', 'completed') then
     raise exception 'state must be pending, running, stale, canceled, failed or completed' using errcode = '22023';
   end if;
-  insert into better_supabase.import_runs (id, tenant_id, source, status, plan, lease_expires_at, heartbeat_at)
+  insert into ${imports.runs} (${imports.run("id")}, ${imports.run("tenant")}, ${imports.run("source")}, ${imports.run("status")}, ${imports.run("plan")}, ${imports.run("leaseUntil")}, ${imports.run("heartbeatAt")})
   values (
     v_id,
     gen_random_uuid(),
-    source,
-    v_status,
-    entities,
-    case when tests.import_run_fixture.state = 'stale' then now() - interval '1 minute' else now() + interval '30 seconds' end,
-    case when tests.import_run_fixture.state = 'stale' then now() - interval '1 minute' else now() end
+    import_run_fixture.source,
+    ${imports.status("v_status")},
+    import_run_fixture.entities,
+    case when import_run_fixture.state = 'stale' then now() - interval '1 minute' else now() + interval '30 seconds' end,
+    case when import_run_fixture.state = 'stale' then now() - interval '1 minute' else now() end
   );
   return v_id;
 end;
@@ -349,9 +352,9 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  update better_supabase.import_runs
-  set lease_expires_at = now() - age, heartbeat_at = now() - age
-  where id = run;
+  update ${imports.runs} x
+  set ${imports.run("leaseUntil")} = now() - age_import_run.age, ${imports.run("heartbeatAt")} = now() - age_import_run.age
+  where x.${imports.run("id")} = age_import_run.run;
 end;
 $$;
 
@@ -365,14 +368,14 @@ declare
   v_count integer;
 begin
   with touched as (
-    select id from better_supabase.import_records
-    where entity = bulk_touch_subjects.entity
-    limit greatest(n, 0)
+    select x.${imports.record("id")} as id from ${imports.records} x
+    where x.${imports.record("entity")} = bulk_touch_subjects.entity
+    limit greatest(bulk_touch_subjects.n, 0)
   )
-  update better_supabase.import_records r
-  set subject_imported_updated_at = now() - interval '1 day'
+  update ${imports.records} r
+  set ${imports.record("subjectUpdatedAt")} = now() - interval '1 day'
   from touched
-  where r.id = touched.id;
+  where r.${imports.record("id")} = touched.id;
   get diagnostics v_count = row_count;
   return v_count;
 end;
@@ -407,5 +410,43 @@ grant execute on function tests.create_user(text, jsonb, jsonb) to postgres, ser
 
 select extensions.plan(1);
 select extensions.pass('better-supabase test helpers installed');
-select * from extensions.finish();`,
+select * from extensions.finish();`;
+  },
 };
+
+/**
+ * The import tables and columns the fixtures write: the installed imports
+ * block's own names, or its defaults when the app has no imports block.
+ */
+function importNames(ctx: BlockSqlContext): {
+  readonly runs: string;
+  readonly records: string;
+  readonly run: (column: string) => string;
+  readonly record: (column: string) => string;
+  readonly status: (value: string) => string;
+} {
+  if (ctx.installed("imports")) {
+    const imports = ctx.of("imports");
+
+    return {
+      runs: imports.table("runs"),
+      records: imports.table("records"),
+      run: (column) => imports.col("runs", column),
+      record: (column) => imports.col("records", column),
+      status: (value) => imports.cast("runs", "status", value),
+    };
+  }
+
+  const tables = IMPORT_NAMES.tables;
+
+  const column = (table: "runs" | "records", logical: string): string =>
+    sqlIdent(tables[table]?.columns[logical] ?? logical);
+
+  return {
+    runs: `better_supabase.${sqlIdent(tables["runs"]?.name ?? "import_runs")}`,
+    records: `better_supabase.${sqlIdent(tables["records"]?.name ?? "import_records")}`,
+    run: (logical) => column("runs", logical),
+    record: (logical) => column("records", logical),
+    status: (value) => value,
+  };
+}
