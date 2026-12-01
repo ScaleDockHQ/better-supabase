@@ -309,10 +309,10 @@ describe("BS608 reads the tree", () => {
 });
 
 function durable(
-  context: Pick<DoctorContext, "sources" | "nextConfig">,
+  context: Pick<DoctorContext, "sources" | "nextConfig" | "peers">,
 ): readonly { message: string; location?: { line: number } }[] {
   const rule = NEXT_CACHE_RULES.find((entry) => entry.code === "BS646");
-  // SAFETY: BS646 reads only `sources` and `nextConfig`.
+  // SAFETY: BS646 reads only `sources`, `nextConfig` and `peers`.
   const findings = rule?.check(context as unknown as DoctorContext);
 
   if (!Array.isArray(findings)) {
@@ -379,5 +379,29 @@ describe("BS646", () => {
     expect(
       durable({ sources: [privateOnly], nextConfig: DURABLE_CONFIG }),
     ).toHaveLength(0);
+  });
+
+  it("is quiet on Next.js 16.5, where the library's env reads drop durability", () => {
+    const next = (installed: string) => [
+      { name: "next", range: ">=16.4.6 <17", installed },
+    ];
+
+    for (const installed of ["16.5.0-rc.1", "16.5.0", "17.0.0"]) {
+      expect(
+        durable({
+          sources: [REMOTE],
+          nextConfig: DURABLE_CONFIG,
+          peers: next(installed),
+        }),
+      ).toHaveLength(0);
+    }
+
+    expect(
+      durable({
+        sources: [REMOTE],
+        nextConfig: DURABLE_CONFIG,
+        peers: next("16.4.6"),
+      }),
+    ).toHaveLength(1);
   });
 });

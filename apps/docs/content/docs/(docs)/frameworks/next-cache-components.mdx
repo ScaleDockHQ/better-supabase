@@ -378,7 +378,10 @@ that function's arguments. It:
   Action it also re-renders the caller's page, so no `refresh()` is needed.
   It reaches the server caches and the caller's router only: another
   user's browser keeps its private entries until they go stale or that
-  user's token changes;
+  user's token changes. Open tabs, the caller's other tabs included, see a
+  change only after a `router.refresh()`, so pair private caches with a
+  Realtime subscription (for example [Realtime tables](/docs/blocks/realtime-tables))
+  that refreshes the router when a row the page shows changes;
 - with `tables`, tags the entry with each table's tag
   (`bsb:<table>@<tenant>` and `bsb:<table>@*` under an active tenant, else
   `bsb:<table>`), so the `updateTag` after a mutation of those tables drops it
@@ -474,8 +477,8 @@ holds only variables the code names literally: better-supabase reads its own
 by a computed name, so they never join the key, and neither do the
 per-deployment `VERCEL_*` variables unless your code names them.
 
-Use the flag when your remote reads are expensive and your deploys rarely
-change the database: a deploy then starts warm. Keep it off, and use
+Use the flag on 16.4 when your remote reads are expensive and your deploys
+rarely change the database: a deploy then starts warm. Keep it off, and use
 `bsb.durableCached()` with a `version` you bump, when a migration can change what a
 read returns without changing the generated files (a new policy, a changed
 function body), or when previews and production share one cache handler but
@@ -483,6 +486,28 @@ use different Supabase projects. With the flag on and a shared reader,
 `better-supabase doctor` reports [BS646](/docs/cli/doctor#bs646).
 `tests/next-durable-cache` builds the example with the flag and checks each
 row of this table.
+
+#### Next.js 16.5
+
+Next.js 16.5 turns `durableUseCacheEntries` on by default for Turbopack
+production builds ([vercel/next.js#101922](https://github.com/vercel/next.js/pull/101922)).
+It also drops durability from any `"use cache"` function whose module graph
+reads `process.env` by a computed name or passes `process.env` to a function
+([vercel/next.js#102094](https://github.com/vercel/next.js/pull/102094)),
+because Next.js can then no longer list the variables the entry depends on.
+Such an entry is keyed on the deployment again, as without the flag.
+
+better-supabase loads its env that way, and so does `@supabase/server`
+([supabase/server#229](https://github.com/supabase/server/issues/229)). On
+16.5, `bsb.public()` and remote-scope entries therefore end with each deploy,
+whether the flag is on or not: `tests/next-durable-cache` on 16.5.0-rc.1 finds
+no durability for the probe route, and 1 of the example's 15,456 server
+reference workers keeps it. The table above describes 16.4 with the flag on.
+On 16.5 the old-entries risk BS646 warns about does not arise, so doctor skips
+the rule there, and `bsb.durableCached()` is the way to keep a read across
+deploys. Once the env reads are static, the Supabase variables join the key,
+and an entry filled against one Supabase project is not read by a deployment
+on another.
 
 ### Remote scope
 

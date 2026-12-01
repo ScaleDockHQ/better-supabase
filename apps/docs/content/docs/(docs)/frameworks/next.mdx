@@ -987,7 +987,7 @@ takes the same option as its third argument, and `tagFor(table, undefined,
 
 ### Tags and private caches
 
-Tags reach the cache scope that stores the entry. A `"use cache"` or `"use cache: remote"` entry lives on the server, so `updateTag` and `revalidateTag` invalidate it for every caller. A `"use cache: private"` entry never persists on the server across requests: the browser's client router keeps it for the `stale` time of its `cacheLife`. A mutation in a server action clears the whole client cache, because Next.js clears it when an action calls `updateTag`, `revalidateTag`, `revalidatePath` or `refresh`. A mutation in a route handler or a webhook does not reach a browser that already holds the entry, so give private entries a finite `stale` time that you can accept as the delay.
+Tags reach the cache scope that stores the entry. A `"use cache"` or `"use cache: remote"` entry lives on the server, so `updateTag` and `revalidateTag` invalidate it for every caller. A `"use cache: private"` entry never persists on the server across requests: the browser's client router keeps it for the `stale` time of its `cacheLife`. A mutation in a server action clears the whole client cache, because Next.js clears it when an action calls `updateTag`, `revalidateTag`, `revalidatePath` or `refresh`. A mutation in a route handler or a webhook does not reach a browser that already holds the entry, and neither does one in another tab or by another user, so give private entries a finite `stale` time that you can accept as the delay. For open tabs that must follow other people's writes, subscribe to the table over Realtime and call `router.refresh()` on a change; the refresh re-reads the private entries on the server.
 
 ### Payload RPC tables
 
