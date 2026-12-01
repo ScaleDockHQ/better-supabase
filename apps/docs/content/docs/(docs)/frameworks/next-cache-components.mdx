@@ -394,6 +394,15 @@ that function's arguments. It:
   cache key: `getCustomers(organizationId)` calls
   `bsb.cached({ tenant: organizationId })`.
 
+Reads in a Server Components render, through `bsb.cached()`, `bsb.context()`
+or any other `db`, stop when React ends that render: `createNext` passes
+React's `cacheSignal()` (React 19.2) to each read, combined with the call's
+own `signal`. A prerender that Next.js aborts at the end of its budget then
+cancels its open requests instead of leaving them running. Writes never get
+the render's signal, and a Server Action, a route handler or `after()` has no
+render, so their reads are untouched. Reads that the batch loader merges stop
+only once every render that asked for them has ended.
+
 ### With your own cacheLife
 
 When a scope calls `cacheLife` more than once, Next.js combines the calls

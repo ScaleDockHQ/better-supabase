@@ -19,6 +19,7 @@ import { decodeRows, needsDecoding } from "../ir/codec.ts";
 import { cloneValue } from "./clone.ts";
 import { DbException, dbError } from "./errors.ts";
 import { errorEvent } from "./events.ts";
+import { withRenderSignal } from "./render-signal.ts";
 import { err, ok, toDbError } from "./result.ts";
 import { keysOf } from "./row-keys.ts";
 import { NO_TUNING, deadline, invalidTuning } from "./timeout.ts";
@@ -401,7 +402,13 @@ export class OperationRunner {
     retry: RequestTuning["retry"],
     fetch?: RequestTuning["fetch"],
   ): Promise<Result<ExecuteResult>> {
-    const limit = deadline(signal, timeout);
+    // A read also stops when React ends the render it runs in (cacheSignal).
+    // The batch loader aborts a shared read only once every reader has, so
+    // this keeps reads of other renders deduplicated.
+    const limit = deadline(
+      op.kind === "select" ? withRenderSignal(signal) : signal,
+      timeout,
+    );
 
     const context: ExecuteContext = {
       errorMappers: this.runtime.errorMappers,
