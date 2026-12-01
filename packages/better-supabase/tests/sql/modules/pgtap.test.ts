@@ -44,6 +44,9 @@ describe("pgtap module", () => {
       `insert into "better_supabase"."import_runs" ("id", "organization_id", "source", "status", "plan", "lease_expires_at", "heartbeat_at")`,
     );
     expect(sql).toContain(`set "imported_at" = now() - interval '1 day'`);
+    expect(sql).toContain(
+      `set "lease_expires_at" = now() - age_import_run.age, "heartbeat_at" = now() - age_import_run.age`,
+    );
   });
 
   it("keeps authenticate_as itself security invoker, since set role is refused in a definer", () => {
