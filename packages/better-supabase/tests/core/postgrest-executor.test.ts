@@ -95,6 +95,23 @@ describe("postgrestExecutor rpc", () => {
     expect(calls[0]?.options).toEqual({ get: true });
   });
 
+  it("sends GET Date arguments as ISO 8601, inside objects too", async () => {
+    const { client, calls } = fakeClient({ data: "ok" });
+    const at = new Date("2026-10-21T07:10:00.123Z");
+
+    await postgrestExecutor(client).rpc?.(
+      "since",
+      { at, range: { from: at }, days: [at] },
+      { schema: "public", get: true, errorMappers: [] },
+    );
+
+    expect(calls[0]?.args).toEqual({
+      at: "2026-10-21T07:10:00.123Z",
+      range: '{"from":"2026-10-21T07:10:00.123Z"}',
+      days: ["2026-10-21T07:10:00.123Z"],
+    });
+  });
+
   it("selects the listed columns, cast where asked", async () => {
     const { client, calls } = fakeClient({ data: [] });
     const executor = postgrestExecutor(client);

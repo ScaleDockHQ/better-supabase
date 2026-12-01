@@ -432,7 +432,8 @@ const DEFAULT_URL_LENGTH_LIMIT = 6000;
 
 /**
  * `urlLengthLimit` on a bare `PostgrestClient`, or on supabase-js's `rest`
- * client.
+ * client. Workaround for TODO(upstream-link: postgrest-url-length-limit): read
+ * the public getter once postgrest-js and supabase-js expose one.
  */
 function clientUrlLengthLimit(client: PostgrestClientLike): number | undefined {
   // SAFETY: both fields are read only after a typeof check.
@@ -718,8 +719,12 @@ export function postgrestExecutor(
 /**
  * GET arguments travel in the query string, where supabase-js would print an
  * object as `[object Object]`; json and jsonb parameters take it as JSON.
- * `args` are already in wire form, so Temporal values arrive as plain text and
- * are not quoted a second time.
+ * `args` are already in wire form (`encodeArguments`), so Temporal values and
+ * `Date`s arrive as ISO text and are not quoted a second time, where
+ * postgrest-js would send a `Date` as `Date.toString()`.
+ *
+ * Workaround for supabase/supabase-js#2895 and #2823: drop the object case once
+ * postgrest-js serializes GET arguments itself.
  */
 function queryArgs(
   args: Readonly<Record<string, unknown>>,
