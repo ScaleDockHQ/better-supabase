@@ -17,7 +17,7 @@ import {
 } from "../../../src/cli/doctor/advisors.ts";
 import { fakeFetch } from "../fixtures/fake-fetch.ts";
 
-const COMMIT = "e74a9e36cb12258cb67d1464bc1cb196e9cd8446";
+const COMMIT = "cc529aa9d3eeffd2e64576c7591e60b22abd205c";
 const URL = `https://raw.githubusercontent.com/supabase/splinter/${COMMIT}/splinter.sql`;
 const SQL = "select 'lint' as name;";
 
@@ -109,7 +109,7 @@ describe("splinterAdvisors", () => {
       fetch: download.fetch,
     });
 
-    expect(advisors.describe).toBe("local (splinter e74a9e3)");
+    expect(advisors.describe).toBe("local (splinter cc529aa)");
     await expect(advisors.lints("security")).rejects.toThrow(
       `splinter.sql from ${URL} does not match the pinned hash; refusing to run it.`,
     );

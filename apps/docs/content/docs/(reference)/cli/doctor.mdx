@@ -213,10 +213,11 @@ Where the findings come from depends on what doctor reads:
   database, a failed run or an output shape it doesn't know falls back to
   splinter.
 - **Any other database, or the fallback** (`$DATABASE_URL`, `$SUPABASE_DB_URL` or `--db-url-stdin`): [splinter](https://github.com/supabase/splinter),
-  the SQL behind the advisors. Doctor downloads `splinter.sql` at a pinned
-  commit, checks its SHA-256, caches it in
+  the SQL behind the advisors. Doctor downloads `splinter.sql` at the commit
+  of a splinter release (2026.11.0), checks its SHA-256, caches it in
   `node_modules/.cache/better-supabase` and runs it in a read-only transaction
-  that is rolled back. splinter has no license, so it isn't bundled.
+  that is rolled back. It is downloaded rather than bundled, so the lints
+  match the release doctor names.
 - **Saved snapshots:** there is no database to lint, so doctor reports an info
   finding saying the advisors were skipped.
 
