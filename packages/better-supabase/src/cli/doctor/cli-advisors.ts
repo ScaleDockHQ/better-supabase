@@ -7,7 +7,10 @@ const ADVISORS_CLI_VERSION = "2.81.3";
 /** The release that deprecated `--db-url` for `--remote=<url>`. */
 const REMOTE_FLAG_CLI_VERSION = "3.0.0";
 
-export type RunSupabase = (args: readonly string[]) => Promise<ExecResult>;
+export type RunSupabase = (
+  args: readonly string[],
+  options?: { readonly env?: Readonly<Record<string, string>> },
+) => Promise<ExecResult>;
 
 const parts = (version: string): number[] =>
   version.split(".").map((part) => Math.trunc(Number(part)) || 0);
@@ -74,7 +77,8 @@ function parseBody(text: string): unknown {
 
 /**
  * The lints of `supabase db advisors -o json`: a list, or an object with
- * `lints`.
+ * `lints`. Workaround for supabase/cli#7899: read one shape once the CLI
+ * documents a stable JSON output for `db advisors`.
  */
 export function parseAdvisorOutput(text: string): readonly Lint[] {
   // SAFETY: JSON.parse returns any, and each entry is checked below.
@@ -99,8 +103,29 @@ export function parseAdvisorOutput(text: string): readonly Lint[] {
 
 export interface CliAdvisorOptions {
   readonly run: RunSupabase;
-  /** A loopback database URL; the CLI reads it from argv. */
+  /**
+   * A loopback database URL. The CLI gets it without the password, which goes
+   * in `PGPASSWORD`, so the password never shows in the process list.
+   */
   readonly dbUrl: string;
+}
+
+/** `url` without its password, and the password for `PGPASSWORD`. */
+export function withoutPassword(url: string): {
+  readonly url: string;
+  readonly password?: string;
+} {
+  const parsed = new URL(url);
+
+  if (parsed.password === "") {
+    return { url };
+  }
+
+  const password = decodeURIComponent(parsed.password);
+
+  parsed.password = "";
+
+  return { url: parsed.href, password };
 }
 
 /**
@@ -126,22 +151,27 @@ export async function cliAdvisors(
     return undefined;
   }
 
+  const { url, password } = withoutPassword(options.dbUrl);
+
   return {
     describe: `database (supabase db advisors ${version})`,
     async lints(category) {
-      const output = await options.run([
-        "db",
-        "advisors",
-        ...(versionAtLeast(version, REMOTE_FLAG_CLI_VERSION)
-          ? [`--remote=${options.dbUrl}`]
-          : ["--db-url", options.dbUrl]),
-        "--type",
-        category,
-        "--level",
-        "info",
-        "-o",
-        "json",
-      ]);
+      const output = await options.run(
+        [
+          "db",
+          "advisors",
+          ...(versionAtLeast(version, REMOTE_FLAG_CLI_VERSION)
+            ? [`--remote=${url}`]
+            : ["--db-url", url]),
+          "--type",
+          category,
+          "--level",
+          "info",
+          "-o",
+          "json",
+        ],
+        password === undefined ? {} : { env: { PGPASSWORD: password } },
+      );
 
       if (output.code !== 0) {
         throw new Error(

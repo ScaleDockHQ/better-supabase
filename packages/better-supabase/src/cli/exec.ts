@@ -1,6 +1,7 @@
 import { channel } from "node:diagnostics_channel";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { env as processEnv } from "node:process";
 import { x } from "tinyexec";
 
 import type { ExecEvent } from "./core/trace.ts";
@@ -21,6 +22,11 @@ export interface ExecResult {
 export interface ExecOptions {
   /** Stops the process when aborted, so Ctrl-C ends a running `supabase` call. */
   readonly signal?: AbortSignal | undefined;
+  /**
+   * Variables set on top of the run's environment for this process only, such
+   * as `PGPASSWORD`, which stays off the command line.
+   */
+  readonly env?: Readonly<Record<string, string>> | undefined;
 }
 
 const NOT_FOUND = 127;
@@ -34,7 +40,13 @@ async function exec(
   env: CliEnv,
   options: ExecOptions,
 ): Promise<ExecResult> {
-  const childEnv = env[PROCESS_ENV];
+  const extra = options.env;
+
+  const childEnv =
+    extra === undefined
+      ? env[PROCESS_ENV]
+      : { ...(env[PROCESS_ENV] ?? processEnv), ...extra };
+
   const start = performance.now();
 
   const publish = (result: ExecResult): ExecResult => {

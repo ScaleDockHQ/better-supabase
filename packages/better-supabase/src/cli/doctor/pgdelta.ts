@@ -226,6 +226,9 @@ export const PGDELTA_RULES: readonly Rule[] = [
     check: ownCopies,
   },
   {
+    // Workaround for supabase/pg-toolbelt#689 (see also #595): pg-topo sorts a
+    // bulk grant after the per-object revokes. Retire BS317 once a pg-topo
+    // release with the fix is pinned.
     code: "BS317",
     severity: "warning",
     title: "Bulk grant in a pg-delta schema file",

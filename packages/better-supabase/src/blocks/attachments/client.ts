@@ -141,7 +141,11 @@ const uploadFailed = (status?: number): DbError =>
     { hint: "ATTACHMENT_UPLOAD_FAILED" },
   );
 
-/** The default `send`: a PUT to the signed URL with upload progress. */
+/**
+ * The default `send`: a PUT to the signed URL with upload progress. Workaround
+ * for supabase/supabase-js#2944 and supabase/supabase-js#2899: send through
+ * storage-js once its uploads report progress (or resume over TUS).
+ */
 export const xhrSend: AttachmentSend = (ticket, body, progress, signal) =>
   new Promise((resolve) => {
     // SAFETY: React DOM and React Native define XMLHttpRequest with this shape.

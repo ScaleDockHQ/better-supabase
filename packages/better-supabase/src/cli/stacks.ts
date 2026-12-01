@@ -195,7 +195,8 @@ export async function reportStacks(
 /**
  * The stacks `stack prune` acts on. A stack whose worktree or branch is gone is
  * destroyed; with `stopIdle`, a running stack of another checkout or branch is
- * only stopped, so its data stays.
+ * only stopped, so its data stays. supabase/cli#7897 asks the CLI to prune
+ * these itself.
  */
 export function prunePlan(
   stacks: readonly StackReport[],

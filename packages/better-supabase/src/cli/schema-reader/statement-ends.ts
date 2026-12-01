@@ -56,7 +56,9 @@ function ends(words: readonly string[], nested: boolean): Set<number> {
  *
  * @param words - The code tokens in order: keywords in lower case and
  *   punctuation as written, `""` for anything else (see `scanWord`).
- * @returns The token indexes of the ending semicolons.
+ * @returns The token indexes of the ending semicolons. Workaround for
+ *   supabase-community/pg-parser#39: use pg-parser's statement split once it
+ *   exposes libpg_query's `split`.
  */
 export function statementEnds(words: readonly string[]): ReadonlySet<number> {
   return ends(words, true);

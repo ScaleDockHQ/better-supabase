@@ -339,7 +339,9 @@ catalogs:
     nuqs: ">=2.10.3 <3"
     nuxt: ">=4.7.0 <5"
     # The version @supabase/postgrest-typegen 0.8.1 peers on exactly; the CLI
-    # tests run on the newer oxfmt in the default catalog.
+    # tests run on the newer oxfmt in the default catalog. supabase/sdk#386
+    # widens that peer on main; raise the floor once a typegen release ships it
+    # (supabase/supabase#54365).
     oxfmt: ">=0.66.0 <1"
     pg: ">=8.23.1 <9"
     react: "^19.3.1"
@@ -502,7 +504,8 @@ packageExtensions:
 peerDependencyRules:
   allowedVersions:
     # postgrest-typegen pins its optional oxfmt peer exactly; it formats the
-    # generated types with whichever oxfmt the CLI installs.
+    # generated types with whichever oxfmt the CLI installs. Drop this once a
+    # typegen release ships supabase/sdk#386 (supabase/supabase#54365).
     "@supabase/postgrest-typegen>oxfmt": "0.80.0"
     # workflow 5.5 depends on @workflow/nest, which brings NestJS 12;
     # @supabase/server lists NestJS 10 or 11 as an optional peer it never

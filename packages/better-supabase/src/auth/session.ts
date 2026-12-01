@@ -28,7 +28,8 @@ export interface StoredSession {
 /**
  * `cookies.encode` in `@supabase/ssr`: `user-and-tokens` stores the user object
  * in the cookie, `tokens-only` stores the access and refresh tokens alone. The
- * server and the browser client must use the same value.
+ * server and the browser client must use the same value. supabase/ssr#327 asks
+ * for a compact encoding and a stable `tokens-only`.
  */
 export type SessionEncoding = "user-and-tokens" | "tokens-only";
 
@@ -49,7 +50,11 @@ export interface CookieWrite {
   readonly options: CookieOptions;
 }
 
-/** `sb-<first label of the hostname>-auth-token`, the supabase-js default. */
+/**
+ * `sb-<first label of the hostname>-auth-token`, the supabase-js default.
+ * Workaround for supabase/ssr#324: use `@supabase/ssr`'s cookie name and
+ * session reader once it exports them.
+ */
 export function sessionCookieName(url: string): string {
   let name = cookieNames.get(url);
 
@@ -119,6 +124,8 @@ function countDecode(): void {
     });
 }
 
+// Workaround for supabase/ssr#324: decodes the chunked
+// cookie the way `@supabase/ssr` does, without building a client.
 async function getStored(
   cookies: readonly CookieRecord[],
   name: string,

@@ -501,7 +501,8 @@ export function createSsoAdmin(options: SsoAdminOptions): SsoAdmin {
       }
 
       // auth-js has no admin API for SSO providers, so this calls Auth's
-      // `/admin/sso/providers` endpoints with the secret key.
+      // `/admin/sso/providers` endpoints with the secret key. Workaround for
+      // supabase/supabase-js#2893: call `auth.admin` once it has them.
       const fetcher = admin.fetch ?? fetch;
       let response: Response;
 

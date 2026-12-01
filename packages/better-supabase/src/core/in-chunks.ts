@@ -128,6 +128,9 @@ export interface ChunkedRead {
  * count or single row qualify, since chunks can't share those; their rows are
  * disjoint, and an order is re-applied in memory on columns that sort the same
  * in JavaScript.
+ *
+ * Postgrest-js doesn't split long reads, so this stays after
+ * supabase/supabase-js#2947, which only makes the URL length limit readable.
  */
 export function chunkRead(
   op: SelectOp,

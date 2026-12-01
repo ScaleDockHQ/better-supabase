@@ -6,7 +6,9 @@ description: Which Supabase packages better-supabase builds on, how each one is 
 better-supabase adds types and glue on top of Supabase's own packages; it
 replaces none of them. This page lists every Supabase package it touches, how
 it gets into your app and where it is documented. [Peers](/docs/getting-started/peers)
-lists the version range of every peer.
+lists the version range of every peer, and
+[Upstream issues](/docs/upstream-issues) lists the Supabase issues
+better-supabase works around, with what to remove when each one ships.
 
 ## Runtime packages
 
@@ -40,16 +42,16 @@ an internal Supabase package, and better-supabase doesn't use it.
 `better-supabase gen` and the other commands load these only when they need
 them. Apps that only run the runtime entries never install them.
 
-| Package                                                                                    | What the CLI uses it for                                                                                            | How it is installed                                  | Docs                       |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | -------------------------- |
-| [`@supabase/postgrest-typegen`](https://www.npmjs.com/package/@supabase/postgrest-typegen) | Reads the database catalog and writes `database.types.ts`, the same file `supabase gen types` writes                | Optional peer (`>=0.4.0 <0.5`, tested against 0.4.0) | [gen](/docs/cli/gen)       |
-| [`@supabase/config`](https://www.npmjs.com/package/@supabase/config)                       | Interpolates `env()` in `supabase/config.toml` the way the Supabase CLI does; without it, smol-toml parses the file | Optional peer                                        | [Config](/docs/cli/config) |
+| Package                                                                                    | What the CLI uses it for                                                                                            | How it is installed       | Docs                       |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ------------------------- | -------------------------- |
+| [`@supabase/postgrest-typegen`](https://www.npmjs.com/package/@supabase/postgrest-typegen) | Reads the database catalog and writes `database.types.ts`, the same file `supabase gen types` writes                | Optional peer (`>=0.8.1`) | [gen](/docs/cli/gen)       |
+| [`@supabase/config`](https://www.npmjs.com/package/@supabase/config)                       | Interpolates `env()` in `supabase/config.toml` the way the Supabase CLI does; without it, smol-toml parses the file | Optional peer             | [Config](/docs/cli/config) |
 
 ## Supabase's MCP server
 
-| Package                                                                                        | What better-supabase uses it for                                                                           | How it is installed              | Docs                                                                                                      |
-| ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| [`@supabase/mcp-server-supabase`](https://www.npmjs.com/package/@supabase/mcp-server-supabase) | The tool schemas `supabaseMcp()` types an agent's tools with, and the server `supabaseMcpHandler()` serves | Optional peer (`>=0.13.0 <0.15`) | [MCP connectors](/docs/ai-sdk/mcp#supabases-mcp-server), [MCP](/docs/frameworks/mcp#supabases-mcp-server) |
+| Package                                                                                        | What better-supabase uses it for                                                                           | How it is installed        | Docs                                                                                                      |
+| ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------- |
+| [`@supabase/mcp-server-supabase`](https://www.npmjs.com/package/@supabase/mcp-server-supabase) | The tool schemas `supabaseMcp()` types an agent's tools with, and the server `supabaseMcpHandler()` serves | Optional peer (`>=0.21.0`) | [MCP connectors](/docs/ai-sdk/mcp#supabases-mcp-server), [MCP](/docs/frameworks/mcp#supabases-mcp-server) |
 
 ## The Supabase CLI
 

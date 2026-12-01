@@ -58,7 +58,9 @@ export interface CookieRefreshOptions {
   readonly refreshToken: string;
   /**
    * Sends `Sb-Forwarded-For` with the secret key as `apikey`, so Auth's per-IP
-   * rate limit counts the user, not the server.
+   * rate limit counts the user, not the server. Workaround for
+   * supabase/ssr#317: use its option once `@supabase/ssr` sends the header
+   * itself.
    */
   readonly forwardedFor?: { readonly ip: string; readonly secretKey: string };
   readonly fetch?: typeof fetch;
@@ -190,6 +192,8 @@ function unreachable(
 ): Settled {
   // auth-js retries 5xx and thrown fetches with backoff for up to 30 seconds;
   // a 400 returns at once. Its session removal is discarded on an outage.
+  // Workaround for supabase/supabase-js#2891: remove once auth-js bounds its
+  // refresh retries for server requests.
   return {
     status: 400,
     statusText: "Auth unreachable",
@@ -209,6 +213,9 @@ function unreachable(
  * same token from that response for 10 seconds. Single-use refresh tokens then
  * never race between parallel requests (prefetches, islands, a burst of
  * navigations). Every other request passes through.
+ *
+ * Workaround for supabase/supabase-js#2940 and supabase/ssr#315: remove once
+ * `@supabase/ssr` or auth-js shares one refresh per token across clients.
  */
 function coalescingFetch(
   options: CookieRefreshOptions,
@@ -460,7 +467,8 @@ export async function refreshCookieSession(
 /**
  * The writes that clear the session cookie and its chunks at the current scope
  * and at every scope in `scopes` (an old `domain` or `path`), with the cache
- * headers `@supabase/ssr` sends with them.
+ * headers `@supabase/ssr` sends with them. The old scopes cover
+ * supabase/ssr#308, where a host-only cookie outlives a `domain` change.
  */
 export async function clearCookieSession(options: {
   readonly cookieName: string;
@@ -496,7 +504,8 @@ export async function clearCookieSession(options: {
 /**
  * The headers `@supabase/ssr` sends with session writes. Its scope-clearing
  * helper sends none, and a response that clears a session must not be cached
- * either.
+ * either. Workaround for supabase/ssr#316: use the headers
+ * `clearAuthCookiesAtScopes` passes once it sends them.
  */
 export const NO_STORE: Readonly<Record<string, string>> = Object.freeze({
   "cache-control": "private, no-cache, no-store, must-revalidate, max-age=0",

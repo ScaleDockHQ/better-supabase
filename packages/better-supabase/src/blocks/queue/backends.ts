@@ -1143,6 +1143,8 @@ export function pgmqPublicBackend(client: QueueRpcClient): QueueProvider {
 
       return "dead";
     },
+    // Workaround for Supabase discussion #54363: call pgmq_public.set_vt for
+    // `extend` and backoff once Supabase exposes it.
     extend: () => Promise.resolve(false),
     schedule: () => sqlOnly("schedule"),
     unschedule: () => sqlOnly("unschedule"),

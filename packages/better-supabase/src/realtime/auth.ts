@@ -17,7 +17,10 @@ export async function refreshRealtimeAuth(
   await client.realtime.setAuth();
 }
 
-/** Whether realtime-js says the token came from `setAuth(token)`. */
+/**
+ * Whether realtime-js says the token came from `setAuth(token)`. Workaround for
+ * supabase/supabase-js#2897: call the public `isManualToken()` once it ships.
+ */
 function manualToken(realtime: object): boolean {
   if (!("_isManualToken" in realtime)) {
     return false;

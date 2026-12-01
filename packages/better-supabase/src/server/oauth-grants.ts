@@ -8,6 +8,9 @@ import { isRecord } from "../core/guards.ts";
  * `client` with `auth.oauth.listGrants` and `revokeGrant` sent with the
  * request's access token. A context client holds the caller's bearer but no
  * Auth session, so supabase-js answers both with `AuthSessionMissingError`.
+ *
+ * Workaround for supabase/supabase-js#2941: remove once auth-js sends these
+ * calls with the client's access token.
  */
 export function withBearerGrants(
   client: SupabaseClient,

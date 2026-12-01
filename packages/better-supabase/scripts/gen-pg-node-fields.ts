@@ -12,6 +12,9 @@
  *
  * `node scripts/gen-pg-node-fields.ts` writes the file; `--check` only
  * compares.
+ *
+ * Workaround for supabase-community/pg-parser#40: remove this script and the
+ * generated file once pg-parser exports a node field schema and a walker.
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";

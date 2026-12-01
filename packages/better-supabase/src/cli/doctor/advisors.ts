@@ -12,13 +12,16 @@ import { tomlGet } from "../supabase-config.ts";
 
 /**
  * Splinter (https://github.com/supabase/splinter), the linter behind the
- * dashboard's Security and Performance Advisors. It has no license, so it is
- * downloaded at this commit and checked against the hash instead of bundled.
+ * dashboard's Security and Performance Advisors, at the commit of its 2026.11.0
+ * release tag. It is downloaded at that commit and checked against the hash
+ * instead of bundled (invariant 13), so the lints track Supabase's releases and
+ * a moved tag can't change what runs. Splinter has shipped a PostgreSQL license
+ * since 2026.11.0.
  */
-const SPLINTER_COMMIT = "e74a9e36cb12258cb67d1464bc1cb196e9cd8446";
+const SPLINTER_COMMIT = "cc529aa9d3eeffd2e64576c7591e60b22abd205c";
 
 const SPLINTER_SHA256 =
-  "d8d558baad3e03832e521c527907fa50a9a172fabd899dd0f5c2504a5a0e9349";
+  "e652eb2be316eaf44ad523e8b0e6e76bb4952942be86692811064d0b72402b46";
 
 const SPLINTER_URL: string = `https://raw.githubusercontent.com/supabase/splinter/${SPLINTER_COMMIT}/splinter.sql`;
 

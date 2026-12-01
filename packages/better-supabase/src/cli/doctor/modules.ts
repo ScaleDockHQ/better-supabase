@@ -305,6 +305,8 @@ async function missingAdoptedColumns(
   });
 }
 
+// Workaround for supabase/cli#7903: a scoped declarative sync drops event
+// triggers; remove this finding once the CLI keeps them.
 const EVENT_TRIGGER_FIX =
   "Event triggers belong to no schema, so a schema diff limited to some schemas (`supabase db schema declarative sync -s ...`) leaves them out of the migration. Run `better-supabase upgrade`, then `better-supabase add --adopt`: the module's data migration creates it.";
 

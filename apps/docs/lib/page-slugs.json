@@ -623,6 +623,7 @@
   "standards/webhooks",
   "supabase-packages",
   "testing",
+  "upstream-issues",
   "vercel",
   "vercel-sandbox",
   "vercel/cache",

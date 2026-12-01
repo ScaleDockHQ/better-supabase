@@ -31,6 +31,8 @@ export function parseStackStatus(stdout: string): StackStatus | undefined {
  * The local stack's URLs and keys from `supabase status`. The stack engine
  * (`[experimental] stack`) rejects `-o json` and prints the same keys with
  * `--env`. `stack` asks for a named stack (`supabase status --stack <name>`).
+ * Workaround for supabase/cli#7899: drop the `--env` fallback once the stack
+ * engine prints `-o json`.
  */
 export async function getStackStatus(
   root: string,
