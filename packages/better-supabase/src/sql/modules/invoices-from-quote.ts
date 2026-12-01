@@ -4,6 +4,7 @@ import type { InvoiceNames } from "./invoices-names.ts";
 import { sqlString } from "../../core/template.ts";
 import { tryColumnType } from "../column-type.ts";
 import {
+  carriedLineValues,
   countedLine,
   declared,
   lineAmount,
@@ -134,10 +135,22 @@ export function invoiceFromQuote(
     return `case when x.${ident} is null or ${tryColumnType(t("lines"), name, text)} is not null then jsonb_build_object(${sqlString(name)}, ${value}) else '{}'::jsonb end`;
   };
 
+  const carried = carriedLineValues(quotes, "lines", "x", {
+    has: (column) => declared(ctx, "lines", column),
+    table: t("lines"),
+    extras: n.lineExtras,
+    values: n.quoteLineValues,
+  });
+
+  const copiedFields = [
+    ...lineFields.map((extra) => copiedField(extra.name, extra.ident)),
+    ...carried.fields,
+  ];
+
   const lineFieldsSql =
-    lineFields.length === 0
-      ? ""
-      : `, 'fields', ${lineFields.map((extra) => copiedField(extra.name, extra.ident)).join(" || ")}`;
+    copiedFields.length === 0 ? "" : `, 'fields', ${copiedFields.join(" || ")}`;
+
+  const lineKeysSql = carried.keys.map((key) => ` || ${key}`).join("");
 
   const depositFields =
     Object.keys(n.depositLine.fields).length === 0
@@ -257,7 +270,7 @@ export function invoiceFromQuote(
         'discountBps', ${lineColumn(quotes, "lines", "x", "discountBps")}, 'taxRateBps', ${lineColumn(quotes, "lines", "x", "taxRateBps")}, 'taxCode', ${lineColumn(quotes, "lines", "x", "taxCode")},
         ${SALES_KEYS.map((key) => `${sqlString(key)}, ${lineColumn(quotes, "lines", "x", key)}`).join(", ")},
         'product', ${product}${lineFieldsSql}
-      ) order by x.${ql("position")}), '[]'::jsonb) into v_lines
+      )${lineKeysSql} order by x.${ql("position")}), '[]'::jsonb) into v_lines
     from ${quotes.table("lines")} x where x.${ql("parent")} = v_quote.${q("id")} and ${countedLine(quotes, "lines", "x")};${discount}${
       deposits
         ? `

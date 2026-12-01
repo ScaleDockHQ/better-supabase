@@ -2,7 +2,15 @@ import type { BlockSqlContext } from "../context.ts";
 import type { OrdersNames } from "./orders-shared.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { countedLine, lineColumn } from "../line-items-sql.ts";
+import { tryColumnType } from "../column-type.ts";
+import {
+  carriedLineValues,
+  countedLine,
+  declared,
+  lineColumn,
+  lineDiscount,
+  lineExtraColumns,
+} from "../line-items-sql.ts";
 import { fail, insertExtraColumns, userGrant } from "../shared.ts";
 import { variantTracked } from "./catalog-tracking.ts";
 import {
@@ -423,6 +431,38 @@ function quoteFunction(ctx: BlockSqlContext, names: OrdersNames): string {
     ? `cp.${p("kind")}`
     : "'physical'::text";
 
+  const orderLines = ctx.table("orderLines");
+  const orderExtras = lineExtrasOf(ctx);
+  const orderExtraNames = new Set(orderExtras.map((extra) => extra.name));
+
+  const shared = lineExtraColumns(quotes)
+    .filter((extra) => orderExtraNames.has(extra.name))
+    .map(
+      (extra) =>
+        `case when x.${extra.ident} is null or ${tryColumnType(orderLines, extra.name, `x.${extra.ident}::text`)} is not null then jsonb_build_object(${sqlString(extra.name)}, x.${extra.ident}) else '{}'::jsonb end`,
+    );
+
+  const carried = carriedLineValues(quotes, "lines", "x", {
+    has: (column) => declared(ctx, "orderLines", column),
+    table: orderLines,
+    extras: orderExtras,
+  });
+
+  const fields = [...shared, ...carried.fields];
+
+  const lineFields =
+    fields.length === 0 ? "" : `, 'fields', ${fields.join(" || ")}`;
+
+  const lineKeys = carried.keys.map((key) => ` || ${key}`).join("");
+
+  const discount = lineDiscount(
+    quotes,
+    "lines",
+    "x",
+    `round(x.${ql("quantity")} * x.${ql("unitAmount")})`,
+    line("discountBps"),
+  );
+
   const variantType = sqlString(catalog.naming.rename("product_variant"));
   const isVariant = `${line("productType")}::text = ${variantType} and ${line("productId")} ~* '^[0-9a-f-]{36}$'`;
 
@@ -462,11 +502,11 @@ begin
       'tax', (case when ${inclusive} then (s.subtotal - s.discount) - round((s.subtotal - s.discount) * 10000.0 / (10000 + s.rate))
         else round((s.subtotal - s.discount) * s.rate / 10000.0) end)::bigint::text,
       'total', (s.subtotal - s.discount)::text,
-      'requiresShipping', coalesce(${kind} = 'physical', false)) order by x.${ql("position")}), '[]'::jsonb)
+      'requiresShipping', coalesce(${kind} = 'physical', false)${lineFields})${lineKeys} order by x.${ql("position")}), '[]'::jsonb)
   into v_lines
   from ${quotes.table("lines")} x
   cross join lateral (select round(x.${ql("quantity")} * x.${ql("unitAmount")})::bigint as subtotal,
-    round(round(x.${ql("quantity")} * x.${ql("unitAmount")}) * ${line("discountBps")} / 10000.0)::bigint as discount,
+    ${discount}::bigint as discount,
     ${line("taxRateBps")} as rate) s
   left join ${catalog.table("variants")} cv on ${isVariant} and cv.${v("id")} = ${line("productId")}::uuid and cv.${v("tenant")} = v_quote.${q("tenant")}
   left join ${catalog.table("products")} cp on cp.${p("id")} = cv.${v("product")}

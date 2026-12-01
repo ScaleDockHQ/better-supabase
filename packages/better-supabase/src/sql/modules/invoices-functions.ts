@@ -1243,12 +1243,13 @@ begin
   )})
   returning * into v_row;
   if credit_invoice.lines is null then
-    insert into ${t("lines")} (${lineCopyColumns(ctx, "lines").map(l).join(", ")})
-    select ${lineCopyColumns(ctx, "lines")
-      .map((column) =>
+    insert into ${t("lines")} (${[...lineCopyColumns(ctx, "lines").map(l), ...n.lineExtras.map((extra) => extra.ident)].join(", ")})
+    select ${[
+      ...lineCopyColumns(ctx, "lines").map((column) =>
         column === "parent" ? `v_row.${i("id")}` : `x.${l(column)}`,
-      )
-      .join(", ")}
+      ),
+      ...n.lineExtras.map((extra) => `x.${extra.ident}`),
+    ].join(", ")}
     from ${t("lines")} x where x.${l("parent")} = v_original.${i("id")};
   else
     perform ${fn("set_invoice_lines")}(v_row.${i("id")}, credit_invoice.lines);
