@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import type { PgliteConnection } from "../../../src/lite/runtime.ts";
+
+import { getLite, migrateLite } from "../../../src/lite/runtime.ts";
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 
@@ -56,53 +58,72 @@ const withAppColumns = (contents: string): string =>
     return `${text.slice(0, end)}\n${statement}${text.slice(end)}`;
   }, contents);
 
-const SERVICE = `perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
-  perform set_config('request.jwt.claim.role', 'service_role', true);
-  perform set_config('request.jwt.claim.sub', '', true);`;
+const SERVICE = `do $$
+begin
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', false);
+  perform set_config('request.jwt.claim.role', 'service_role', false);
+  perform set_config('request.jwt.claim.sub', '', false);
+end;
+$$;`;
 
-const BOOT = { timeout: 60_000 };
+describe("orders from quotes", { timeout: 60_000 }, () => {
+  let connection: PgliteConnection | undefined;
 
-async function run(check: string): Promise<void> {
-  const files = renderBlocks(["quotes", "orders"], {
-    appColumns: {
-      "better_supabase.quote_lines": [{ name: "task_ref", type: "text" }],
-      "better_supabase.order_lines": [
-        { name: "task_ref", type: "text" },
-        { name: "discount_kind", type: "text not null default 'none'" },
-      ],
-    },
-  });
+  beforeAll(async () => {
+    const lite = await getLite();
 
-  await using stack = await liteStack({
-    driver: "pglite",
-    migrations: [
+    if (!lite) {
+      throw new Error("@supabase/lite is a devDependency of these tests");
+    }
+
+    connection = await lite.createPgliteConnection();
+    await new lite.App({
+      connection,
+      auth: {
+        enabled: true,
+        jwt_secret: "x".repeat(32),
+        publishable_key: "sb_publishable_test",
+        secret_key: "sb_secret_test",
+      },
+    }).init();
+
+    const files = renderBlocks(["quotes", "orders"], {
+      appColumns: {
+        "better_supabase.quote_lines": [{ name: "task_ref", type: "text" }],
+        "better_supabase.order_lines": [
+          { name: "task_ref", type: "text" },
+          { name: "discount_kind", type: "text not null default 'none'" },
+        ],
+      },
+    });
+
+    await migrateLite(connection, [
       ROLES,
       PGCRYPTO,
       ...files
         .filter((file) => file.kind === "schema")
         .map((file) => withAppColumns(file.contents)),
-    ],
-    seed: [
-      ...files
-        .filter((file) => file.kind === "data")
-        .map((file) => file.contents),
-      check,
-    ],
+    ]);
+
+    for (const file of files.filter((each) => each.kind === "data")) {
+      await connection.driver.exec(file.contents);
+    }
+
+    await connection.driver.exec(SERVICE);
+  }, 120_000);
+
+  afterAll(async () => {
+    await connection?.close();
   });
 
-  expect(stack.url).not.toBe("");
-}
-
-describe("orders from quotes", BOOT, () => {
   it("keeps each line's fixed discount, unit, discount kind and app fields", async () => {
     await expect(
-      run(`do $$
+      connection?.driver.exec(`do $$
 declare
   v_quote uuid;
   v_order jsonb;
   v_id uuid;
 begin
-  ${SERVICE}
   v_quote := (better_supabase.create_quote('${TENANT}', '{"title": "Work", "currency": "EUR"}'::jsonb,
     '[{"description": "Work", "quantity": 2, "unitAmount": "50000", "taxRateBps": 2100, "discountKind": "percentage", "discountBps": 1000, "unit": "hour", "fields": {"task_ref": "T-1"}},
       {"description": "Parts", "quantity": 1, "unitAmount": "80000", "taxRateBps": 2100, "discountKind": "fixed", "discountAmount": "10000", "unit": "pcs"},
@@ -120,6 +141,6 @@ begin
   end if;
 end;
 $$;`),
-    ).resolves.toBeUndefined();
+    ).resolves.toBeDefined();
   });
 });
