@@ -133,7 +133,11 @@ export function openLive(
 
     return cliAdvisors({
       dbUrl: url,
-      run: (args) => supabaseCli(args, config.root, env, signalOf(source)),
+      run: (args, options) =>
+        supabaseCli(args, config.root, env, {
+          ...signalOf(source),
+          ...options,
+        }),
     });
   }, splinterSource);
 
