@@ -404,3 +404,28 @@ $$;`,
     ).resolves.toBeUndefined();
   });
 });
+
+describe("line discount kinds on the block's own lines table", BOOT, () => {
+  it("saves a percentage, a fixed and a cleared discount kind", async () => {
+    await expect(
+      run(`do $$
+declare
+  v_id uuid;
+  v_kinds text;
+begin
+  ${SERVICE}
+  v_id := (better_supabase.create_quote('${TENANT}', '{"title": "Website", "currency": "EUR"}'::jsonb,
+    '[{"description": "Design", "unitAmount": "5000", "discountBps": 1000, "discountKind": "percentage"},
+      {"description": "Build", "unitAmount": "9000", "discountKind": "fixed"}]'::jsonb) ->> 'id')::uuid;
+  perform better_supabase.set_quote_lines(v_id, '[{"description": "Design", "unitAmount": "5000", "discountBps": 1000, "discountKind": "percentage"},
+    {"description": "Build", "unitAmount": "9000", "discountKind": "none"}]'::jsonb);
+  select string_agg(coalesce(l.discount_kind, '-') || ':' || l.discount_bps, ',' order by l.position) into v_kinds
+  from better_supabase.quote_lines l where l.parent_id = v_id;
+  if v_kinds is distinct from 'percentage:1000,-:0' then
+    raise exception 'kinds %', v_kinds;
+  end if;
+end;
+$$;`),
+    ).resolves.toBeUndefined();
+  });
+});
