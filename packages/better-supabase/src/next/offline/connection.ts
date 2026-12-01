@@ -1,3 +1,5 @@
+import { pageDocument } from "../../core/page-document.ts";
+
 /** The parts of a supabase-js client the connection bridge pauses. */
 export interface OfflineConnectionClient {
   readonly auth: {
@@ -29,9 +31,7 @@ export interface ConnectionBridgeOptions {
   readonly onOnline?: () => void;
 }
 
-const visible = (): boolean =>
-  !("document" in globalThis) ||
-  globalThis.document.visibilityState !== "hidden";
+const visible = (): boolean => pageDocument()?.visibilityState !== "hidden";
 
 /**
  * Keeps a browser supabase-js client quiet while the app is offline: no token
@@ -72,12 +72,14 @@ export function createConnectionBridge(
   };
 
   const follow = (): void => {
-    if (following || typeof document === "undefined") {
+    const page = pageDocument();
+
+    if (following || page === undefined) {
       return;
     }
 
     following = true;
-    document.addEventListener("visibilitychange", onVisibility);
+    page.addEventListener("visibilitychange", onVisibility);
   };
 
   return {
@@ -101,7 +103,7 @@ export function createConnectionBridge(
     },
     dispose: () => {
       if (following) {
-        document.removeEventListener("visibilitychange", onVisibility);
+        pageDocument()?.removeEventListener("visibilitychange", onVisibility);
         following = false;
       }
 

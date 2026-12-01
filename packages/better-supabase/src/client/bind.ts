@@ -16,6 +16,7 @@ import { claimedTenant } from "../bindings/keys.ts";
 import { hasAuthModule } from "../core/auth-module.ts";
 import { decodeJwtPayload } from "../core/base64.ts";
 import { provideLeanConnectionRuntime } from "../core/define-runtime.ts";
+import { pageDocument } from "../core/page-document.ts";
 import { postgrestExecutor } from "../core/postgrest-executor.ts";
 import { currentTenant } from "../core/tenant-source.ts";
 import { createQueries } from "../query/queries.ts";
@@ -295,8 +296,11 @@ export function bindClient<
     ? supabase.auth.onAuthStateChange(onChange)
     : undefined;
 
+  const page =
+    followsAuth && (options.watchStorage ?? true) ? pageDocument() : undefined;
+
   const reread = (): void => {
-    if (document.visibilityState === "hidden") {
+    if (page?.visibilityState === "hidden") {
       return;
     }
 
@@ -308,14 +312,7 @@ export function bindClient<
     );
   };
 
-  const watchesStorage =
-    followsAuth &&
-    (options.watchStorage ?? true) &&
-    typeof document !== "undefined";
-
-  if (watchesStorage) {
-    document.addEventListener("visibilitychange", reread);
-  }
+  page?.addEventListener("visibilitychange", reread);
 
   // A local engine keeps one executor: its database outlives every `db`.
   const local = options.engine?.connect?.(
@@ -367,9 +364,7 @@ export function bindClient<
     dispose: () => {
       subscription?.data.subscription.unsubscribe();
 
-      if (watchesStorage) {
-        document.removeEventListener("visibilitychange", reread);
-      }
+      page?.removeEventListener("visibilitychange", reread);
 
       listeners.clear();
     },

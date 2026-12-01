@@ -1,11 +1,13 @@
 import type { QueryClient } from "@tanstack/query-core";
 import type { AuthSnapshot } from "better-supabase/client";
 import type { ClientLike } from "better-supabase/react";
+import type { RealtimeClient } from "better-supabase/realtime";
 import type * as ReactModule from "react";
 
 import { createSupabase, defineSchema } from "better-supabase";
 import { webStorage } from "better-supabase/client";
 import { BetterSupabaseProvider } from "better-supabase/react";
+import { topicPort } from "better-supabase/realtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -384,7 +386,14 @@ function fakeBrowser(initial: AuthSnapshot, run?: ClientLike["db"]) {
     },
     db: run ?? { name: "db" },
     queries: { name: "queries" },
-    ports: { storage: webStorage() },
+    // The tests check that an unmount leaves the channel, so it leaves at once.
+    // SAFETY: the fake implements the channel calls the hooks make.
+    ports: {
+      storage: webStorage(),
+      topic: topicPort(realtime.client as unknown as RealtimeClient, {
+        lingerMs: 0,
+      }),
+    },
   } as unknown as ClientLike;
 
   const setAuth = (next: AuthSnapshot) => {

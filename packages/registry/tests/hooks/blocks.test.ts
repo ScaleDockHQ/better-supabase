@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/query-core";
 import type { AuthSnapshot } from "better-supabase/client";
 import type { ClientLike } from "better-supabase/react";
+import type { RealtimeClient } from "better-supabase/realtime";
 import type * as ReactModule from "react";
 
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
@@ -9,6 +10,7 @@ import { defineChecklist } from "better-supabase/blocks/onboarding";
 import { defineSettings } from "better-supabase/blocks/settings";
 import { undoToken } from "better-supabase/blocks/undo";
 import { BetterSupabaseProvider, tenantOf } from "better-supabase/react";
+import { topicPort } from "better-supabase/realtime";
 import * as v from "valibot";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -406,6 +408,13 @@ function fakeBrowser(initial: AuthSnapshot, run?: ClientLike["db"]) {
     tenant: () => tenantOf(snapshot),
     db: run ?? { name: "db" },
     queries: { name: "queries" },
+    // The tests check that an unmount leaves the channel, so it leaves at once.
+    // SAFETY: the fake implements the channel calls the hooks make.
+    ports: {
+      topic: topicPort(realtime.client as unknown as RealtimeClient, {
+        lingerMs: 0,
+      }),
+    },
   } as unknown as ClientLike;
 
   const setAuth = (next: AuthSnapshot) => {
