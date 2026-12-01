@@ -1,5 +1,11 @@
 # better-supabase
 
+## 0.94.3
+
+### Patch Changes
+
+- [#1215](https://github.com/ScaleDockHQ/better-supabase/pull/1215) [`574a79a`](https://github.com/ScaleDockHQ/better-supabase/commit/574a79a9bfef4fdfea14791c1ca149cbf1ad2cdc) Thanks [@mick340](https://github.com/mick340)! - An invoice made from a quote now keeps each line's discount kind, unit and section in the invoice line columns of the same name your app adds, so a line keeps its percentage or fixed discount. A full credit note keeps every line column your app adds, and an order made from a quote keeps each line's fixed discount, unit and the line columns both tables share.
+
 ## 0.94.2
 
 ### Patch Changes
