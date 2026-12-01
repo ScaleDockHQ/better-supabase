@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.94.3 (2026-12-01)
+
+- An invoice made from a quote now keeps each line's discount kind, unit and section in the invoice line columns of the same name your app adds, so a line keeps its percentage or fixed discount. A full credit note keeps every line column your app adds, and an order made from a quote keeps each line's fixed discount, unit and the line columns both tables share.
+
 ## 0.94.2 (2026-12-01)
 
 - Generated SQL now passes `supabase db lint` when an app maps block columns onto its own enum or uuid columns: the billing lists, timesheet list, task triage functions, invoice allocation, invoice and quote imports and calendar rule writes cast to the column type, and the pgTAP import fixtures use the imports block's column names.
