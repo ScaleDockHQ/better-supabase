@@ -779,6 +779,9 @@ again. Give the action a name with `idempotent`, store the keys with the
 submit in the `$idempotencyKey` field:
 
 ```ts title="src/lib/supabase/server.ts"
+import "server-only";
+import { createIdempotency } from "better-supabase/blocks/queue";
+
 export const bsb = createNext(betterSupabase, {
   actions: { idempotency: createIdempotency({ sql: postgres.admin }) },
 });
