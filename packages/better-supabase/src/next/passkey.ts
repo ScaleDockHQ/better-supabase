@@ -61,7 +61,7 @@ export function passkeyApi(
   return "passkey" in auth ? auth.passkey : undefined;
 }
 
-export const PASSKEY_UNSUPPORTED: DbError = dbError(
+const PASSKEY_UNSUPPORTED: DbError = dbError(
   "unsupported",
   "Passkey sign-in needs a @supabase/supabase-js release with auth.passkey",
   { code: "passkey_unsupported" },
