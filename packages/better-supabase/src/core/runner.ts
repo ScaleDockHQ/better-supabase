@@ -19,6 +19,7 @@ import { decodeRows, needsDecoding } from "../ir/codec.ts";
 import { cloneValue } from "./clone.ts";
 import { DbException, dbError } from "./errors.ts";
 import { errorEvent } from "./events.ts";
+import { withRenderSignal } from "./render-signal.ts";
 import { err, ok, toDbError } from "./result.ts";
 import { keysOf } from "./row-keys.ts";
 import { NO_TUNING, deadline, invalidTuning } from "./timeout.ts";
@@ -75,6 +76,7 @@ const KNOWN_KEYS = new Set([
   "_max",
   "timeout",
   "retry",
+  "fetch",
   "maxAffected",
   "defaultToNull",
 ]);
@@ -189,8 +191,8 @@ export class OperationRunner {
       return this.fail(op.table, dbError("invalid_request", tuning.invalid));
     }
 
-    const { timeout, retry } = { ...runtime.tuning, ...tuning };
-    const invalid = invalidTuning({ timeout, retry });
+    const { timeout, retry, fetch } = { ...runtime.tuning, ...tuning };
+    const invalid = invalidTuning({ timeout, retry, fetch });
 
     if (invalid) {
       return this.fail(op.table, dbError("invalid_request", invalid));
@@ -244,7 +246,14 @@ export class OperationRunner {
 
     const timed = runtime.events.has("query");
     const started = timed ? performance.now() : 0;
-    const executed = await this.#execute(current, signal, timeout, retry);
+
+    const executed = await this.#execute(
+      current,
+      signal,
+      timeout,
+      retry,
+      fetch,
+    );
 
     const selection =
       current.kind === "select" ? current.selection : current.returning;
@@ -391,13 +400,21 @@ export class OperationRunner {
     signal: AbortSignal | undefined,
     timeout: number | undefined,
     retry: RequestTuning["retry"],
+    fetch?: RequestTuning["fetch"],
   ): Promise<Result<ExecuteResult>> {
-    const limit = deadline(signal, timeout);
+    // A read also stops when React ends the render it runs in (cacheSignal).
+    // The batch loader aborts a shared read only once every reader has, so
+    // this keeps reads of other renders deduplicated.
+    const limit = deadline(
+      op.kind === "select" ? withRenderSignal(signal) : signal,
+      timeout,
+    );
 
     const context: ExecuteContext = {
       errorMappers: this.runtime.errorMappers,
       ...(limit.signal ? { signal: limit.signal } : {}),
       ...(retry === undefined ? {} : { retry }),
+      ...(fetch === undefined ? {} : { fetch }),
     };
 
     let executed: Result<ExecuteResult>;

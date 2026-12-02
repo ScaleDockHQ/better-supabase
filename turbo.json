@@ -133,6 +133,15 @@
         "packages/better-supabase/src/**"
       ]
     },
+    "test:compiled": {
+      "description": "Runs the library's hook tests on code compiled with the React Compiler",
+      "dependsOn": ["^build"],
+      "env": ["BSB_REACT_COMPILER"]
+    },
+    "typecheck:declarations": {
+      "description": "Typechecks the published declarations with skipLibCheck off on TypeScript 7.0 and 7.1",
+      "dependsOn": ["^build"]
+    },
     "typecheck:matrix": {
       "description": "Typechecks the TypeScript and framework version matrix",
       "dependsOn": ["^build"],

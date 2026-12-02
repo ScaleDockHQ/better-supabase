@@ -70,6 +70,28 @@ On the [Postgres executor](/docs/auth/postgres), `timeout` only stops a call
 that has not started its statement yet, so use `statement_timeout` for long
 queries, and `retry` does nothing.
 
+### A fetch per call
+
+Reads and writes also take `fetch`, which sends that call's PostgREST
+requests through it instead of the client's `fetch`. Use it for one request
+that needs its own cache options, trace header or test double, without
+building a second client:
+
+```ts
+const rows = await db.customers.list({
+  where: { status: "lead" },
+  fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }),
+});
+```
+
+It needs supabase-js or postgrest-js 2.119 or later, which take per-query
+options on `from()`; the client's timeout and retries still apply. `$rpc` and
+`db.$search` read through the client's `fetch`, because `rpc()` takes no
+per-request options yet
+([supabase/supabase-js#2967](https://github.com/supabase/supabase-js/issues/2967)).
+The Postgres executor ignores `fetch`, and query specs (`bsb.query`) leave it
+out because they are cache keys.
+
 ## Escape hatches
 
 - `db.$client` is the client you passed in.

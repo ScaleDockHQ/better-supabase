@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, mergeConfig } from "vitest/config";
 import { BaseSequencer } from "vitest/node";
 
+import { compileReactHooks } from "./tests/setup/react-compiler.ts";
 import { assignShard, getDurations } from "./tests/unit-shard.ts";
 
 const durations = getDurations(
@@ -94,6 +95,18 @@ export default mergeConfig(
       projects: [
         {
           extends: true,
+          // Apps with the React Compiler on compile the hooks too, so
+          // `test:compiled` runs the hook tests on the compiled code (PermDock
+          // does the same). It stays off under coverage: the compiler's cache
+          // checks map onto the source lines as branches.
+          plugins: env.BSB_REACT_COMPILER === "1" ? [compileReactHooks()] : [],
+          resolve: {
+            alias: {
+              "react/compiler-runtime": fileURLToPath(
+                new URL("tests/setup/compiler-runtime.ts", import.meta.url),
+              ),
+            },
+          },
           test: {
             name: "unit",
             include: ["tests/**/*.test.ts"],

@@ -1069,3 +1069,122 @@ describe("postAuthPath", () => {
     );
   });
 });
+
+describe("passkey sign-in", () => {
+  beforeEach(() => {
+    mocks.jar.clear();
+    mocks.requestCookies = "";
+    mocks.scope.clear();
+    mocks.cacheOff = false;
+  });
+
+  const CREDENTIAL = {
+    id: "cred-1",
+    rawId: "cred-1",
+    type: "public-key",
+    response: {
+      clientDataJSON: "e30",
+      authenticatorData: "AA",
+      signature: "AA",
+      userHandle: "dQ",
+    },
+    clientExtensionResults: {},
+  };
+
+  it("returns the challenge, then verifies the assertion and commits the session", async () => {
+    const token = await signer.sign({ sub: USER });
+
+    const { bsb, fetch } = setup((url) =>
+      url.endsWith("/passkeys/authentication/options")
+        ? Response.json({
+            challenge_id: "ch-1",
+            options: { challenge: "Y2g", rpId: "app.test" },
+            expires_at: 1_900_000_000,
+          })
+        : tokens(token),
+    );
+
+    const flows = createAuthFlows(bsb);
+    const started = await flows.startPasskeySignIn({ captchaToken: "cap" });
+
+    expect(started).toEqual({
+      ok: true,
+      data: {
+        challengeId: "ch-1",
+        options: { challenge: "Y2g", rpId: "app.test" },
+        expiresAt: 1_900_000_000,
+      },
+      error: null,
+    });
+    expect(callsOf(fetch)[0]).toMatchObject({
+      url: `${PROJECT_URL}/auth/v1/passkeys/authentication/options`,
+      body: { gotrue_meta_security: { captcha_token: "cap" } },
+    });
+
+    const signed = await flows.finishPasskeySignIn(
+      { challengeId: "ch-1", credential: CREDENTIAL, next: "/inbox" },
+      { fallback: "/" },
+    );
+
+    expect(signed).toMatchObject({
+      ok: true,
+      data: { redirectTo: "/inbox", mfa: false },
+    });
+    expect(callsOf(fetch)[1]).toMatchObject({
+      url: `${PROJECT_URL}/auth/v1/passkeys/authentication/verify`,
+      body: { challenge_id: "ch-1", credential: CREDENTIAL },
+    });
+    expect(await sessionToken()).toBe(token);
+  });
+
+  it("starts without a CAPTCHA token and reports a failed start", async () => {
+    const { bsb, fetch } = setup(() =>
+      Response.json(
+        { error_code: "over_request_rate_limit", msg: "slow" },
+        { status: 429 },
+      ),
+    );
+
+    const started = await createAuthFlows(bsb).startPasskeySignIn();
+
+    expect(started).toMatchObject({
+      ok: false,
+      error: { kind: "rate_limited" },
+    });
+    expect(bodyOf(fetch, 0)).toEqual({ gotrue_meta_security: {} });
+  });
+
+  it("reports a verify that returns no session", async () => {
+    const { bsb } = setup(() => Response.json({ user: { id: USER } }));
+
+    const signed = await createAuthFlows(bsb).finishPasskeySignIn({
+      challengeId: "ch-1",
+      credential: CREDENTIAL,
+    });
+
+    expect(signed).toMatchObject({
+      ok: false,
+      error: { kind: "unauthorized", code: "no_session" },
+    });
+  });
+
+  it("reports a rejected assertion without writing a session", async () => {
+    const { bsb } = setup(() =>
+      Response.json(
+        { error_code: "webauthn_verification_failed", msg: "no" },
+        { status: 400 },
+      ),
+    );
+
+    const signed = await createAuthFlows(bsb).finishPasskeySignIn({
+      challengeId: "ch-1",
+      credential: CREDENTIAL,
+    });
+
+    expect(signed).toMatchObject({
+      ok: false,
+      error: { kind: "unauthorized", code: "webauthn_verification_failed" },
+    });
+    expect(await sessionToken()).toBeUndefined();
+  });
+});

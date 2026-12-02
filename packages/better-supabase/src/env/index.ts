@@ -140,6 +140,8 @@ export function projectRefOf(url: string): string | undefined {
  * with the underscore Vercel adds.
  */
 export function withEnvPrefix(source: EnvSource, prefix: string): EnvSource {
+  // Workaround for supabase/server#230: pass the prefix to resolveEnv once it
+  // takes one.
   const bare = prefix.replace(/_+$/, "");
 
   if (!PREFIX_NAME.test(bare)) {

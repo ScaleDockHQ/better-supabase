@@ -11,6 +11,7 @@ import type { CookieScope, CookieWrite } from "../auth/session.ts";
 import type { ExistingAccount } from "../auth/sign-in.ts";
 import type { SessionSnapshot } from "../auth/snapshot.ts";
 import type { ActionResult } from "../server/kit.ts";
+import type { PasskeyChallenge, PasskeyCredentialJSON } from "./passkey.ts";
 import type {
   ExchangeCodeParams,
   EmailRedirect,
@@ -37,7 +38,9 @@ import {
 } from "../auth/sign-in.ts";
 import { authOfSnapshot, snapshotOf } from "../auth/snapshot.ts";
 import { clearCookieSession } from "../auth/ssr-client.ts";
+import { clientInfoOption } from "../core/client-info.ts";
 import { dbError } from "../core/errors.ts";
+import { passkeyFailure, withPasskey } from "./passkey.ts";
 
 interface CookieJar {
   getAll(): readonly { readonly name: string; readonly value: string }[];
@@ -52,47 +55,30 @@ interface Granted {
   readonly user?: unknown;
 }
 
+/** `startPasskeySignIn` input. */
+export interface PasskeySignInStart {
+  /** The CAPTCHA token, when Auth has CAPTCHA protection on. */
+  readonly captchaToken?: string;
+}
+
+/** `finishPasskeySignIn` input. */
+export interface PasskeySignInFinish {
+  readonly challengeId: string;
+  /** `credential.toJSON()` of the `navigator.credentials.get()` result. */
+  readonly credential: PasskeyCredentialJSON;
+  readonly next?: string | null;
+}
+
 /** One flow's `createServerClient` and the cookie writes it buffered. */
 interface Flow {
   readonly auth: SupabaseClient["auth"];
   readonly writes: CookieWrite[];
   failed(error: AuthError, what: string): ActionResult<never>;
+  /** Like `failed`, for a passkey flow's `WebAuthnError` or `AuthError`. */
+  passkeyFailed(error: Error, what: string): ActionResult<never>;
 }
 
-/**
- * Where to send the user after signing in: the `next` value of the search
- * params (a `URLSearchParams`, a page's `searchParams` object or a request)
- * when it is a same-origin path, else `fallback`.
- *
- * ```ts
- * redirect(postAuthPath(await searchParams, "/dashboard"));
- * ```
- */
-export function postAuthPath(
-  source:
-    | Request
-    | URLSearchParams
-    | Readonly<Record<string, string | readonly string[] | undefined>>,
-  fallback: string,
-): string {
-  if (source instanceof Request) {
-    return safeRedirectPath(
-      new URL(source.url).searchParams.get("next"),
-      fallback,
-    );
-  }
-
-  if (source instanceof URLSearchParams) {
-    return safeRedirectPath(source.get("next"), fallback);
-  }
-
-  const next = source["next"];
-
-  return safeRedirectPath(
-    typeof next === "string" ? next : next?.[0],
-    fallback,
-  );
-}
+export { postAuthPath } from "./post-auth-path.ts";
 
 /** The key `createNext` stores the pieces `createAuthFlows` needs under. */
 export const AUTH_FLOWS_HOST: unique symbol = Symbol.for(
@@ -164,6 +150,27 @@ export interface AuthFlows {
    */
   exchangeCodeForSession(
     params: ExchangeCodeParams,
+    options?: SignInOptions,
+  ): Promise<ActionResult<SignedIn>>;
+  /**
+   * Starts a passkey sign-in (beta in Supabase Auth): Auth returns a challenge
+   * and the WebAuthn request options. The browser passes `options` to
+   * `PublicKeyCredential.parseRequestOptionsFromJSON()` and
+   * `navigator.credentials.get()`, then sends `credential.toJSON()` with
+   * `challengeId` to `finishPasskeySignIn`. Needs a supabase-js with
+   * `auth.passkey`; older releases fail with `unsupported`.
+   */
+  startPasskeySignIn(
+    params?: PasskeySignInStart,
+  ): Promise<ActionResult<PasskeyChallenge>>;
+  /**
+   * Verifies the browser's passkey assertion against the challenge from
+   * `startPasskeySignIn`, then commits the session like `signInWithPassword`. A
+   * passkey sign-in reaches `aal1`, so `mfa` is true for a user with a verified
+   * MFA factor.
+   */
+  finishPasskeySignIn(
+    params: PasskeySignInFinish,
     options?: SignInOptions,
   ): Promise<ActionResult<SignedIn>>;
   /**
@@ -305,6 +312,7 @@ function authFlows<C, P>(deps: AuthFlowDeps<C, P>): AuthFlows {
         },
         global: {
           fetch: timedFetch,
+          ...clientInfoOption(),
           ...(forwarded && ip ? { headers: { "sb-forwarded-for": ip } } : {}),
         },
       },
@@ -317,6 +325,11 @@ function authFlows<C, P>(deps: AuthFlowDeps<C, P>): AuthFlows {
         ok: false,
         data: null,
         error: authFailure(error, what, timedOut),
+      }),
+      passkeyFailed: (error, what) => ({
+        ok: false,
+        data: null,
+        error: passkeyFailure(error, what, timedOut),
       }),
     };
   };
@@ -567,6 +580,55 @@ function authFlows<C, P>(deps: AuthFlowDeps<C, P>): AuthFlows {
       }
 
       return commit(data.session, started.writes, params.next, options);
+    },
+
+    async startPasskeySignIn(params = {}) {
+      const started = await flow();
+
+      return withPasskey<PasskeyChallenge>(started.auth, async (passkey) => {
+        const { data, error } = await passkey.startAuthentication(
+          params.captchaToken === undefined
+            ? undefined
+            : { options: { captchaToken: params.captchaToken } },
+        );
+
+        if (error) {
+          return started.passkeyFailed(error, "Passkey sign-in");
+        }
+
+        return {
+          ok: true,
+          data: {
+            challengeId: data.challenge_id,
+            options: data.options,
+            expiresAt: data.expires_at,
+          },
+          error: null,
+        };
+      });
+    },
+
+    async finishPasskeySignIn(params, options = {}) {
+      const started = await flow();
+
+      return withPasskey<SignedIn>(started.auth, async (passkey) => {
+        const { data, error } = await passkey.verifyAuthentication({
+          challengeId: params.challengeId,
+          // SAFETY: the same AuthenticationResponseJSON shape; Auth verifies
+          // every field of the assertion.
+          credential: params.credential as Parameters<
+            typeof passkey.verifyAuthentication
+          >[0]["credential"],
+        });
+
+        if (error) {
+          return started.passkeyFailed(error, "Passkey sign-in");
+        }
+
+        return data.session
+          ? commit(data.session, started.writes, params.next, options)
+          : noSession("Passkey sign-in");
+      });
     },
 
     async verifyMfa(params, options = {}) {

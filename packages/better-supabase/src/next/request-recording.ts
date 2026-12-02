@@ -15,6 +15,7 @@ import { recordingFetch, setAmbientStats } from "../core/stats.ts";
 import { settle } from "../server/respond.ts";
 import { requestIdOf } from "./collector.ts";
 import { fillsOf, handoffRequestId } from "./remote-handoff.ts";
+import { registerRenderSignal } from "./render-signal.ts";
 
 /** Where a server's calls, tag calls and cache entries are counted. */
 export interface RequestRecording {
@@ -85,6 +86,10 @@ export function requestRecording(
     collector && readsHeaders()
       ? headers().then(requestIdOf, () => undefined)
       : undefined;
+
+  // Reads stop when React ends the render they run in. createNext builds the
+  // recording once, so the global hooks are set here.
+  registerRenderSignal();
 
   // A service that calls `connect()` itself has no recorder to pass; it finds
   // the current request's through this.

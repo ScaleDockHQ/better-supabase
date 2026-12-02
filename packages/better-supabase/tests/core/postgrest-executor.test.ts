@@ -1,3 +1,4 @@
+import { PostgrestClient } from "@supabase/postgrest-js";
 import { describe, expect, it } from "vitest";
 
 import type { Executor } from "../../src/core/executor.ts";
@@ -339,6 +340,44 @@ describe("postgrestExecutor request options", () => {
       .tags.list({ retry: true });
     await betterSupabase.connect(client).tags.list();
     expect(retried).toEqual([false, false, true]);
+  });
+
+  it("sends one call through its own fetch and the rest through the client's", async () => {
+    const clientUrls: string[] = [];
+    const callUrls: string[] = [];
+
+    const client = new PostgrestClient("http://localhost/rest/v1", {
+      fetch: async (input) => {
+        clientUrls.push(String(input));
+
+        return Response.json([]);
+      },
+    });
+
+    const db = betterSupabase.connect(client);
+
+    await db.tags.list({
+      fetch: async (input) => {
+        callUrls.push(String(input));
+
+        return Response.json([]);
+      },
+    });
+    await db.tags.list();
+
+    expect(callUrls).toHaveLength(1);
+    expect(clientUrls).toHaveLength(1);
+    expect(callUrls[0]).toContain("/rest/v1/tags");
+  });
+
+  it("rejects a fetch that is not a function", async () => {
+    const result = await betterSupabase
+      .connect(new PostgrestClient("http://localhost/rest/v1"))
+      // SAFETY: the test passes a bad value on purpose.
+      .tags.list({ fetch: "nope" as never });
+
+    expect(result.ok).toBe(false);
+    expect(result.ok ? undefined : result.error.kind).toBe("invalid_request");
   });
 
   it("fails a call that runs past its timeout with a timeout error", async () => {

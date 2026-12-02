@@ -499,3 +499,130 @@ void _same;
 void _nested;
 `;
 }
+
+/**
+ * A `supabase gen types` style `Database` with `tables` tables, the shape
+ * supabase-js types `db.$client` with. Every table but the first has a foreign
+ * key to the hub table `organizations` and two to earlier tables. No real
+ * schema is used.
+ */
+export function supabaseJsSchema(tables: number): string {
+  const names = [
+    "organizations",
+    ...Array.from(
+      { length: tables - 1 },
+      (_, i) => `table_${String(i + 1).padStart(3, "0")}`,
+    ),
+  ];
+
+  const columns = [
+    ["id", "string"],
+    ["organization_id", "string"],
+    ["ref_a_id", "string | null"],
+    ["ref_b_id", "string | null"],
+    ["name", "string"],
+    ["amount", "number"],
+    ["active", "boolean"],
+    ["note", "string | null"],
+    ["metadata", "Json"],
+    ["quantity", "number | null"],
+    ["created_at", "string"],
+    ["updated_at", "string"],
+  ] as const;
+
+  const body = names.map((tableName, i) => {
+    const references: (readonly [string, string])[] = [];
+
+    if (i > 0) {
+      references.push(["organization_id", "organizations"]);
+    }
+
+    if (i > 1) {
+      references.push(["ref_a_id", names[1 + ((i * 7) % (i - 1))] ?? ""]);
+    }
+
+    if (i > 2) {
+      references.push(["ref_b_id", names[1 + ((i * 13) % (i - 1))] ?? ""]);
+    }
+
+    const rowFields = (optional: (index: number) => boolean): string =>
+      columns
+        .map(
+          ([column, type], index) =>
+            `          ${column}${optional(index) ? "?" : ""}: ${type}`,
+        )
+        .join("\n");
+
+    const relationships = references
+      .map(
+        ([column, target]) => `          {
+            foreignKeyName: "${tableName}_${column}_fkey"
+            columns: ["${column}"]
+            isOneToOne: false
+            referencedRelation: "${target}"
+            referencedColumns: ["id"]
+          },`,
+      )
+      .join("\n");
+
+    return `      ${tableName}: {
+        Row: {
+${rowFields(() => false)}
+        }
+        Insert: {
+${rowFields((index) => index > 0)}
+        }
+        Update: {
+${rowFields(() => true)}
+        }
+        Relationships: [
+${relationships}
+        ]
+      }`;
+  });
+
+  return `export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+
+export type Database = {
+  __InternalSupabase: { PostgrestVersion: "13" }
+  public: {
+    Tables: {
+${body.join("\n")}
+    }
+    Views: { [_ in never]: never }
+    Functions: { [_ in never]: never }
+    Enums: { [_ in never]: never }
+    CompositeTypes: { [_ in never]: never }
+  }
+}
+`;
+}
+
+/**
+ * Supabase-js error paths on `supabaseJsSchema(250)`, next to the same calls
+ * spelled right. A mistyped table name (supabase/supabase-js#2964) and an
+ * unknown embed on the hub table (supabase/supabase-js#2965) cost postgrest-js
+ * far more than the query they meant; `db.$client` inherits both.
+ */
+export const SUPABASE_JS_PATHS = {
+  table: { query: `from("table_100").select("id")`, errors: false },
+  mistypedTable: { query: `from("table_10O").select("id")`, errors: true },
+  embed: {
+    query: `from("organizations").select("id, table_100(id)")`,
+    errors: false,
+  },
+  unknownEmbed: {
+    query: `from("organizations").select("id, table_1OO(id)")`,
+    errors: false,
+  },
+} as const;
+
+export function supabaseJsProgram(query: string): string {
+  return `import { createClient } from "@supabase/supabase-js";
+import type { Database } from "./db.ts";
+
+const supabase = createClient<Database>("http://localhost", "key");
+
+export const read = () => supabase.${query};
+`;
+}

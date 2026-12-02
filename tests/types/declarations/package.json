@@ -1,0 +1,20 @@
+{
+  "name": "@better-supabase/types-declarations",
+  "private": true,
+  "description": "Type-checks the published declarations of every better-supabase entry point with skipLibCheck off, on TypeScript 7.0 and 7.1.",
+  "type": "module",
+  "scripts": {
+    "lint": "oxlint",
+    "typecheck": "tsc --noEmit",
+    "typecheck:declarations": "node check.ts"
+  },
+  "devDependencies": {
+    "@better-supabase/typescript-config": "workspace:*",
+    "@supabase/supabase-js": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "better-supabase": "workspace:*",
+    "oxlint": "catalog:",
+    "typescript": "catalog:"
+  }
+}

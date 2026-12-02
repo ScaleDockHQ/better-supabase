@@ -412,6 +412,8 @@ export async function refreshCookieSession(
       },
       ...(options.encode === undefined ? {} : { encode: options.encode }),
     },
+    // No clientInfo here: the proxy imports this, and its server bundle is
+    // capped at 720 KB (tests/next-build).
     global: { fetch: coalescingFetch(options, trace) },
   });
 

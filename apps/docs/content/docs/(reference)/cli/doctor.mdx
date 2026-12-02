@@ -3315,7 +3315,9 @@ Supabase project. A migration that changes only a policy or a function body
 keeps the old entries, and so does a deployment on another Supabase project
 that shares the cache handler. Expire the tables' tags after such a
 migration, keep one cache handler per Supabase project, or use `bsb.durableCached()`
-with a `version`. See
+with a `version`. Doctor skips the rule on Next.js 16.5 and later, where these
+entries get no durability, because better-supabase and `@supabase/server` read
+their env vars by a computed name. See
 [durable use cache entries](/docs/frameworks/next-cache-components#durable-use-cache-entries).
 
 ### BS647

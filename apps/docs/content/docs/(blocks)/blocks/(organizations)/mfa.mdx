@@ -59,6 +59,64 @@ instead of throwing, and the TOTP actions keep working. The block's SQL does not
 change: a passkey that completes the challenge raises the session to `aal2`, which
 `mfa_satisfied()` already checks.
 
+## Recovery codes
+
+Recovery codes let a user who lost their authenticator reach `aal2` with a
+one-time code. Supabase Auth has them behind an experimental flag: auth-js
+throws on every call unless the client is created with
+`auth: { experimental: { recoveryCodes: true } }`, and hosted projects can't
+turn them on yet ([supabase/auth#2979](https://github.com/supabase/auth/issues/2979)
+asks for the config field), so they work on a self-hosted or local Auth server
+with them enabled. Pass `recoveryCodes: true` to both controllers as well:
+
+```ts
+const mfa = createMfaController({
+  mfa: supabase.auth.mfa,
+  auth,
+  recoveryCodes: true,
+});
+const codes = await mfa.actions.generateRecoveryCodes({ name: "Backup codes" });
+
+const stepUp = createStepUpController({
+  mfa: supabase.auth.mfa,
+  auth,
+  recoveryCodes: true,
+});
+await stepUp.actions.verifyRecoveryCode("k4m9-x7qp-2ab8-ht3z");
+```
+
+`recoveryCodes` in the snapshot holds `{ total, remaining }`, or `null` before
+the first set. `generateRecoveryCodes` generates the set, or replaces it when
+one exists, and returns the codes once: they are never kept in the snapshot,
+so show them and let the user save them. It needs an `aal2` session and
+another verified factor. `verifyRecoveryCode` raises the session to `aal2`,
+uses the code up and signs out the user's other `aal1` sessions. Without the
+option both return `MFA_RECOVERY_CODES_OFF`. Step-up's `verify` skips the
+recovery codes factor when it picks a factor for a code.
+
+## Sign-in passkeys
+
+Sign-in passkeys are a first factor, apart from the MFA passkeys above, and in
+in beta in Supabase Auth. `createPasskeyController`
+lists the user's passkeys and registers, renames and removes them. Pass
+`auth.passkey`, and `auth.registerPasskey` to allow registering:
+
+```ts
+import { createPasskeyController } from "better-supabase/blocks/mfa";
+
+const passkeys = createPasskeyController({
+  passkey: supabase.auth.passkey,
+  register: (credentials) => supabase.auth.registerPasskey(credentials),
+  auth,
+});
+await passkeys.actions.register();
+await passkeys.actions.rename({ passkeyId, name: "Work laptop" });
+```
+
+Each passkey has `id`, `name`, `createdAt` and `lastUsedAt`. Sign in with one
+through [`startPasskeySignIn` and `finishPasskeySignIn`](/docs/frameworks/next-auth#passkeys),
+which commit the session on the server.
+
 The [MFA setup recipe](/docs/registry/ui-recipes/mfa-setup) renders
 enrollment with your shadcn components. [MFA and SSO](/docs/auth/mfa-sso)
 covers the Auth settings and step-up flows.

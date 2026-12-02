@@ -5,6 +5,7 @@ import { walk } from "oxc-walker";
 import type { DoctorContext, FindingInput, Rule, TextFile } from "./rules.ts";
 
 import { lineColumn, parseSource } from "../config-document/parse.ts";
+import { satisfies } from "../peers.ts";
 import { CLIENT_BARREL_RULES } from "./client-barrels.ts";
 import { KEPT_EXPIRY_RULES } from "./durable-cache-expiry.ts";
 import { PROXY_SIZE_RULES } from "./proxy-size.ts";
@@ -178,6 +179,25 @@ function durableFlagAt(program: Program): number | undefined {
 }
 
 /**
+ * Whether the installed Next.js is 16.5 or later, its prereleases included.
+ * There a `"use cache"` function whose module graph reads `process.env` by a
+ * computed name gets no durability (vercel/next.js#102094), and better-supabase
+ * and `@supabase/server` read their variables that way (supabase/server#229),
+ * so the shared entries end with the deploy again: `tests/next-durable-cache`
+ * on 16.5.0-rc.1 found no durability on the probe route.
+ */
+function durabilityDropped(context: DoctorContext): boolean {
+  const installed = context.peers?.find(
+    (peer) => peer.name === "next",
+  )?.installed;
+
+  return (
+    installed !== undefined &&
+    satisfies(installed.replace(/-.*$/, ""), ">=16.5.0") === true
+  );
+}
+
+/**
  * `durableUseCacheEntries` with a shared reader (BS646): its entries outlive a
  * deploy, and their key holds neither the database's policies nor the Supabase
  * project.
@@ -186,7 +206,7 @@ function durableSharedEntries(context: DoctorContext): FindingInput[] {
   const config = context.nextConfig;
   const flag = config && durableFlagAt(parseSource(config.text).program);
 
-  if (!config || flag === undefined) {
+  if (!config || flag === undefined || durabilityDropped(context)) {
     return [];
   }
 
@@ -408,7 +428,7 @@ export const NEXT_CACHE_RULES: readonly Rule[] = [
     severity: "warning",
     title: "Durable use cache entries with a shared reader",
     description:
-      '`experimental.durableUseCacheEntries` keys a `"use cache"` entry on a hash of the code and the generated schema instead of the build, so `bsb.public()` and remote-scope entries outlive a deploy. A migration that changes a policy or a function body without changing the generated files, or a deployment on another Supabase project that shares the cache handler, then reads the old entries. Expire the tags after such a migration, keep one handler per Supabase project, or use `bsb.durableCached()` with a `version`.',
+      '`experimental.durableUseCacheEntries` on Next.js 16.4 keys a `"use cache"` entry on a hash of the code and the generated schema instead of the build, so `bsb.public()` and remote-scope entries outlive a deploy. A migration that changes a policy or a function body without changing the generated files, or a deployment on another Supabase project that shares the cache handler, then reads the old entries. Expire the tags after such a migration, keep one handler per Supabase project, or use `bsb.durableCached()` with a `version`.',
     check: durableSharedEntries,
   },
   ...CLIENT_BARREL_RULES,

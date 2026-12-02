@@ -17,6 +17,9 @@ catalog:
   "@ai-sdk/workflow": 2.0.116
   # Released 2026-10-15, past minimumReleaseAge; the example runs axe over its declared pages.
   "@axe-core/playwright": 4.14.1
+  # The library's unit tests compile the hooks with the React Compiler; 7.x is
+  # what babel-plugin-react-compiler 1.0 and Next.js already install.
+  "@babel/core": 7.29.13
   "@base-ui/react": 1.9.0
   "@changesets/assemble-release-plan": 7.1.0
   "@changesets/changelog-github": 2.0.0
@@ -78,6 +81,7 @@ catalog:
   "@tanstack/react-start": 1.169.7
   "@tanstack/react-table": 9.3.1
   "@tanstack/react-virtual": 3.14.28
+  "@types/babel__core": 7.20.5
   "@types/express": 5.0.6
   "@types/koa": 3.0.3
   "@types/mdx": 2.0.14

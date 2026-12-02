@@ -770,6 +770,53 @@ from an action: they set or clear its cookie, and every read after that
 renders as the target. `bsb.cached()` reads add a `bsb:support:<id>` tag
 (`supportTag(id)`), so ending the session drops the target's cached pages.
 
+### Idempotent actions
+
+A Server Action can run twice for one submit: `useOffline` replays a form that
+was in flight when the connection dropped, and a user can press the button
+again. Give the action a name with `idempotent`, store the keys with the
+[idempotency block](/docs/blocks/queue#idempotency-keys), and send a key per
+submit in the `$idempotencyKey` field:
+
+```ts title="src/lib/supabase/server.ts"
+import "server-only";
+import { createIdempotency } from "better-supabase/blocks/queue";
+
+export const bsb = createNext(betterSupabase, {
+  actions: { idempotency: createIdempotency({ sql: postgres.admin }) },
+});
+```
+
+```ts title="src/features/invoices/invoice-actions.ts"
+export const createInvoice = bsb.action(
+  { input: InvoiceInput, idempotent: "invoices.create" },
+  (input, { db }) => db.invoices.create(input, { select: ["id"] }),
+);
+```
+
+```tsx title="src/features/invoices/invoice-form.tsx"
+const [key, setKey] = useState(() => crypto.randomUUID());
+
+<form
+  action={async (form) => {
+    const result = await createInvoice(form);
+    if (result.ok) setKey(crypto.randomUUID());
+  }}
+>
+  <input type="hidden" name="$idempotencyKey" value={key} />
+```
+
+The key is taken out of the input before the schema runs. The first call
+with a key runs the body and stores its data; a later call with the same key
+and input gets that data back without running the body, a call that overlaps
+the first fails with `conflict` (`IDEMPOTENCY_KEY_IN_USE`), and the same key
+with another input fails with `validation` (`IDEMPOTENCY_KEY_REUSED`). A
+failed call frees the key, so the user can try again. Keys are scoped to the
+caller and the tenant. An action that throws `redirect()` keeps its key
+until the block's lock expires (one minute by default), so return the data
+and redirect in the client instead. Without a key, or without
+`actions.idempotency`, the action runs as before.
+
 ### Block actions
 
 `bsb.blockAction(client, method, options)` is an action that calls one block
@@ -987,7 +1034,7 @@ takes the same option as its third argument, and `tagFor(table, undefined,
 
 ### Tags and private caches
 
-Tags reach the cache scope that stores the entry. A `"use cache"` or `"use cache: remote"` entry lives on the server, so `updateTag` and `revalidateTag` invalidate it for every caller. A `"use cache: private"` entry never persists on the server across requests: the browser's client router keeps it for the `stale` time of its `cacheLife`. A mutation in a server action clears the whole client cache, because Next.js clears it when an action calls `updateTag`, `revalidateTag`, `revalidatePath` or `refresh`. A mutation in a route handler or a webhook does not reach a browser that already holds the entry, so give private entries a finite `stale` time that you can accept as the delay.
+Tags reach the cache scope that stores the entry. A `"use cache"` or `"use cache: remote"` entry lives on the server, so `updateTag` and `revalidateTag` invalidate it for every caller. A `"use cache: private"` entry never persists on the server across requests: the browser's client router keeps it for the `stale` time of its `cacheLife`. A mutation in a server action clears the whole client cache, because Next.js clears it when an action calls `updateTag`, `revalidateTag`, `revalidatePath` or `refresh`. A mutation in a route handler or a webhook does not reach a browser that already holds the entry, and neither does one in another tab or by another user, so give private entries a finite `stale` time that you can accept as the delay. For open tabs that must follow other people's writes, subscribe to the table over Realtime and call `router.refresh()` on a change; the refresh re-reads the private entries on the server.
 
 ### Payload RPC tables
 

@@ -39,6 +39,22 @@ function build(overrides: Record<string, unknown> = {}) {
 }
 
 describe("createClients", () => {
+  it("passes db retry, timeout and URL length limit to the executor", () => {
+    const { clients } = build({
+      options: {
+        fetch: async () => Response.json([]),
+        db: { retry: false, timeout: 500, urlLengthLimit: 4000 },
+      },
+    });
+
+    expect(clients.executorOptions).toMatchObject({
+      retry: false,
+      timeout: 500,
+      urlLengthLimit: 4000,
+    });
+    expect(clients.tunedExecutor).toBe(true);
+  });
+
   it("shares one lazy admin client for the primary URL", async () => {
     const { clients, fetch, sent } = build();
     const admin = clients.contextClient({ kind: "secret", keyName: "default" });

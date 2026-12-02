@@ -12,11 +12,24 @@ export {
   type PasskeyOptions,
   type MfaSnapshot,
   type RawMfaFactor,
+  type RecoveryCodesApi,
+  type RecoveryCodesStatus,
   type StepUpActions,
   type StepUpController,
   type StepUpControllerOptions,
   type StepUpSnapshot,
   type WebAuthnApi,
 } from "./client.ts";
+
+export {
+  createPasskeyController,
+  type Passkey,
+  type PasskeyActions,
+  type PasskeyApi,
+  type PasskeyController,
+  type PasskeyControllerOptions,
+  type PasskeySnapshot,
+  type RawPasskey,
+} from "./passkey-controller.ts";
 
 export { mfaBlock } from "./manifest.ts";
