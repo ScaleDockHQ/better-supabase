@@ -99,7 +99,9 @@ describe("layout-reachable client code budget", () => {
 
 // Set from the first run; see the failure message for the measured value.
 // 36: the lazy Assistant button of the header (its panel loads on intent).
-const MAX_CLIENT_MODULES = 36;
+// 37: SessionBridge (useAuthRouter and OfflineBoundary), which wraps the shell
+// because the data hooks below it read its offline context on first render.
+const MAX_CLIENT_MODULES = 37;
 const MIN_ENSURE_STATIC = 59;
 
 // 110_187: the lazy search wrapper takes the `areas` prop; the area commands
@@ -107,7 +109,8 @@ const MIN_ENSURE_STATIC = 59;
 // 110_264: the Change requests menu item (its label case and icon).
 // 110_455: AuthzRefresh takes the live authorization version, so the browser
 // does not call caller_authz_version() itself (EX-906).
-const MAX_CLIENT_BYTES = 110_455;
+// 111_877: SessionBridge, see MAX_CLIENT_MODULES.
+const MAX_CLIENT_BYTES = 111_877;
 
 describe("shell prerender table", () => {
   const exports = (name: string): string[] =>
