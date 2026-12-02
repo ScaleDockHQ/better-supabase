@@ -189,7 +189,8 @@ export type ReadSetSpecs<
 export type InferResult<S> =
   S extends QuerySpec<string, ReadMethod, infer R> ? R : never;
 
-type NoSignal<A> = Omit<A, "signal">;
+/** A spec is a cache key, so it holds no signal or `fetch`. */
+type NoSignal<A> = Omit<A, "signal" | "fetch">;
 
 export interface TableSpecs<M extends AnyModels, T extends TableKey<M>, E> {
   list<const A extends NoSignal<ListParams<M, T>> & FindExt<E, M, T>>(

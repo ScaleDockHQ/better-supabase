@@ -7,12 +7,13 @@ description: Database spans, metrics and trace propagation with the OpenTelemetr
 dependency. Set up an SDK as usual. Nothing is recorded without one.
 
 ```ts
-import { otel, traceAuth, tracedFetch } from "better-supabase/otel";
+import "@supabase/supabase-js/tracing";
+import { otel, traceAuth } from "better-supabase/otel";
 
 export const betterSupabase = createSupabase(schema).use(otel());
 traceAuth(server); // auth.resolve and auth.refresh spans from betterSupabase.events
 
-const supabase = createClient(url, key, { global: { fetch: tracedFetch() } });
+const supabase = createClient(url, key, { tracePropagation: true });
 ```
 
 ## Spans
@@ -60,9 +61,30 @@ table, operation, `error.type` and the server attributes when they are set. Turn
 
 ## Trace context
 
-`tracedFetch()` wraps `fetch` so every PostgREST, Auth and Storage request
-carries the W3C `traceparent` of the active span. Pass it to supabase-js as
-`global.fetch`.
+supabase-js propagates the W3C trace context itself: create the client with
+`tracePropagation: true` and import `@supabase/supabase-js/tracing` once at
+the app's entry, and PostgREST, Storage and Functions requests to Supabase
+carry `traceparent`, `tracestate` and `baggage` from the active span. The
+trace id then shows up in Supabase's API gateway and Edge Function logs. See
+[client-side tracing](https://supabase.com/docs/guides/telemetry/client-side-tracing).
+
+Auth requests are the exception: supabase-js hands the Auth client the plain
+`global.fetch`, so token refreshes and `getUser()` calls carry no trace
+context ([supabase/supabase-js#2963](https://github.com/supabase/supabase-js/issues/2963)).
+Until that changes, pass `tracedFetch()` as `auth.fetch` to the server and the
+proxy, which make the Auth calls better-supabase sends:
+
+```ts
+import { tracedFetch } from "better-supabase/otel";
+
+export const bsb = createNext(betterSupabase, {
+  auth: { fetch: tracedFetch() },
+});
+```
+
+`tracedFetch()` wraps `fetch` and adds the `traceparent` and `tracestate` of
+the active span to every request it sends, to any host. Passing it as
+`global.fetch` also works, for every host the client calls.
 
 ## On Vercel
 

@@ -89,18 +89,23 @@ export function deadline(
   };
 }
 
-/** A call's `timeout` and `retry`, after validation. */
+/** A call's `timeout`, `retry` and `fetch`, after validation. */
 export interface RequestTuning {
   readonly timeout?: number;
   readonly retry?: boolean;
+  readonly fetch?: typeof globalThis.fetch;
 }
 
 export const NO_TUNING: RequestTuning = Object.freeze({});
 
-/** `invalid_request` text for a bad `timeout` or `retry`, else `undefined`. */
+/**
+ * `invalid_request` text for a bad `timeout`, `retry` or `fetch`, else
+ * `undefined`.
+ */
 export function invalidTuning(tuning: {
   readonly timeout?: unknown;
   readonly retry?: unknown;
+  readonly fetch?: unknown;
 }): string | undefined {
   if (tuning.timeout !== undefined && !isTimeout(tuning.timeout)) {
     return `"timeout" must be a positive number of milliseconds, got ${String(tuning.timeout)}`;
@@ -110,28 +115,40 @@ export function invalidTuning(tuning: {
     return `"retry" must be a boolean, got ${String(tuning.retry)}`;
   }
 
+  if (tuning.fetch !== undefined && typeof tuning.fetch !== "function") {
+    return `"fetch" must be a function, got ${typeof tuning.fetch}`;
+  }
+
   return undefined;
 }
 
-/** `timeout` and `retry` from a call's arguments, or why they are invalid. */
+/**
+ * `timeout`, `retry` and `fetch` from a call's arguments, or why they are
+ * invalid.
+ */
 export function tuningOf(
   args: Readonly<Record<string, unknown>> | undefined,
 ): RequestTuning | { readonly invalid: string } {
   const timeout = args?.["timeout"];
   const retry = args?.["retry"];
+  const fetch = args?.["fetch"];
 
-  if (timeout === undefined && retry === undefined) {
+  if (timeout === undefined && retry === undefined && fetch === undefined) {
     return NO_TUNING;
   }
 
-  const invalid = invalidTuning({ timeout, retry });
+  const invalid = invalidTuning({ timeout, retry, fetch });
 
   if (invalid) {
     return { invalid };
   }
 
+  // SAFETY: invalidTuning checked that it is a function; a call passes a fetch.
+  const callFetch = fetch as typeof globalThis.fetch | undefined;
+
   return {
     ...(isTimeout(timeout) ? { timeout } : {}),
     ...(typeof retry === "boolean" ? { retry } : {}),
+    ...(callFetch === undefined ? {} : { fetch: callFetch }),
   };
 }

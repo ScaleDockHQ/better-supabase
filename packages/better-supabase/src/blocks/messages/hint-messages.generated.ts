@@ -1165,6 +1165,8 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "METRIC_RANGE_INVALID": "The range needs a start before its end.",
   "METRIC_UNKNOWN": "No metric has this key.",
   "MFA_PASSKEYS_UNSUPPORTED": "Mfa passkeys unsupported.",
+  "MFA_PASSKEY_REGISTER_UNSUPPORTED": "Mfa passkey register unsupported.",
+  "MFA_RECOVERY_CODES_OFF": "Mfa recovery codes off.",
   "MISSING_CREDENTIALS": "Missing credentials.",
   "MODERATION_APPEAL_NOT_FOUND": "Appeal not found.",
   "MODERATION_BANNED": "You are banned in this organization.",

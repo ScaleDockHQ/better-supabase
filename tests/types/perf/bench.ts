@@ -22,6 +22,9 @@ import {
   name,
   serverProgram,
   snapshot,
+  SUPABASE_JS_PATHS,
+  supabaseJsProgram,
+  supabaseJsSchema,
 } from "./programs.ts";
 import { benchRuntime, checkRuntime } from "./runtime.ts";
 
@@ -65,7 +68,17 @@ interface Baseline {
   readonly readSets?: Readonly<Record<Compiler, Measurement>>;
   /** `AsyncResult` against a bare promise chain, at run time (ADR 0581). */
   readonly runtime?: RuntimeTimes;
+  /** Supabase-js error paths on a 250 table schema, by case. */
+  readonly supabaseJs?: Readonly<Record<SupabaseJsPath, NativeMeasurement>>;
 }
+
+type SupabaseJsPath = keyof typeof SUPABASE_JS_PATHS;
+
+/**
+ * The native compilers only: TypeScript 6 takes about 22 s on the mistyped
+ * table, too long for every pull request.
+ */
+type NativeMeasurement = Readonly<Record<"ts7" | "ts71", Measurement>>;
 
 /** What one `upgrade` run did. */
 interface UpgradeRun {
@@ -186,6 +199,7 @@ function measure(
   flags: readonly string[] = [],
   project = join(work, "tsconfig.json"),
   runs = CHECK_RUNS,
+  errors = false,
 ): Measurement {
   const once = (): Measurement => {
     const result = spawnSync(
@@ -196,7 +210,7 @@ function measure(
 
     const output = `${result.stdout}${result.stderr}`;
 
-    if (result.status !== 0) {
+    if ((result.status !== 0) !== errors) {
       throw new Error(`tsc failed on the benchmark schema:\n${output}`);
     }
 
@@ -940,6 +954,94 @@ function checkReadSets(
   }
 }
 
+/**
+ * Each case of `SUPABASE_JS_PATHS` in its own project, so one case's
+ * instantiations never warm another's. One run each: these programs check for
+ * seconds, so the counts are what the gate reads.
+ */
+function benchSupabaseJs(): Readonly<
+  Record<SupabaseJsPath, NativeMeasurement>
+> {
+  const root = join(work, "supabase-js");
+  rmSync(root, { recursive: true, force: true });
+  const schema = supabaseJsSchema(250);
+  const results: Partial<Record<SupabaseJsPath, NativeMeasurement>> = {};
+
+  for (const [path, { query, errors }] of Object.entries(SUPABASE_JS_PATHS)) {
+    const directory = join(root, path);
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, "db.ts"), schema);
+    writeFileSync(join(directory, "program.ts"), supabaseJsProgram(query));
+    writeFileSync(
+      join(directory, "tsconfig.json"),
+      JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          module: "preserve",
+          moduleResolution: "bundler",
+          target: "es2024",
+          lib: ["ES2024", "DOM"],
+          types: [],
+          allowImportingTsExtensions: true,
+          skipLibCheck: true,
+          noEmit: true,
+        },
+        files: ["program.ts"],
+      }),
+    );
+
+    const project = join(directory, "tsconfig.json");
+
+    // SAFETY: the loop walks the keys of SUPABASE_JS_PATHS.
+    results[path as SupabaseJsPath] = {
+      ts7: measure(compilers.ts7, [], project, 1, errors),
+      ts71: measure(compilers.ts71, [], project, 1, errors),
+    };
+  }
+
+  // SAFETY: the loop above filled every key of SUPABASE_JS_PATHS.
+  return results as Readonly<Record<SupabaseJsPath, NativeMeasurement>>;
+}
+
+/**
+ * Gates growth like the other programs. A fix upstream shrinks the error paths;
+ * the log then says so, and `update` records it.
+ */
+function checkSupabaseJs(
+  now: Readonly<Record<SupabaseJsPath, NativeMeasurement>>,
+  before: Readonly<Record<SupabaseJsPath, NativeMeasurement>> | undefined,
+): void {
+  if (!before) {
+    console.error(
+      "supabaseJs has no baseline. Run `pnpm --filter @better-supabase/types-perf update`.",
+    );
+    process.exitCode = 1;
+
+    return;
+  }
+
+  // SAFETY: Object.keys of a const object returns exactly its keys.
+  const paths = Object.keys(SUPABASE_JS_PATHS) as SupabaseJsPath[];
+
+  for (const path of paths) {
+    for (const compiler of ["ts7", "ts71"] as const) {
+      const was = before[path][compiler].instantiations;
+      const is = now[path][compiler].instantiations;
+
+      if (is > was * (1 + TOLERANCE)) {
+        console.error(
+          `supabaseJs ${path} (${compiler}): instantiations grew from ${String(was)} to ${String(is)} (tolerance ${String(TOLERANCE * 100)}%).`,
+        );
+        process.exitCode = 1;
+      } else if (is < was * (1 - TOLERANCE)) {
+        console.log(
+          `supabaseJs ${path} (${compiler}): instantiations fell from ${String(was)} to ${String(is)}; check supabase/supabase-js#2964 and #2965, then run update.`,
+        );
+      }
+    }
+  }
+}
+
 function checkConfig(
   now: Readonly<Record<Compiler, Measurement>>,
   before: Readonly<Record<Compiler, Measurement>> | undefined,
@@ -987,6 +1089,17 @@ console.log(
   `config (300 keys): ${(["ts6", "ts7", "ts71"] as const).map((compiler) => `${compiler} ${String(configNow[compiler].instantiations)} instantiations, ${String(configNow[compiler].types)} types`).join("; ")}`,
 );
 
+const supabaseJsNow = benchSupabaseJs();
+
+console.log(
+  `supabase-js paths (250 tables): ${Object.entries(supabaseJsNow)
+    .map(
+      ([path, measured]) =>
+        `${path} ts7 ${String(measured.ts7.instantiations)} instantiations ${measured.ts7.checkTime.toFixed(2)}s, ts71 ${String(measured.ts71.instantiations)} instantiations ${measured.ts71.checkTime.toFixed(2)}s`,
+    )
+    .join("; ")}`,
+);
+
 const runtimeNow = await benchRuntime();
 
 console.log(
@@ -997,6 +1110,7 @@ if (!update) {
   checkUpgrade(upgradeNow, baseline.upgrade);
   checkReadSets(readSetsNow, baseline.readSets);
   checkConfig(configNow, baseline.config);
+  checkSupabaseJs(supabaseJsNow, baseline.supabaseJs);
 
   for (const failure of checkRuntime(
     runtimeNow,
@@ -1019,6 +1133,7 @@ if (update && only === undefined) {
         config: configNow,
         readSets: readSetsNow,
         runtime: runtimeNow,
+        supabaseJs: supabaseJsNow,
       },
       null,
       2,

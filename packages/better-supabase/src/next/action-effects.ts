@@ -1,5 +1,7 @@
 import { refresh } from "next/cache.js";
+import { cookies } from "next/headers.js";
 
+import type { CookieWrite } from "../auth/session.ts";
 import type { DbError } from "../core/errors.ts";
 
 import { tableTags } from "../server/cache-tags.ts";
@@ -97,4 +99,21 @@ export async function firstRefusal<A extends readonly unknown[]>(
   }
 
   return undefined;
+}
+
+/** Sets a context's cookies (the replica pin) through Next's cookie jar. */
+export async function writeContextCookies(ctx: {
+  cookies(): readonly CookieWrite[];
+}): Promise<void> {
+  const writes = ctx.cookies();
+
+  if (writes.length === 0) {
+    return;
+  }
+
+  const jar = await cookies();
+
+  for (const write of writes) {
+    jar.set(write.name, write.value, write.options);
+  }
 }

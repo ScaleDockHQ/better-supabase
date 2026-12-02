@@ -317,6 +317,13 @@ export interface ApiRequestParams {
    * SQL executors ignore it.
    */
   readonly retry?: boolean;
+  /**
+   * Sends this call's PostgREST requests through this `fetch` instead of the
+   * client's, for example one that sets per-request cache options or a trace
+   * header. The client's timeout and retries still apply. Needs supabase-js or
+   * postgrest-js 2.119 or later; SQL executors ignore it.
+   */
+  readonly fetch?: typeof globalThis.fetch;
 }
 
 export interface ReadOptions<

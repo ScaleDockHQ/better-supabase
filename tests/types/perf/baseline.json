@@ -241,5 +241,55 @@
     "promise": 0.071,
     "asyncResult": 0.232,
     "ratio": 3.27
+  },
+  "supabaseJs": {
+    "table": {
+      "ts7": {
+        "types": 9595,
+        "instantiations": 3997,
+        "checkTime": 0.013
+      },
+      "ts71": {
+        "types": 9632,
+        "instantiations": 3997,
+        "checkTime": 0.01
+      }
+    },
+    "mistypedTable": {
+      "ts7": {
+        "types": 10110,
+        "instantiations": 5015553,
+        "checkTime": 0.494
+      },
+      "ts71": {
+        "types": 10147,
+        "instantiations": 5015553,
+        "checkTime": 0.413
+      }
+    },
+    "embed": {
+      "ts7": {
+        "types": 10400,
+        "instantiations": 9676,
+        "checkTime": 0.021
+      },
+      "ts71": {
+        "types": 10464,
+        "instantiations": 9676,
+        "checkTime": 0.014
+      }
+    },
+    "unknownEmbed": {
+      "ts7": {
+        "types": 57458,
+        "instantiations": 3117852,
+        "checkTime": 1.826
+      },
+      "ts71": {
+        "types": 57530,
+        "instantiations": 3118103,
+        "checkTime": 1.74
+      }
+    }
   }
 }

@@ -93,7 +93,10 @@ payloads and `/api` answers always go to the network. An offline navigation
 falls back to the cached public shell, then to `offline.html`.
 
 Never let the worker replay a Server Action or a `POST`. Next.js retries those
-itself under `useOffline`, with the cookies of the moment it retries.
+itself under `useOffline`, with the cookies of the moment it retries. A retry
+of an action that reached the server before the connection dropped runs it a
+second time, so give actions that write an
+[idempotency key](/docs/frameworks/next#idempotent-actions).
 
 ## Build files under `/_next/static`
 

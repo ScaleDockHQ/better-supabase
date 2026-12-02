@@ -28,3 +28,21 @@ export async function refreshCallerCache(
   ]);
   await server.evictSession(snapshot.userId);
 }
+
+/**
+ * `bsb.evictSession`: expires the user's session tags and `tags`, then evicts
+ * the user from the server's verified sessions.
+ */
+export function sessionEviction(
+  invalidate: (tags: readonly string[]) => void,
+  userTags: (userId: string) => readonly string[],
+  server: { evictSession(userId: string): Promise<void> },
+): (
+  userId: string,
+  options?: { readonly tags?: readonly string[] },
+) => Promise<void> {
+  return async (userId, options = {}) => {
+    invalidate([...userTags(userId), ...(options.tags ?? [])]);
+    await server.evictSession(userId);
+  };
+}

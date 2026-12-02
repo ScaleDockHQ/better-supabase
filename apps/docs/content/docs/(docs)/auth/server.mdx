@@ -481,6 +481,7 @@ export async function GET() {
 All of them use the secret key and bypass RLS. Pass `{ as: userId }` to
 `bsb.admin()` to record that user as the actor of the writes.
 
-Pass `fetch` (for example `tracedFetch()` from `better-supabase/otel`) to send
-every PostgREST and supabase-js request through it. Auth refreshes use
-`auth.fetch`.
+Pass `fetch` to send every PostgREST and supabase-js request through it. Auth
+refreshes use `auth.fetch`; pass `tracedFetch()` from `better-supabase/otel`
+there to trace them, since supabase-js's own `tracePropagation` skips Auth
+([OpenTelemetry](/docs/standards/otel#trace-context)).
