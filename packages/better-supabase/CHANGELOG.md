@@ -1,5 +1,11 @@
 # better-supabase
 
+## 0.96.0
+
+### Minor Changes
+
+- [#1227](https://github.com/ScaleDockHQ/better-supabase/pull/1227) [`56904ba`](https://github.com/ScaleDockHQ/better-supabase/commit/56904ba09741f7dc73eec370fa5ceef51f6e8761) Thanks [@martijn00](https://github.com/martijn00)! - `createAuthStore(supabase.auth)` from `better-supabase/next/client` (and `better-supabase/client`) gives an app with its own supabase-js client the auth store `useAuthRouter` and `watchAuthIdentity` take, without `bindClient` or a schema: it follows the session, keeps the snapshot through a token refresh, and reads the stored session again when the tab becomes visible. `bindClient` now builds its `auth` with it. A `signed_out` event from it carries `endedAccessToken`, the last access token of the session that ended, so the app can ask the server why it ended.
+
 ## 0.95.0
 
 ### Minor Changes
