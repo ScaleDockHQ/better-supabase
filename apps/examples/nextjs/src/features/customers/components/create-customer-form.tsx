@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { createCustomer } from "@/features/customers-create/customers-create-actions";
+import { SubmitLabel } from "@/features/offline/components/submit-label";
 import { toast } from "@/lib/toast";
 import { useNewParam } from "@/lib/use-new-param";
 
@@ -32,9 +33,13 @@ export function CreateCustomerDialog() {
   const fieldId = useId();
   const errorMessage = useErrorMessage();
   const [open, setOpen] = useState(useNewParam());
+  // One key per submit: a replay of the same submit reuses it, so the action
+  // returns the first customer (`idempotent` in the action).
+  const [submitKey, setSubmitKey] = useState(() => crypto.randomUUID());
 
   const form = useActionForm(createCustomer, {
     onSuccess: (customer) => {
+      setSubmitKey(crypto.randomUUID());
       setOpen(false);
       toast.success(t("{name} added", { name: customer.name }));
     },
@@ -65,6 +70,7 @@ export function CreateCustomerDialog() {
               )}
             </DialogDescription>
           </DialogHeader>
+          <input type="hidden" name="$idempotencyKey" value={submitKey} />
           <FieldGroup>
             <Field data-invalid={error ? true : undefined}>
               <FieldLabel htmlFor={`${fieldId}-customer-name`}>
@@ -86,7 +92,7 @@ export function CreateCustomerDialog() {
               {t("Cancel")}
             </DialogClose>
             <Button type="submit" disabled={form.pending}>
-              {t("Add")}
+              <SubmitLabel pending={form.pending}>{t("Add")}</SubmitLabel>
             </Button>
           </DialogFooter>
         </form>

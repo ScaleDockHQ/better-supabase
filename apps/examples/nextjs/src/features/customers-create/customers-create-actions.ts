@@ -12,7 +12,9 @@ import { bsbShell as bsb } from "@/lib/supabase/server-shell";
  * plan's `customers.created` quota is consumed first, so a full quota fails
  * with `quota_exceeded` before the row exists. With `select
  * better_supabase.set_rate_limit('/customers', 30)` (the `rate-limit` SQL
- * module), a burst of creates returns `rate_limited`.
+ * module), a burst of creates returns `rate_limited`. `idempotent` runs the
+ * body once per `$idempotencyKey`: a submit that `useOffline` replays, or a
+ * second click, returns the first customer without consuming quota again.
  */
 export const createCustomer = bsb.action(
   {
@@ -21,6 +23,7 @@ export const createCustomer = bsb.action(
     }),
     requireTenant: true,
     permission: "customers.write",
+    idempotent: "customers.create",
   },
   async ({ name }, { tenant: organizationId, db }) => {
     const { usage, onboarding } = db;

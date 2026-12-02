@@ -23,6 +23,7 @@ import { isLocalizedRoute, Link } from "@/i18n/navigation";
 import { localizedPath } from "@/i18n/routing";
 
 import { signInWithPassword } from "../auth-actions";
+import { PasskeySignInButton } from "./passkey-sign-in-button";
 
 /**
  * What a rejected sign-in keeps, so the email the user typed stays in the
@@ -120,6 +121,7 @@ export function LoginForm() {
             <Button type="submit" className="w-full" disabled={pending}>
               {t("Sign in")}
             </Button>
+            <PasskeySignInButton />
             <p className="text-center text-sm text-muted-foreground">
               {t("No account yet?")}{" "}
               <Link

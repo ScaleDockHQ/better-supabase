@@ -1,11 +1,12 @@
 "use client";
 
-import { useSessionChange } from "better-supabase/next/client";
-import { useExtracted, useLocale } from "next-intl";
-import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import type { ComponentType } from "react";
 
-import { Button } from "@/components/ui/button";
+import { useExtracted } from "next-intl";
+import { useEffect, useState } from "react";
+
+import type { bsb } from "@/lib/supabase/client";
+
 import {
   Card,
   CardContent,
@@ -13,55 +14,56 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
-import {
-  InputOTP,
-  InputOTPGroup,
-  InputOTPSlot,
-} from "@/components/ui/input-otp";
-import { sessionChanged } from "@/features/user/user-actions";
-import { localizedPath } from "@/i18n/routing";
 import { getBrowserClient } from "@/lib/supabase/load-client";
 
-import { safeNext } from "../safe-next";
+import { CodeForm } from "./mfa-code-form";
 
-/** The second step of sign-in: raises the session from `aal1` to `aal2`. */
+/** Outside the component: the React Compiler can't lower `import()`. */
+const loadStepUp = async (): Promise<Loaded> => {
+  const [client, { StepUpForm }] = await Promise.all([
+    getBrowserClient(),
+    import("./mfa-step-up"),
+  ]);
+
+  return { client, StepUpForm };
+};
+
+interface Loaded {
+  readonly client: typeof bsb;
+  readonly StepUpForm: ComponentType<{ readonly client: typeof bsb }>;
+}
+
+/**
+ * The second step of sign-in: raises the session from `aal1` to `aal2`. The
+ * browser client and the step-up controller load after the first paint, so the
+ * sign-in routes ship neither in their first load; until then the code field
+ * renders disabled.
+ */
 export function MfaChallengeForm() {
   const t = useExtracted("auth");
-  const fieldId = useId();
-  const locale = useLocale();
-  const router = useRouter();
-  const changeSession = useSessionChange(sessionChanged, router);
-  const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
 
-  const verify = () => {
-    startTransition(async () => {
-      const { supabase } = await getBrowserClient();
+  useEffect(() => {
+    let live = true;
 
-      const { data: factors } = await supabase.auth.mfa.listFactors();
-      const factor = factors?.totp[0];
+    const run = async (): Promise<void> => {
+      try {
+        const next = await loadStepUp();
 
-      if (!factor) {
-        router.push(safeNext(localizedPath(locale, "/")));
-
-        return;
+        if (live) {
+          setLoaded(next);
+        }
+      } catch {
+        // The code field stays disabled; a reload tries again.
       }
+    };
 
-      const { error: verifyError } = await supabase.auth.mfa.challengeAndVerify(
-        { factorId: factor.id, code },
-      );
+    void run();
 
-      if (verifyError) {
-        setError(t("That code didn't work. Try the next one."));
-
-        return;
-      }
-
-      await changeSession(safeNext(localizedPath(locale, "/")));
-    });
-  };
+    return () => {
+      live = false;
+    };
+  }, []);
 
   return (
     <Card>
@@ -72,42 +74,7 @@ export function MfaChallengeForm() {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form
-          className="flex flex-col items-center gap-6"
-          onSubmit={(event) => {
-            event.preventDefault();
-            verify();
-          }}
-        >
-          <Field
-            data-invalid={error ? true : undefined}
-            className="items-center"
-          >
-            <FieldLabel htmlFor={`${fieldId}-mfa-code`} className="sr-only">
-              {t("Code")}
-            </FieldLabel>
-            <InputOTP
-              id={`${fieldId}-mfa-code`}
-              maxLength={6}
-              value={code}
-              onChange={setCode}
-            >
-              <InputOTPGroup>
-                {Array.from({ length: 6 }, (_, index) => (
-                  <InputOTPSlot key={index} index={index} />
-                ))}
-              </InputOTPGroup>
-            </InputOTP>
-            {error ? <FieldError>{error}</FieldError> : null}
-          </Field>
-          <Button
-            type="submit"
-            className="w-full"
-            disabled={pending || code.length !== 6}
-          >
-            {t("Verify")}
-          </Button>
-        </form>
+        {loaded ? <loaded.StepUpForm client={loaded.client} /> : <CodeForm />}
       </CardContent>
     </Card>
   );

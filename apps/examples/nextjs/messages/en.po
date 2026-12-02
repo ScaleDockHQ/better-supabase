@@ -6247,11 +6247,6 @@ msgid "Sign up"
 msgstr "Sign up"
 
 #: src/features/auth/components/mfa-challenge-form.tsx
-msgctxt "auth.3vAb4l"
-msgid "That code didn't work. Try the next one."
-msgstr "That code didn't work. Try the next one."
-
-#: src/features/auth/components/mfa-challenge-form.tsx
 msgctxt "auth.Zmrie7"
 msgid "Two-factor authentication"
 msgstr "Two-factor authentication"
@@ -6261,15 +6256,35 @@ msgctxt "auth.PsYaj1"
 msgid "Enter the code from your authenticator app."
 msgstr "Enter the code from your authenticator app."
 
-#: src/features/auth/components/mfa-challenge-form.tsx
+#: src/features/auth/components/mfa-code-form.tsx
 msgctxt "auth.h2vipu"
 msgid "Code"
 msgstr "Code"
 
-#: src/features/auth/components/mfa-challenge-form.tsx
+#: src/features/auth/components/mfa-code-form.tsx
 msgctxt "auth.q5Xl0M"
 msgid "Verify"
 msgstr "Verify"
+
+#: src/features/auth/components/mfa-step-up.tsx
+msgctxt "auth.3vAb4l"
+msgid "That code didn't work. Try the next one."
+msgstr "That code didn't work. Try the next one."
+
+#: src/features/auth/components/mfa-step-up.tsx
+msgctxt "auth.xfraCP"
+msgid "That passkey didn't work. Try again or use a code."
+msgstr "That passkey didn't work. Try again or use a code."
+
+#: src/features/auth/components/mfa-step-up.tsx
+msgctxt "auth.acrOoz"
+msgid "Continue"
+msgstr "Continue"
+
+#: src/features/auth/components/mfa-step-up.tsx
+msgctxt "auth.bvrOBB"
+msgid "Use a passkey"
+msgstr "Use a passkey"
 
 #: src/features/auth/components/oauth-consent-form.tsx
 msgctxt "oauth.KbH-nc"
@@ -6315,6 +6330,21 @@ msgstr "Deny"
 msgctxt "oauth.WCaf5C"
 msgid "Approve"
 msgstr "Approve"
+
+#: src/features/auth/components/passkey-sign-in-button.tsx
+msgctxt "auth.rsGCQY"
+msgid "Passkey sign-in isn't available right now."
+msgstr "Passkey sign-in isn't available right now."
+
+#: src/features/auth/components/passkey-sign-in-button.tsx
+msgctxt "auth.AKq4Z-"
+msgid "That passkey didn't work. Try again or use your password."
+msgstr "That passkey didn't work. Try again or use your password."
+
+#: src/features/auth/components/passkey-sign-in-button.tsx
+msgctxt "auth.sn-Rj5"
+msgid "Sign in with a passkey"
+msgstr "Sign in with a passkey"
 
 #: src/features/auth/components/reset-password-form.tsx
 msgctxt "auth.weOT3A"
@@ -34976,6 +35006,66 @@ msgstr "Signed in by support ({id}): {reason}"
 msgctxt "user.7cuPOb"
 msgid "Signed in by support ({id})."
 msgstr "Signed in by support ({id})."
+
+#: src/features/user/components/passkeys-card.tsx
+msgctxt "security.yiM5Wr"
+msgid "Passkey added"
+msgstr "Passkey added"
+
+#: src/features/user/components/passkeys-card.tsx
+msgctxt "security.ZrDXgl"
+msgid "The passkey wasn't added."
+msgstr "The passkey wasn't added."
+
+#: src/features/user/components/passkeys-card.tsx
+msgctxt "security.WYATYp"
+msgid "Passkey"
+msgstr "Passkey"
+
+#: src/features/user/components/passkeys-card.tsx
+msgctxt "security.04qT_3"
+msgid "Passkey added as a second factor"
+msgstr "Passkey added as a second factor"
+
+#: src/features/user/components/passkeys-card.tsx
+msgctxt "security.ASrBq8"
+msgid "Passkeys"
+msgstr "Passkeys"
+
+#: src/features/user/components/passkeys-card.tsx
+msgctxt "security.fibVlZ"
+msgid "Sign in with your device instead of a password, or use a passkey as your second factor."
+msgstr "Sign in with your device instead of a password, or use a passkey as your second factor."
+
+#: src/features/user/components/passkeys-card.tsx
+msgctxt "security.v5UjQ6"
+msgid "No sign-in passkeys yet."
+msgstr "No sign-in passkeys yet."
+
+#: src/features/user/components/passkeys-card.tsx
+msgctxt "security.jUqYir"
+msgid "Added {date}"
+msgstr "Added {date}"
+
+#: src/features/user/components/passkeys-card.tsx
+msgctxt "security.lIsttC"
+msgid "Remove passkey"
+msgstr "Remove passkey"
+
+#: src/features/user/components/passkeys-card.tsx
+msgctxt "security.NN92aU"
+msgid "Add a sign-in passkey"
+msgstr "Add a sign-in passkey"
+
+#: src/features/user/components/passkeys-card.tsx
+msgctxt "security.kOTK_S"
+msgid "Passkey is a second factor"
+msgstr "Passkey is a second factor"
+
+#: src/features/user/components/passkeys-card.tsx
+msgctxt "security.h_4ViP"
+msgid "Use a passkey as second factor"
+msgstr "Use a passkey as second factor"
 
 #: src/features/user/components/permission-gate.tsx
 msgctxt "user.yO2v_w"

@@ -1,6 +1,8 @@
-import type { NextOptions } from "better-supabase/next";
+import type { IdempotencyClaims, Result } from "better-supabase";
+import type { NextActions, NextOptions } from "better-supabase/next";
 
 import "server-only";
+import { AsyncResult, ok } from "better-supabase";
 import { permissionsAuthorizer } from "better-supabase/blocks/permissions";
 import { createNext } from "better-supabase/next";
 
@@ -37,7 +39,10 @@ const options: NextOptions = {
  * `bsb` over the shell block set, for routes that need no other block. It has
  * its own session memo, so a route imports this or `server.ts`, not both.
  */
-export const bsbShell = createNext(betterSupabaseShell, options);
+export const bsbShell = createNext(betterSupabaseShell, {
+  ...options,
+  ...idempotentActions(),
+});
 
 /**
  * The caller's keys from `my_permissions`, once per request. `context()`, not
@@ -49,4 +54,66 @@ async function myPermissions(): Promise<readonly string[] | undefined> {
   const result = await db.permissions.permissions();
 
   return result.ok ? result.data.keys : undefined;
+}
+
+/**
+ * Where actions with `idempotent` claim their submit keys: the `idempotency`
+ * block's tables over the service connection the Workflow SDK shares. A form
+ * that `experimental.useOffline` replays after a dropped connection, or a
+ * double click, gets the first call's data back instead of writing twice.
+ * Without `WORKFLOW_POSTGRES_URL` the option is left out and `idempotent` has
+ * no effect.
+ */
+function idempotentActions(): { readonly actions?: NextActions } {
+  return env.WORKFLOW_POSTGRES_URL
+    ? { actions: { idempotency: lazyIdempotency() } }
+    : {};
+}
+
+/**
+ * `createIdempotency` and the Postgres pool load on the first idempotent call,
+ * so the routes that import this server and never submit one don't carry them.
+ */
+function lazyIdempotency(): IdempotencyClaims {
+  let claims: Promise<Result<IdempotencyClaims>> | undefined;
+
+  const load = async (): Promise<Result<IdempotencyClaims>> => {
+    const [{ createIdempotency }, { requirePostgres }] = await Promise.all([
+      import("better-supabase/blocks/queue"),
+      import("@/features/developer/postgres"),
+    ]);
+
+    const connection = requirePostgres();
+
+    return connection.ok
+      ? ok(createIdempotency({ sql: connection.data.admin }))
+      : connection;
+  };
+
+  const loaded = (): Promise<Result<IdempotencyClaims>> => {
+    claims ??= load();
+
+    return claims;
+  };
+
+  return {
+    begin: (input) =>
+      AsyncResult.from(async () => {
+        const store = await loaded();
+
+        return store.ok ? store.data.begin(input) : store;
+      }),
+    complete: (input) =>
+      AsyncResult.from(async () => {
+        const store = await loaded();
+
+        return store.ok ? store.data.complete(input) : store;
+      }),
+    release: (input) =>
+      AsyncResult.from(async () => {
+        const store = await loaded();
+
+        return store.ok ? store.data.release(input) : store;
+      }),
+  };
 }
