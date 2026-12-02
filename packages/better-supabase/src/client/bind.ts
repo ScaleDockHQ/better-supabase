@@ -16,6 +16,7 @@ import { claimedTenant } from "../bindings/keys.ts";
 import { hasAuthModule } from "../core/auth-module.ts";
 import { decodeJwtPayload } from "../core/base64.ts";
 import { provideLeanConnectionRuntime } from "../core/define-runtime.ts";
+import { pageDocument } from "../core/page-document.ts";
 import { postgrestExecutor } from "../core/postgrest-executor.ts";
 import { currentTenant } from "../core/tenant-source.ts";
 import { createQueries } from "../query/queries.ts";
@@ -144,6 +145,14 @@ export interface BindClientOptions {
    * server.
    */
   readonly verifySession?: { readonly rpc: string; readonly schema?: string };
+  /**
+   * Reads the stored session again when the tab becomes visible, so a cookie
+   * the server rotated or cleared (another tab, a Server Action, the proxy)
+   * reaches `auth` without a reload. auth-js re-reads storage then too, but
+   * reports nothing when the session is gone. Defaults to `true` in browsers.
+   * Workaround for supabase/ssr#333.
+   */
+  readonly watchStorage?: boolean;
 }
 
 const LOADING: AuthSnapshot = { status: "loading", user: null, claims: null };
@@ -287,6 +296,24 @@ export function bindClient<
     ? supabase.auth.onAuthStateChange(onChange)
     : undefined;
 
+  const page =
+    followsAuth && (options.watchStorage ?? true) ? pageDocument() : undefined;
+
+  const reread = (): void => {
+    if (page?.visibilityState === "hidden") {
+      return;
+    }
+
+    supabase.auth.getSession().then(
+      ({ data }) => {
+        onChange("STORAGE", data.session);
+      },
+      () => undefined,
+    );
+  };
+
+  page?.addEventListener("visibilitychange", reread);
+
   // A local engine keeps one executor: its database outlives every `db`.
   const local = options.engine?.connect?.(
     postgrestExecutor(supabase, betterSupabase.executorOptions()),
@@ -336,6 +363,9 @@ export function bindClient<
     ),
     dispose: () => {
       subscription?.data.subscription.unsubscribe();
+
+      page?.removeEventListener("visibilitychange", reread);
+
       listeners.clear();
     },
     auth: {

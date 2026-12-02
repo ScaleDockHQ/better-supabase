@@ -81,6 +81,8 @@ A document is created on the first `open` by someone who may edit the subject; a
 
 A reader (`canWrite: false`) receives edits and presence but never pushes. A reader with `canSuggest: true`, or an editor who calls `setMode("suggest")`, keeps local edits as a draft instead (`hasDraft`); `submitSuggestion(summary)` stores the draft as one suggestion. Pass `mode: "suggest"` to start in that mode. `track(state)` shares a presence state on the topic and `members()` returns everyone from the last sync.
 
+Edits travel as base64 in a JSON broadcast by default. With `encoding: "binary"` the provider sends the Yjs bytes as a binary broadcast instead (event `update.bin`), which is a third smaller and skips the JSON round trip. It does so only on a joined channel of a realtime-js socket on protocol 2.0.0 (the default), and falls back to base64 otherwise. Every provider reads both forms, so turn `binary` on once no open tab runs a better-supabase release older than the one that added it.
+
 `yjs` is an optional peer. The provider imports it on the first `connect()`, or takes the module as `options.yjs`. It only calls `applyUpdate` and `mergeUpdates`, and listens to the document's `update` event.
 
 ## Compaction

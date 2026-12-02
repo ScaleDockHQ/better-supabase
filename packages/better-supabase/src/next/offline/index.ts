@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 import { useOffline } from "next/offline.js";
-import { createElement, useEffect } from "react";
+import { createElement, useEffect, useLayoutEffect, useRef } from "react";
 
 import type {
   BlockArgsOf,
@@ -18,6 +18,7 @@ import type {
   BlockOfflineQueryActions,
   BlockOfflineQueryState,
 } from "../../blocks/block-offline.ts";
+import type { OfflineConnectionClient } from "./connection.ts";
 
 import { blockArgsKey } from "../../blocks/block-controller.ts";
 import {
@@ -26,6 +27,15 @@ import {
 } from "../../blocks/block-offline.ts";
 import { useController } from "../../blocks/react-controller.ts";
 import { OfflineContext } from "../../react/offline.ts";
+import { createConnectionBridge } from "./connection.ts";
+
+export { createConnectionBridge } from "./connection.ts";
+
+export type {
+  ConnectionBridge,
+  ConnectionBridgeOptions,
+  OfflineConnectionClient,
+} from "./connection.ts";
 
 /**
  * `useBlockQuery` that pauses while the app is offline (`useOffline()` from
@@ -98,11 +108,66 @@ export function useBlockMutation<
 }
 
 /**
+ * Pauses the client's token refreshes and Realtime socket while `useOffline()`
+ * reports the app offline, and resumes them when it returns, then calls
+ * `onOnline` (such as `router.refresh()`). Live queries replay or refetch what
+ * changed meanwhile.
+ *
+ * ```tsx
+ * useOfflineConnection(supabase, { onOnline: () => router.refresh() });
+ * ```
+ */
+export function useOfflineConnection(
+  client: OfflineConnectionClient | null | undefined,
+  options: { readonly onOnline?: () => void } = {},
+): void {
+  const offline = useOffline();
+  const onOnline = useRef(options.onOnline);
+  const latestOffline = useRef(offline);
+  useLayoutEffect(() => {
+    onOnline.current = options.onOnline;
+    latestOffline.current = offline;
+  });
+  const bridge = useRef<ReturnType<typeof createConnectionBridge>>(null);
+
+  useEffect(() => {
+    if (!client) {
+      return;
+    }
+
+    const created = createConnectionBridge(client, {
+      onOnline: () => onOnline.current?.(),
+    });
+
+    bridge.current = created;
+    created.setOffline(latestOffline.current);
+
+    return () => {
+      created.dispose();
+      bridge.current = null;
+    };
+  }, [client]);
+
+  useEffect(() => {
+    bridge.current?.setOffline(offline);
+  }, [offline]);
+}
+
+/**
  * Tells the data hooks and `RecordProvider` below it whether the app is
  * offline, from `useOffline()`. Put it once inside `BetterSupabaseProvider`.
+ * With `client`, it also pauses that supabase-js client's token refreshes and
+ * Realtime socket while offline (`useOfflineConnection`).
  */
 export function OfflineBoundary(props: {
   readonly children?: ReactNode;
+  readonly client?: OfflineConnectionClient;
+  readonly onOnline?: () => void;
 }): ReactNode {
+  useOfflineConnection(
+    props.client,
+    props.onOnline ? { onOnline: props.onOnline } : {},
+  );
+
   return createElement(OfflineContext, { value: useOffline() }, props.children);
 }

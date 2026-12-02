@@ -93,6 +93,15 @@ export interface DocumentProviderOptions<P extends PresenceState> {
    * reconnect.
    */
   readonly onError?: (error: unknown) => void;
+  /**
+   * How edits travel over broadcast. `binary` sends the Yjs bytes as a binary
+   * broadcast (`update.bin`), a third smaller than base64 and without the JSON
+   * round trip, on a joined channel of a realtime-js socket on protocol 2.0.0;
+   * otherwise it sends base64. Every provider reads both, so switch to `binary`
+   * once no tab runs a release older than the one that added it. Default:
+   * `base64`.
+   */
+  readonly encoding?: "base64" | "binary";
 }
 
 export type DocumentProviderMode = "edit" | "suggest";
@@ -143,6 +152,10 @@ export interface DocumentProvider<
 }
 
 const UPDATE_EVENT = "update";
+const BINARY_EVENT = "update.bin";
+/** A binary update starts with its sequence number as a float64. */
+
+const SEQ_BYTES = 8;
 
 function membersOf<P extends PresenceState>(
   members: readonly PresenceMember<PresenceState>[],
@@ -153,9 +166,10 @@ function membersOf<P extends PresenceState>(
 
 interface Broadcast {
   readonly seq: number;
-  readonly update: string;
+  readonly update: Uint8Array;
 }
 
+/** The base64 JSON form every release sends and reads. */
 function broadcastOf(value: unknown): Broadcast | undefined {
   if (!isRecord(value)) {
     return undefined;
@@ -167,7 +181,45 @@ function broadcastOf(value: unknown): Broadcast | undefined {
     return undefined;
   }
 
-  return { seq, update };
+  return { seq, update: fromBase64(update) };
+}
+
+/** `seq` then the update bytes, as one binary broadcast payload. */
+export function encodeBinaryUpdate(
+  seq: number,
+  update: Uint8Array,
+): ArrayBuffer {
+  const bytes = new Uint8Array(SEQ_BYTES + update.byteLength);
+  new DataView(bytes.buffer).setFloat64(0, seq);
+  bytes.set(update, SEQ_BYTES);
+
+  return bytes.buffer;
+}
+
+/** Reads `encodeBinaryUpdate`'s payload; `undefined` for anything else. */
+export function decodeBinaryUpdate(
+  value: unknown,
+): { readonly seq: number; readonly update: Uint8Array } | undefined {
+  const buffer =
+    value instanceof ArrayBuffer
+      ? new Uint8Array(value)
+      : ArrayBuffer.isView(value)
+        ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
+        : undefined;
+
+  if (buffer === undefined || buffer.byteLength <= SEQ_BYTES) {
+    return undefined;
+  }
+
+  const seq = new DataView(
+    buffer.buffer,
+    buffer.byteOffset,
+    SEQ_BYTES,
+  ).getFloat64(0);
+
+  return Number.isSafeInteger(seq)
+    ? { seq, update: buffer.slice(SEQ_BYTES) }
+    : undefined;
 }
 
 /**
@@ -249,7 +301,7 @@ export function createDocumentProvider<P extends PresenceState = PresenceState>(
 
       stalled = false;
       pending.splice(0, count);
-      await broadcast({ seq: pushed.data, update: toBase64(update) });
+      await broadcast(pushed.data, update);
 
       return void 0;
     });
@@ -257,15 +309,41 @@ export function createDocumentProvider<P extends PresenceState = PresenceState>(
     return sending;
   };
 
-  const broadcast = async (payload: Broadcast): Promise<void> => {
-    const response = await subscription?.channel.send({
-      type: "broadcast",
-      event: UPDATE_EVENT,
-      payload,
-    });
+  const binary = (): boolean =>
+    options.encoding === "binary" &&
+    client.realtime.vsn === "2.0.0" &&
+    subscription?.channel.state === "joined";
+
+  const broadcast = async (seq: number, update: Uint8Array): Promise<void> => {
+    // Binary only over the socket: the REST fallback of send() is JSON.
+    const response = await subscription?.channel.send(
+      binary()
+        ? {
+            type: "broadcast",
+            event: BINARY_EVENT,
+            payload: encodeBinaryUpdate(seq, update),
+          }
+        : {
+            type: "broadcast",
+            event: UPDATE_EVENT,
+            payload: { seq, update: toBase64(update) },
+          },
+    );
 
     if (response !== undefined && response !== "ok") {
       fail(new Error(`broadcast failed: ${String(response)}`));
+    }
+  };
+
+  const receive = (message: Broadcast | undefined): void => {
+    if (message === undefined) {
+      return;
+    }
+
+    apply(message.update);
+
+    if (message.seq === synced + 1) {
+      synced = message.seq;
     }
   };
 
@@ -394,17 +472,10 @@ export function createDocumentProvider<P extends PresenceState = PresenceState>(
           { document: current.topic.slice(split + 1) },
           {
             [UPDATE_EVENT]: (payload: unknown) => {
-              const message = broadcastOf(payload);
-
-              if (message === undefined) {
-                return;
-              }
-
-              apply(fromBase64(message.update));
-
-              if (message.seq === synced + 1) {
-                synced = message.seq;
-              }
+              receive(broadcastOf(payload));
+            },
+            [BINARY_EVENT]: (payload: unknown) => {
+              receive(decodeBinaryUpdate(payload));
             },
           },
           {
@@ -488,7 +559,7 @@ export function createDocumentProvider<P extends PresenceState = PresenceState>(
             synced = seq;
           }
 
-          await broadcast({ seq, update: toBase64(update) });
+          await broadcast(seq, update);
         }
 
         return decided;

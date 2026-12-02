@@ -4,8 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AsyncResult } from "../../src/core/result.ts";
 
 import {
+  OfflineBoundary,
   useBlockMutation,
   useBlockQuery,
+  useOfflineConnection,
 } from "../../src/next/offline/index.ts";
 import { blockControllerEngine } from "../../src/query/blocks.ts";
 import { renderHook } from "../fixtures/hook-runtime.ts";
@@ -126,5 +128,79 @@ describe("next/client offline block hooks", () => {
     const result = await write.result.mutate("t2");
     expect(result.ok && result.data).toBe("t2");
     write.unmount();
+  });
+});
+
+describe("useOfflineConnection", () => {
+  function fakeSupabase() {
+    const calls: string[] = [];
+
+    return {
+      calls,
+      client: {
+        auth: {
+          startAutoRefresh: async () => {
+            calls.push("start");
+          },
+          stopAutoRefresh: async () => {
+            calls.push("stop");
+          },
+        },
+        realtime: {
+          connect: () => {
+            calls.push("connect");
+          },
+          disconnect: async () => {
+            calls.push("disconnect");
+
+            return "ok";
+          },
+          getChannels: () => [{}],
+        },
+      },
+    };
+  }
+
+  it("pauses the client offline and resumes it, then calls onOnline", async () => {
+    const { client, calls } = fakeSupabase();
+    const onOnline = vi.fn();
+    mocks.offline = true;
+
+    const view = renderHook(() => {
+      useOfflineConnection(client, { onOnline });
+    }, undefined);
+
+    await flush();
+    expect(calls).toEqual(["stop", "disconnect"]);
+
+    mocks.offline = false;
+    view.rerender(undefined);
+    await flush();
+    expect(calls).toEqual(["stop", "disconnect", "start", "connect"]);
+    expect(onOnline).toHaveBeenCalledOnce();
+    view.unmount();
+  });
+
+  it("does nothing without a client, and OfflineBoundary passes its client on", async () => {
+    mocks.offline = true;
+
+    const none = renderHook(() => {
+      useOfflineConnection(null);
+    }, undefined);
+
+    none.unmount();
+
+    const { client, calls } = fakeSupabase();
+
+    const view = renderHook(
+      () => OfflineBoundary({ client, onOnline: () => undefined }),
+      undefined,
+    );
+
+    await flush();
+    expect(calls).toEqual(["stop", "disconnect"]);
+    view.unmount();
+    expect(calls).toEqual(["stop", "disconnect", "start", "connect"]);
+    mocks.offline = false;
   });
 });

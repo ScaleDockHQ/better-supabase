@@ -41,6 +41,10 @@ const stop = unread.subscribe(() => {
 A Vue binding is a `shallowRef` that `subscribe` updates; a Svelte one is a
 `readable` store whose start function returns the unsubscribe.
 
+`topicPort(supabase)` keeps a topic's channel joined for 3 seconds after the
+last controller leaves it, so a remount reuses the channel; pass
+`topicPort(supabase, { lingerMs: 0 })` to leave at once.
+
 ## Controllers by block
 
 Each block exports its controllers from its main entry,

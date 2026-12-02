@@ -341,6 +341,7 @@ export function createBetterSvelte<B extends ClientLike>(
             supabase,
             topic,
             name: current,
+            caller: caller.current.userId,
             latest: () => ({ handlers, options }),
             queryClient: forQuery,
             onStatus: (next) => {

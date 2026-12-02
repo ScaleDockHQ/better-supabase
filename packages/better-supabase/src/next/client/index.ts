@@ -9,13 +9,24 @@ import {
   useState,
 } from "react";
 
+import type { UserChangeSource } from "../../query/user-change.ts";
 import type { SessionStatusBody } from "../../server/session-status.ts";
+import type { AuthIdentityEvent } from "./auth-identity.ts";
 import type {
   SessionWatchEvent,
   SessionWatchOptions,
 } from "./session-watch.ts";
 
+import { watchAuthIdentity } from "./auth-identity.ts";
 import { watchSession } from "./session-watch.ts";
+
+export { watchAuthIdentity } from "./auth-identity.ts";
+
+export type {
+  AuthIdentityChange,
+  AuthIdentityEvent,
+  AuthIdentityWatchOptions,
+} from "./auth-identity.ts";
 
 export { watchSession } from "./session-watch.ts";
 
@@ -192,4 +203,89 @@ export function useSessionWatch(
   }, [enabled, url, intervalMs, channel, fingerprint]);
 
   return last;
+}
+
+export interface UseAuthRouterOptions {
+  /**
+   * Replaces the default reaction. By default another user or a sign-out loads
+   * `redirect` (or the current page) as a full document load, which drops the
+   * previous user's client state, and a sign-in or a claims change refreshes
+   * the router so Server Components render for the new caller.
+   */
+  readonly onChange?: (event: AuthIdentityEvent) => void;
+  /** Where a user change or sign-out goes. Defaults to the current page. */
+  readonly redirect?: string;
+  /** The router a sign-in or claims change refreshes. Defaults to Next.js's. */
+  readonly router?: Pick<SessionChangeRouter, "refresh">;
+  /** The user the server rendered the page for; see `watchAuthIdentity`. */
+  readonly initialUserId?: string | null;
+  /** Pauses the watch. */
+  readonly enabled?: boolean;
+}
+
+/**
+ * Keeps the Next.js router in step with a browser client's session
+ * (`bsb.auth`): another user or a sign-out reloads the page, and a sign-in or
+ * new claims refresh the router. A token refresh or a repeated `SIGNED_IN` does
+ * neither. With `bindClient`'s `watchStorage` (on by default), a cookie the
+ * server rotated or cleared is noticed when the tab becomes visible.
+ *
+ * ```tsx
+ * useAuthRouter(bsb.auth, { redirect: "/sign-in" });
+ * ```
+ */
+export function useAuthRouter(
+  auth: UserChangeSource,
+  options: UseAuthRouterOptions = {},
+): void {
+  const nextRouter = useRouter();
+  const latest = useRef({ options, router: options.router ?? nextRouter });
+  useLayoutEffect(() => {
+    latest.current = { options, router: options.router ?? nextRouter };
+  });
+  const enabled = options.enabled ?? true;
+  const { initialUserId } = options;
+
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+
+    return watchAuthIdentity(
+      auth,
+      (event) => {
+        const current = latest.current;
+
+        if (current.options.onChange) {
+          current.options.onChange(event);
+
+          return;
+        }
+
+        switch (event.change) {
+          case "signed_in":
+          case "claims_changed": {
+            current.router.refresh();
+
+            return;
+          }
+
+          case "signed_out":
+          case "user_changed": {
+            window.location.assign(
+              current.options.redirect ?? window.location.href,
+            );
+
+            return;
+          }
+
+          default: {
+            const unknown: never = event.change;
+            throw new Error(`Unknown auth change ${String(unknown)}`);
+          }
+        }
+      },
+      initialUserId === undefined ? {} : { initialUserId },
+    );
+  }, [auth, enabled, initialUserId]);
 }

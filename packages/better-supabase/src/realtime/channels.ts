@@ -13,11 +13,28 @@ import type {
 } from "./topic.ts";
 
 import { refreshRealtimeAuth } from "./auth.ts";
+import { DEFAULT_LINGER_MS, realtimeCaller } from "./linger.ts";
+import { createReplayCursor, heartbeatOf } from "./replay.ts";
 
 export interface Subscriber {
   readonly onStatus: SubscribeOptions["onStatus"];
   readonly receive: (message: TopicMessage) => void;
   readonly sync?: (state: RealtimePresenceState) => void;
+  /** The channel rejoined and messages sent meanwhile may be missing. */
+  readonly resync?: () => void;
+}
+
+/** How a topic's channel replays and lingers; the first subscriber decides. */
+export interface JoinTopicOptions {
+  /** Replay missed broadcasts on a rejoin (private topics only). */
+  readonly replay?: false | { readonly limit?: number };
+  /**
+   * Stay joined this long after the last subscriber leaves. Defaults to 3000
+   * ms.
+   */
+  readonly lingerMs?: number;
+  /** See `SubscribeOptions.caller`. */
+  readonly caller?: string | null;
 }
 
 export interface SharedTopic {
@@ -30,6 +47,10 @@ export interface SharedTopic {
   synced: boolean;
   /** The subscriber whose `track` set this client's presence state. */
   tracker: Subscriber | undefined;
+  /** The caller at the join; see `realtimeCaller`. */
+  readonly caller: string | null;
+  /** Pending removal after the last subscriber left. */
+  linger: ReturnType<typeof setTimeout> | undefined;
 }
 
 const topicChannels = new WeakMap<RealtimeClient, Map<string, SharedTopic>>();
@@ -48,6 +69,7 @@ export function joinTopic(
   self: boolean,
   presence: boolean,
   subscriber: Subscriber,
+  settings: JoinTopicOptions = {},
 ): { shared: SharedTopic; leave: () => Promise<void> } {
   let byTopic = topicChannels.get(client);
 
@@ -58,6 +80,19 @@ export function joinTopic(
 
   const topics = byTopic;
   let shared = topics.get(topic);
+
+  const caller =
+    settings.caller === undefined
+      ? realtimeCaller(client.realtime)
+      : settings.caller;
+
+  // A channel lingering after its last subscriber left is reused only by the
+  // same user: another one must join with its own token.
+  if (shared?.subscribers.size === 0 && shared.caller !== caller) {
+    topics.delete(topic);
+    void client.removeChannel(shared.channel);
+    shared = undefined;
+  }
 
   if (shared && shared.self !== self) {
     throw new TypeError(
@@ -84,11 +119,35 @@ export function joinTopic(
       }
     };
 
+    const resync = (): void => {
+      for (const each of subscribers) {
+        each.resync?.();
+      }
+    };
+
+    const replay = settings.replay ?? false;
+
+    const cursor = createReplayCursor(channel, {
+      enabled: isPrivate && replay !== false,
+      ...(replay === false || replay.limit === undefined
+        ? {}
+        : { limit: replay.limit }),
+      heartbeatMs: heartbeatOf(client.realtime),
+      overflow: resync,
+    });
+
+    let joined = false;
+
     channel.on("broadcast", { event: "*" }, (raw) => {
+      if (!cursor.accept(raw.meta)) {
+        return;
+      }
+
       const message: TopicMessage = {
         event: raw.event,
         payload: raw["payload"],
         topic,
+        ...(raw.meta?.replayed === true ? { replayed: true } : {}),
       };
 
       for (const each of subscribers) {
@@ -139,6 +198,14 @@ export function joinTopic(
             case REALTIME_SUBSCRIBE_STATES.SUBSCRIBED: {
               entry.subscribed = true;
               status("subscribed");
+
+              // Broadcasts sent while disconnected arrive as a replay, or the
+              // subscribers resync.
+              if (joined && !cursor.rejoined()) {
+                resync();
+              }
+
+              joined = true;
               resolve();
 
               return;
@@ -157,6 +224,10 @@ export function joinTopic(
               const failure =
                 error ??
                 new Error(`Realtime ${state.toLowerCase()} on ${topic}`);
+
+              if (joined) {
+                cursor.lost();
+              }
 
               status("error", failure);
               reject(failure);
@@ -190,6 +261,8 @@ export function joinTopic(
       subscribed: false,
       synced: false,
       tracker: undefined,
+      caller,
+      linger: undefined,
     };
 
     shared = entry;
@@ -197,6 +270,7 @@ export function joinTopic(
   }
 
   const current = shared;
+  current.linger = undefined;
   current.subscribers.add(subscriber);
   subscriber.onStatus?.("joining");
 
@@ -222,14 +296,34 @@ export function joinTopic(
         return;
       }
 
-      // Removed right away rather than on the next tick like live queries: a
-      // resubscribe for another user must join with that user's token.
-      if (topics.get(topic) !== current) {
+      // Stays joined a moment, presence included: a subscribe in that window
+      // (React StrictMode remounts, an `<Activity>` shown again) keeps the
+      // channel instead of leaving and rejoining. A subscribe for another
+      // user joins afresh (see above). Workaround for supabase/supabase-js#2968:
+      // remove once realtime-js delays the leave itself.
+      const lingerMs = settings.lingerMs ?? DEFAULT_LINGER_MS;
+
+      // Without a linger the channel goes at once, as a server relay needs.
+      if (lingerMs <= 0) {
+        if (topics.get(topic) === current) {
+          topics.delete(topic);
+          await client.removeChannel(current.channel);
+        }
+
         return;
       }
 
-      topics.delete(topic);
-      await client.removeChannel(current.channel);
+      const timer = setTimeout(() => {
+        if (current.linger !== timer || topics.get(topic) !== current) {
+          return;
+        }
+
+        current.linger = undefined;
+        topics.delete(topic);
+        void client.removeChannel(current.channel);
+      }, lingerMs);
+
+      current.linger = timer;
     },
   };
 }

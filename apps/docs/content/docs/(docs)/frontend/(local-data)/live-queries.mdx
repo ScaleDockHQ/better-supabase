@@ -68,6 +68,30 @@ The tenant defaults to the `tenant_id` claim (`auth.tenant.claim` in the config)
 Changes are debounced (100 ms by default, `debounceMs`), so a bulk update
 causes one refetch. It returns the channel status.
 
+A table's channel stays joined for 3 seconds after its last live query leaves
+(`lingerMs`), so React Strict Mode and an `<Activity>` that hides and shows the
+list keep the channel instead of leaving and joining again. A live query for
+another user never reuses a lingering channel: it joins with its own token.
+
+### Animate new rows
+
+`<ViewTransition>` animates updates inside a Transition, a `<Suspense>` reveal
+or `useDeferredValue`, not the store update a refetch makes. Render the rows
+from a deferred value to animate the ones a change adds or removes:
+
+```tsx
+function Customers() {
+  const { data = [] } = useQuery(bsb.queries.$spec(spec));
+  useLiveQuery(spec);
+  const rows = useDeferredValue(data);
+  return rows.map((row) => (
+    <ViewTransition key={row.id}>
+      <Row row={row} />
+    </ViewTransition>
+  ));
+}
+```
+
 ## Counts
 
 Badges (unread messages, open tasks) only need a number. `useLiveCount`
@@ -148,10 +172,25 @@ newer count.
 
 ## Reconnects
 
-Broadcast is best effort: changes sent while a client is disconnected are
-lost. When a channel rejoins after `CHANNEL_ERROR`, `TIMED_OUT` or
-`CLOSED`, every live query and live count on it refetches once, as if its
-tables had changed.
+Realtime stores the change signals the `realtime-tables` triggers send. When a
+channel rejoins after an error, it asks Realtime to replay the signals sent
+since shortly before the disconnect (`config.broadcast.replay`), so only the
+tables that changed while the client was away refetch, and a rejoin with no
+missed change costs nothing. Signals the client already handled are dropped by
+their id. A live query refetches every table anyway when the replay returns
+its limit of 25 signals, when the gap is longer than an hour, or when replay is
+off.
+
+Pass `replay: false` to `useLiveQuery`, `liveQuery`, `liveCount` or
+`realtimeChanges` for a Realtime server without broadcast replay: every rejoin
+then refetches once, as if the tables had changed. The first live query on a
+table decides for the channel it shares.
+
+A change committed after a read but before the replication connection behind
+the channel streams is not broadcast. Pass `replicationReady: 5000` to
+`liveQuery` or `liveCount` to hold `ready` until Realtime reports that
+connection ready (`replication_ready`), or until 5 seconds pass on a server
+that doesn't report it, and read after `ready`.
 
 ## Doctor
 

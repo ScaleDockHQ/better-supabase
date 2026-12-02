@@ -377,6 +377,7 @@ export function useBroadcast<P extends string, E extends EventSchemas>(
         supabase,
         topic,
         name: current,
+        caller: caller().userId,
         latest: () => ({ handlers, options }),
         queryClient,
         onStatus: (next) => {

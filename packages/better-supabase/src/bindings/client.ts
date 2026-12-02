@@ -94,8 +94,9 @@ export interface BroadcastOptions extends Omit<SubscribeOptions, "onStatus"> {
     | ((message: TopicMessage) => readonly (readonly unknown[])[]);
   /**
    * Called when the channel joins again after it dropped (a network loss, a
-   * token refresh), so the app can refetch what it missed while away. Broadcast
-   * does not replay messages.
+   * token refresh), so the app can refetch what it missed while away. With the
+   * topic's `replay` option, `onResync` runs only when the replay can't cover
+   * the gap.
    */
   readonly onRejoin?: () => void;
   /**
@@ -113,6 +114,10 @@ export interface LiveQueryHookOptions {
   readonly tenant?: string;
   /** Defaults to 100 ms. */
   readonly debounceMs?: number;
+  /** See `LiveQueryOptions.replay`. Defaults to `true`. */
+  readonly replay?: boolean;
+  /** See `LiveQueryOptions.lingerMs`. Defaults to 3000. */
+  readonly lingerMs?: number;
 }
 
 export interface LiveCountHookOptions extends LiveQueryHookOptions {
@@ -211,6 +216,11 @@ export interface BroadcastRun<P extends string, E extends EventSchemas> {
   readonly supabase: RealtimeClient;
   readonly topic: Topic<P, E>;
   readonly name: string;
+  /**
+   * The user it subscribes as: a channel lingering after a leave is reused only
+   * for the same user.
+   */
+  readonly caller?: string | null;
   /** Read on every message, so handlers can change without a resubscribe. */
   readonly latest: () => {
     readonly handlers: TopicHandlers<E> | undefined;
@@ -231,6 +241,24 @@ export function assertInvalidateClient(
       `better-supabase: ${hook}({ invalidate }) needs a queryClient on the provider or in the options`,
     );
   }
+}
+
+/** The linger a hook passes on, when set. */
+function lingerOf(options: { readonly lingerMs?: number } | undefined): {
+  lingerMs?: number;
+} {
+  return options?.lingerMs === undefined ? {} : { lingerMs: options.lingerMs };
+}
+
+/** The linger and replay settings a live hook passes on, when set. */
+function liveSettings(options: LiveQueryHookOptions): {
+  lingerMs?: number;
+  replay?: boolean;
+} {
+  return {
+    ...lingerOf(options),
+    ...(options.replay === undefined ? {} : { replay: options.replay }),
+  };
 }
 
 /**
@@ -307,6 +335,9 @@ export function startBroadcast<P extends string, E extends EventSchemas>(
     { "*": forward },
     {
       ...(self === undefined ? {} : { self }),
+      ...lingerOf(run.latest().options),
+      ...(run.caller === undefined ? {} : { caller: run.caller }),
+      onResync: () => run.latest().options?.onResync?.(),
       onStatus,
       onInvalid: (message, issues) =>
         run.latest().options?.onInvalid?.(message, issues),
@@ -372,9 +403,11 @@ export function startLiveQuery(run: LiveQueryRun): () => void {
       onStatus: run.onStatus,
       ...(tenant === undefined ? {} : { tenant }),
       ...(userId === null ? {} : { user: userId }),
+      caller: userId,
       ...(options.debounceMs === undefined
         ? {}
         : { debounceMs: options.debounceMs }),
+      ...liveSettings(options),
     },
   );
 
@@ -490,9 +523,11 @@ export function startLiveCount(run: LiveCountRun): () => void {
       onStatus: run.onStatus,
       ...(tenant === undefined ? {} : { tenant }),
       ...(userId === null ? {} : { user: userId }),
+      caller: userId,
       ...(options.debounceMs === undefined
         ? {}
         : { debounceMs: options.debounceMs }),
+      ...liveSettings(options),
     },
   );
 

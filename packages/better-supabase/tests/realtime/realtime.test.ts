@@ -272,7 +272,7 @@ describe("defineTopic", () => {
         client,
         { organizationId: "o1", userId: "u1" },
         { created, "*": other },
-        { onInvalid },
+        { onInvalid, lingerMs: 0 },
       );
 
       await subscription.ready;
@@ -320,7 +320,7 @@ describe("defineTopic", () => {
       client,
       values,
       { "*": second },
-      { onStatus: (status) => statuses.push(status) },
+      { onStatus: (status) => statuses.push(status), lingerMs: 0 },
     );
 
     await b.ready;
@@ -407,6 +407,7 @@ describe("defineTopic", () => {
       client,
       { organizationId: "o1", userId: "u1" },
       {},
+      { lingerMs: 0 },
     );
 
     await subscription.ready;
@@ -580,6 +581,7 @@ describe("defineTopic", () => {
       client,
       { organizationId: "o1", userId: "u1" },
       {},
+      { lingerMs: 0 },
     );
 
     await subscription.unsubscribe();
@@ -597,6 +599,7 @@ describe("defineTopic", () => {
         client,
         { organizationId: "o1", userId: "u1" },
         {},
+        { lingerMs: 0 },
       );
 
       await subscription.ready;
@@ -755,7 +758,7 @@ describe("presence", () => {
     await tracker.track({ name: "Ada" });
     await other.unsubscribe();
     expect(channel.untrack).not.toHaveBeenCalled();
-    const again = room.subscribe(client, values, {});
+    const again = room.subscribe(client, values, {}, { lingerMs: 0 });
     await tracker.unsubscribe();
     expect(channel.untrack).toHaveBeenCalledOnce();
     await again.unsubscribe();

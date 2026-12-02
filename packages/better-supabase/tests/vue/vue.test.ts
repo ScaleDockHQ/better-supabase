@@ -324,7 +324,7 @@ describe("useLiveQuery", () => {
     const current = ref<typeof spec | null>(spec);
 
     const { result, stop } = run(app, () =>
-      useLiveQuery(current, { debounceMs: 1 }),
+      useLiveQuery(current, { debounceMs: 1, lingerMs: 0 }),
     );
 
     setAuth(signedIn(USER, { app_metadata: { tenant_id: "org-1" } }));

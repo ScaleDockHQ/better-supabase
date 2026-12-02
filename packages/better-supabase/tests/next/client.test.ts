@@ -2,7 +2,10 @@ import type * as ReactModule from "react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { UserChangeSource } from "../../src/query/user-change.ts";
+
 import {
+  useAuthRouter,
   useSessionChange,
   useSessionWatch,
 } from "../../src/next/client/index.ts";
@@ -255,5 +258,92 @@ describe("useSessionWatch", () => {
 
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("useAuthRouter", () => {
+  type Snapshot = ReturnType<UserChangeSource["current"]>;
+
+  function fakeAuth(initial: Snapshot) {
+    let snapshot = initial;
+    const listeners = new Set<() => void>();
+
+    return {
+      auth: {
+        current: () => snapshot,
+        subscribe: (listener: () => void) => {
+          listeners.add(listener);
+
+          return () => {
+            listeners.delete(listener);
+          };
+        },
+      } satisfies UserChangeSource,
+      set: (next: Snapshot) => {
+        snapshot = next;
+
+        for (const listener of listeners) {
+          listener();
+        }
+      },
+    };
+  }
+
+  const user = (id: string, role = "member"): Snapshot => ({
+    status: "signed-in",
+    user: { id },
+    claims: { sub: id, role },
+  });
+
+  const OUT: Snapshot = { status: "signed-out", user: null, claims: null };
+
+  beforeEach(() => {
+    mocks.refresh.mockClear();
+    effects.cleanups.length = 0;
+  });
+
+  it("refreshes for a sign-in or new claims and reloads for another user", () => {
+    const assign = vi.fn();
+    vi.stubGlobal("window", { location: { href: "/here", assign } });
+
+    try {
+      const { auth, set } = fakeAuth(OUT);
+      useAuthRouter(auth);
+      set(user("u1"));
+      expect(mocks.refresh).toHaveBeenCalledOnce();
+      set(user("u1", "admin"));
+      expect(mocks.refresh).toHaveBeenCalledTimes(2);
+      set(user("u2"));
+      expect(assign).toHaveBeenLastCalledWith("/here");
+
+      for (const cleanup of effects.cleanups) {
+        cleanup();
+      }
+
+      const other = fakeAuth(user("u1"));
+      useAuthRouter(other.auth, { redirect: "/sign-in", initialUserId: "u1" });
+      other.set(OUT);
+      expect(assign).toHaveBeenLastCalledWith("/sign-in");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("hands changes to onChange and stays off when disabled", () => {
+    const onChange = vi.fn();
+    const { auth, set } = fakeAuth(user("u1"));
+    useAuthRouter(auth, { onChange });
+    set(user("u2"));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({
+      change: "user_changed",
+      userId: "u2",
+      previousUserId: "u1",
+    });
+    expect(mocks.refresh).not.toHaveBeenCalled();
+
+    const off = fakeAuth(OUT);
+    useAuthRouter(off.auth, { enabled: false, onChange });
+    off.set(user("u3"));
+    expect(onChange).toHaveBeenCalledOnce();
   });
 });

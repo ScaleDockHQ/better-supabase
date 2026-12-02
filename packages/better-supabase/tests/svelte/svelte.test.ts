@@ -233,7 +233,12 @@ describe("liveQuery", () => {
     const cache = cachedClient(["bsb", "customers"], ["bsb", "organizations"]);
     const bsb = createBetterSvelte(browser, { queryClient: cache.queryClient });
     const current = $.state<typeof spec | null>(spec);
-    const live = bsb.liveQuery(() => $.get(current), { debounceMs: 1 });
+
+    const live = bsb.liveQuery(() => $.get(current), {
+      debounceMs: 1,
+      lingerMs: 0,
+    });
+
     const view = observe(() => live.current);
     setAuth(signedIn(USER, { app_metadata: { tenant_id: "org-1" } }));
     $.flush();
