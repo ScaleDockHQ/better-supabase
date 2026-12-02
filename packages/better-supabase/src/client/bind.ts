@@ -1,4 +1,4 @@
-import type { Session, SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { DataEngine } from "../bindings/data-engine.ts";
 import type { GeneratedBlocks } from "../blocks/block-config.ts";
@@ -9,50 +9,22 @@ import type { BlockTenant } from "../core/tenant-source.ts";
 import type { BetterQueries } from "../query/index.ts";
 import type { TableModule } from "../schema/define.ts";
 import type { AnyFunctions, AnyModels, TableKey } from "../schema/types.ts";
+import type { AuthSnapshot, ClientAuth } from "./auth-store.ts";
 import type { ClientPorts } from "./ports.ts";
 
 import { userContext } from "../auth/impersonation.ts";
 import { claimedTenant } from "../bindings/keys.ts";
 import { hasAuthModule } from "../core/auth-module.ts";
-import { decodeJwtPayload } from "../core/base64.ts";
 import { provideLeanConnectionRuntime } from "../core/define-runtime.ts";
-import { pageDocument } from "../core/page-document.ts";
 import { postgrestExecutor } from "../core/postgrest-executor.ts";
 import { currentTenant } from "../core/tenant-source.ts";
 import { createQueries } from "../query/queries.ts";
 import { identityKey } from "../query/user-change.ts";
+import { createAuthStore, signedOutAuthStore } from "./auth-store.ts";
 
 provideLeanConnectionRuntime();
 
-export interface AuthUser {
-  readonly id: string;
-  readonly email?: string;
-  readonly role?: string;
-}
-
-/**
- * What the UI needs to know. Claims are decoded, not verified: RLS enforces
- * access. A token refresh that changes only `exp`, `iat`, `nbf` or `jti` keeps
- * the previous snapshot, so read expiry from the session, not here.
- */
-export type AuthSnapshot =
-  | { readonly status: "loading"; readonly user: null; readonly claims: null }
-  | {
-      readonly status: "signed-out";
-      readonly user: null;
-      readonly claims: null;
-    }
-  | {
-      readonly status: "signed-in";
-      readonly user: AuthUser;
-      readonly claims: Readonly<Record<string, unknown>>;
-    };
-
-export interface ClientAuth {
-  readonly current: () => AuthSnapshot;
-  /** `useSyncExternalStore`-compatible. */
-  readonly subscribe: (listener: () => void) => () => void;
-}
+export type { AuthSnapshot, AuthUser, ClientAuth } from "./auth-store.ts";
 
 export interface BetterClient<
   M extends AnyModels,
@@ -155,52 +127,6 @@ export interface BindClientOptions {
   readonly watchStorage?: boolean;
 }
 
-const LOADING: AuthSnapshot = { status: "loading", user: null, claims: null };
-
-const SIGNED_OUT: AuthSnapshot = {
-  status: "signed-out",
-  user: null,
-  claims: null,
-};
-
-/**
- * `session.user`, or `undefined` when auth-js put its placeholder there: with
- * `tokens-only` cookies and no user in `userStorage`, reading `id` throws.
- */
-function storedUser(session: Session): Session["user"] | undefined {
-  try {
-    return typeof session.user.id === "string" ? session.user : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-const text = (value: unknown): string | undefined =>
-  typeof value === "string" && value !== "" ? value : undefined;
-
-function snapshotOf(session: Session | null): AuthSnapshot {
-  if (!session) {
-    return SIGNED_OUT;
-  }
-
-  const claims = decodeJwtPayload(session.access_token) ?? {};
-  const stored = storedUser(session);
-  const id = text(claims["sub"]) ?? stored?.id;
-
-  if (id === undefined) {
-    return SIGNED_OUT;
-  }
-
-  const email = text(claims["email"]) ?? text(stored?.email);
-  const role = text(claims["role"]) ?? text(stored?.role);
-
-  return {
-    status: "signed-in",
-    user: { id, ...(email ? { email } : {}), ...(role ? { role } : {}) },
-    claims,
-  };
-}
-
 function contextOf(snapshot: AuthSnapshot): RequestContext {
   if (snapshot.status !== "signed-in") {
     return {
@@ -230,89 +156,54 @@ export function bindClient<
   supabase: SupabaseClient,
   options: BindClientOptions = {},
 ): BetterClient<M, F, E, C, P, B, X> {
-  let snapshot: AuthSnapshot = LOADING;
   let db: CoreDb<M, F, E, SupabaseClient, B, X> | undefined;
   let dbTenant: string | undefined;
-  const listeners = new Set<() => void>();
 
   // A client built without the auth module has no session to follow, so the
-  // snapshot starts signed out and there is nothing to unsubscribe.
-  const followsAuth = hasAuthModule(supabase);
+  // store stays signed out and there is nothing to unsubscribe.
+  const auth = hasAuthModule(supabase)
+    ? createAuthStore(supabase.auth, {
+        ...(options.watchStorage === undefined
+          ? {}
+          : { watchStorage: options.watchStorage }),
+      })
+    : signedOutAuthStore();
 
-  if (!followsAuth) {
-    snapshot = snapshotOf(null);
-  }
-
-  const onChange = (_event: unknown, session: Session | null): void => {
-    const next = snapshotOf(session);
-
+  // Registered first, so `db` follows the new caller before any other listener
+  // reads it.
+  auth.subscribe(() => {
+    db = undefined;
+    const snapshot = auth.current();
     const check = options.verifySession;
 
+    if (check === undefined || snapshot.status !== "signed-in") {
+      return;
+    }
+
+    const key = identityKey(snapshot);
+
     // Outside the auth callback: an Auth call awaited inside it stalls auth-js.
-    if (
-      check !== undefined &&
-      next.status === "signed-in" &&
-      (snapshot.status !== "signed-in" ||
-        identityKey(next) !== identityKey(snapshot))
-    ) {
-      const key = identityKey(next);
+    setTimeout(() => {
+      import("./verify-session.ts")
+        .then(({ verifySession }) =>
+          verifySession(supabase, {
+            schema:
+              check.schema ??
+              betterSupabase.meta.bootstrap?.schema ??
+              "better_supabase",
+            rpc: check.rpc,
+            isCurrent: () => {
+              const current = auth.current();
 
-      setTimeout(() => {
-        import("./verify-session.ts")
-          .then(({ verifySession }) =>
-            verifySession(supabase, {
-              schema:
-                check.schema ??
-                betterSupabase.meta.bootstrap?.schema ??
-                "better_supabase",
-              rpc: check.rpc,
-              isCurrent: () =>
-                snapshot.status === "signed-in" &&
-                identityKey(snapshot) === key,
-            }),
-          )
-          .catch(() => undefined);
-      }, 0);
-    }
-
-    // A refresh only moves the time claims: keeping the snapshot keeps `db`
-    // and spares every `useAuth` consumer a render once an hour.
-    if (
-      next.status === snapshot.status &&
-      identityKey(next) === identityKey(snapshot)
-    ) {
-      return;
-    }
-
-    snapshot = next;
-    db = undefined;
-
-    for (const listener of listeners) {
-      listener();
-    }
-  };
-
-  const subscription = followsAuth
-    ? supabase.auth.onAuthStateChange(onChange)
-    : undefined;
-
-  const page =
-    followsAuth && (options.watchStorage ?? true) ? pageDocument() : undefined;
-
-  const reread = (): void => {
-    if (page?.visibilityState === "hidden") {
-      return;
-    }
-
-    supabase.auth.getSession().then(
-      ({ data }) => {
-        onChange("STORAGE", data.session);
-      },
-      () => undefined,
-    );
-  };
-
-  page?.addEventListener("visibilitychange", reread);
+              return (
+                current.status === "signed-in" && identityKey(current) === key
+              );
+            },
+          }),
+        )
+        .catch(() => undefined);
+    }, 0);
+  });
 
   // A local engine keeps one executor: its database outlives every `db`.
   const local = options.engine?.connect?.(
@@ -327,14 +218,14 @@ export function bindClient<
     ...(options.engine === undefined ? {} : { engine: options.engine }),
     tenant:
       options.organization ??
-      (() => claimedTenant(snapshot, betterSupabase.meta)),
+      (() => claimedTenant(auth.current(), betterSupabase.meta)),
     get db() {
       // The block instances on `db` act in its context's tenant, so a switch
       // of the active organization gets a new `db`.
       const tenant = currentTenant(client.tenant);
 
       if (db === undefined || tenant !== dbTenant) {
-        const context = contextOf(snapshot);
+        const context = contextOf(auth.current());
         dbTenant = tenant;
         // SAFETY: the connection runtime adds the helpers in X: none from the
         // lean runtime the browser installs, the extras from the full one.
@@ -362,22 +253,9 @@ export function bindClient<
       options.staleTime === undefined ? {} : { staleTime: options.staleTime },
     ),
     dispose: () => {
-      subscription?.data.subscription.unsubscribe();
-
-      page?.removeEventListener("visibilitychange", reread);
-
-      listeners.clear();
+      auth.dispose();
     },
-    auth: {
-      current: () => snapshot,
-      subscribe: (listener) => {
-        listeners.add(listener);
-
-        return () => {
-          listeners.delete(listener);
-        };
-      },
-    },
+    auth: { current: auth.current, subscribe: auth.subscribe },
   };
 
   return client;

@@ -820,9 +820,11 @@
   },
   "./client": {
     "values": [
+      "authSnapshotOf",
       "AUTHZ_EVENT",
       "authzUserTopic",
       "bindClient",
+      "createAuthStore",
       "createClient",
       "defineController",
       "functions",
@@ -841,6 +843,9 @@
     "types": [
       "AuthPort",
       "AuthSnapshot",
+      "AuthStore",
+      "AuthStoreClient",
+      "AuthStoreOptions",
       "AuthUser",
       "AuthzVersionSource",
       "BetterClient",
@@ -2143,6 +2148,8 @@
   },
   "./next/client": {
     "values": [
+      "authSnapshotOf",
+      "createAuthStore",
       "useAuthRouter",
       "useSessionChange",
       "useSessionWatch",
@@ -2152,7 +2159,14 @@
     "types": [
       "AuthIdentityChange",
       "AuthIdentityEvent",
+      "AuthIdentitySource",
       "AuthIdentityWatchOptions",
+      "AuthSnapshot",
+      "AuthStore",
+      "AuthStoreClient",
+      "AuthStoreOptions",
+      "AuthUser",
+      "ClientAuth",
       "SessionChangeOptions",
       "SessionChangeReason",
       "SessionChangeRouter",

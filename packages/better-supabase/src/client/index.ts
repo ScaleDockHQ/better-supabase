@@ -20,6 +20,8 @@ import { webPorts } from "./web-ports.ts";
 
 export { bindClient } from "./bind.ts";
 
+export { authSnapshotOf, createAuthStore } from "./auth-store.ts";
+
 export { AUTHZ_EVENT, authzUserTopic } from "../core/authz-topic.ts";
 
 export type { AuthzVersionSource } from "../core/authz-topic.ts";
@@ -41,6 +43,12 @@ export type {
   BindClientOptions,
   ClientAuth,
 } from "./bind.ts";
+
+export type {
+  AuthStore,
+  AuthStoreClient,
+  AuthStoreOptions,
+} from "./auth-store.ts";
 
 export { memoryStorage, storageUpload } from "./ports.ts";
 
