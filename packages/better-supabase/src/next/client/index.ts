@@ -9,9 +9,8 @@ import {
   useState,
 } from "react";
 
-import type { UserChangeSource } from "../../query/user-change.ts";
 import type { SessionStatusBody } from "../../server/session-status.ts";
-import type { AuthIdentityEvent } from "./auth-identity.ts";
+import type { AuthIdentityEvent, AuthIdentitySource } from "./auth-identity.ts";
 import type {
   SessionWatchEvent,
   SessionWatchOptions,
@@ -22,9 +21,21 @@ import { watchSession } from "./session-watch.ts";
 
 export { watchAuthIdentity } from "./auth-identity.ts";
 
+export { authSnapshotOf, createAuthStore } from "../../client/auth-store.ts";
+
+export type {
+  AuthSnapshot,
+  AuthStore,
+  AuthStoreClient,
+  AuthStoreOptions,
+  AuthUser,
+  ClientAuth,
+} from "../../client/auth-store.ts";
+
 export type {
   AuthIdentityChange,
   AuthIdentityEvent,
+  AuthIdentitySource,
   AuthIdentityWatchOptions,
 } from "./auth-identity.ts";
 
@@ -235,7 +246,7 @@ export interface UseAuthRouterOptions {
  * ```
  */
 export function useAuthRouter(
-  auth: UserChangeSource,
+  auth: AuthIdentitySource,
   options: UseAuthRouterOptions = {},
 ): void {
   const nextRouter = useRouter();

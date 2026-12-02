@@ -465,6 +465,38 @@ export function AuthRouter({ userId }: { userId: string | null }) {
 that changed before hydration also counts. Pass `onChange` to handle each
 change (`user_changed`, `signed_out`, `signed_in`, `claims_changed`) yourself.
 
+An app that creates its own supabase-js client, without `createClient` or
+`bindClient`, wraps its `auth` in `createAuthStore`. The store has the same
+`current` and `subscribe` as `bsb.auth`, keeps the snapshot through a token
+refresh, and reads the stored session again when the tab becomes visible
+(`watchStorage`). It needs no schema, so it adds no repository code to the
+page.
+
+```tsx title="app/auth-router.tsx"
+"use client";
+
+import { createAuthStore, useAuthRouter } from "better-supabase/next/client";
+import { useState } from "react";
+
+export function AuthRouter({ userId }: { userId: string | null }) {
+  const [auth] = useState(() => createAuthStore(supabase.auth));
+  useAuthRouter(auth, {
+    initialUserId: userId,
+    onChange: (event) => {
+      if (event.change === "signed_out" && event.endedAccessToken) {
+        // Ask the server why the session ended, e.g. with `sessionStatus`.
+      }
+    },
+  });
+  return null;
+}
+```
+
+A `signed_out` event from `createAuthStore` carries `endedAccessToken`, the
+last access token of the session that ended, so the app can ask the server
+whether Auth ended the session or banned the user before it picks the sign-in
+page's message.
+
 The server can rotate or clear the session cookie without the browser client
 hearing of it: a Server Action in another tab, or the proxy. The client reads
 the stored session again whenever the tab becomes visible and reports a change
