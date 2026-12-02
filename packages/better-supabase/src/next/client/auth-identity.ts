@@ -17,6 +17,21 @@ export interface AuthIdentityEvent {
   readonly change: AuthIdentityChange;
   readonly userId: string | null;
   readonly previousUserId: string | null;
+  /**
+   * On `signed_out`, the access token of the session that ended, when the
+   * source keeps it (`createAuthStore`), so the app can ask the server why it
+   * ended (`sessionStatus`).
+   */
+  readonly endedAccessToken?: string;
+}
+
+/**
+ * The auth store `watchAuthIdentity` follows: `bsb.auth`, or
+ * `createAuthStore(supabase.auth)`, whose `lastAccessToken` fills
+ * `endedAccessToken`.
+ */
+export interface AuthIdentitySource extends UserChangeSource {
+  readonly lastAccessToken?: () => string | null;
 }
 
 export interface AuthIdentityWatchOptions {
@@ -37,7 +52,7 @@ export interface AuthIdentityWatchOptions {
  * detail on what changed, so the change is derived from the identity key.
  */
 export function watchAuthIdentity(
-  auth: UserChangeSource,
+  auth: AuthIdentitySource,
   onChange: (event: AuthIdentityEvent) => void,
   options: AuthIdentityWatchOptions = {},
 ): () => void {
@@ -63,6 +78,10 @@ export function watchAuthIdentity(
     }
 
     if (previousUser !== nextUser) {
+      // The store keeps the ended session's token after a sign-out.
+      const endedAccessToken =
+        nextUser === null ? (auth.lastAccessToken?.() ?? null) : null;
+
       onChange({
         change:
           nextUser === null
@@ -72,6 +91,7 @@ export function watchAuthIdentity(
               : "user_changed",
         userId: nextUser,
         previousUserId: previousUser,
+        ...(endedAccessToken === null ? {} : { endedAccessToken }),
       });
 
       return;
