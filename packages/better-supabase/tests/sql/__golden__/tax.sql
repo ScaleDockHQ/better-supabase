@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:c1286d6fe1368813ca090391542f7d9128b29d1cc74277340a843361f468b0e6
+-- @bsb-hash sha256:dc56929d49a7bb30cf8ce0e17f4b6c9d0e6bf2fe4a07647eae1ae551517b8163
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -463,11 +463,12 @@ grant execute on function "better_supabase"."import_tax_rate"(uuid, jsonb, text)
 
 
 -- The tax of lines [{ quantity?, unitAmount, discountBps?, taxCodeId?,
--- taxRateBps?, discountAmount?, unitCost? }] on a day: { groups: [{ taxCodeId, code, type,
+-- taxRateBps?, discountAmount?, unitCost?, fixedTax? }] on a day: { groups: [{ taxCodeId, code, type,
 -- rateBps, net, tax, gross, discount, showTax }], subtotal, taxTotal, total,
 -- discountTotal, showTaxAmount }, amounts as text. A line's rate is its tax
 -- code's rate on on_date; taxRateBps stands in when no rate covers the day or
--- the line has no code. It runs as the caller, so a caller only prices lines with
+-- the line has no code. A line with fixedTax keeps that tax and takes no share
+-- of the document discount. It runs as the caller, so a caller only prices lines with
 -- the tax codes they can read; compute_document_tax and the invoice issue call it.
 create or replace function "better_supabase"."tax_compute_lines"(lines jsonb, on_date date, prices_include_tax boolean, credit_restriction_bps integer, discount_bps integer, discount_amount bigint)
 returns jsonb
@@ -518,6 +519,7 @@ begin
       coalesce((x.value ->> 'discountBps')::integer, 0) as disc_bps,
       coalesce((x.value ->> 'discountAmount')::bigint, 0) as disc_amount,
       coalesce((x.value ->> 'unitCost')::bigint, 0) as unit_cost,
+      (x.value ->> 'fixedTax')::bigint as fixed,
       y."id" as code_id,
       y."code" as code,
       coalesce(y."type", 'sales') as type,
@@ -531,12 +533,13 @@ begin
   ), priced as (
     select s.*, round(s.qty * s.unit) as amount from src s
   ), discounted as (
-    select p.*, least(p.amount, round(p.amount * p.disc_bps / 10000.0) + p.disc_amount) as disc from priced p
+    select p.*, round(p.amount * p.disc_bps / 10000.0) + least(p.disc_amount, greatest(p.amount - round(p.amount * p.disc_bps / 10000.0), 0)) as disc from priced p
   ), counted as (
     select d.*, d.amount - d.disc as after, round(d.qty * d.unit_cost) as cost from discounted d
   ), taxed as (
-    select n.pos, n.rate, n.code_id, n.code, n.type, n.after, n.disc,
+    select n.pos, n.rate, n.code_id, n.code, n.type, n.after, n.disc, n.fixed,
       case
+        when n.fixed is not null then n.fixed
         when n.rate <= 0 then 0
         when n.type = 'margin' then round(greatest(n.after - n.cost, 0) * n.rate / (10000.0 + n.rate))
         else round(n.after * (10000 - v_restriction) * n.rate / (10000.0 * (case when v_inclusive then 10000.0 + n.rate else 10000.0 end)))
@@ -544,26 +547,27 @@ begin
     from counted n
   )
   select coalesce(jsonb_agg(jsonb_build_object('pos', t.pos, 'rate', t.rate, 'codeId', t.code_id, 'code', t.code, 'type', t.type,
-      'after', t.after::bigint, 'disc', t.disc::bigint, 'tax', t.tax::bigint) order by t.pos), '[]'::jsonb)
+      'after', t.after::bigint, 'disc', t.disc::bigint, 'tax', t.tax::bigint, 'fixed', t.fixed is not null) order by t.pos), '[]'::jsonb)
     into v_lines
   from taxed t;
   if exists (select 1 from jsonb_to_recordset(v_lines) r(rate integer) where r.rate < 0) then
     raise exception 'no rate of a line''s tax code covers the date, and the line gives no taxRateBps' using errcode = '22023', hint = 'TAX_RATE_INVALID';
   end if;
-  select coalesce(sum(r.after), 0), coalesce(sum(r.disc), 0) into v_net, v_line_discount
-  from jsonb_to_recordset(v_lines) r(after bigint, disc bigint);
+  select coalesce(sum(r.after) filter (where not r.fixed), 0), coalesce(sum(r.disc), 0) into v_net, v_line_discount
+  from jsonb_to_recordset(v_lines) r(after bigint, disc bigint, fixed boolean);
   v_record_discount := case
     when v_net > 0 then least(v_net, round(v_net * v_bps / 10000.0)::bigint + v_amount)
     else 0
   end;
   with grouped as (
-    select r.rate, r."codeId" as code_id, r.code, r.type, sum(r.after) as amount, sum(r.tax) as tax
-    from jsonb_to_recordset(v_lines) r(rate integer, "codeId" uuid, code text, type text, after bigint, tax bigint)
+    select r.rate, r."codeId" as code_id, r.code, r.type, sum(r.after) as amount, sum(r.tax) as tax,
+      coalesce(sum(r.after) filter (where not r.fixed), 0) as base
+    from jsonb_to_recordset(v_lines) r(rate integer, "codeId" uuid, code text, type text, after bigint, tax bigint, fixed boolean)
     group by 1, 2, 3, 4
   ), shared as (
     select g.rate, g.code_id, g.code, g.type, g.amount, g.tax,
       case when v_net > 0
-        then round(v_record_discount * sum(g.amount) over w / v_net) - round(v_record_discount * (sum(g.amount) over w - g.amount) / v_net)
+        then round(v_record_discount * sum(g.base) over w / v_net) - round(v_record_discount * (sum(g.base) over w - g.base) / v_net)
         else 0
       end as share
     from grouped g
@@ -985,7 +989,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:624cb440d5d985284acffab50ffd699e701fa62f04497b066ae4803757aef4a3
+-- @bsb-hash sha256:93a795db1b333a21a0ed6df55758f5a9800e9ff652f13a1dac110fe90d70ed6e
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1485,11 +1489,12 @@ grant execute on function "better_supabase"."import_tax_rate"(uuid, jsonb, text)
 
 
 -- The tax of lines [{ quantity?, unitAmount, discountBps?, taxCodeId?,
--- taxRateBps?, discountAmount?, unitCost? }] on a day: { groups: [{ taxCodeId, code, type,
+-- taxRateBps?, discountAmount?, unitCost?, fixedTax? }] on a day: { groups: [{ taxCodeId, code, type,
 -- rateBps, net, tax, gross, discount, showTax }], subtotal, taxTotal, total,
 -- discountTotal, showTaxAmount }, amounts as text. A line's rate is its tax
 -- code's rate on on_date; taxRateBps stands in when no rate covers the day or
--- the line has no code. It runs as the caller, so a caller only prices lines with
+-- the line has no code. A line with fixedTax keeps that tax and takes no share
+-- of the document discount. It runs as the caller, so a caller only prices lines with
 -- the tax codes they can read; compute_document_tax and the invoice issue call it.
 create or replace function "better_supabase"."tax_compute_lines"(lines jsonb, on_date date, prices_include_tax boolean, credit_restriction_bps integer, discount_bps integer, discount_amount bigint)
 returns jsonb
@@ -1540,6 +1545,7 @@ begin
       coalesce((x.value ->> 'discountBps')::integer, 0) as disc_bps,
       coalesce((x.value ->> 'discountAmount')::bigint, 0) as disc_amount,
       coalesce((x.value ->> 'unitCost')::bigint, 0) as unit_cost,
+      (x.value ->> 'fixedTax')::bigint as fixed,
       y."id" as code_id,
       y."code" as code,
       coalesce(y."type", 'sales') as type,
@@ -1553,12 +1559,13 @@ begin
   ), priced as (
     select s.*, round(s.qty * s.unit) as amount from src s
   ), discounted as (
-    select p.*, least(p.amount, round(p.amount * p.disc_bps / 10000.0) + p.disc_amount) as disc from priced p
+    select p.*, round(p.amount * p.disc_bps / 10000.0) + least(p.disc_amount, greatest(p.amount - round(p.amount * p.disc_bps / 10000.0), 0)) as disc from priced p
   ), counted as (
     select d.*, d.amount - d.disc as after, round(d.qty * d.unit_cost) as cost from discounted d
   ), taxed as (
-    select n.pos, n.rate, n.code_id, n.code, n.type, n.after, n.disc,
+    select n.pos, n.rate, n.code_id, n.code, n.type, n.after, n.disc, n.fixed,
       case
+        when n.fixed is not null then n.fixed
         when n.rate <= 0 then 0
         when n.type = 'margin' then round(greatest(n.after - n.cost, 0) * n.rate / (10000.0 + n.rate))
         else round(n.after * (10000 - v_restriction) * n.rate / (10000.0 * (case when v_inclusive then 10000.0 + n.rate else 10000.0 end)))
@@ -1566,26 +1573,27 @@ begin
     from counted n
   )
   select coalesce(jsonb_agg(jsonb_build_object('pos', t.pos, 'rate', t.rate, 'codeId', t.code_id, 'code', t.code, 'type', t.type,
-      'after', t.after::bigint, 'disc', t.disc::bigint, 'tax', t.tax::bigint) order by t.pos), '[]'::jsonb)
+      'after', t.after::bigint, 'disc', t.disc::bigint, 'tax', t.tax::bigint, 'fixed', t.fixed is not null) order by t.pos), '[]'::jsonb)
     into v_lines
   from taxed t;
   if exists (select 1 from jsonb_to_recordset(v_lines) r(rate integer) where r.rate < 0) then
     raise exception 'no rate of a line''s tax code covers the date, and the line gives no taxRateBps' using errcode = '22023', hint = 'TAX_RATE_INVALID';
   end if;
-  select coalesce(sum(r.after), 0), coalesce(sum(r.disc), 0) into v_net, v_line_discount
-  from jsonb_to_recordset(v_lines) r(after bigint, disc bigint);
+  select coalesce(sum(r.after) filter (where not r.fixed), 0), coalesce(sum(r.disc), 0) into v_net, v_line_discount
+  from jsonb_to_recordset(v_lines) r(after bigint, disc bigint, fixed boolean);
   v_record_discount := case
     when v_net > 0 then least(v_net, round(v_net * v_bps / 10000.0)::bigint + v_amount)
     else 0
   end;
   with grouped as (
-    select r.rate, r."codeId" as code_id, r.code, r.type, sum(r.after) as amount, sum(r.tax) as tax
-    from jsonb_to_recordset(v_lines) r(rate integer, "codeId" uuid, code text, type text, after bigint, tax bigint)
+    select r.rate, r."codeId" as code_id, r.code, r.type, sum(r.after) as amount, sum(r.tax) as tax,
+      coalesce(sum(r.after) filter (where not r.fixed), 0) as base
+    from jsonb_to_recordset(v_lines) r(rate integer, "codeId" uuid, code text, type text, after bigint, tax bigint, fixed boolean)
     group by 1, 2, 3, 4
   ), shared as (
     select g.rate, g.code_id, g.code, g.type, g.amount, g.tax,
       case when v_net > 0
-        then round(v_record_discount * sum(g.amount) over w / v_net) - round(v_record_discount * (sum(g.amount) over w - g.amount) / v_net)
+        then round(v_record_discount * sum(g.base) over w / v_net) - round(v_record_discount * (sum(g.base) over w - g.base) / v_net)
         else 0
       end as share
     from grouped g
@@ -2073,7 +2081,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:a787574116f1133fc94a28c5c168bd408ff1d7efbf0c04035290680f43435698
+-- @bsb-hash sha256:4c93af0ff1ed876de1061085cc69e53e0115ab47530a714288078ca27c5eed12
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2540,11 +2548,12 @@ grant execute on function "app_private"."import_tax_rate"(uuid, jsonb, text) to 
 
 
 -- The tax of lines [{ quantity?, unitAmount, discountBps?, taxCodeId?,
--- taxRateBps?, discountAmount?, unitCost? }] on a day: { groups: [{ taxCodeId, code, type,
+-- taxRateBps?, discountAmount?, unitCost?, fixedTax? }] on a day: { groups: [{ taxCodeId, code, type,
 -- rateBps, net, tax, gross, discount, showTax }], subtotal, taxTotal, total,
 -- discountTotal, showTaxAmount }, amounts as text. A line's rate is its tax
 -- code's rate on on_date; taxRateBps stands in when no rate covers the day or
--- the line has no code. It runs as the caller, so a caller only prices lines with
+-- the line has no code. A line with fixedTax keeps that tax and takes no share
+-- of the document discount. It runs as the caller, so a caller only prices lines with
 -- the tax codes they can read; compute_document_tax and the invoice issue call it.
 create or replace function "app_private"."tax_compute_lines"(lines jsonb, on_date date, prices_include_tax boolean, credit_restriction_bps integer, discount_bps integer, discount_amount bigint)
 returns jsonb
@@ -2595,6 +2604,7 @@ begin
       coalesce((x.value ->> 'discountBps')::integer, 0) as disc_bps,
       coalesce((x.value ->> 'discountAmount')::bigint, 0) as disc_amount,
       coalesce((x.value ->> 'unitCost')::bigint, 0) as unit_cost,
+      (x.value ->> 'fixedTax')::bigint as fixed,
       y."id" as code_id,
       y."code" as code,
       coalesce(y."type", 'sales') as type,
@@ -2608,12 +2618,13 @@ begin
   ), priced as (
     select s.*, round(s.qty * s.unit) as amount from src s
   ), discounted as (
-    select p.*, least(p.amount, round(p.amount * p.disc_bps / 10000.0) + p.disc_amount) as disc from priced p
+    select p.*, round(p.amount * p.disc_bps / 10000.0) + least(p.disc_amount, greatest(p.amount - round(p.amount * p.disc_bps / 10000.0), 0)) as disc from priced p
   ), counted as (
     select d.*, d.amount - d.disc as after, round(d.qty * d.unit_cost) as cost from discounted d
   ), taxed as (
-    select n.pos, n.rate, n.code_id, n.code, n.type, n.after, n.disc,
+    select n.pos, n.rate, n.code_id, n.code, n.type, n.after, n.disc, n.fixed,
       case
+        when n.fixed is not null then n.fixed
         when n.rate <= 0 then 0
         when n.type = 'margin' then round(greatest(n.after - n.cost, 0) * n.rate / (10000.0 + n.rate))
         else round(n.after * (10000 - v_restriction) * n.rate / (10000.0 * (case when v_inclusive then 10000.0 + n.rate else 10000.0 end)))
@@ -2621,26 +2632,27 @@ begin
     from counted n
   )
   select coalesce(jsonb_agg(jsonb_build_object('pos', t.pos, 'rate', t.rate, 'codeId', t.code_id, 'code', t.code, 'type', t.type,
-      'after', t.after::bigint, 'disc', t.disc::bigint, 'tax', t.tax::bigint) order by t.pos), '[]'::jsonb)
+      'after', t.after::bigint, 'disc', t.disc::bigint, 'tax', t.tax::bigint, 'fixed', t.fixed is not null) order by t.pos), '[]'::jsonb)
     into v_lines
   from taxed t;
   if exists (select 1 from jsonb_to_recordset(v_lines) r(rate integer) where r.rate < 0) then
     raise exception 'no rate of a line''s tax code covers the date, and the line gives no taxRateBps' using errcode = '22023', hint = 'TAX_RATE_INVALID';
   end if;
-  select coalesce(sum(r.after), 0), coalesce(sum(r.disc), 0) into v_net, v_line_discount
-  from jsonb_to_recordset(v_lines) r(after bigint, disc bigint);
+  select coalesce(sum(r.after) filter (where not r.fixed), 0), coalesce(sum(r.disc), 0) into v_net, v_line_discount
+  from jsonb_to_recordset(v_lines) r(after bigint, disc bigint, fixed boolean);
   v_record_discount := case
     when v_net > 0 then least(v_net, round(v_net * v_bps / 10000.0)::bigint + v_amount)
     else 0
   end;
   with grouped as (
-    select r.rate, r."codeId" as code_id, r.code, r.type, sum(r.after) as amount, sum(r.tax) as tax
-    from jsonb_to_recordset(v_lines) r(rate integer, "codeId" uuid, code text, type text, after bigint, tax bigint)
+    select r.rate, r."codeId" as code_id, r.code, r.type, sum(r.after) as amount, sum(r.tax) as tax,
+      coalesce(sum(r.after) filter (where not r.fixed), 0) as base
+    from jsonb_to_recordset(v_lines) r(rate integer, "codeId" uuid, code text, type text, after bigint, tax bigint, fixed boolean)
     group by 1, 2, 3, 4
   ), shared as (
     select g.rate, g.code_id, g.code, g.type, g.amount, g.tax,
       case when v_net > 0
-        then round(v_record_discount * sum(g.amount) over w / v_net) - round(v_record_discount * (sum(g.amount) over w - g.amount) / v_net)
+        then round(v_record_discount * sum(g.base) over w / v_net) - round(v_record_discount * (sum(g.base) over w - g.base) / v_net)
         else 0
       end as share
     from grouped g
@@ -3062,7 +3074,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:28454f17d54e0f2017cd2b929ea5a8f32da481e28f653deb1c6edfb974b02dc9
+-- @bsb-hash sha256:9f58605bbe000fa547efb2aa004b3ccc934803c389f9eed7813efe207ec0e821
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3524,11 +3536,12 @@ grant execute on function "better_supabase"."import_tax_rate"(uuid, jsonb, text)
 
 
 -- The tax of lines [{ quantity?, unitAmount, discountBps?, taxCodeId?,
--- taxRateBps?, discountAmount?, unitCost? }] on a day: { groups: [{ taxCodeId, code, type,
+-- taxRateBps?, discountAmount?, unitCost?, fixedTax? }] on a day: { groups: [{ taxCodeId, code, type,
 -- rateBps, net, tax, gross, discount, showTax }], subtotal, taxTotal, total,
 -- discountTotal, showTaxAmount }, amounts as text. A line's rate is its tax
 -- code's rate on on_date; taxRateBps stands in when no rate covers the day or
--- the line has no code. It runs as the caller, so a caller only prices lines with
+-- the line has no code. A line with fixedTax keeps that tax and takes no share
+-- of the document discount. It runs as the caller, so a caller only prices lines with
 -- the tax codes they can read; compute_document_tax and the invoice issue call it.
 create or replace function "better_supabase"."tax_compute_lines"(lines jsonb, on_date date, prices_include_tax boolean, credit_restriction_bps integer, discount_bps integer, discount_amount bigint)
 returns jsonb
@@ -3579,6 +3592,7 @@ begin
       coalesce((x.value ->> 'discountBps')::integer, 0) as disc_bps,
       coalesce((x.value ->> 'discountAmount')::bigint, 0) as disc_amount,
       coalesce((x.value ->> 'unitCost')::bigint, 0) as unit_cost,
+      (x.value ->> 'fixedTax')::bigint as fixed,
       y."id" as code_id,
       y."code" as code,
       coalesce(y."type", 'sales') as type,
@@ -3592,12 +3606,13 @@ begin
   ), priced as (
     select s.*, round(s.qty * s.unit) as amount from src s
   ), discounted as (
-    select p.*, least(p.amount, round(p.amount * p.disc_bps / 10000.0) + p.disc_amount) as disc from priced p
+    select p.*, round(p.amount * p.disc_bps / 10000.0) + least(p.disc_amount, greatest(p.amount - round(p.amount * p.disc_bps / 10000.0), 0)) as disc from priced p
   ), counted as (
     select d.*, d.amount - d.disc as after, round(d.qty * d.unit_cost) as cost from discounted d
   ), taxed as (
-    select n.pos, n.rate, n.code_id, n.code, n.type, n.after, n.disc,
+    select n.pos, n.rate, n.code_id, n.code, n.type, n.after, n.disc, n.fixed,
       case
+        when n.fixed is not null then n.fixed
         when n.rate <= 0 then 0
         when n.type = 'margin' then round(greatest(n.after - n.cost, 0) * n.rate / (10000.0 + n.rate))
         else round(n.after * (10000 - v_restriction) * n.rate / (10000.0 * (case when v_inclusive then 10000.0 + n.rate else 10000.0 end)))
@@ -3605,26 +3620,27 @@ begin
     from counted n
   )
   select coalesce(jsonb_agg(jsonb_build_object('pos', t.pos, 'rate', t.rate, 'codeId', t.code_id, 'code', t.code, 'type', t.type,
-      'after', t.after::bigint, 'disc', t.disc::bigint, 'tax', t.tax::bigint) order by t.pos), '[]'::jsonb)
+      'after', t.after::bigint, 'disc', t.disc::bigint, 'tax', t.tax::bigint, 'fixed', t.fixed is not null) order by t.pos), '[]'::jsonb)
     into v_lines
   from taxed t;
   if exists (select 1 from jsonb_to_recordset(v_lines) r(rate integer) where r.rate < 0) then
     raise exception 'no rate of a line''s tax code covers the date, and the line gives no taxRateBps' using errcode = '22023', hint = 'TAX_RATE_INVALID';
   end if;
-  select coalesce(sum(r.after), 0), coalesce(sum(r.disc), 0) into v_net, v_line_discount
-  from jsonb_to_recordset(v_lines) r(after bigint, disc bigint);
+  select coalesce(sum(r.after) filter (where not r.fixed), 0), coalesce(sum(r.disc), 0) into v_net, v_line_discount
+  from jsonb_to_recordset(v_lines) r(after bigint, disc bigint, fixed boolean);
   v_record_discount := case
     when v_net > 0 then least(v_net, round(v_net * v_bps / 10000.0)::bigint + v_amount)
     else 0
   end;
   with grouped as (
-    select r.rate, r."codeId" as code_id, r.code, r.type, sum(r.after) as amount, sum(r.tax) as tax
-    from jsonb_to_recordset(v_lines) r(rate integer, "codeId" uuid, code text, type text, after bigint, tax bigint)
+    select r.rate, r."codeId" as code_id, r.code, r.type, sum(r.after) as amount, sum(r.tax) as tax,
+      coalesce(sum(r.after) filter (where not r.fixed), 0) as base
+    from jsonb_to_recordset(v_lines) r(rate integer, "codeId" uuid, code text, type text, after bigint, tax bigint, fixed boolean)
     group by 1, 2, 3, 4
   ), shared as (
     select g.rate, g.code_id, g.code, g.type, g.amount, g.tax,
       case when v_net > 0
-        then round(v_record_discount * sum(g.amount) over w / v_net) - round(v_record_discount * (sum(g.amount) over w - g.amount) / v_net)
+        then round(v_record_discount * sum(g.base) over w / v_net) - round(v_record_discount * (sum(g.base) over w - g.base) / v_net)
         else 0
       end as share
     from grouped g
@@ -4193,7 +4209,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:f0470c157ba42de49101ce80d833250eda89d29aa5d36fb498513af542a2303e
+-- @bsb-hash sha256:04c424e8010363e8b86ff94e046d4f4fd6b7c52b563eab7c790dfb4ebfae2098
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4639,11 +4655,12 @@ grant execute on function "better_supabase"."import_tax_rate"(uuid, jsonb, text)
 
 
 -- The tax of lines [{ quantity?, unitAmount, discountBps?, taxCodeId?,
--- taxRateBps?, discountAmount?, unitCost? }] on a day: { groups: [{ taxCodeId, code, type,
+-- taxRateBps?, discountAmount?, unitCost?, fixedTax? }] on a day: { groups: [{ taxCodeId, code, type,
 -- rateBps, net, tax, gross, discount, showTax }], subtotal, taxTotal, total,
 -- discountTotal, showTaxAmount }, amounts as text. A line's rate is its tax
 -- code's rate on on_date; taxRateBps stands in when no rate covers the day or
--- the line has no code. It runs as the caller, so a caller only prices lines with
+-- the line has no code. A line with fixedTax keeps that tax and takes no share
+-- of the document discount. It runs as the caller, so a caller only prices lines with
 -- the tax codes they can read; compute_document_tax and the invoice issue call it.
 create or replace function "better_supabase"."tax_compute_lines"(lines jsonb, on_date date, prices_include_tax boolean, credit_restriction_bps integer, discount_bps integer, discount_amount bigint)
 returns jsonb
@@ -4694,6 +4711,7 @@ begin
       coalesce((x.value ->> 'discountBps')::integer, 0) as disc_bps,
       coalesce((x.value ->> 'discountAmount')::bigint, 0) as disc_amount,
       coalesce((x.value ->> 'unitCost')::bigint, 0) as unit_cost,
+      (x.value ->> 'fixedTax')::bigint as fixed,
       y."id" as code_id,
       y."code" as code,
       coalesce(y."type", 'sales') as type,
@@ -4707,12 +4725,13 @@ begin
   ), priced as (
     select s.*, round(s.qty * s.unit) as amount from src s
   ), discounted as (
-    select p.*, least(p.amount, round(p.amount * p.disc_bps / 10000.0) + p.disc_amount) as disc from priced p
+    select p.*, round(p.amount * p.disc_bps / 10000.0) + least(p.disc_amount, greatest(p.amount - round(p.amount * p.disc_bps / 10000.0), 0)) as disc from priced p
   ), counted as (
     select d.*, d.amount - d.disc as after, round(d.qty * d.unit_cost) as cost from discounted d
   ), taxed as (
-    select n.pos, n.rate, n.code_id, n.code, n.type, n.after, n.disc,
+    select n.pos, n.rate, n.code_id, n.code, n.type, n.after, n.disc, n.fixed,
       case
+        when n.fixed is not null then n.fixed
         when n.rate <= 0 then 0
         when n.type = 'margin' then round(greatest(n.after - n.cost, 0) * n.rate / (10000.0 + n.rate))
         else round(n.after * (10000 - v_restriction) * n.rate / (10000.0 * (case when v_inclusive then 10000.0 + n.rate else 10000.0 end)))
@@ -4720,26 +4739,27 @@ begin
     from counted n
   )
   select coalesce(jsonb_agg(jsonb_build_object('pos', t.pos, 'rate', t.rate, 'codeId', t.code_id, 'code', t.code, 'type', t.type,
-      'after', t.after::bigint, 'disc', t.disc::bigint, 'tax', t.tax::bigint) order by t.pos), '[]'::jsonb)
+      'after', t.after::bigint, 'disc', t.disc::bigint, 'tax', t.tax::bigint, 'fixed', t.fixed is not null) order by t.pos), '[]'::jsonb)
     into v_lines
   from taxed t;
   if exists (select 1 from jsonb_to_recordset(v_lines) r(rate integer) where r.rate < 0) then
     raise exception 'no rate of a line''s tax code covers the date, and the line gives no taxRateBps' using errcode = '22023', hint = 'TAX_RATE_INVALID';
   end if;
-  select coalesce(sum(r.after), 0), coalesce(sum(r.disc), 0) into v_net, v_line_discount
-  from jsonb_to_recordset(v_lines) r(after bigint, disc bigint);
+  select coalesce(sum(r.after) filter (where not r.fixed), 0), coalesce(sum(r.disc), 0) into v_net, v_line_discount
+  from jsonb_to_recordset(v_lines) r(after bigint, disc bigint, fixed boolean);
   v_record_discount := case
     when v_net > 0 then least(v_net, round(v_net * v_bps / 10000.0)::bigint + v_amount)
     else 0
   end;
   with grouped as (
-    select r.rate, r."codeId" as code_id, r.code, r.type, sum(r.after) as amount, sum(r.tax) as tax
-    from jsonb_to_recordset(v_lines) r(rate integer, "codeId" uuid, code text, type text, after bigint, tax bigint)
+    select r.rate, r."codeId" as code_id, r.code, r.type, sum(r.after) as amount, sum(r.tax) as tax,
+      coalesce(sum(r.after) filter (where not r.fixed), 0) as base
+    from jsonb_to_recordset(v_lines) r(rate integer, "codeId" uuid, code text, type text, after bigint, tax bigint, fixed boolean)
     group by 1, 2, 3, 4
   ), shared as (
     select g.rate, g.code_id, g.code, g.type, g.amount, g.tax,
       case when v_net > 0
-        then round(v_record_discount * sum(g.amount) over w / v_net) - round(v_record_discount * (sum(g.amount) over w - g.amount) / v_net)
+        then round(v_record_discount * sum(g.base) over w / v_net) - round(v_record_discount * (sum(g.base) over w - g.base) / v_net)
         else 0
       end as share
     from grouped g
@@ -5161,7 +5181,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:59222c87de7789f11d5c03d3f4e3b6e5b0a66ce2e267478742c6302bd84aa663
+-- @bsb-hash sha256:1f4885f515df33a31fa27a1189e5efee225e72ce96bd064a3be46e91277bb0fd
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5623,11 +5643,12 @@ grant execute on function "better_supabase"."import_tax_rate"(uuid, jsonb, text)
 
 
 -- The tax of lines [{ quantity?, unitAmount, discountBps?, taxCodeId?,
--- taxRateBps?, discountAmount?, unitCost? }] on a day: { groups: [{ taxCodeId, code, type,
+-- taxRateBps?, discountAmount?, unitCost?, fixedTax? }] on a day: { groups: [{ taxCodeId, code, type,
 -- rateBps, net, tax, gross, discount, showTax }], subtotal, taxTotal, total,
 -- discountTotal, showTaxAmount }, amounts as text. A line's rate is its tax
 -- code's rate on on_date; taxRateBps stands in when no rate covers the day or
--- the line has no code. It runs as the caller, so a caller only prices lines with
+-- the line has no code. A line with fixedTax keeps that tax and takes no share
+-- of the document discount. It runs as the caller, so a caller only prices lines with
 -- the tax codes they can read; compute_document_tax and the invoice issue call it.
 create or replace function "better_supabase"."tax_compute_lines"(lines jsonb, on_date date, prices_include_tax boolean, credit_restriction_bps integer, discount_bps integer, discount_amount bigint)
 returns jsonb
@@ -5678,6 +5699,7 @@ begin
       coalesce((x.value ->> 'discountBps')::integer, 0) as disc_bps,
       coalesce((x.value ->> 'discountAmount')::bigint, 0) as disc_amount,
       coalesce((x.value ->> 'unitCost')::bigint, 0) as unit_cost,
+      (x.value ->> 'fixedTax')::bigint as fixed,
       y."id" as code_id,
       y."code" as code,
       coalesce(y."type", 'sales') as type,
@@ -5691,12 +5713,13 @@ begin
   ), priced as (
     select s.*, round(s.qty * s.unit) as amount from src s
   ), discounted as (
-    select p.*, least(p.amount, round(p.amount * p.disc_bps / 10000.0) + p.disc_amount) as disc from priced p
+    select p.*, round(p.amount * p.disc_bps / 10000.0) + least(p.disc_amount, greatest(p.amount - round(p.amount * p.disc_bps / 10000.0), 0)) as disc from priced p
   ), counted as (
     select d.*, d.amount - d.disc as after, round(d.qty * d.unit_cost) as cost from discounted d
   ), taxed as (
-    select n.pos, n.rate, n.code_id, n.code, n.type, n.after, n.disc,
+    select n.pos, n.rate, n.code_id, n.code, n.type, n.after, n.disc, n.fixed,
       case
+        when n.fixed is not null then n.fixed
         when n.rate <= 0 then 0
         when n.type = 'margin' then round(greatest(n.after - n.cost, 0) * n.rate / (10000.0 + n.rate))
         else round(n.after * (10000 - v_restriction) * n.rate / (10000.0 * (case when v_inclusive then 10000.0 + n.rate else 10000.0 end)))
@@ -5704,26 +5727,27 @@ begin
     from counted n
   )
   select coalesce(jsonb_agg(jsonb_build_object('pos', t.pos, 'rate', t.rate, 'codeId', t.code_id, 'code', t.code, 'type', t.type,
-      'after', t.after::bigint, 'disc', t.disc::bigint, 'tax', t.tax::bigint) order by t.pos), '[]'::jsonb)
+      'after', t.after::bigint, 'disc', t.disc::bigint, 'tax', t.tax::bigint, 'fixed', t.fixed is not null) order by t.pos), '[]'::jsonb)
     into v_lines
   from taxed t;
   if exists (select 1 from jsonb_to_recordset(v_lines) r(rate integer) where r.rate < 0) then
     raise exception 'no rate of a line''s tax code covers the date, and the line gives no taxRateBps' using errcode = '22023', hint = 'TAX_RATE_INVALID';
   end if;
-  select coalesce(sum(r.after), 0), coalesce(sum(r.disc), 0) into v_net, v_line_discount
-  from jsonb_to_recordset(v_lines) r(after bigint, disc bigint);
+  select coalesce(sum(r.after) filter (where not r.fixed), 0), coalesce(sum(r.disc), 0) into v_net, v_line_discount
+  from jsonb_to_recordset(v_lines) r(after bigint, disc bigint, fixed boolean);
   v_record_discount := case
     when v_net > 0 then least(v_net, round(v_net * v_bps / 10000.0)::bigint + v_amount)
     else 0
   end;
   with grouped as (
-    select r.rate, r."codeId" as code_id, r.code, r.type, sum(r.after) as amount, sum(r.tax) as tax
-    from jsonb_to_recordset(v_lines) r(rate integer, "codeId" uuid, code text, type text, after bigint, tax bigint)
+    select r.rate, r."codeId" as code_id, r.code, r.type, sum(r.after) as amount, sum(r.tax) as tax,
+      coalesce(sum(r.after) filter (where not r.fixed), 0) as base
+    from jsonb_to_recordset(v_lines) r(rate integer, "codeId" uuid, code text, type text, after bigint, tax bigint, fixed boolean)
     group by 1, 2, 3, 4
   ), shared as (
     select g.rate, g.code_id, g.code, g.type, g.amount, g.tax,
       case when v_net > 0
-        then round(v_record_discount * sum(g.amount) over w / v_net) - round(v_record_discount * (sum(g.amount) over w - g.amount) / v_net)
+        then round(v_record_discount * sum(g.base) over w / v_net) - round(v_record_discount * (sum(g.base) over w - g.base) / v_net)
         else 0
       end as share
     from grouped g

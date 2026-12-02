@@ -107,6 +107,11 @@ Every line rounds once, to its amount after the line discount. With
 `pricesIncludeTax` the tax is the part of an amount at `rate / (10000 +
 rate)`, otherwise it is added on top.
 
+A line with `fixedTax` keeps that tax instead, and the document discount
+leaves it out: a deposit deduction on a final invoice carries the tax its
+deposit charged. On issue, an invoice reads it from the invoice lines column
+mapped as [`columns.lines.fixedTax`](/docs/blocks/invoices#fixed-tax-per-line).
+
 The margin scheme (type `margin`) always works with tax-inclusive prices and
 charges the tax on the margin, the price less `quantity * unitCost` and never
 below zero. A line priced 121000 with a cost of 80000 at 21% has a margin of

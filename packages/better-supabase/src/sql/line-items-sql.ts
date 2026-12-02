@@ -137,6 +137,14 @@ const SALES_LINE_COLUMNS = {
  */
 const PURCHASE_LINE_COLUMNS = { dimensions: "dimensions" } as const;
 
+/**
+ * The opt-in line column of an invoice that holds the line's tax as given, in
+ * minor units: the tax is not counted from the rate, and the record discount
+ * leaves the line out. Only a config that maps it in
+ * `blocks.<name>.columns.lines.fixedTax` has it.
+ */
+const FIXED_TAX_COLUMNS = { fixedTax: "fixed_tax" } as const;
+
 /** Who can pay a line: `billing_party` on a line takes one of these. */
 export const BILLING_PARTIES: readonly string[] = [
   "customer",
@@ -167,11 +175,21 @@ export function lineTableSpec(
     readonly tax?: boolean;
     readonly sales?: boolean;
     readonly purchase?: boolean;
+    /** The logical name of the line table, to add the opt-in fixed tax column. */
+    readonly fixedTax?: string;
   } = {},
 ): BlockSqlTableSpec {
   return {
     name,
-    app: {},
+    app:
+      options.fixedTax === undefined
+        ? {}
+        : {
+            unused: (ctx) =>
+              Object.keys(FIXED_TAX_COLUMNS).filter(
+                (column) => !optedIn(ctx, options.fixedTax ?? "", column),
+              ),
+          },
     lifecycle: { tenant: "tenant", export: true },
     columns: {
       ...LINE_COLUMNS,
@@ -179,6 +197,7 @@ export function lineTableSpec(
       ...(options.tax === true ? TAX_LINE_COLUMNS : {}),
       ...(options.sales === true ? SALES_LINE_COLUMNS : {}),
       ...(options.purchase === true ? PURCHASE_LINE_COLUMNS : {}),
+      ...(options.fixedTax === undefined ? {} : FIXED_TAX_COLUMNS),
     },
     optional: [
       ...OPTIONAL_LINE_COLUMNS,
@@ -186,6 +205,7 @@ export function lineTableSpec(
       ...(options.tax === true ? Object.keys(TAX_LINE_COLUMNS) : []),
       ...(options.sales === true ? Object.keys(SALES_LINE_COLUMNS) : []),
       ...(options.purchase === true ? Object.keys(PURCHASE_LINE_COLUMNS) : []),
+      ...(options.fixedTax === undefined ? [] : Object.keys(FIXED_TAX_COLUMNS)),
     ],
     typed: [
       "productType",
@@ -206,8 +226,28 @@ export function declared(
 ): boolean {
   return (
     Object.hasOwn(ctx.names.tables[table]?.columns ?? {}, column) &&
-    ctx.has(table, column)
+    ctx.has(table, column) &&
+    (!Object.hasOwn(FIXED_TAX_COLUMNS, column) || optedIn(ctx, table, column))
   );
+}
+
+/** Whether the config maps the opt-in line column `column` of `table`. */
+function optedIn(ctx: BlockSqlContext, table: string, column: string): boolean {
+  return typeof ctx.config.columns[table]?.[column] === "string";
+}
+
+/**
+ * The fixed tax of line `alias` in line table `lines`, or `undefined` when the
+ * table has no fixed tax column.
+ */
+export function fixedTax(
+  ctx: BlockSqlContext,
+  lines: string,
+  alias: string,
+): string | undefined {
+  return declared(ctx, lines, "fixedTax")
+    ? `${alias}.${ctx.col(lines, "fixedTax")}`
+    : undefined;
 }
 
 /**
@@ -354,6 +394,7 @@ export function lineCopyColumns(
     "taxCodeId",
     "unitCost",
     ...Object.keys(SALES_LINE_COLUMNS),
+    ...Object.keys(FIXED_TAX_COLUMNS),
     "position",
     ...Object.keys(DOCUMENT_LINE_COLUMNS),
   ].filter((column) => declared(ctx, lines, column));
@@ -533,9 +574,13 @@ export function lineItemsSql(
     has("discountBps") ? l("discountBps") : null,
   );
 
-  const tax = has("taxRateBps")
+  const fixed = fixedTax(ctx, items.lines, "l");
+
+  const counted = has("taxRateBps")
     ? `round((${list} - ${discount}) * ${l("taxRateBps")} / 10000.0)`
     : "0";
+
+  const tax = fixed === undefined ? counted : `coalesce(${fixed}, ${counted})`;
 
   const optional = (
     column: string,
@@ -610,6 +655,7 @@ export function lineItemsSql(
       ],
       ["unit", "nullif(trim(x.value ->> 'unit'), '')"],
       ["discountKind", "nullif(x.value ->> 'discountKind', '')"],
+      ["fixedTax", "(x.value ->> 'fixedTax')::bigint"],
       ["position", "x.ordinality::integer"],
     ] as const
   ).filter(([column]) => has(column));
@@ -673,7 +719,7 @@ export function lineItemsSql(
   ${c("unitAmount")} bigint not null,${optional("discountBps", (bps) => `integer not null default 0 check (${bps} >= 0 and ${bps} <= 10000)`)}${optional("taxRateBps", (bps) => `integer not null default 0 check (${bps} >= 0 and ${bps} <= 100000)`)}${optional("taxCode")}${optional("taxCodeId", () => "uuid")}${optional("unitCost", () => "bigint")}${optional("discountAmount", (name) => `bigint not null default 0 check (${name} >= 0)`)}${optional("costSource", (name) => `text check (${name} in (${COST_SOURCES.map(sqlString).join(", ")}))`)}${optional("locationId", () => "uuid")}${optional("binId", () => "uuid")}${optional("billingParty", (name) => `text not null default 'customer' check (${name} in (${BILLING_PARTIES.map(sqlString).join(", ")}))`)}${optional("billingPartyId")}${optional("billingAccountId", () => "uuid")}${optional("dimensions", (name) => `jsonb not null default '{}'::jsonb check (jsonb_typeof(${name}) = 'object')`)}${optional("section", (section) => `text check (length(${section}) between 1 and 300)`)}${optional("optional", () => "boolean not null default false")}${optional("selected", () => "boolean not null default true")}${optional("periods", (periods) => `integer default 1 check (${periods} > 0)`)}
   ${c("position")} integer not null${has("createdAt") ? `,\n  ${c("createdAt")} timestamptz not null default now()` : ""}${has("productType") && has("productId") ? `,\n  check ((${c("productType")} is null) = (${c("productId")} is null))` : ""}
 );
-${has("periods") ? `alter table ${t} add column if not exists ${c("periods")} integer default 1 check (${c("periods")} > 0);\n` : ""}${has("unit") ? `alter table ${t} add column if not exists ${c("unit")} text constraint ${sqlIdent(`bsb_${name}_unit`)} check (length(${c("unit")}) between 1 and 40);\n` : ""}${has("discountKind") ? `alter table ${t} add column if not exists ${c("discountKind")} text constraint ${sqlIdent(`bsb_${name}_discount_kind`)} check (${c("discountKind")} in ('percentage', 'fixed'));\n` : ""}${has("dimensions") ? `alter table ${t} add column if not exists ${c("dimensions")} jsonb not null default '{}'::jsonb check (jsonb_typeof(${c("dimensions")}) = 'object');\n` : ""}create index if not exists ${sqlIdent(`${name}_parent_idx`)} on ${t} (${c("parent")}, ${c("position")});${
+${has("periods") ? `alter table ${t} add column if not exists ${c("periods")} integer default 1 check (${c("periods")} > 0);\n` : ""}${has("unit") ? `alter table ${t} add column if not exists ${c("unit")} text constraint ${sqlIdent(`bsb_${name}_unit`)} check (length(${c("unit")}) between 1 and 40);\n` : ""}${has("discountKind") ? `alter table ${t} add column if not exists ${c("discountKind")} text constraint ${sqlIdent(`bsb_${name}_discount_kind`)} check (${c("discountKind")} in ('percentage', 'fixed'));\n` : ""}${has("dimensions") ? `alter table ${t} add column if not exists ${c("dimensions")} jsonb not null default '{}'::jsonb check (jsonb_typeof(${c("dimensions")}) = 'object');\n` : ""}${has("fixedTax") ? `alter table ${t} add column if not exists ${c("fixedTax")} bigint;\n` : ""}create index if not exists ${sqlIdent(`${name}_parent_idx`)} on ${t} (${c("parent")}, ${c("position")});${
         ctx.owns(items.lines) || !positionKey
           ? ""
           : `\ncreate unique index if not exists ${sqlIdent(`bsb_${name}_position_key`)} on ${t} (${c("parent")}, ${c("position")});`
@@ -773,7 +819,7 @@ begin
       select n.${c("parent")} as parent from new_rows n
       join old_rows o on o.${c("id")} = n.${c("id")}
       where n.${c("quantity")} is distinct from o.${c("quantity")}
-        or n.${c("unitAmount")} is distinct from o.${c("unitAmount")}${has("selected") ? `\n        or n.${c("selected")} is distinct from o.${c("selected")}` : ""}${has("optional") ? `\n        or n.${c("optional")} is distinct from o.${c("optional")}` : ""}
+        or n.${c("unitAmount")} is distinct from o.${c("unitAmount")}${has("fixedTax") ? `\n        or n.${c("fixedTax")} is distinct from o.${c("fixedTax")}` : ""}${has("selected") ? `\n        or n.${c("selected")} is distinct from o.${c("selected")}` : ""}${has("optional") ? `\n        or n.${c("optional")} is distinct from o.${c("optional")}` : ""}
       union
       select n.${c("parent")} from new_rows n
       where not exists (select 1 from old_rows o where o.${c("id")} = n.${c("id")})
@@ -1053,6 +1099,14 @@ function documentRecountSql(
     : "null::text";
 
   const counted = countedLine(ctx, items.lines, "l");
+  const fixed = fixedTax(ctx, items.lines, "l");
+
+  // The part of a group's amount the record discount applies to: every line
+  // but one with a fixed tax.
+  const base =
+    fixed === undefined
+      ? undefined
+      : `coalesce(sum(${amount} - ${discount}) filter (where ${fixed} is null), 0)`;
 
   const denominator = (bps: string): string =>
     `case when v_inclusive then 10000.0 + ${bps} else 10000.0 end`;
@@ -1123,23 +1177,22 @@ function documentRecountSql(
   const computed = `  select x.${pc("tenant")}, ${recordValue("pricesIncludeTax", "false")}, ${recordValue("discountBps", "0")}, ${recordValue("discountAmount", "0")}, ${items.creditRestriction === undefined ? "0" : items.creditRestriction("x")}
     into v_tenant, v_inclusive, v_record_bps, v_record_amount, v_restriction
   from ${p} x where x.${pc("id")} = ${parent};
-  select coalesce(sum(${amount}), 0), coalesce(sum(${discount}), 0)
-    into v_list, v_line_discount
-  from ${t} l where l.${c("parent")} = ${parent} and ${counted};
-  v_net := v_list - v_line_discount;
+  select coalesce(sum(${amount}), 0), coalesce(sum(${discount}), 0)${base === undefined ? "" : `, ${base}`}
+    into v_list, v_line_discount${base === undefined ? "" : ", v_net"}
+  from ${t} l where l.${c("parent")} = ${parent} and ${counted};${base === undefined ? "\n  v_net := v_list - v_line_discount;" : ""}
   v_record_discount := case
     when v_net > 0 then least(v_net, round(v_net * coalesce(v_record_bps, 0) / 10000.0)::bigint + coalesce(v_record_amount, 0))
     else 0
   end;
   with grouped as (
     select ${rate} as rate, ${code} as code, sum(${amount} - ${discount}) as amount,
-      sum(${taxOn(`(${amount} - ${discount})`, rate)}) as tax
+      sum(${fixed === undefined ? "" : `coalesce(${fixed}, `}${taxOn(`(${amount} - ${discount})`, rate)}${fixed === undefined ? "" : ")"}) as tax${base === undefined ? "" : `,\n      ${base} as base`}
     from ${t} l where l.${c("parent")} = ${parent} and ${counted}
     group by 1, 2
   ), shared as (
     select g.rate, g.code, g.amount, g.tax,
       case when v_net > 0
-        then round(v_record_discount * sum(g.amount) over w / v_net) - round(v_record_discount * (sum(g.amount) over w - g.amount) / v_net)
+        then round(v_record_discount * sum(g.${base === undefined ? "amount" : "base"}) over w / v_net) - round(v_record_discount * (sum(g.${base === undefined ? "amount" : "base"}) over w - g.${base === undefined ? "amount" : "base"}) / v_net)
         else 0
       end as share
     from grouped g

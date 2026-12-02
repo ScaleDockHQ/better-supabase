@@ -89,6 +89,11 @@ export interface TaxLineInput {
   readonly taxRateBps?: number;
   /** What the goods cost, for a line with a `margin` tax code. */
   readonly unitCost?: Money;
+  /**
+   * The line's tax as it stands, such as a deposit deduction's: not counted
+   * from the rate, and left out of the document discount.
+   */
+  readonly fixedTax?: Money;
 }
 
 export interface TaxComputeInput {
@@ -367,6 +372,8 @@ const lineArg = (line: TaxLineInput): Record<string, unknown> =>
     taxRateBps: line.taxRateBps,
     unitCost:
       line.unitCost === undefined ? undefined : amountText(line.unitCost),
+    fixedTax:
+      line.fixedTax === undefined ? undefined : amountText(line.fixedTax),
   });
 
 /**
@@ -417,6 +424,7 @@ export function createTax(options: TaxOptions): Tax {
       const mismatch = amountsError(input.currency, [
         ...input.lines.map((line) => line.unitAmount),
         ...input.lines.map((line) => line.unitCost),
+        ...input.lines.map((line) => line.fixedTax),
       ]);
 
       if (mismatch) {
