@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.96.0 (2026-12-02)
+
+- `createAuthStore(supabase.auth)` from `better-supabase/next/client` (and `better-supabase/client`) gives an app with its own supabase-js client the auth store `useAuthRouter` and `watchAuthIdentity` take, without `bindClient` or a schema: it follows the session, keeps the snapshot through a token refresh, and reads the stored session again when the tab becomes visible. `bindClient` now builds its `auth` with it. A `signed_out` event from it carries `endedAccessToken`, the last access token of the session that ended, so the app can ask the server why it ended.
+
 ## 0.95.0 (2026-12-02)
 
 - Passkey sign-in on the server: `startPasskeySignIn` and `finishPasskeySignIn` in `better-supabase/next/sign-in` run Supabase Auth's passkey flow (beta) from Server Actions and commit the session like `signInWithPassword`, and `createPasskeyController` in `better-supabase/blocks/mfa` lists, registers, renames and removes a user's passkeys. `createMfaController` and `createStepUpController` take `recoveryCodes: true` to read, generate and verify MFA recovery codes, which auth-js keeps behind `experimental.recoveryCodes` and hosted projects can't turn on yet.
