@@ -3,6 +3,7 @@ import type { BlockSqlContext } from "../context.ts";
 import {
   countedLine,
   declared,
+  fixedTax,
   lineColumn,
   lineRateValue,
 } from "../line-items-sql.ts";
@@ -42,11 +43,12 @@ export function taxCompute(ctx: BlockSqlContext): string {
 
   return `
 -- The tax of lines [{ quantity?, unitAmount, discountBps?, taxCodeId?,
--- taxRateBps?, discountAmount?, unitCost? }] on a day: { groups: [{ taxCodeId, code, type,
+-- taxRateBps?, discountAmount?, unitCost?, fixedTax? }] on a day: { groups: [{ taxCodeId, code, type,
 -- rateBps, net, tax, gross, discount, showTax }], subtotal, taxTotal, total,
 -- discountTotal, showTaxAmount }, amounts as text. A line's rate is its tax
 -- code's rate on on_date; taxRateBps stands in when no rate covers the day or
--- the line has no code. It runs as the caller, so a caller only prices lines with
+-- the line has no code. A line with fixedTax keeps that tax and takes no share
+-- of the document discount. It runs as the caller, so a caller only prices lines with
 -- the tax codes they can read; compute_document_tax and the invoice issue call it.
 create or replace function ${fn("tax_compute_lines")}(lines jsonb, on_date date, prices_include_tax boolean, credit_restriction_bps integer, discount_bps integer, discount_amount bigint)
 returns jsonb
@@ -97,6 +99,7 @@ begin
       coalesce((x.value ->> 'discountBps')::integer, 0) as disc_bps,
       coalesce((x.value ->> 'discountAmount')::bigint, 0) as disc_amount,
       coalesce((x.value ->> 'unitCost')::bigint, 0) as unit_cost,
+      (x.value ->> 'fixedTax')::bigint as fixed,
       y.${c("id")} as code_id,
       y.${c("code")} as code,
       coalesce(y.${c("type")}, 'sales') as type,
@@ -110,12 +113,13 @@ begin
   ), priced as (
     select s.*, round(s.qty * s.unit) as amount from src s
   ), discounted as (
-    select p.*, least(p.amount, round(p.amount * p.disc_bps / 10000.0) + p.disc_amount) as disc from priced p
+    select p.*, round(p.amount * p.disc_bps / 10000.0) + least(p.disc_amount, greatest(p.amount - round(p.amount * p.disc_bps / 10000.0), 0)) as disc from priced p
   ), counted as (
     select d.*, d.amount - d.disc as after, round(d.qty * d.unit_cost) as cost from discounted d
   ), taxed as (
-    select n.pos, n.rate, n.code_id, n.code, n.type, n.after, n.disc,
+    select n.pos, n.rate, n.code_id, n.code, n.type, n.after, n.disc, n.fixed,
       case
+        when n.fixed is not null then n.fixed
         when n.rate <= 0 then 0
         when n.type = 'margin' then round(greatest(n.after - n.cost, 0) * n.rate / (10000.0 + n.rate))
         else round(n.after * (10000 - v_restriction) * n.rate / (10000.0 * ${denominator("n.rate")}))
@@ -123,26 +127,27 @@ begin
     from counted n
   )
   select coalesce(jsonb_agg(jsonb_build_object('pos', t.pos, 'rate', t.rate, 'codeId', t.code_id, 'code', t.code, 'type', t.type,
-      'after', t.after::bigint, 'disc', t.disc::bigint, 'tax', t.tax::bigint) order by t.pos), '[]'::jsonb)
+      'after', t.after::bigint, 'disc', t.disc::bigint, 'tax', t.tax::bigint, 'fixed', t.fixed is not null) order by t.pos), '[]'::jsonb)
     into v_lines
   from taxed t;
   if exists (select 1 from jsonb_to_recordset(v_lines) r(rate integer) where r.rate < 0) then
     ${q.rateInvalid("no rate of a line's tax code covers the date, and the line gives no taxRateBps")}
   end if;
-  select coalesce(sum(r.after), 0), coalesce(sum(r.disc), 0) into v_net, v_line_discount
-  from jsonb_to_recordset(v_lines) r(after bigint, disc bigint);
+  select coalesce(sum(r.after) filter (where not r.fixed), 0), coalesce(sum(r.disc), 0) into v_net, v_line_discount
+  from jsonb_to_recordset(v_lines) r(after bigint, disc bigint, fixed boolean);
   v_record_discount := case
     when v_net > 0 then least(v_net, round(v_net * v_bps / 10000.0)::bigint + v_amount)
     else 0
   end;
   with grouped as (
-    select r.rate, r."codeId" as code_id, r.code, r.type, sum(r.after) as amount, sum(r.tax) as tax
-    from jsonb_to_recordset(v_lines) r(rate integer, "codeId" uuid, code text, type text, after bigint, tax bigint)
+    select r.rate, r."codeId" as code_id, r.code, r.type, sum(r.after) as amount, sum(r.tax) as tax,
+      coalesce(sum(r.after) filter (where not r.fixed), 0) as base
+    from jsonb_to_recordset(v_lines) r(rate integer, "codeId" uuid, code text, type text, after bigint, tax bigint, fixed boolean)
     group by 1, 2, 3, 4
   ), shared as (
     select g.rate, g.code_id, g.code, g.type, g.amount, g.tax,
       case when v_net > 0
-        then round(v_record_discount * sum(g.amount) over w / v_net) - round(v_record_discount * (sum(g.amount) over w - g.amount) / v_net)
+        then round(v_record_discount * sum(g.base) over w / v_net) - round(v_record_discount * (sum(g.base) over w - g.base) / v_net)
         else 0
       end as share
     from grouped g
@@ -218,6 +223,7 @@ function issueInvoiceTax(ctx: BlockSqlContext): string {
   const ids = declared(inv, "lines", "taxCodeId");
   const costs = declared(inv, "lines", "unitCost");
   const lineCode = declared(inv, "lines", "taxCode");
+  const fixed = fixedTax(inv, "lines", "x");
 
   const parentOf = (column: string, otherwise: string): string =>
     inv.has("invoices", column) ? `v_inv.${i(column)}` : otherwise;
@@ -254,14 +260,14 @@ function issueInvoiceTax(ctx: BlockSqlContext): string {
     ${lineCode ? `${il("taxCode")} = y.${c("code")},` : ""}
     ${il("taxRateBps")} = ${lineRateValue(inv, "lines", "taxRateBps", `case when y.${c("type")} = 'margin' then 0 else coalesce(${fn("tax_rate_on")}(y.${c("id")}, issue_invoice_tax.on_date), ${lineColumn(inv, "lines", "x", "taxRateBps")}) end`)}
   from ${q.codes} y
-  where x.${il("parent")} = v_inv.${i("id")} and x.${il("taxCodeId")} = y.${c("id")};`
+  where x.${il("parent")} = v_inv.${i("id")} and x.${il("taxCodeId")} = y.${c("id")}${fixed === undefined ? "" : ` and ${fixed} is null`};`
     : "";
 
   const quantity = declared(inv, "lines", "periods")
     ? `x.${il("quantity")} * coalesce(x.${il("periods")}, 1)`
     : `x.${il("quantity")}`;
 
-  const line = `jsonb_build_object('quantity', ${quantity}, 'unitAmount', x.${il("unitAmount")}::text, 'discountBps', ${lineColumn(inv, "lines", "x", "discountBps")}, 'discountAmount', ${lineColumn(inv, "lines", "x", "discountAmount")}::text, 'taxRateBps', ${lineColumn(inv, "lines", "x", "taxRateBps")}${ids ? `, 'taxCodeId', x.${il("taxCodeId")}` : ""}${costs ? `, 'unitCost', x.${il("unitCost")}::text` : ""})`;
+  const line = `jsonb_build_object('quantity', ${quantity}, 'unitAmount', x.${il("unitAmount")}::text, 'discountBps', ${lineColumn(inv, "lines", "x", "discountBps")}, 'discountAmount', ${lineColumn(inv, "lines", "x", "discountAmount")}::text, 'taxRateBps', ${lineColumn(inv, "lines", "x", "taxRateBps")}${ids ? `, 'taxCodeId', x.${il("taxCodeId")}` : ""}${costs ? `, 'unitCost', x.${il("unitCost")}::text` : ""}${fixed === undefined ? "" : `, 'fixedTax', ${fixed}::text`})`;
 
   return `
 -- Writes the tax of an invoice per rate and tax code for its issue date, after

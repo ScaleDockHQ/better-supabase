@@ -337,6 +337,7 @@ const NAMES: BlockSqlNames = {
       tax: true,
       sales: true,
       purchase: true,
+      fixedTax: "lines",
     }),
     charges: {
       name: "invoice_charges",

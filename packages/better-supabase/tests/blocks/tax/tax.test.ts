@@ -190,6 +190,32 @@ describe("createTax", () => {
     expect(result.total).toEqual(money(115_750n, "EUR"));
     expect(t.calls[0]?.[1]).toMatchObject({ credit_restriction_bps: 2500 });
 
+    await tax
+      .computeDocumentTax({
+        currency: "EUR",
+        onDate: "2026-06-30",
+        lines: [
+          {
+            quantity: 1,
+            unitAmount: money(-5000n, "EUR"),
+            taxRateBps: 2100,
+            fixedTax: money(-1051n, "EUR"),
+          },
+        ],
+      })
+      .orThrow();
+
+    expect(t.calls[1]?.[1]).toMatchObject({
+      lines: [
+        {
+          quantity: 1,
+          unitAmount: "-5000",
+          taxRateBps: 2100,
+          fixedTax: "-1051",
+        },
+      ],
+    });
+
     const mixed = await tax.computeDocumentTax({
       currency: "EUR",
       onDate: "2026-06-30",
@@ -197,7 +223,7 @@ describe("createTax", () => {
     });
 
     expect(mixed.ok).toBe(false);
-    expect(t.calls).toHaveLength(1);
+    expect(t.calls).toHaveLength(2);
   });
 
   it("prepares and files a return with its sales list", async () => {

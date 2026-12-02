@@ -340,6 +340,26 @@ const deposit = await invoices
 
 An invoice with `pricesIncludeTax: true` counts tax out of its unit amounts instead of adding it. `create` takes it, a credit note copies it, and `invoice.pricesIncludeTax` reads it. An invoices table of yours without the `prices_include_tax` column refuses it (`INVOICE_PRICING_UNSUPPORTED`).
 
+### Fixed tax per line
+
+Map `columns.lines.fixedTax` to a column of your invoice lines table that holds a line's tax as it stands, in minor units, such as an integer `fixed_vat_cents`; on the block's own table, map it to `fixed_tax` and the block adds it as `bigint`. Unmapped, nothing changes. A line with the column set keeps that tax instead of counting it from its rate, and the document discount leaves it out: the block's totals, `set_invoice_lines`, a credit note's copy and, with the [tax](/docs/blocks/tax) block, the invoice's tax lines on issue all read it, and with `totals: "app"` your app's totals read it the same way.
+
+```ts
+blocks: {
+  invoices: {
+    columns: { lines: { fixedTax: "fixed_vat_cents" } },
+  },
+}
+```
+
+With the column, `fromQuote` uses it for deposits:
+
+- A deposit invoice charges exactly the amount asked for (`depositAmount`, or `depositBps` of the quote's total). The amount is split over the quote's tax rates in proportion to what each rate charges, by the largest remainder, so the parts add up to it. Each part's tax is `round(gross * rate / (10000 + rate))` and its net the rest, priced net or gross as the quote's `pricesIncludeTax` says.
+- The final invoice takes each issued deposit off per tax rate with the taxable amount and tax the deposit charged: its tax lines with the tax block, otherwise its lines as the totals count them. A credit note issued on the deposit comes off that per rate too, and a fully credited deposit gives no line. Each deduction line keeps the deposit's tax as its fixed tax, so the final invoice and its deposits add up to the quote's total to the cent.
+- The deduction lines stay out of the document discount, so the quote's discount always goes on the header when the invoices table has `discountBps`.
+- `{date}` in the deduction description is the deposit's issue date (`YYYY-MM-DD`), next to `{identifier}`.
+- When the deductions take a tax rate's amount below zero, the call answers `INVOICE_DEPOSIT_EXCEEDS_RATE`.
+
 ## Purchase bills
 
 The same table keeps the bills an organization receives from its suppliers.
@@ -785,6 +805,7 @@ The module calls `before_invoice_issue(invoice uuid)`, `after_invoice_issue(invo
 | `INVOICE_NOT_OPEN`                   | only an open invoice is written off                                                                   |
 | `INVOICE_QUOTE_NOT_ACCEPTED`         | the quote isn't accepted                                                                              |
 | `INVOICE_DEPOSIT_INVALID`            | a deposit is between 0 and 100 percent, or an amount up to the quote's total, not both                |
+| `INVOICE_DEPOSIT_EXCEEDS_RATE`       | the deposits deducted exceed what the quote charges at a tax rate                                     |
 | `INVOICE_DEPOSIT_UNSUPPORTED`        | the invoices table has no column for that deposit                                                     |
 | `INVOICE_DISCOUNT_UNSUPPORTED`       | the invoices table has no column for a header discount                                                |
 | `INVOICE_ORIGIN_NOT_FOUND`           | no quote the caller can invoice                                                                       |

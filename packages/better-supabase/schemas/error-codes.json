@@ -3180,6 +3180,10 @@
     "message": "a charge must be in the invoice"
   },
   {
+    "code": "INVOICE_DEPOSIT_EXCEEDS_RATE",
+    "message": "the deposits deducted exceed what the quote charges at a tax rate"
+  },
+  {
     "code": "INVOICE_DEPOSIT_INVALID",
     "message": "a deposit is between 0 and 100 percent"
   },
