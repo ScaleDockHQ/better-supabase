@@ -5,6 +5,10 @@ import type {
   ExistingAccount,
   SignedIn,
 } from "better-supabase/next";
+import type {
+  PasskeyChallenge,
+  PasskeyCredentialJSON,
+} from "better-supabase/next/sign-in";
 
 import { dbError, err } from "better-supabase";
 import { createAuthFlows } from "better-supabase/next/sign-in";
@@ -79,5 +83,37 @@ export async function signUp(input: {
       next: home,
     },
     { fallback: home },
+  );
+}
+
+/**
+ * Starts a passkey sign-in (better-supabase 0.95): Auth returns a challenge and
+ * the WebAuthn request options the browser passes to
+ * `navigator.credentials.get`. Passkey sign-in is in beta in Supabase Auth; a
+ * server without it answers with an error the button shows.
+ */
+export async function startPasskeySignIn(): Promise<
+  ActionResult<PasskeyChallenge>
+> {
+  return createAuthFlows(bsbCore).startPasskeySignIn();
+}
+
+/**
+ * Verifies the browser's assertion and commits the session cookies on this
+ * response, like `signInWithPassword`.
+ */
+export async function finishPasskeySignIn(input: {
+  readonly challengeId: string;
+  readonly credential: PasskeyCredentialJSON;
+  readonly next: string | null;
+  readonly locale: string;
+}): Promise<ActionResult<SignedIn>> {
+  return createAuthFlows(bsbCore).finishPasskeySignIn(
+    {
+      challengeId: input.challengeId,
+      credential: input.credential,
+      next: input.next,
+    },
+    { fallback: homeOf(input.locale) },
   );
 }
