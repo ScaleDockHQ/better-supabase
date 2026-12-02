@@ -66,7 +66,8 @@ jobs:
             # The ts-7.1 leg runs the content mapper and runs nightly (nightly.yml); ts-6 and ts-7 gate every PR.
             # typecheck:declarations checks every entry point's declarations with skipLibCheck off on 7.0
             # and 7.1; it fails on better-supabase's own and only reports dependencies (supabase-js#2974).
-            tasks: typecheck:matrix --filter=!@better-supabase/types-ts71 typecheck:declarations
+            # test:compiled runs the hook tests on React Compiler output (no coverage).
+            tasks: typecheck:matrix --filter=!@better-supabase/types-ts71 typecheck:declarations test:compiled
     steps:
       - uses: actions/checkout@v7
         with:

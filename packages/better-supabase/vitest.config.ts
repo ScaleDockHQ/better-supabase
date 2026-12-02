@@ -95,9 +95,11 @@ export default mergeConfig(
       projects: [
         {
           extends: true,
-          // Apps with the React Compiler on compile the hooks too; the tests
-          // run the compiled code (PermDock does the same).
-          plugins: [compileReactHooks()],
+          // Apps with the React Compiler on compile the hooks too, so
+          // `test:compiled` runs the hook tests on the compiled code (PermDock
+          // does the same). It stays off under coverage: the compiler's cache
+          // checks map onto the source lines as branches.
+          plugins: env.BSB_REACT_COMPILER === "1" ? [compileReactHooks()] : [],
           resolve: {
             alias: {
               "react/compiler-runtime": fileURLToPath(
