@@ -417,12 +417,14 @@ const ADDS_UP = `v_final := better_supabase.invoice_from_quote(v_quote, null);
   end if;`;
 
 describe("deposits with a fixed tax per line", BOOT, () => {
-  it("adds the final invoice and its deposits up to the quote's total to the cent", async () => {
-    await expect(
-      run(
-        `do $$
+  it.each([false, true])(
+    "adds the final invoice and its deposits up to the quote's total to the cent with prices including tax %s",
+    async (inclusive) => {
+      await expect(
+        run(
+          `do $$
 ${DECLARE}
-  v_inclusive boolean;
+  v_inclusive boolean := ${inclusive};
   v_work bigint;
   v_plants bigint;
   v_step integer;
@@ -430,7 +432,6 @@ ${DECLARE}
   v_shares integer[] := array[1, 1234, 3333, 5000];
 begin
   ${SERVICE}
-  foreach v_inclusive in array array[false, true] loop
     foreach v_work in array array[1, 999, 10001, 123457] loop
       foreach v_plants in array array[0, 7, 4999, 66667] loop
         for v_step in 1..4 loop
@@ -449,13 +450,13 @@ begin
         end loop;
       end loop;
     end loop;
-  end loop;
 end;
 $$;`,
-        FIXED,
-      ),
-    ).resolves.toBeUndefined();
-  });
+          FIXED,
+        ),
+      ).resolves.toBeUndefined();
+    },
+  );
 
   it("splits a deposit over the rates and deducts it with the tax it charged", async () => {
     await expect(
