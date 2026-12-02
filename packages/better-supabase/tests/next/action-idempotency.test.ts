@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { IdempotencyClaims } from "../../src/core/idempotent-write.ts";
 
 import { createSupabase } from "../../src/core/define.ts";
-import { AsyncResult, ok } from "../../src/core/result.ts";
+import { dbError } from "../../src/core/errors.ts";
+import { AsyncResult, err, ok } from "../../src/core/result.ts";
 import {
   IDEMPOTENCY_FIELD,
   actionClaim,
@@ -129,6 +130,80 @@ describe("settleOnce", () => {
 
     const settle = vi.fn(() => Promise.resolve({ ok: true as const, data: 1 }));
     expect(await settleOnce(undefined, settle)).toEqual({ ok: true, data: 1 });
+  });
+
+  it("answers conflict while the first call runs and frees the key on failure", async () => {
+    const claims = memoryClaims();
+
+    const claimOf = () =>
+      actionClaim({
+        claims,
+        name: "notes.create",
+        key: "k",
+        auth: { kind: "none", reason: "none" },
+        tenant: "t1",
+        args: [],
+      });
+
+    let overlap: unknown;
+
+    const failed = await settleOnce(await claimOf(), async () => {
+      overlap = await settleOnce(await claimOf(), () =>
+        Promise.resolve({ ok: true, data: 0 }),
+      );
+
+      return {
+        ok: false,
+        error: { kind: "network", message: "down" } as never,
+      };
+    });
+
+    expect(overlap).toMatchObject({
+      ok: false,
+      error: { kind: "conflict", hint: "IDEMPOTENCY_KEY_IN_USE" },
+    });
+    expect(failed.ok).toBe(false);
+    expect(
+      await settleOnce(await claimOf(), () =>
+        Promise.resolve({ ok: true, data: 2 }),
+      ),
+    ).toEqual({ ok: true, data: 2 });
+  });
+
+  it("reports a claim store that fails", async () => {
+    const claim = await actionClaim({
+      claims: {
+        ...memoryClaims(),
+        begin: () =>
+          AsyncResult.from(async () =>
+            err(dbError("network", "store down")),
+          ) as never,
+      },
+      name: "n",
+      key: "k",
+      auth: { kind: "none", reason: "none" },
+      tenant: undefined,
+      args: [],
+    });
+
+    expect(
+      await settleOnce(claim, () => Promise.resolve({ ok: true, data: 1 })),
+    ).toMatchObject({ ok: false, error: { kind: "network" } });
+  });
+
+  it("keeps an input without a key, or with a key that is not text", () => {
+    const form = new FormData();
+    form.append("title", "Hi");
+    expect(splitIdempotencyKey(form)).toEqual([form, undefined]);
+    expect(splitIdempotencyKey({ [IDEMPOTENCY_FIELD]: 3, a: 1 })).toEqual([
+      { a: 1 },
+      undefined,
+    ]);
+    expect(splitIdempotencyKey(null)).toEqual([null, undefined]);
+
+    const file = new FormData();
+    file.append(IDEMPOTENCY_FIELD, new Blob(["k"]));
+    expect(splitIdempotencyKey(file)[1]).toBeUndefined();
   });
 
   it("rejects an empty key", async () => {

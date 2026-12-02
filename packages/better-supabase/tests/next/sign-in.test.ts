@@ -1137,6 +1137,37 @@ describe("passkey sign-in", () => {
     expect(await sessionToken()).toBe(token);
   });
 
+  it("starts without a CAPTCHA token and reports a failed start", async () => {
+    const { bsb, fetch } = setup(() =>
+      Response.json(
+        { error_code: "over_request_rate_limit", msg: "slow" },
+        { status: 429 },
+      ),
+    );
+
+    const started = await createAuthFlows(bsb).startPasskeySignIn();
+
+    expect(started).toMatchObject({
+      ok: false,
+      error: { kind: "rate_limited" },
+    });
+    expect(bodyOf(fetch, 0)).toEqual({ gotrue_meta_security: {} });
+  });
+
+  it("reports a verify that returns no session", async () => {
+    const { bsb } = setup(() => Response.json({ user: { id: USER } }));
+
+    const signed = await createAuthFlows(bsb).finishPasskeySignIn({
+      challengeId: "ch-1",
+      credential: CREDENTIAL,
+    });
+
+    expect(signed).toMatchObject({
+      ok: false,
+      error: { kind: "unauthorized", code: "no_session" },
+    });
+  });
+
   it("reports a rejected assertion without writing a session", async () => {
     const { bsb } = setup(() =>
       Response.json(

@@ -40,7 +40,7 @@ import { authOfSnapshot, snapshotOf } from "../auth/snapshot.ts";
 import { clearCookieSession } from "../auth/ssr-client.ts";
 import { clientInfoOption } from "../core/client-info.ts";
 import { dbError } from "../core/errors.ts";
-import { PASSKEY_UNSUPPORTED, passkeyApi, passkeyFailure } from "./passkey.ts";
+import { passkeyFailure, withPasskey } from "./passkey.ts";
 
 interface CookieJar {
   getAll(): readonly { readonly name: string; readonly value: string }[];
@@ -584,57 +584,51 @@ function authFlows<C, P>(deps: AuthFlowDeps<C, P>): AuthFlows {
 
     async startPasskeySignIn(params = {}) {
       const started = await flow();
-      const passkey = passkeyApi(started.auth);
 
-      if (!passkey) {
-        return { ok: false, data: null, error: PASSKEY_UNSUPPORTED };
-      }
+      return withPasskey<PasskeyChallenge>(started.auth, async (passkey) => {
+        const { data, error } = await passkey.startAuthentication(
+          params.captchaToken === undefined
+            ? undefined
+            : { options: { captchaToken: params.captchaToken } },
+        );
 
-      const { data, error } = await passkey.startAuthentication(
-        params.captchaToken === undefined
-          ? undefined
-          : { options: { captchaToken: params.captchaToken } },
-      );
+        if (error) {
+          return started.passkeyFailed(error, "Passkey sign-in");
+        }
 
-      if (error) {
-        return started.passkeyFailed(error, "Passkey sign-in");
-      }
-
-      return {
-        ok: true,
-        data: {
-          challengeId: data.challenge_id,
-          options: data.options,
-          expiresAt: data.expires_at,
-        },
-        error: null,
-      };
+        return {
+          ok: true,
+          data: {
+            challengeId: data.challenge_id,
+            options: data.options,
+            expiresAt: data.expires_at,
+          },
+          error: null,
+        };
+      });
     },
 
     async finishPasskeySignIn(params, options = {}) {
       const started = await flow();
-      const passkey = passkeyApi(started.auth);
 
-      if (!passkey) {
-        return { ok: false, data: null, error: PASSKEY_UNSUPPORTED };
-      }
+      return withPasskey<SignedIn>(started.auth, async (passkey) => {
+        const { data, error } = await passkey.verifyAuthentication({
+          challengeId: params.challengeId,
+          // SAFETY: the same AuthenticationResponseJSON shape; Auth verifies
+          // every field of the assertion.
+          credential: params.credential as Parameters<
+            typeof passkey.verifyAuthentication
+          >[0]["credential"],
+        });
 
-      const { data, error } = await passkey.verifyAuthentication({
-        challengeId: params.challengeId,
-        // SAFETY: the same AuthenticationResponseJSON shape; Auth verifies
-        // every field of the assertion.
-        credential: params.credential as Parameters<
-          typeof passkey.verifyAuthentication
-        >[0]["credential"],
+        if (error) {
+          return started.passkeyFailed(error, "Passkey sign-in");
+        }
+
+        return data.session
+          ? commit(data.session, started.writes, params.next, options)
+          : noSession("Passkey sign-in");
       });
-
-      if (error) {
-        return started.passkeyFailed(error, "Passkey sign-in");
-      }
-
-      return data.session
-        ? commit(data.session, started.writes, params.next, options)
-        : noSession("Passkey sign-in");
     },
 
     async verifyMfa(params, options = {}) {

@@ -381,6 +381,18 @@ describe("BS646", () => {
     ).toHaveLength(0);
   });
 
+  it("reads a quoted flag key and a template literal value", () => {
+    expect(
+      durable({
+        sources: [REMOTE],
+        nextConfig: {
+          path: "next.config.ts",
+          text: 'export default { experimental: { "durableUseCacheEntries": true } };',
+        },
+      }),
+    ).toHaveLength(1);
+  });
+
   it("is quiet on Next.js 16.5, where the library's env reads drop durability", () => {
     const next = (installed: string) => [
       { name: "next", range: ">=16.4.6 <17", installed },

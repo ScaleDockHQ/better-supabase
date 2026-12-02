@@ -173,3 +173,57 @@ describe("RecoveryCodesApi", () => {
     expect(mfa.recoveryCodes).toBe(client.auth.mfa.recoveryCodes);
   });
 });
+
+describe("recovery code failures", () => {
+  it("reports a status error and a refused verify without the option", async () => {
+    const { mfa, recoveryCodes } = fakeMfa({ codes: true });
+    recoveryCodes.getStatus.mockReturnValueOnce(
+      // SAFETY: an AuthReply failure, as auth-js answers it.
+      Promise.resolve({
+        data: null,
+        error: { status: 500, code: "unexpected_failure", message: "x" },
+      }) as never,
+    );
+
+    const { view, unmount } = mount(
+      createMfaController({ mfa, auth: fakeAuth(), recoveryCodes: true }),
+    );
+
+    await flush();
+    expect(view().error).toMatchObject({ code: "unexpected_failure" });
+    unmount();
+
+    const stepUp = mount(createStepUpController({ mfa, auth: fakeAuth() }));
+    await flush();
+    expect(await stepUp.view().verifyRecoveryCode("x")).toMatchObject({
+      ok: false,
+      error: { code: "MFA_RECOVERY_CODES_OFF" },
+    });
+    stepUp.unmount();
+  });
+});
+
+describe("generating recovery codes", () => {
+  it("generates without a name and reports a failed generate", async () => {
+    const { mfa, recoveryCodes } = fakeMfa();
+
+    const { view, unmount } = mount(
+      createMfaController({ mfa, auth: fakeAuth(), recoveryCodes: true }),
+    );
+
+    await flush();
+    recoveryCodes.generate.mockReturnValueOnce(
+      // SAFETY: an AuthReply failure, as auth-js answers it.
+      Promise.resolve({
+        data: null,
+        error: { status: 403, code: "insufficient_aal", message: "x" },
+      }) as never,
+    );
+    expect(await view().generateRecoveryCodes()).toMatchObject({
+      ok: false,
+      error: { code: "insufficient_aal" },
+    });
+    expect(recoveryCodes.generate).toHaveBeenLastCalledWith({});
+    unmount();
+  });
+});

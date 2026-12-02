@@ -1,6 +1,7 @@
 import type { AuthError, SupabaseClient } from "@supabase/supabase-js";
 
 import type { DbError } from "../core/errors.ts";
+import type { ActionResult } from "../server/kit.ts";
 
 import { authFailure } from "../auth/sign-in.ts";
 import { dbError } from "../core/errors.ts";
@@ -83,4 +84,19 @@ export function passkeyFailure(
 
   // SAFETY: auth-js returns an AuthError for everything but a WebAuthnError.
   return authFailure(error as AuthError, what, timedOut);
+}
+
+/**
+ * Runs `run` with the passkey API, or answers `unsupported` on a supabase-js
+ * without it.
+ */
+export function withPasskey<T>(
+  auth: SupabaseClient["auth"],
+  run: (passkey: SupabaseClient["auth"]["passkey"]) => Promise<ActionResult<T>>,
+): Promise<ActionResult<T>> {
+  const passkey = passkeyApi(auth);
+
+  return passkey
+    ? run(passkey)
+    : Promise.resolve({ ok: false, data: null, error: PASSKEY_UNSUPPORTED });
 }

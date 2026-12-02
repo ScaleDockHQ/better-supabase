@@ -108,6 +108,27 @@ describe("createPasskeyController", () => {
     unmount();
   });
 
+  it("reports a list that fails", async () => {
+    const { passkey } = fakePasskeys();
+    passkey.list.mockReturnValueOnce(
+      // SAFETY: an AuthReply failure, as auth-js answers it.
+      Promise.resolve({
+        data: null,
+        error: { status: 401, code: "no_session", message: "x" },
+      }) as never,
+    );
+
+    const { view, unmount } = mount(
+      createPasskeyController({ passkey, auth: fakeAuth() }),
+    );
+
+    await flush();
+    expect(view().error).toMatchObject({ code: "no_session" });
+    view().dismiss();
+    expect(view().error).toBeUndefined();
+    unmount();
+  });
+
   it("takes supabase-js's own passkey API", () => {
     const client = createClient("http://localhost", "key");
 
@@ -118,5 +139,33 @@ describe("createPasskeyController", () => {
     };
 
     expect(options.passkey).toBe(client.auth.passkey);
+  });
+});
+
+describe("createPasskeyController details", () => {
+  it("reads an empty name as none, passes the signal and keeps the latest list", async () => {
+    const { passkey, register } = fakePasskeys();
+    passkey.list.mockReturnValueOnce(
+      reply([
+        { id: "p0", friendly_name: "", created_at: "2026-10-01T00:00:00Z" },
+      ]),
+    );
+
+    const { view, unmount } = mount(
+      createPasskeyController({ passkey, register, auth: fakeAuth() }),
+    );
+
+    await flush();
+    expect(view().passkeys?.[0]?.name).toBeUndefined();
+
+    const signal = new AbortController().signal;
+    await view().register({ signal });
+    expect(register).toHaveBeenCalledWith({ options: { signal } });
+
+    const first = view().refresh();
+    const second = view().refresh();
+    await Promise.all([first, second]);
+    expect(view().passkeys?.length).toBe(2);
+    unmount();
   });
 });
