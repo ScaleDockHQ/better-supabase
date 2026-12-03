@@ -297,6 +297,30 @@ describe("createDataLifecycle", () => {
       ["request_organization_deletion", { tenant: "org-1", grace: undefined }],
     ]);
   });
+
+  it("reads the pending deletions of several organizations in one call", async () => {
+    const { transport, calls } = fakeTransport({
+      organization_deletions_of: [
+        deletionRow({ cancelled_at: null }),
+        deletionRow({ tenant_id: "org-2", cancelled_at: null }),
+      ],
+    });
+
+    const lifecycle = createDataLifecycle({ transport });
+
+    const deletions = await lifecycle
+      .organizationDeletions(["org-1", "org-2", "org-3"])
+      .orThrow();
+
+    expect(deletions.map((deletion) => deletion.organizationId)).toEqual([
+      "org-1",
+      "org-2",
+    ]);
+    expect(await lifecycle.organizationDeletions([]).orThrow()).toEqual([]);
+    expect(calls).toEqual([
+      ["organization_deletions_of", { tenants: ["org-1", "org-2", "org-3"] }],
+    ]);
+  });
 });
 
 describe("createDataExporter", () => {

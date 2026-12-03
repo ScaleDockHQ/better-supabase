@@ -647,6 +647,13 @@ describe.skipIf(!live)("data lifecycle", () => {
         (await lifecycle.organizationDeletion(organization).orThrow())
           ?.organizationId,
       ).toBe(organization);
+      expect(
+        (
+          await lifecycle
+            .organizationDeletions([organization, crypto.randomUUID()])
+            .orThrow()
+        ).map((deletion) => deletion.organizationId),
+      ).toEqual([organization]);
       const notMine = await lifecycle.cancelOrganizationDeletion(organization);
       expect(notMine.ok ? undefined : notMine.error.hint).toBe(
         "ORGANIZATION_DELETION_FORBIDDEN",
@@ -655,6 +662,9 @@ describe.skipIf(!live)("data lifecycle", () => {
       expect(
         await lifecycle.organizationDeletion(organization).orThrow(),
       ).toBeUndefined();
+      expect(
+        await lifecycle.organizationDeletions([organization]).orThrow(),
+      ).toEqual([]);
 
       await s.service();
 

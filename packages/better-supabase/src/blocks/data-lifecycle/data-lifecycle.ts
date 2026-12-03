@@ -271,6 +271,15 @@ export interface DataLifecycle {
     organizationId: string,
   ): AsyncResult<OrganizationDeletion | undefined>;
   /**
+   * The pending deletions of several organizations in one call, for their
+   * members, soonest purge first. Organizations without a pending deletion, or
+   * that the caller is not a member of, are left out. At most 1000
+   * organizations per call.
+   */
+  organizationDeletions(
+    organizationIds: readonly string[],
+  ): AsyncResult<OrganizationDeletion[]>;
+  /**
    * Opens a data subject request with a due date 30 days out. Needs
    * `data_lifecycle.export`. Name the record in `subject` for an access or
    * portability request, which is fulfilled through its record export.
@@ -649,6 +658,15 @@ export function createDataLifecycle(
         { tenant: organizationId },
         optionalDeletion,
       ),
+    organizationDeletions: (organizationIds) =>
+      organizationIds.length === 0
+        ? AsyncResult.ok([])
+        : call(
+            "organization_deletions_of",
+            { tenants: [...organizationIds] },
+            (value) =>
+              recordsOf(value, "organization_deletions_of").map(deletionOf),
+          ),
     exportNow: ({ timeoutMs = 30_000, intervalMs = 1000, ...target } = {}) =>
       AsyncResult.from(async () => {
         const requested = await hooked.requestExport(target);

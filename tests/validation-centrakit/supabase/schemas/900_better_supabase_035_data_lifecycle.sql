@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:f89b9bcc315847c46b24d585825aeec492074478dbfd28f5c13057f538d5e77a
+-- @bsb-hash sha256:e120f060040128ca1c925814aaa3cd8216a6c13cf9d377e8ff9f4d4fac163cda
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1929,6 +1929,23 @@ as $$
     and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or exists (select 1 from "centrakit"."organization_users" mm where mm."organization_id" = organization_deletion.tenant and mm."user_id" = auth.uid()))
 $$;
 
+-- The pending deletions of several organizations in one call, for their
+-- members. A list page reads every organization the caller belongs to without
+-- one round trip per organization. At most 1000 organizations per call.
+create or replace function "better_supabase"."organization_deletions_of"(tenants uuid[])
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(to_jsonb(x.*) order by x."purge_at"), '[]'::jsonb)
+  from "better_supabase"."organization_deletions" x
+  where x."tenant_id" = any(organization_deletions_of.tenants[1:1000])
+    and x."cancelled_at" is null
+    and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or exists (select 1 from "centrakit"."organization_users" mm where mm."organization_id" = x."tenant_id" and mm."user_id" = auth.uid()))
+$$;
+
 create or replace function "better_supabase"."due_organization_deletions"(max_rows integer default 100)
 returns jsonb
 language sql
@@ -2132,6 +2149,7 @@ revoke execute on function "better_supabase"."fail_data_export"(uuid, text) from
 revoke execute on function "better_supabase"."request_organization_deletion"(uuid, interval) from public, anon;
 revoke execute on function "better_supabase"."cancel_organization_deletion"(uuid) from public, anon;
 revoke execute on function "better_supabase"."organization_deletion"(uuid) from public, anon;
+revoke execute on function "better_supabase"."organization_deletions_of"(uuid[]) from public, anon;
 revoke execute on function "better_supabase"."due_organization_deletions"(integer) from public, anon, authenticated;
 revoke execute on function "better_supabase"."purge_organization"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."data_lifecycle_tables"() to service_role;
@@ -2145,5 +2163,6 @@ grant execute on function "better_supabase"."fail_data_export"(uuid, text) to se
 grant execute on function "better_supabase"."request_organization_deletion"(uuid, interval) to authenticated, service_role;
 grant execute on function "better_supabase"."cancel_organization_deletion"(uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."organization_deletion"(uuid) to authenticated, service_role;
+grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) to authenticated, service_role;
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
