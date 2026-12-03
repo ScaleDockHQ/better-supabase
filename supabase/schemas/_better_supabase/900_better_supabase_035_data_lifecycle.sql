@@ -1,6 +1,6 @@
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:50714008e57d69edd5b177baf141b6823ab2548d72b81ee14c7176461f278552
+-- @bsb-hash sha256:5e8c0930e089761fba8502225f95c86bdba49635bc80852f629e0105355f6bdf
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3214,19 +3214,20 @@ $$;
 
 -- The pending deletions of several organizations in one call, for their
 -- members. A list page reads every organization the caller belongs to without
--- one round trip per organization. At most 1000 organizations per call.
+-- one round trip per organization. At most 1000 organizations per call. It runs
+-- as the caller and asks organization_deletion for each one, which keeps that
+-- function's membership check.
 create or replace function "better_supabase"."organization_deletions_of"(tenants uuid[])
 returns jsonb
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(to_jsonb(x.*) order by x."purge_at"), '[]'::jsonb)
-  from "better_supabase"."organization_deletions" x
-  where x."tenant_id" = any(organization_deletions_of.tenants[1:1000])
-    and x."cancelled_at" is null
-    and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or exists (select 1 from "public"."memberships" mm where mm."organization_id" = x."tenant_id" and mm."user_id" = auth.uid()))
+  select coalesce(jsonb_agg(x.deletion), '[]'::jsonb)
+  from unnest(organization_deletions_of.tenants[1:1000]) as t(tenant)
+  cross join lateral (select "better_supabase"."organization_deletion"(t.tenant) as deletion) x
+  where x.deletion is not null
 $$;
 
 create or replace function "better_supabase"."due_organization_deletions"(max_rows integer default 100)

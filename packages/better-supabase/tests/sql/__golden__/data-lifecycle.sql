@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:8bfef7f12b295ef405a736b67e7f4fead334f01fa329dab285809a8e1ae0cdd1
+-- @bsb-hash sha256:a4e34fd70d4da5418d8adef1b83ac28d0e03d48f15bc1cc7d66bfbefb1e81842
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1578,19 +1578,20 @@ $$;
 
 -- The pending deletions of several organizations in one call, for their
 -- members. A list page reads every organization the caller belongs to without
--- one round trip per organization. At most 1000 organizations per call.
+-- one round trip per organization. At most 1000 organizations per call. It runs
+-- as the caller and asks organization_deletion for each one, which keeps that
+-- function's membership check.
 create or replace function "better_supabase"."organization_deletions_of"(tenants uuid[])
 returns jsonb
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(to_jsonb(x.*) order by x."purge_at"), '[]'::jsonb)
-  from "better_supabase"."organization_deletions" x
-  where x."tenant_id" = any(organization_deletions_of.tenants[1:1000])
-    and x."cancelled_at" is null
-    and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or exists (select 1 from "better_supabase"."memberships" mm where mm."organization_id" = x."tenant_id" and mm."user_id" = auth.uid()))
+  select coalesce(jsonb_agg(x.deletion), '[]'::jsonb)
+  from unnest(organization_deletions_of.tenants[1:1000]) as t(tenant)
+  cross join lateral (select "better_supabase"."organization_deletion"(t.tenant) as deletion) x
+  where x.deletion is not null
 $$;
 
 create or replace function "better_supabase"."due_organization_deletions"(max_rows integer default 100)
@@ -1803,7 +1804,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:d150b83817c3ba51b53442ed23fc81341715bc117e320bed30130fe5de93fc27
+-- @bsb-hash sha256:286ec2eb5902559460f5e4599536ce08505e5e70d9b491624c7aab05176ec21a
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4622,19 +4623,20 @@ $$;
 
 -- The pending deletions of several organizations in one call, for their
 -- members. A list page reads every organization the caller belongs to without
--- one round trip per organization. At most 1000 organizations per call.
+-- one round trip per organization. At most 1000 organizations per call. It runs
+-- as the caller and asks organization_deletion for each one, which keeps that
+-- function's membership check.
 create or replace function "better_supabase"."organization_deletions_of"(tenants uuid[])
 returns jsonb
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(to_jsonb(x.*) order by x."purge_at"), '[]'::jsonb)
-  from "better_supabase"."organization_deletions" x
-  where x."tenant_id" = any(organization_deletions_of.tenants[1:1000])
-    and x."cancelled_at" is null
-    and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or exists (select 1 from "better_supabase"."memberships" mm where mm."organization_id" = x."tenant_id" and mm."user_id" = auth.uid()))
+  select coalesce(jsonb_agg(x.deletion), '[]'::jsonb)
+  from unnest(organization_deletions_of.tenants[1:1000]) as t(tenant)
+  cross join lateral (select "better_supabase"."organization_deletion"(t.tenant) as deletion) x
+  where x.deletion is not null
 $$;
 
 create or replace function "better_supabase"."due_organization_deletions"(max_rows integer default 100)
@@ -4861,7 +4863,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:3932de7f4a859ebe117d69b23365a0198d4a7ebddd566fc2f49dc94940788cea
+-- @bsb-hash sha256:11224316f1b5bf3bcf4bc7eaacb41e14283b6b7a5ad587d70c11f8c6386e51b2
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6443,19 +6445,20 @@ $$;
 
 -- The pending deletions of several organizations in one call, for their
 -- members. A list page reads every organization the caller belongs to without
--- one round trip per organization. At most 1000 organizations per call.
+-- one round trip per organization. At most 1000 organizations per call. It runs
+-- as the caller and asks organization_deletion for each one, which keeps that
+-- function's membership check.
 create or replace function "app_private"."organization_deletions_of"(tenants uuid[])
 returns jsonb
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(to_jsonb(x.*) order by x."purge_at"), '[]'::jsonb)
-  from "app_private"."organization_deletions" x
-  where x."tenant_id" = any(organization_deletions_of.tenants[1:1000])
-    and x."cancelled_at" is null
-    and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or exists (select 1 from "better_supabase"."memberships" mm where mm."organization_id" = x."tenant_id" and mm."user_id" = auth.uid()))
+  select coalesce(jsonb_agg(x.deletion), '[]'::jsonb)
+  from unnest(organization_deletions_of.tenants[1:1000]) as t(tenant)
+  cross join lateral (select "app_private"."organization_deletion"(t.tenant) as deletion) x
+  where x.deletion is not null
 $$;
 
 create or replace function "app_private"."due_organization_deletions"(max_rows integer default 100)
@@ -6668,7 +6671,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:c18c9cb256bfb59192afc174b37356f36dadf9184f52df5fad830206220d2c4f
+-- @bsb-hash sha256:66b7b5c8116c245efd5db1c166116be012411b193e59e7eb4b18b98dcce692fb
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8245,19 +8248,20 @@ $$;
 
 -- The pending deletions of several organizations in one call, for their
 -- members. A list page reads every organization the caller belongs to without
--- one round trip per organization. At most 1000 organizations per call.
+-- one round trip per organization. At most 1000 organizations per call. It runs
+-- as the caller and asks organization_deletion for each one, which keeps that
+-- function's membership check.
 create or replace function "better_supabase"."organization_deletions_of"(tenants uuid[])
 returns jsonb
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(to_jsonb(x.*) order by x."purge_at"), '[]'::jsonb)
-  from "better_supabase"."organization_deletions" x
-  where x."tenant_id" = any(organization_deletions_of.tenants[1:1000])
-    and x."cancelled_at" is null
-    and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or exists (select 1 from "better_supabase"."memberships" mm where mm."organization_id" = x."tenant_id" and mm."user_id" = auth.uid()))
+  select coalesce(jsonb_agg(x.deletion), '[]'::jsonb)
+  from unnest(organization_deletions_of.tenants[1:1000]) as t(tenant)
+  cross join lateral (select "better_supabase"."organization_deletion"(t.tenant) as deletion) x
+  where x.deletion is not null
 $$;
 
 create or replace function "better_supabase"."due_organization_deletions"(max_rows integer default 100)
@@ -8883,7 +8887,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:752019db9fd6124a42e7af7c0fb52964658e1b82c49b1afe6f008975194d3456
+-- @bsb-hash sha256:1e5568362e3230457d588862922e6398bfdde41b369ee73c56cf175888142e03
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10436,19 +10440,20 @@ $$;
 
 -- The pending deletions of several organizations in one call, for their
 -- members. A list page reads every organization the caller belongs to without
--- one round trip per organization. At most 1000 organizations per call.
+-- one round trip per organization. At most 1000 organizations per call. It runs
+-- as the caller and asks organization_deletion for each one, which keeps that
+-- function's membership check.
 create or replace function "better_supabase"."organization_deletions_of"(tenants uuid[])
 returns jsonb
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('tenant_id', x."tenant_id", 'requested_by', x."requested_by", 'requested_at', x."requested_at", 'purge_at', x."purge_at", 'cancelled_at', x."cancelled_at", 'purged_at', x."purged_at", 'previously_disabled', x."previously_disabled") order by x."purge_at"), '[]'::jsonb)
-  from "better_supabase"."organization_deletions" x
-  where x."tenant_id" = any(organization_deletions_of.tenants[1:1000])
-    and x."cancelled_at" is null
-    and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or exists (select 1 from "better_supabase"."memberships" mm where mm."organization_id" = x."tenant_id" and mm."user_id" = auth.uid()))
+  select coalesce(jsonb_agg(x.deletion), '[]'::jsonb)
+  from unnest(organization_deletions_of.tenants[1:1000]) as t(tenant)
+  cross join lateral (select "better_supabase"."organization_deletion"(t.tenant) as deletion) x
+  where x.deletion is not null
 $$;
 
 create or replace function "better_supabase"."due_organization_deletions"(max_rows integer default 100)
@@ -10661,7 +10666,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:7d7a9ea6bd5230ec1ac330003bfe34e1254c769e27cd887de435e7b97fa31275
+-- @bsb-hash sha256:1cb6cb6ccdd286604c8a8c3da6ce3a2befa9b935cbde19a2697ddb76f21c0753
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12238,19 +12243,20 @@ $$;
 
 -- The pending deletions of several organizations in one call, for their
 -- members. A list page reads every organization the caller belongs to without
--- one round trip per organization. At most 1000 organizations per call.
+-- one round trip per organization. At most 1000 organizations per call. It runs
+-- as the caller and asks organization_deletion for each one, which keeps that
+-- function's membership check.
 create or replace function "better_supabase"."organization_deletions_of"(tenants uuid[])
 returns jsonb
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(to_jsonb(x.*) order by x."purge_at"), '[]'::jsonb)
-  from "better_supabase"."organization_deletions" x
-  where x."org_id" = any(organization_deletions_of.tenants[1:1000])
-    and x."cancelled_at" is null
-    and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or exists (select 1 from "better_supabase"."memberships" mm where mm."org_id" = x."org_id" and mm."user_id" = auth.uid()))
+  select coalesce(jsonb_agg(x.deletion), '[]'::jsonb)
+  from unnest(organization_deletions_of.tenants[1:1000]) as t(tenant)
+  cross join lateral (select "better_supabase"."organization_deletion"(t.tenant) as deletion) x
+  where x.deletion is not null
 $$;
 
 create or replace function "better_supabase"."due_organization_deletions"(max_rows integer default 100)

@@ -644,19 +644,20 @@ $$;
 
 -- The pending deletions of several organizations in one call, for their
 -- members. A list page reads every organization the caller belongs to without
--- one round trip per organization. At most 1000 organizations per call.
+-- one round trip per organization. At most 1000 organizations per call. It runs
+-- as the caller and asks organization_deletion for each one, which keeps that
+-- function's membership check.
 create or replace function ${fn("organization_deletions_of")}(tenants ${id}[])
 returns jsonb
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(${deletionJson("x", "x.*")} order by x.${cd("purgeAfter")}), '[]'::jsonb)
-  from ${d} x
-  where x.${cd("tenant")} = any(organization_deletions_of.tenants[1:1000])
-    and x.${cd("cancelledAt")} is null
-    and (${SERVICE_CALLER} or exists (select 1 from ${m} mm where mm.${mTenant} = x.${cd("tenant")} and mm.${mUser} = auth.uid()))
+  select coalesce(jsonb_agg(x.deletion), '[]'::jsonb)
+  from unnest(organization_deletions_of.tenants[1:1000]) as t(tenant)
+  cross join lateral (select ${fn("organization_deletion")}(t.tenant) as deletion) x
+  where x.deletion is not null
 $$;
 
 create or replace function ${fn("due_organization_deletions")}(max_rows integer default 100)

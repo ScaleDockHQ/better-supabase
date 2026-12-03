@@ -250243,8 +250243,8 @@
         "schema": "better_supabase",
         "name": "organization_deletions_of",
         "language": "sql",
-        "definition": "\n  select coalesce(jsonb_agg(to_jsonb(x.*) order by x.\"purge_at\"), '[]'::jsonb)\n  from \"better_supabase\".\"organization_deletions\" x\n  where x.\"tenant_id\" = any(organization_deletions_of.tenants[1:1000])\n    and x.\"cancelled_at\" is null\n    and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or exists (select 1 from \"public\".\"memberships\" mm where mm.\"organization_id\" = x.\"tenant_id\" and mm.\"user_id\" = auth.uid()))\n",
-        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.organization_deletions_of(tenants uuid[])\n RETURNS jsonb\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n  select coalesce(jsonb_agg(to_jsonb(x.*) order by x.\"purge_at\"), '[]'::jsonb)\n  from \"better_supabase\".\"organization_deletions\" x\n  where x.\"tenant_id\" = any(organization_deletions_of.tenants[1:1000])\n    and x.\"cancelled_at\" is null\n    and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or exists (select 1 from \"public\".\"memberships\" mm where mm.\"organization_id\" = x.\"tenant_id\" and mm.\"user_id\" = auth.uid()))\n$function$\n",
+        "definition": "\n  select coalesce(jsonb_agg(x.deletion), '[]'::jsonb)\n  from unnest(organization_deletions_of.tenants[1:1000]) as t(tenant)\n  cross join lateral (select \"better_supabase\".\"organization_deletion\"(t.tenant) as deletion) x\n  where x.deletion is not null\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.organization_deletions_of(tenants uuid[])\n RETURNS jsonb\n LANGUAGE sql\n STABLE\n SET search_path TO ''\nAS $function$\n  select coalesce(jsonb_agg(x.deletion), '[]'::jsonb)\n  from unnest(organization_deletions_of.tenants[1:1000]) as t(tenant)\n  cross join lateral (select \"better_supabase\".\"organization_deletion\"(t.tenant) as deletion) x\n  where x.deletion is not null\n$function$\n",
         "args": [
           {
             "mode": "in",
@@ -250261,7 +250261,7 @@
         "is_set_returning_function": false,
         "prorows": null,
         "behavior": "STABLE",
-        "security_definer": true,
+        "security_definer": false,
         "config_params": {
           "search_path": "\"\""
         }
@@ -456149,20 +456149,6 @@
         "schema": "better_supabase",
         "name": "organization_deletion",
         "signature": "tenant uuid",
-        "language": "sql",
-        "volatility": "stable",
-        "securityDefiner": true,
-        "settings": {
-          "search_path": "\"\""
-        },
-        "execute": [
-          "authenticated"
-        ]
-      },
-      {
-        "schema": "better_supabase",
-        "name": "organization_deletions_of",
-        "signature": "tenants uuid[]",
         "language": "sql",
         "volatility": "stable",
         "securityDefiner": true,

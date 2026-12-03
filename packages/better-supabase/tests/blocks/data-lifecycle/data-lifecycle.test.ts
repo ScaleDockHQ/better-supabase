@@ -302,7 +302,11 @@ describe("createDataLifecycle", () => {
     const { transport, calls } = fakeTransport({
       organization_deletions_of: [
         deletionRow({ cancelled_at: null }),
-        deletionRow({ tenant_id: "org-2", cancelled_at: null }),
+        deletionRow({
+          tenant_id: "org-2",
+          purge_at: "2026-10-20T12:00:00Z",
+          cancelled_at: null,
+        }),
       ],
     });
 
@@ -312,9 +316,10 @@ describe("createDataLifecycle", () => {
       .organizationDeletions(["org-1", "org-2", "org-3"])
       .orThrow();
 
+    // Soonest purge first, whatever order the function answers in.
     expect(deletions.map((deletion) => deletion.organizationId)).toEqual([
-      "org-1",
       "org-2",
+      "org-1",
     ]);
     expect(await lifecycle.organizationDeletions([]).orThrow()).toEqual([]);
     expect(calls).toEqual([

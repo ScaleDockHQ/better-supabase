@@ -21,6 +21,7 @@ import { entityList, tenantOrOption } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
 import { jobRef, jobResultOf } from "../../core/jobs.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
+import { temporal } from "../../core/temporal-required.ts";
 import { fromStorageError } from "../../storage/errors.ts";
 import {
   applyTemporal,
@@ -665,7 +666,11 @@ export function createDataLifecycle(
             "organization_deletions_of",
             { tenants: [...organizationIds] },
             (value) =>
-              recordsOf(value, "organization_deletions_of").map(deletionOf),
+              recordsOf(value, "organization_deletions_of")
+                .map(deletionOf)
+                .toSorted((a, b) =>
+                  temporal().Instant.compare(a.purgeAfter, b.purgeAfter),
+                ),
           ),
     exportNow: ({ timeoutMs = 30_000, intervalMs = 1000, ...target } = {}) =>
       AsyncResult.from(async () => {
