@@ -956,6 +956,7 @@
       "packages/better-supabase/tests/cli/typescript-symbols.test.ts": 323,
       "packages/better-supabase/tests/cli/watch.test.ts": 491,
       "packages/better-supabase/tests/cli/wiring.test.ts": 1839,
+      "packages/better-supabase/tests/client/auth-store.test.ts": 129,
       "packages/better-supabase/tests/client/functions.test.ts": 432,
       "packages/better-supabase/tests/client/index.test.ts": 461,
       "packages/better-supabase/tests/client/native.test.ts": 426,
@@ -2291,6 +2292,13 @@
       "packages/better-supabase/tests/sql/modules/invoices-credited.test.ts > the credited invoice status > credits unpaid and paid invoices, leaves a partial credit and reverts a voided credit note": 11383,
       "packages/better-supabase/tests/sql/modules/invoices-credited.test.ts > the credited invoice status > recomputes the status, paid and credited totals from payments and credit notes": 9100,
       "packages/better-supabase/tests/sql/modules/invoices-credited.test.ts > the credited invoice status > restores a fully credited invoice from paid to issued when the credit note is voided, with the option off": 9596,
+      "packages/better-supabase/tests/sql/modules/invoices-from-quote.test.ts > deposits with a fixed tax per line > adds the final invoice and its deposits up to the quote's total to the cent with prices including tax false": 10091,
+      "packages/better-supabase/tests/sql/modules/invoices-from-quote.test.ts > deposits with a fixed tax per line > adds the final invoice and its deposits up to the quote's total to the cent with prices including tax true": 10219,
+      "packages/better-supabase/tests/sql/modules/invoices-from-quote.test.ts > deposits with a fixed tax per line > deducts from the tax lines and writes the fixed tax to them on issue": 8998,
+      "packages/better-supabase/tests/sql/modules/invoices-from-quote.test.ts > deposits with a fixed tax per line > keeps the document discount on the header and off the deductions": 8312,
+      "packages/better-supabase/tests/sql/modules/invoices-from-quote.test.ts > deposits with a fixed tax per line > refuses deductions that take a rate below zero": 9398,
+      "packages/better-supabase/tests/sql/modules/invoices-from-quote.test.ts > deposits with a fixed tax per line > splits a deposit over the rates and deducts it with the tax it charged": 9249,
+      "packages/better-supabase/tests/sql/modules/invoices-from-quote.test.ts > deposits with a fixed tax per line > subtracts a partial credit note per rate and skips a fully credited deposit": 9335,
       "packages/better-supabase/tests/sql/modules/invoices-from-quote.test.ts > invoices from quotes with the app's columns > carries the line discount kind and unit to the invoice line's fields and its credit note": 8845,
       "packages/better-supabase/tests/sql/modules/invoices-from-quote.test.ts > invoices from quotes with the app's columns > deducts a deposit on the final invoice's tax basis and skips a credited one": 9613,
       "packages/better-supabase/tests/sql/modules/invoices-from-quote.test.ts > invoices from quotes with the app's columns > finds deposits by their kind and the quote link": 10375,
@@ -2397,6 +2405,7 @@
       "packages/better-supabase/tests/sql/modules/quotes-over-app.test.ts > quotes over the app's tables > creates, sends, revises and answers a quote in an enum status column": 10142,
       "packages/better-supabase/tests/sql/modules/quotes-over-app.test.ts > quotes over the app's tables > keeps the ids of the app's lines when it sets them again": 8058,
       "packages/better-supabase/tests/sql/modules/quotes-over-app.test.ts > quotes over the app's tables > maps statuses and skips a viewed status the app lacks": 8306,
+      "packages/better-supabase/tests/sql/modules/quotes-over-app.test.ts > quotes over the app's tables > refuses terms the app's table has no column for": 8292,
       "packages/better-supabase/tests/sql/modules/quotes-over-app.test.ts > quotes over the app's tables > writes line extras in the insert, so a check across them holds": 8039,
       "packages/better-supabase/tests/sql/modules/quotes-working-copy.test.ts > quote deposits, periods, withdrawals and app actors > counts periods, keeps a fixed deposit, withdraws and takes an app portal answer": 12880,
       "packages/better-supabase/tests/sql/modules/quotes-working-copy.test.ts > quote deposits, periods, withdrawals and app actors > refuses a share and an amount as the deposit": 8411,
@@ -2465,7 +2474,8 @@
       "packages/better-supabase/tests/sql/upgrade-adopted.test.ts > upgrade steps over an adopter's layout > keys tax rates on the configured tenant column": 8072,
       "packages/better-supabase/tests/sql/upgrade-adopted.test.ts > upgrade steps over an adopter's layout > leaves out delegate_profile when the adopted tasks table lacks it": 9013,
       "packages/better-supabase/tests/standards/iso13616.test.ts > ISO 13616 > accepts the example IBANs and refuses altered ones": 9516,
-      "packages/better-supabase/tests/testing/lite.test.ts > liteStack (pglite) > applies the schema and seed, and enforces RLS for asUser": 9383
+      "packages/better-supabase/tests/testing/lite.test.ts > liteStack (pglite) > applies the schema and seed, and enforces RLS for asUser": 9383,
+      "packages/better-supabase/tests/testing/lite.test.ts > liteStack (pglite) > verifies Lite's HS256 tokens in createServer with backend lite": 8195
     }
   },
   "plain": {
