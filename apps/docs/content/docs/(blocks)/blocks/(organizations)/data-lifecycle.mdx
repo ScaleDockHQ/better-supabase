@@ -340,6 +340,16 @@ Cancelling enables the tenant again, unless it was disabled before the
 request.
 `organizationDeletion(organizationId)` returns the pending deletion to the
 organization's members, for a banner with the purge date.
+`organizationDeletions(organizationIds)` reads the pending deletions of up to
+1000 organizations in one call, soonest purge first, for a list such as an
+organization switcher. It leaves out the organizations without a pending
+deletion and those the caller is not a member of.
+
+```ts
+const pending = await lifecycle
+  .organizationDeletions(memberships.map((m) => m.organizationId))
+  .orThrow();
+```
 
 ## Purging
 

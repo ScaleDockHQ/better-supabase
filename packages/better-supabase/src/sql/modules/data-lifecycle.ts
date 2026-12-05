@@ -642,6 +642,24 @@ as $$
     and (${SERVICE_CALLER} or exists (select 1 from ${m} mm where mm.${mTenant} = organization_deletion.tenant and mm.${mUser} = auth.uid()))
 $$;
 
+-- The pending deletions of several organizations in one call, for their
+-- members. A list page reads every organization the caller belongs to without
+-- one round trip per organization. At most 1000 organizations per call. It runs
+-- as the caller and asks organization_deletion for each one, which keeps that
+-- function's membership check.
+create or replace function ${fn("organization_deletions_of")}(tenants ${id}[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(x.deletion), '[]'::jsonb)
+  from unnest(organization_deletions_of.tenants[1:1000]) as t(tenant)
+  cross join lateral (select ${fn("organization_deletion")}(t.tenant) as deletion) x
+  where x.deletion is not null
+$$;
+
 create or replace function ${fn("due_organization_deletions")}(max_rows integer default 100)
 returns jsonb
 language sql
@@ -779,6 +797,7 @@ revoke execute on function ${fn("fail_data_export")}(uuid, text) from public, an
 revoke execute on function ${fn("request_organization_deletion")}(${id}, interval) from public, anon;
 revoke execute on function ${fn("cancel_organization_deletion")}(${id}) from public, anon;
 revoke execute on function ${fn("organization_deletion")}(${id}) from public, anon;
+revoke execute on function ${fn("organization_deletions_of")}(${id}[]) from public, anon;
 revoke execute on function ${fn("due_organization_deletions")}(integer) from public, anon, authenticated;
 revoke execute on function ${fn("purge_organization")}(${id}) from public, anon, authenticated;
 grant execute on function ${fn("data_lifecycle_tables")}() to service_role;
@@ -792,6 +811,7 @@ grant execute on function ${fn("fail_data_export")}(uuid, text) to service_role;
 grant execute on function ${fn("request_organization_deletion")}(${id}, interval) to authenticated, service_role;
 grant execute on function ${fn("cancel_organization_deletion")}(${id}) to authenticated, service_role;
 grant execute on function ${fn("organization_deletion")}(${id}) to authenticated, service_role;
+grant execute on function ${fn("organization_deletions_of")}(${id}[]) to authenticated, service_role;
 grant execute on function ${fn("due_organization_deletions")}(integer) to service_role;
 grant execute on function ${fn("purge_organization")}(${id}) to service_role;`;
 }

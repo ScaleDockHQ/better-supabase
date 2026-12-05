@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:575efd0209e79e22cb132acd3b498a298acb01f88640eedc9e8fddc7906d52a8
+-- @bsb-hash sha256:a4e34fd70d4da5418d8adef1b83ac28d0e03d48f15bc1cc7d66bfbefb1e81842
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1576,6 +1576,24 @@ as $$
     and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or exists (select 1 from "better_supabase"."memberships" mm where mm."organization_id" = organization_deletion.tenant and mm."user_id" = auth.uid()))
 $$;
 
+-- The pending deletions of several organizations in one call, for their
+-- members. A list page reads every organization the caller belongs to without
+-- one round trip per organization. At most 1000 organizations per call. It runs
+-- as the caller and asks organization_deletion for each one, which keeps that
+-- function's membership check.
+create or replace function "better_supabase"."organization_deletions_of"(tenants uuid[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(x.deletion), '[]'::jsonb)
+  from unnest(organization_deletions_of.tenants[1:1000]) as t(tenant)
+  cross join lateral (select "better_supabase"."organization_deletion"(t.tenant) as deletion) x
+  where x.deletion is not null
+$$;
+
 create or replace function "better_supabase"."due_organization_deletions"(max_rows integer default 100)
 returns jsonb
 language sql
@@ -1747,6 +1765,7 @@ revoke execute on function "better_supabase"."fail_data_export"(uuid, text) from
 revoke execute on function "better_supabase"."request_organization_deletion"(uuid, interval) from public, anon;
 revoke execute on function "better_supabase"."cancel_organization_deletion"(uuid) from public, anon;
 revoke execute on function "better_supabase"."organization_deletion"(uuid) from public, anon;
+revoke execute on function "better_supabase"."organization_deletions_of"(uuid[]) from public, anon;
 revoke execute on function "better_supabase"."due_organization_deletions"(integer) from public, anon, authenticated;
 revoke execute on function "better_supabase"."purge_organization"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."data_lifecycle_tables"() to service_role;
@@ -1760,6 +1779,7 @@ grant execute on function "better_supabase"."fail_data_export"(uuid, text) to se
 grant execute on function "better_supabase"."request_organization_deletion"(uuid, interval) to authenticated, service_role;
 grant execute on function "better_supabase"."cancel_organization_deletion"(uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."organization_deletion"(uuid) to authenticated, service_role;
+grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) to authenticated, service_role;
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
 
@@ -1784,7 +1804,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:7fd30e4aca75bf6d86b426ca9e5f68adda33474b025d97e69773c12dcd902183
+-- @bsb-hash sha256:286ec2eb5902559460f5e4599536ce08505e5e70d9b491624c7aab05176ec21a
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4601,6 +4621,24 @@ as $$
     and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or exists (select 1 from "better_supabase"."memberships" mm where mm."organization_id" = organization_deletion.tenant and mm."user_id" = auth.uid()))
 $$;
 
+-- The pending deletions of several organizations in one call, for their
+-- members. A list page reads every organization the caller belongs to without
+-- one round trip per organization. At most 1000 organizations per call. It runs
+-- as the caller and asks organization_deletion for each one, which keeps that
+-- function's membership check.
+create or replace function "better_supabase"."organization_deletions_of"(tenants uuid[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(x.deletion), '[]'::jsonb)
+  from unnest(organization_deletions_of.tenants[1:1000]) as t(tenant)
+  cross join lateral (select "better_supabase"."organization_deletion"(t.tenant) as deletion) x
+  where x.deletion is not null
+$$;
+
 create or replace function "better_supabase"."due_organization_deletions"(max_rows integer default 100)
 returns jsonb
 language sql
@@ -4786,6 +4824,7 @@ revoke execute on function "better_supabase"."fail_data_export"(uuid, text) from
 revoke execute on function "better_supabase"."request_organization_deletion"(uuid, interval) from public, anon;
 revoke execute on function "better_supabase"."cancel_organization_deletion"(uuid) from public, anon;
 revoke execute on function "better_supabase"."organization_deletion"(uuid) from public, anon;
+revoke execute on function "better_supabase"."organization_deletions_of"(uuid[]) from public, anon;
 revoke execute on function "better_supabase"."due_organization_deletions"(integer) from public, anon, authenticated;
 revoke execute on function "better_supabase"."purge_organization"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."data_lifecycle_tables"() to service_role;
@@ -4799,6 +4838,7 @@ grant execute on function "better_supabase"."fail_data_export"(uuid, text) to se
 grant execute on function "better_supabase"."request_organization_deletion"(uuid, interval) to authenticated, service_role;
 grant execute on function "better_supabase"."cancel_organization_deletion"(uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."organization_deletion"(uuid) to authenticated, service_role;
+grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) to authenticated, service_role;
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
 
@@ -4823,7 +4863,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:dc9d39ee8fab6aeca9a0c2c5b05108e5a74300bc5703bfaeab95445c1573d748
+-- @bsb-hash sha256:11224316f1b5bf3bcf4bc7eaacb41e14283b6b7a5ad587d70c11f8c6386e51b2
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6403,6 +6443,24 @@ as $$
     and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or exists (select 1 from "better_supabase"."memberships" mm where mm."organization_id" = organization_deletion.tenant and mm."user_id" = auth.uid()))
 $$;
 
+-- The pending deletions of several organizations in one call, for their
+-- members. A list page reads every organization the caller belongs to without
+-- one round trip per organization. At most 1000 organizations per call. It runs
+-- as the caller and asks organization_deletion for each one, which keeps that
+-- function's membership check.
+create or replace function "app_private"."organization_deletions_of"(tenants uuid[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(x.deletion), '[]'::jsonb)
+  from unnest(organization_deletions_of.tenants[1:1000]) as t(tenant)
+  cross join lateral (select "app_private"."organization_deletion"(t.tenant) as deletion) x
+  where x.deletion is not null
+$$;
+
 create or replace function "app_private"."due_organization_deletions"(max_rows integer default 100)
 returns jsonb
 language sql
@@ -6574,6 +6632,7 @@ revoke execute on function "app_private"."fail_data_export"(uuid, text) from pub
 revoke execute on function "app_private"."request_organization_deletion"(uuid, interval) from public, anon;
 revoke execute on function "app_private"."cancel_organization_deletion"(uuid) from public, anon;
 revoke execute on function "app_private"."organization_deletion"(uuid) from public, anon;
+revoke execute on function "app_private"."organization_deletions_of"(uuid[]) from public, anon;
 revoke execute on function "app_private"."due_organization_deletions"(integer) from public, anon, authenticated;
 revoke execute on function "app_private"."purge_organization"(uuid) from public, anon, authenticated;
 grant execute on function "app_private"."data_lifecycle_tables"() to service_role;
@@ -6587,6 +6646,7 @@ grant execute on function "app_private"."fail_data_export"(uuid, text) to servic
 grant execute on function "app_private"."request_organization_deletion"(uuid, interval) to authenticated, service_role;
 grant execute on function "app_private"."cancel_organization_deletion"(uuid) to authenticated, service_role;
 grant execute on function "app_private"."organization_deletion"(uuid) to authenticated, service_role;
+grant execute on function "app_private"."organization_deletions_of"(uuid[]) to authenticated, service_role;
 grant execute on function "app_private"."due_organization_deletions"(integer) to service_role;
 grant execute on function "app_private"."purge_organization"(uuid) to service_role;
 
@@ -6611,7 +6671,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:da75a026ef49546b13338a2a25dbdad35e3035dec0a6a286e7b13c4ecb3e0fb8
+-- @bsb-hash sha256:66b7b5c8116c245efd5db1c166116be012411b193e59e7eb4b18b98dcce692fb
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8186,6 +8246,24 @@ as $$
     and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or exists (select 1 from "better_supabase"."memberships" mm where mm."organization_id" = organization_deletion.tenant and mm."user_id" = auth.uid()))
 $$;
 
+-- The pending deletions of several organizations in one call, for their
+-- members. A list page reads every organization the caller belongs to without
+-- one round trip per organization. At most 1000 organizations per call. It runs
+-- as the caller and asks organization_deletion for each one, which keeps that
+-- function's membership check.
+create or replace function "better_supabase"."organization_deletions_of"(tenants uuid[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(x.deletion), '[]'::jsonb)
+  from unnest(organization_deletions_of.tenants[1:1000]) as t(tenant)
+  cross join lateral (select "better_supabase"."organization_deletion"(t.tenant) as deletion) x
+  where x.deletion is not null
+$$;
+
 create or replace function "better_supabase"."due_organization_deletions"(max_rows integer default 100)
 returns jsonb
 language sql
@@ -8357,6 +8435,7 @@ revoke execute on function "better_supabase"."fail_data_export"(uuid, text) from
 revoke execute on function "better_supabase"."request_organization_deletion"(uuid, interval) from public, anon;
 revoke execute on function "better_supabase"."cancel_organization_deletion"(uuid) from public, anon;
 revoke execute on function "better_supabase"."organization_deletion"(uuid) from public, anon;
+revoke execute on function "better_supabase"."organization_deletions_of"(uuid[]) from public, anon;
 revoke execute on function "better_supabase"."due_organization_deletions"(integer) from public, anon, authenticated;
 revoke execute on function "better_supabase"."purge_organization"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."data_lifecycle_tables"() to service_role;
@@ -8370,6 +8449,7 @@ grant execute on function "better_supabase"."fail_data_export"(uuid, text) to se
 grant execute on function "better_supabase"."request_organization_deletion"(uuid, interval) to authenticated, service_role;
 grant execute on function "better_supabase"."cancel_organization_deletion"(uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."organization_deletion"(uuid) to authenticated, service_role;
+grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) to authenticated, service_role;
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
 
@@ -8757,6 +8837,16 @@ as $$ select "better_supabase"."organization_deletion"($1) $$;
 revoke execute on function "api"."organization_deletion"(uuid) from public, anon;
 grant execute on function "api"."organization_deletion"(uuid) to authenticated, service_role;
 
+create or replace function "api"."organization_deletions_of"(tenants uuid[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."organization_deletions_of"($1) $$;
+revoke execute on function "api"."organization_deletions_of"(uuid[]) from public, anon;
+grant execute on function "api"."organization_deletions_of"(uuid[]) to authenticated, service_role;
+
 create or replace function "api"."due_organization_deletions"(max_rows integer default 100)
 returns jsonb
 language sql
@@ -8797,7 +8887,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:72ce115d4d6b8069730d53191bb047bfbfef548e84e3e21146d54acfdc653adf
+-- @bsb-hash sha256:1e5568362e3230457d588862922e6398bfdde41b369ee73c56cf175888142e03
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10348,6 +10438,24 @@ as $$
     and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or exists (select 1 from "better_supabase"."memberships" mm where mm."organization_id" = organization_deletion.tenant and mm."user_id" = auth.uid()))
 $$;
 
+-- The pending deletions of several organizations in one call, for their
+-- members. A list page reads every organization the caller belongs to without
+-- one round trip per organization. At most 1000 organizations per call. It runs
+-- as the caller and asks organization_deletion for each one, which keeps that
+-- function's membership check.
+create or replace function "better_supabase"."organization_deletions_of"(tenants uuid[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(x.deletion), '[]'::jsonb)
+  from unnest(organization_deletions_of.tenants[1:1000]) as t(tenant)
+  cross join lateral (select "better_supabase"."organization_deletion"(t.tenant) as deletion) x
+  where x.deletion is not null
+$$;
+
 create or replace function "better_supabase"."due_organization_deletions"(max_rows integer default 100)
 returns jsonb
 language sql
@@ -10519,6 +10627,7 @@ revoke execute on function "better_supabase"."fail_data_export"(uuid, text) from
 revoke execute on function "better_supabase"."request_organization_deletion"(uuid, interval) from public, anon;
 revoke execute on function "better_supabase"."cancel_organization_deletion"(uuid) from public, anon;
 revoke execute on function "better_supabase"."organization_deletion"(uuid) from public, anon;
+revoke execute on function "better_supabase"."organization_deletions_of"(uuid[]) from public, anon;
 revoke execute on function "better_supabase"."due_organization_deletions"(integer) from public, anon, authenticated;
 revoke execute on function "better_supabase"."purge_organization"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."data_lifecycle_tables"() to service_role;
@@ -10532,6 +10641,7 @@ grant execute on function "better_supabase"."fail_data_export"(uuid, text) to se
 grant execute on function "better_supabase"."request_organization_deletion"(uuid, interval) to authenticated, service_role;
 grant execute on function "better_supabase"."cancel_organization_deletion"(uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."organization_deletion"(uuid) to authenticated, service_role;
+grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) to authenticated, service_role;
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
 
@@ -10556,7 +10666,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:f7086eec7ffe839f3c3e1c10d81cad9b1274aaef938cf51595b40dd5ca8e05a9
+-- @bsb-hash sha256:1cb6cb6ccdd286604c8a8c3da6ce3a2befa9b935cbde19a2697ddb76f21c0753
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12131,6 +12241,24 @@ as $$
     and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or exists (select 1 from "better_supabase"."memberships" mm where mm."org_id" = organization_deletion.tenant and mm."user_id" = auth.uid()))
 $$;
 
+-- The pending deletions of several organizations in one call, for their
+-- members. A list page reads every organization the caller belongs to without
+-- one round trip per organization. At most 1000 organizations per call. It runs
+-- as the caller and asks organization_deletion for each one, which keeps that
+-- function's membership check.
+create or replace function "better_supabase"."organization_deletions_of"(tenants uuid[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(x.deletion), '[]'::jsonb)
+  from unnest(organization_deletions_of.tenants[1:1000]) as t(tenant)
+  cross join lateral (select "better_supabase"."organization_deletion"(t.tenant) as deletion) x
+  where x.deletion is not null
+$$;
+
 create or replace function "better_supabase"."due_organization_deletions"(max_rows integer default 100)
 returns jsonb
 language sql
@@ -12302,6 +12430,7 @@ revoke execute on function "better_supabase"."fail_data_export"(uuid, text) from
 revoke execute on function "better_supabase"."request_organization_deletion"(uuid, interval) from public, anon;
 revoke execute on function "better_supabase"."cancel_organization_deletion"(uuid) from public, anon;
 revoke execute on function "better_supabase"."organization_deletion"(uuid) from public, anon;
+revoke execute on function "better_supabase"."organization_deletions_of"(uuid[]) from public, anon;
 revoke execute on function "better_supabase"."due_organization_deletions"(integer) from public, anon, authenticated;
 revoke execute on function "better_supabase"."purge_organization"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."data_lifecycle_tables"() to service_role;
@@ -12315,6 +12444,7 @@ grant execute on function "better_supabase"."fail_data_export"(uuid, text) to se
 grant execute on function "better_supabase"."request_organization_deletion"(uuid, interval) to authenticated, service_role;
 grant execute on function "better_supabase"."cancel_organization_deletion"(uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."organization_deletion"(uuid) to authenticated, service_role;
+grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) to authenticated, service_role;
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
 

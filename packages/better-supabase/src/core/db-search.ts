@@ -6,6 +6,8 @@ import type { Result } from "./result.ts";
 import type { OperationRunner } from "./runner.ts";
 import type { SearchInput } from "./search.ts";
 
+import { addLazyTable } from "../schema/define.ts";
+import { getReachedTables } from "./define-lazy.ts";
 import { dbError } from "./errors.ts";
 import { AsyncResult, err, ok } from "./result.ts";
 import { vectorLiteral } from "./search.ts";
@@ -139,6 +141,20 @@ export function searchTable(
   args: SearchInput,
 ): AsyncResult<readonly unknown[]> {
   return AsyncResult.from(async (): Promise<Result<readonly unknown[]>> => {
+    // A schema with `lazyTables` loads a table module on first use (ADR 0611),
+    // so the table and the tables its select, include and where reach may not
+    // be in `meta.tables` yet.
+    if (Object.hasOwn(meta.tableGetters ?? {}, name)) {
+      await getReachedTables(
+        meta,
+        name,
+        [args.select, args.include, args.where],
+        (table) => {
+          addLazyTable(meta, table);
+        },
+      );
+    }
+
     const table = Object.hasOwn(meta.tables, name)
       ? meta.tables[name]
       : undefined;
