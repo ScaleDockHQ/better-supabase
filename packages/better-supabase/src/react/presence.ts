@@ -3,7 +3,7 @@
 import {
   useContext,
   useEffect,
-  useLayoutEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -106,10 +106,7 @@ export function usePresence<P extends string, I, O>(
   const userId = auth.userId;
   const state = options.state;
   const stateKey = state === undefined ? undefined : JSON.stringify(state);
-  const latest = useRef({ state, stateKey });
-  useLayoutEffect(() => {
-    latest.current = { state, stateKey };
-  });
+  const latest = useEffectEvent(() => ({ state, stateKey }));
 
   useEffect(() => {
     if (!name || auth.status === "loading") {
@@ -128,7 +125,7 @@ export function usePresence<P extends string, I, O>(
     });
 
     joinedRef.current = joined;
-    syncState(joined, latest.current, trackedKey);
+    syncState(joined, latest(), trackedKey);
 
     return () => {
       joinedRef.current = null;
@@ -144,7 +141,7 @@ export function usePresence<P extends string, I, O>(
     const joined = joinedRef.current;
 
     if (joined) {
-      syncState(joined, { state: latest.current.state, stateKey }, trackedKey);
+      syncState(joined, { state: latest().state, stateKey }, trackedKey);
     }
   }, [stateKey]);
 

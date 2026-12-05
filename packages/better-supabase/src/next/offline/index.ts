@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 import { useOffline } from "next/offline.js";
-import { createElement, useEffect, useLayoutEffect, useRef } from "react";
+import { createElement, useEffect, useEffectEvent, useRef } from "react";
 
 import type {
   BlockArgsOf,
@@ -122,12 +122,12 @@ export function useOfflineConnection(
   options: { readonly onOnline?: () => void } = {},
 ): void {
   const offline = useOffline();
-  const onOnline = useRef(options.onOnline);
-  const latestOffline = useRef(offline);
-  useLayoutEffect(() => {
-    onOnline.current = options.onOnline;
-    latestOffline.current = offline;
-  });
+
+  const latest = useEffectEvent(() => ({
+    onOnline: options.onOnline,
+    offline,
+  }));
+
   const bridge = useRef<ReturnType<typeof createConnectionBridge>>(null);
 
   useEffect(() => {
@@ -136,11 +136,11 @@ export function useOfflineConnection(
     }
 
     const created = createConnectionBridge(client, {
-      onOnline: () => onOnline.current?.(),
+      onOnline: () => latest().onOnline?.(),
     });
 
     bridge.current = created;
-    created.setOffline(latestOffline.current);
+    created.setOffline(latest().offline);
 
     return () => {
       created.dispose();

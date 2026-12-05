@@ -111,7 +111,8 @@ cache fails with `Could not resolve "better-supabase/blocks/..."`.
 ## The example app
 
 - Server-side library code does not import `next/navigation`. Under Turbopack
-  (Next 16.4.6) the `.js` form fails every route handler that imports
+  (Next 16.4.6, and again on 16.5.0, ADR 1273) the `.js` form fails every
+  route handler that imports
   `better-supabase/next` with `MODULE_UNPARSABLE` on the app router context,
   and the bare form breaks `next build` with `typedRoutes`, because `redirect()`
   rejects a runtime string. `src/next/control-flow.ts`, `create.ts` and
@@ -120,7 +121,19 @@ cache fails with `Could not resolve "better-supabase/blocks/..."`.
   `rethrowNextControlFlow` checks the digests itself instead of calling
   `unstable_rethrow`. Only the client entry (`src/next/client/index.ts`) imports
   `next/navigation.js`, for `useRouter`. Re-check this on a Next bump by running
-  `next build` in the example app.
+  `next build` in the example app. `request-memo.ts` and `request-recording.ts`
+  import `workUnitAsyncStorage` from `next/dist`, which has no public form.
+  The nightly "Next.js latest" workflow (`.github/workflows/next-latest.yml`)
+  builds the example and runs the Next.js tests on the newest stable release.
+- A type imported from `next` (not from a `next/*` subpath) loads Next's
+  global `ProcessEnv`, where `NODE_ENV` is required, and the library's own
+  `tsc` then fails in `src/cli/exec.ts`. Import the type from its subpath, or
+  from `next/dist` in a type test.
+- Next.js 16.5 writes `page_client-reference-manifest.js` as a program, not a
+  JSON literal, and `server-reference-manifest.json` names each worker's
+  durability by a key into the action's `durability` record. Read the first by
+  running it (`tests/next-build`) and the second through that key
+  (`tests/next-durable-cache`).
 - `useAction` callbacks written as expression arrows
   (`onSuccess: () => toast(...)`) return the toast id and fail Oxlint's
   `strict-void-return`; give them a block body.
@@ -206,6 +219,12 @@ cache fails with `Could not resolve "better-supabase/blocks/..."`.
   entries. The example points `remoteCacheHandler` at a file store when
   `BSB_REMOTE_CACHE_DIR` is set; only the tests set it. `BSB_DURABLE_USE_CACHE=1`
   adds `experimental.durableUseCacheEntries`, for tests/next-durable-cache.
+- On Next.js 16.5 a `"use cache"` function is durable only when no module it
+  reaches reads `process.env` by a computed name. better-supabase and
+  `@supabase/server` do, so every `bsb.public()` and `bsb.remote()` entry is
+  keyed on the build. Run `NEXT_DURABLE_CACHE=1 pnpm --filter
+  @better-supabase/next-durable-cache test` against a running stack after a
+  Next.js bump or a change to the env reads (about 3 minutes, five builds).
 - Realtime doesn't replay a broadcast sent before the channel joined. A test
   that bumps the authorization version waits for the `phx_reply` with status
   `ok` to the `realtime:authz:<uid>` join first (`authzJoined` in

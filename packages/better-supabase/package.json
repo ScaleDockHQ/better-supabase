@@ -2879,7 +2879,7 @@
     "gen:pg-node-fields": "node scripts/gen-pg-node-fields.ts",
     "lint": "oxlint",
     "test": "vitest run --project unit",
-    "test:compiled": "BSB_REACT_COMPILER=1 vitest run --project unit tests/react tests/next tests/blocks tests/client tests/realtime tests/fixtures --reporter=dot",
+    "test:compiled": "BSB_REACT_COMPILER=1 vitest run --project unit tests/react tests/next tests/blocks tests/client tests/realtime tests/fixtures tests/ai-sdk/react tests/ai-sdk/workflow-react tests/setup --reporter=dot",
     "test:coverage": "vitest run --project unit --coverage",
     "typecheck": "tsc --noEmit"
   },

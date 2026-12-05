@@ -108,6 +108,11 @@ cancels the request. Elsewhere, and for uploads with `metadata`, progress
 jumps to 1 when the upload finishes. The same `onProgress` option works on
 `bucket.upload()` directly.
 
+Unmounting the component aborts the upload in flight. Hiding it does not: when
+Next.js keeps a route you left in a hidden `<Activity>`, the upload goes on,
+`onSuccess` or `onError` still runs, and `status`, `progress` and `data` are
+current when the route is shown again. Call `abort()` to stop it yourself.
+
 `usePresence` tracks the `state` option after the join and again when its
 JSON changes; pass `null` to untrack. It rejoins when the user changes.
 
@@ -158,6 +163,24 @@ const roleOf = (member: Member) =>
   roleChange.pendingInputs.findLast((input) => input.userId === member.userId)
     ?.role ?? member.role;
 ```
+
+Pass `idempotent: true` to either hook to send a new key with each run, as
+`$idempotencyKey` in a copy of the `FormData` or the input object. An action
+with [`idempotent`](/docs/frameworks/next#idempotent-actions) then runs its
+body once for a submit the network delivers twice, such as one that Next.js
+`useOffline` replays after a dropped connection:
+
+```tsx
+const form = useActionForm(createCustomer, { idempotent: true });
+const archive = useAction(archiveCustomer, { idempotent: true });
+```
+
+Each `run` and each submit gets its own key, so two clicks are two calls:
+disable the button while `pending`. The callbacks and `pendingInputs` see the
+input as you passed it, without the key. An input that is neither `FormData`
+nor a plain object (a string id, an array) is sent without a key, and a key
+you set yourself is kept. `useOptimisticAction` takes the same option, and so
+does `useAction` in the Vue, Svelte and Solid bindings.
 
 - `useOptimisticAction(action, { state, update, onSuccess, onError })` is
   `useAction` with React's `useOptimistic` (React 19). `optimistic` is

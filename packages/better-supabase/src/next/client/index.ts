@@ -1,13 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation.js";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 
 import type { SessionStatusBody } from "../../server/session-status.ts";
 import type { AuthIdentityEvent, AuthIdentitySource } from "./auth-identity.ts";
@@ -158,10 +152,12 @@ export function useSessionWatch(
 ): SessionStatusBody | undefined {
   const nextRouter = useRouter();
   const [last, setLast] = useState<SessionStatusBody | undefined>(undefined);
-  const latest = useRef({ options, router: options.router ?? nextRouter });
-  useLayoutEffect(() => {
-    latest.current = { options, router: options.router ?? nextRouter };
-  });
+
+  const latest = useEffectEvent(() => ({
+    options,
+    router: options.router ?? nextRouter,
+  }));
+
   const { url, intervalMs, channel, fingerprint } = options;
   const enabled = options.enabled ?? true;
 
@@ -170,9 +166,11 @@ export function useSessionWatch(
       return;
     }
 
+    const given = latest().options.fetch;
+
     const watcher = watchSession(
       (event) => {
-        const current = latest.current;
+        const current = latest();
 
         if (current.options.onChange) {
           current.options.onChange(event);
@@ -201,9 +199,7 @@ export function useSessionWatch(
         ...(intervalMs === undefined ? {} : { intervalMs }),
         ...(channel === undefined ? {} : { channel }),
         ...(fingerprint === undefined ? {} : { fingerprint }),
-        ...(latest.current.options.fetch
-          ? { fetch: latest.current.options.fetch }
-          : {}),
+        ...(given ? { fetch: given } : {}),
         onStatus: setLast,
       },
     );
@@ -250,10 +246,12 @@ export function useAuthRouter(
   options: UseAuthRouterOptions = {},
 ): void {
   const nextRouter = useRouter();
-  const latest = useRef({ options, router: options.router ?? nextRouter });
-  useLayoutEffect(() => {
-    latest.current = { options, router: options.router ?? nextRouter };
-  });
+
+  const latest = useEffectEvent(() => ({
+    options,
+    router: options.router ?? nextRouter,
+  }));
+
   const enabled = options.enabled ?? true;
   const { initialUserId } = options;
 
@@ -265,7 +263,7 @@ export function useAuthRouter(
     return watchAuthIdentity(
       auth,
       (event) => {
-        const current = latest.current;
+        const current = latest();
 
         if (current.options.onChange) {
           current.options.onChange(event);

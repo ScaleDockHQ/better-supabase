@@ -1203,7 +1203,8 @@ export type CacheScope = "private" | "remote";
  * The render stage a `bsb.cached()` or `bsb.currentUser()` read waits for:
  * `"prefetch"` awaits `prefetch()` and `"navigation"` awaits `navigation()`
  * from `next/cache`, so the read leaves the App Shell and, for `"navigation"`,
- * the runtime prefetch too.
+ * per-link prefetches too. A `<Link prefetch="navigation">` (Next.js 16.5)
+ * still renders a `"navigation"` read before the click.
  */
 export type CachedStage = "prefetch" | "navigation";
 

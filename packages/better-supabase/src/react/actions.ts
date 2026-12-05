@@ -21,6 +21,7 @@ import type { DbError } from "../core/errors.ts";
 import type { ActionOutcome } from "./action-defaults.ts";
 
 import { fieldErrorsOf } from "../bindings/field-errors.ts";
+import { withIdempotencyKey } from "../core/idempotency-key.ts";
 import { ActionDefaultsContext } from "./action-defaults.ts";
 
 export { ActionDefaultsProvider } from "./action-defaults.ts";
@@ -55,6 +56,14 @@ interface Settled<T> {
 }
 
 const IDLE = { data: undefined, error: undefined } as const;
+
+// Both sit outside the hooks: the React Compiler skips a component with a
+// conditional inside `try` or `catch`.
+const toError = (cause: unknown): Error =>
+  cause instanceof Error ? cause : new Error(String(cause));
+
+const keyed = <I>(input: I, idempotent: boolean | undefined): I =>
+  idempotent ? withIdempotencyKey(input) : input;
 
 /**
  * Calls a Server Action from an event handler: tracks pending inputs and the
@@ -106,11 +115,14 @@ export function useAction<I, T>(
         startTransition(async () => {
           let result: ActionResultOf<T>;
 
+          // The run keeps `input` as passed; only the call carries the key.
+          const sent = keyed(input, latest.current.options.idempotent);
+
           try {
-            result = await latest.current.action(input);
+            result = await latest.current.action(sent);
           } catch (cause) {
             done();
-            reject(cause instanceof Error ? cause : new Error(String(cause)));
+            reject(toError(cause));
             // A throw (not an `ActionResult` error) goes to the error boundary.
             throw cause;
           }
@@ -211,16 +223,16 @@ export function useOptimisticAction<S, I, T>(
   action: (input: I) => Promise<ActionResultOf<T>>,
   options: UseOptimisticActionOptions<S, ActionInputOf<I>, T>,
 ): OptimisticActionHandle<S, ActionInputOf<I>, T> {
-  const { state, update, ...rest } = options;
+  const { state, update, idempotent = false, ...rest } = options;
 
   const [optimistic, addOptimistic] = useOptimistic(
     state,
     (current: S, input: ActionInputOf<I>) => update(current, input),
   );
 
-  const latest = useRef({ action, addOptimistic });
+  const latest = useRef({ action, addOptimistic, idempotent });
   useLayoutEffect(() => {
-    latest.current = { action, addOptimistic };
+    latest.current = { action, addOptimistic, idempotent };
   });
 
   const handle = useAction<I, T>(
@@ -229,7 +241,8 @@ export function useOptimisticAction<S, I, T>(
       // SAFETY: `useAction` passes the run's input, whose type is `ActionInputOf<I>`.
       latest.current.addOptimistic(input as ActionInputOf<I>);
 
-      return latest.current.action(input);
+      // The key is added here, after `update` saw the input as passed.
+      return latest.current.action(keyed(input, latest.current.idempotent));
     }, []),
     rest,
   );
@@ -242,6 +255,12 @@ export interface UseActionFormOptions<T> {
   readonly onError?: (error: DbError, form: HTMLFormElement) => void;
   /** Clear the fields after a successful run. Defaults to true. */
   readonly resetOnSuccess?: boolean;
+  /**
+   * Sends a new idempotency key with each submit, as the `$idempotencyKey`
+   * field, so a submit that is delivered twice runs the action body once. See
+   * `UseActionOptions.idempotent`. Defaults to false.
+   */
+  readonly idempotent?: boolean;
 }
 
 export interface ActionForm<T> {
@@ -278,7 +297,7 @@ export function useActionForm<T>(
   action: (input: FormData) => Promise<ActionResultOf<T>>,
   options: UseActionFormOptions<T> = {},
 ): ActionForm<T> {
-  const handle = useAction(action);
+  const handle = useAction(action, { idempotent: options.idempotent ?? false });
 
   return {
     formProps: {

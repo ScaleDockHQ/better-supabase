@@ -170,6 +170,49 @@ describe("createActionRunner", () => {
   });
 });
 
+describe("createActionRunner idempotent", () => {
+  const ok = { ok: true, data: 1, error: null } as const;
+
+  it("sends a new key with each run and reports the input as passed", async () => {
+    const sent: unknown[] = [];
+    const onSuccess = vi.fn();
+
+    const runner = createActionRunner(() => ({
+      action: (input: { name: string }) => {
+        sent.push(input);
+
+        return Promise.resolve(ok);
+      },
+      options: { idempotent: true, onSuccess },
+    }));
+
+    const input = { name: "Acme" };
+    void runner.run(input);
+    expect(runner.current().pendingInputs).toEqual([input]);
+    await runner.run(input);
+
+    const keys = sent.map(
+      (item) => (item as Record<string, unknown>)["$idempotencyKey"],
+    );
+
+    expect(keys[0]).toEqual(expect.any(String));
+    expect(keys[1]).toEqual(expect.any(String));
+    expect(keys[0]).not.toBe(keys[1]);
+    expect(onSuccess).toHaveBeenLastCalledWith(1, input);
+    expect(input).toEqual({ name: "Acme" });
+  });
+
+  it("sends the input as it is without the option", async () => {
+    const action = vi.fn((_input: { name: string }) => Promise.resolve(ok));
+    const runner = createActionRunner(() => ({ action, options: {} }));
+    const input = { name: "Acme" };
+
+    await runner.run(input);
+    expect(action).toHaveBeenCalledWith(input);
+    expect(action.mock.calls[0]?.[0]).toBe(input);
+  });
+});
+
 describe("startBroadcast rejoin", () => {
   function join(options: { onRejoin: () => void; rejoinOnLoad?: boolean }) {
     let report: ((status: string) => void) | undefined;

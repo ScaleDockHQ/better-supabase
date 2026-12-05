@@ -8,7 +8,7 @@ import type {
   VerifyOtpParams,
 } from "@supabase/supabase-js";
 
-import { useContext, useMemo, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { AuthLinkError } from "../client/native/auth-link.ts";
 
@@ -93,9 +93,12 @@ export function usePending(options: {
     error: undefined,
   });
 
+  // `run` is called from event handlers, where an Effect Event may not be
+  // called, so the latest options live in a ref written after each render.
   const latest = useRef({ call: 0, options });
-  // oxlint-disable-next-line react/refs -- latest-ref pattern; the react peer range predates useEffectEvent.
-  latest.current.options = options;
+  useLayoutEffect(() => {
+    latest.current.options = options;
+  });
 
   const run = useMemo(
     () =>

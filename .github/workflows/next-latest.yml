@@ -1,0 +1,63 @@
+name: Next.js latest
+
+# better-supabase/next imports four files under next/dist that have no public form in a route
+# handler, and the Next.js example leans on experimental flags that change between minors. This job
+# builds the example and runs the Next.js tests against the newest stable release every night, so a
+# break shows up here before the catalog moves. scripts/next-latest.ts respects
+# minimumReleaseAge, so a release joins the run once it is a day old. The First Load JS baselines
+# (tests/next-build) belong to the pinned release and stay out of this run.
+
+on:
+  schedule:
+    - cron: "37 3 * * *"
+      timezone: Europe/Amsterdam
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CI: true
+  TURBO_UI: stream
+
+jobs:
+  latest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # OIDC token for the Vercel Remote Cache. The changed lockfile is part of every task hash,
+      # so these results never stand in for main's.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Restores the store from main; the changed lockfile never writes back to the cache.
+      - uses: $/.github/actions/setup
+        with:
+          save-cache: "false"
+
+      # Installing outside the lockfile is the point of this workflow.
+      - name: Move the catalog to the latest Next.js
+        run: |
+          node scripts/next-latest.ts | tee -a "$GITHUB_STEP_SUMMARY"
+          pnpm install --no-frozen-lockfile
+
+      - name: Build the library and the Next.js example
+        run: pnpm exec turbo run build --filter=@better-supabase/example-nextjs --log-file
+
+      - name: Next.js tests
+        run: |
+          pnpm --filter better-supabase exec vitest run --project unit tests/next tests/react --reporter=dot
+          pnpm exec turbo run test --filter=@better-supabase/next-config --filter=@better-supabase/example-nextjs --log-file
+
+      - name: Upload the Turbo logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: turbo-logs-next-latest
+          path: .turbo/logs/
+          if-no-files-found: ignore
+          retention-days: 7

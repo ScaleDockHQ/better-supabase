@@ -4,10 +4,7 @@
 // It shows the handler contract; a deployment uses Vercel's handler or one
 // over Redis. Node loads it with type stripping, so it stays erasable syntax
 // with explicit `.ts` and `node:` imports.
-import type {
-  CacheEntry,
-  CacheHandler,
-} from "next/dist/server/lib/cache-handlers/types";
+import type { CacheEntry, CacheHandler } from "next/cache";
 
 import { Buffer } from "node:buffer";
 import { createHash, randomUUID } from "node:crypto";
