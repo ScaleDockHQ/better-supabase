@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import type { DbError } from "../core/errors.ts";
 import type { AsyncResult, Result } from "../core/result.ts";
@@ -61,10 +68,7 @@ export function useSignedUrl<T>(
     readonly error: DbError | undefined;
   }>({ key: null, url: undefined, error: undefined });
 
-  const latest = useRef({ target, options });
-  useLayoutEffect(() => {
-    latest.current = { target, options };
-  });
+  const latest = useEffectEvent(() => ({ target, options }));
   const ttl = ttlSeconds(options.ttl);
 
   useEffect(() => {
@@ -75,13 +79,13 @@ export function useSignedUrl<T>(
     let active = true;
 
     const sign = () => {
-      const current = latest.current.target;
+      const { target: current, options: signing } = latest();
 
       if (current === null || current === undefined) {
         return;
       }
 
-      void bucket.signedUrl(current, latest.current.options).then((result) => {
+      void bucket.signedUrl(current, signing).then((result) => {
         if (!active) {
           return result;
         }
@@ -171,6 +175,22 @@ const IDLE_IMAGE: StorageImage = {
 };
 
 /**
+ * The transform a variant name or options resolve to, with an unknown variant
+ * as an error. It sits outside the hook: the React Compiler skips a component
+ * with a conditional inside `try`.
+ */
+function resolveTransform<V extends string>(
+  bucket: ImageSource<unknown, V>["bucket"],
+  transform: ImageTransform<V>,
+): Result<TransformOptions> {
+  try {
+    return ok(transformFor(bucket.id, bucket.variants, transform) ?? {});
+  } catch (cause) {
+    return err(toDbError(cause));
+  }
+}
+
+/**
  * The `src` and `srcSet` of a stored image at a variant or transform. Public
  * buckets build the URLs during render, with no request. Private buckets sign
  * one URL per density and sign them again before they expire, since a signed
@@ -204,13 +224,7 @@ export function useImage<T, V extends string = never>(
   const ttl = ttlSeconds(options.ttl);
   const { cacheNonce } = options;
 
-  const resolved = ((): Result<TransformOptions> => {
-    try {
-      return ok(transformFor(bucket.id, bucket.variants, transform) ?? {});
-    } catch (cause) {
-      return err(toDbError(cause));
-    }
-  })();
+  const resolved = resolveTransform(bucket, transform);
 
   const scaled = resolved.ok
     ? densities.map((density) => scaleTransform(resolved.data, density))
@@ -227,10 +241,7 @@ export function useImage<T, V extends string = never>(
     readonly error: DbError | undefined;
   }>({ key: null, urls: undefined, error: undefined });
 
-  const latest = useRef({ target, scaled, cacheNonce });
-  useLayoutEffect(() => {
-    latest.current = { target, scaled, cacheNonce };
-  });
+  const latest = useEffectEvent(() => ({ target, scaled, cacheNonce }));
 
   const isPublic = bucket.public;
 
@@ -242,7 +253,7 @@ export function useImage<T, V extends string = never>(
     let active = true;
 
     const sign = () => {
-      const current = latest.current;
+      const current = latest();
       const currentTarget = current.target;
 
       if (currentTarget === null || currentTarget === undefined) {
@@ -291,7 +302,7 @@ export function useImage<T, V extends string = never>(
       active = false;
       clearInterval(timer);
     };
-  }, [source, isPublic, key, ttl, latest]);
+  }, [source, isPublic, key, ttl]);
 
   if (!resolved.ok) {
     return { ...IDLE_IMAGE, error: resolved.error };
@@ -433,8 +444,11 @@ export function useUpload<T, R>(
     options: UseUploadOptions<R>;
   }>({ controller: undefined, options });
 
-  // oxlint-disable-next-line react/refs -- latest-ref pattern; the react peer range predates useEffectEvent.
-  latest.current.options = options;
+  // `upload` is called from event handlers, where an Effect Event may not be
+  // called, so the latest options live in a ref written after each render.
+  useLayoutEffect(() => {
+    latest.current.options = options;
+  });
 
   useEffect(
     () => () => {

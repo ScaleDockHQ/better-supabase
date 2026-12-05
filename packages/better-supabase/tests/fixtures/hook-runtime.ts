@@ -1,10 +1,10 @@
 /**
  * A synchronous stand-in for React's dispatcher, for hooks built on `useState`,
- * `useRef`, `useMemo`, `useCallback`, `useEffect`, `useSyncExternalStore` and
- * the React Compiler's memo cache. No renderer is installed: effects run after
- * each render, and a state update renders again. A test spreads `reactHooks`
- * into its `vi.mock("react")` factory. This module imports nothing from React,
- * so the factory can load it.
+ * `useRef`, `useMemo`, `useCallback`, `useEffect`, `useEffectEvent`,
+ * `useSyncExternalStore` and the React Compiler's memo cache. No renderer is
+ * installed: effects run after each render, and a state update renders again. A
+ * test spreads `reactHooks` into its `vi.mock("react")` factory. This module
+ * imports nothing from React, so the factory can load it.
  */
 
 type Deps = readonly unknown[];
@@ -82,6 +82,9 @@ export interface ReactHooks {
   useCallback(fn: unknown, deps: Deps): unknown;
   useEffect(effect: () => (() => void) | undefined, deps?: Deps): void;
   useLayoutEffect(effect: () => (() => void) | undefined, deps?: Deps): void;
+  useEffectEvent(
+    fn: (...args: unknown[]) => unknown,
+  ): (...args: unknown[]) => unknown;
   useRef(initial: unknown): { current: unknown };
   useSyncExternalStore(
     subscribe: (listener: () => void) => () => void,
@@ -157,6 +160,15 @@ export const reactHooks: ReactHooks = {
   },
   useLayoutEffect(effect, deps) {
     queueEffect(state.layout, effect, deps);
+  },
+  // As in React: a new function each render, and every one of them, old or
+  // new, calls the callback of the latest render.
+  useEffectEvent(fn) {
+    const cell = slot();
+    cell.value = fn;
+
+    // SAFETY: the line above stored the latest callback in this slot.
+    return (...args) => (cell.value as typeof fn)(...args);
   },
   useRef(initial) {
     const cell = slot();

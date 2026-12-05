@@ -8,6 +8,7 @@ import {
   use,
   useContext,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   useSyncExternalStore,
@@ -153,7 +154,7 @@ function useUser(
  */
 export function SessionProvider(props: SessionProviderProps): ReactNode {
   const [store] = useState(() => createSessionStore(props.session));
-  const handlers = useRef(props);
+  const handlers = useEffectEvent(() => props);
   const version = useRef<number | null>(null);
   const user = useUser(store, version);
   const userId = user?.user.id;
@@ -175,7 +176,6 @@ export function SessionProvider(props: SessionProviderProps): ReactNode {
   const channel = props.channel ?? "better-supabase:session";
 
   useEffect(() => {
-    handlers.current = props;
     store.set(props.session);
   });
 
@@ -194,8 +194,8 @@ export function SessionProvider(props: SessionProviderProps): ReactNode {
       ...(schema ? { schema } : {}),
       ...(liveVersion === undefined ? {} : { liveVersion }),
       tokenVersion: () => version.current,
-      onChange: () => handlers.current.onAuthzChange?.(),
-      onError: (error) => handlers.current.onError?.(error),
+      onChange: () => handlers().onAuthzChange?.(),
+      onError: (error) => handlers().onError?.(error),
     });
   }, [
     client,

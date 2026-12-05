@@ -8,7 +8,7 @@ import {
   createElement,
   useContext,
   useEffect,
-  useLayoutEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -215,10 +215,7 @@ export function useBroadcast<P extends string, E extends EventSchemas>(
   );
 
   const [status, setStatus] = useState<SubscriptionStatus>("closed");
-  const latest = useRef({ handlers, options });
-  useLayoutEffect(() => {
-    latest.current = { handlers, options };
-  });
+  const latest = useEffectEvent(() => ({ handlers, options }));
   const name = values ? topic.topic(values) : null;
   const userId = auth.userId;
   const self = options?.self;
@@ -239,7 +236,7 @@ export function useBroadcast<P extends string, E extends EventSchemas>(
       topic,
       name,
       caller: userId,
-      latest: () => latest.current,
+      latest: () => latest(),
       queryClient,
       onStatus: setStatus,
     });
@@ -353,10 +350,7 @@ export function useLiveQuery(
   const held = useHeldSpec(spec);
   const joined = useRef<string | null>(null);
   const key = liveKey(client, held.spec, auth, options);
-  const latest = useRef({ auth, options });
-  useLayoutEffect(() => {
-    latest.current = { auth, options };
-  });
+  const latest = useEffectEvent(() => ({ auth, options }));
 
   useEffect(() => {
     if (key === null || !held.spec || !queryClient) {
@@ -368,13 +362,15 @@ export function useLiveQuery(
     const resumed = joined.current === held.key;
     joined.current = held.key;
 
+    const current = latest();
+
     return startLiveQuery({
       client,
       ...(realtime ? { realtime } : {}),
       queryClient,
       spec: held.spec,
-      auth: latest.current.auth,
-      options: latest.current.options,
+      auth: current.auth,
+      options: current.options,
       resumed,
       onStatus: setStatus,
     });
@@ -414,10 +410,7 @@ export function useLiveCount(
   const held = useHeldSpec(parsed.spec);
   const joined = useRef<{ key: string | null; at: number } | null>(null);
   const key = liveKey(client, held.spec, auth, options);
-  const latest = useRef({ auth, options });
-  useLayoutEffect(() => {
-    latest.current = { auth, options };
-  });
+  const latest = useEffectEvent(() => ({ auth, options }));
   const hasInitial = parsed.initial !== undefined;
   const { seedAt } = parsed;
 
@@ -432,13 +425,15 @@ export function useLiveCount(
     const previous = joined.current?.key === specKey ? joined.current : null;
     joined.current = { key: specKey, at: previous?.at ?? seedAt ?? 0 };
 
+    const current = latest();
+
     return startLiveCount({
       client,
       ...(realtime ? { realtime } : {}),
       spec: held.spec,
       key: specKey,
-      auth: latest.current.auth,
-      options: latest.current.options,
+      auth: current.auth,
+      options: current.options,
       immediate: !hasInitial && !previous,
       since: previous ? previous.at : seedAt,
       onState: (update) => {
