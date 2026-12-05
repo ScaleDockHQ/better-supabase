@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import {
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -128,6 +129,8 @@ const NOT_FINISHED = { error: null };
 export function useOAuth(options: UseOAuthOptions): OAuth {
   const client = useClientOf(options.client, "useOAuth");
   const { state, run } = usePending(options);
+  // `signIn` is called from event handlers, where an Effect Event may not be
+  // called, so the latest options live in a ref written after each render.
   const latest = useRef(options);
   useLayoutEffect(() => {
     latest.current = options;
@@ -214,10 +217,7 @@ export function useAuthDeepLinks(
 ): AuthLinkResult {
   const client = useClientOf(options.client, "useAuthDeepLinks");
   const [last, setLast] = useState<AuthLinkResult>({ type: "none" });
-  const latest = useRef(options);
-  useLayoutEffect(() => {
-    latest.current = options;
-  });
+  const latest = useEffectEvent(() => options);
 
   useEffect(() => {
     let active = true;
@@ -235,7 +235,7 @@ export function useAuthDeepLinks(
         }
 
         setLast(result);
-        latest.current.onResult?.(result);
+        latest().onResult?.(result);
 
         return result;
       });
@@ -374,10 +374,7 @@ export function SessionProvider(props: NativeSessionProviderProps): ReactNode {
   const auth = useAuth();
   const client = useClientOf(props.client, "SessionProvider");
   const userId = auth.status === "signed-in" ? auth.user.id : undefined;
-  const handlers = useRef(props);
-  useLayoutEffect(() => {
-    handlers.current = props;
-  });
+  const handlers = useEffectEvent(() => props);
   const { appState, powersync, source, topic, event, schema } = props;
 
   useEffect(() => {
@@ -394,8 +391,8 @@ export function SessionProvider(props: NativeSessionProviderProps): ReactNode {
       ...(topic ? { topic } : {}),
       ...(event ? { event } : {}),
       ...(schema ? { schema } : {}),
-      onChange: () => handlers.current.onAuthzChange?.(),
-      onError: (error) => handlers.current.onError?.(error),
+      onChange: () => handlers().onAuthzChange?.(),
+      onError: (error) => handlers().onError?.(error),
     });
   }, [client, userId, appState, powersync, source, topic, event, schema]);
 

@@ -1,6 +1,6 @@
 ---
 title: Cache Components
-description: Instant navigations, prefetching and role-aware UI with Next.js 16.4 Cache Components and Partial Prefetching.
+description: Instant navigations, prefetching and role-aware UI with Next.js 16.5 Cache Components and Partial Prefetching.
 ---
 
 With `cacheComponents`, a page is a static shell that prerenders at build
@@ -27,11 +27,17 @@ const config: NextConfig = { cacheComponents: true, partialPrefetching: true };
 downloads. Next.js builds one shared App Shell per route and reuses it for
 every link to that route, instead of prefetching each link separately.
 
-| `<Link>`                            | What the prefetch contains                                                                                |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `<Link href="/x">`                  | The shared App Shell: static content plus cached content that does not depend on the URL.                 |
-| `<Link href="/x" prefetch>`         | The App Shell, plus per-link prefetching: cached content behind `params`, `searchParams` or the full URL. |
-| `<Link href="/x" prefetch={false}>` | Nothing.                                                                                                  |
+| `<Link>`                                 | What the prefetch contains                                                                                |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `<Link href="/x">`                       | The shared App Shell: static content plus cached content that does not depend on the URL.                 |
+| `<Link href="/x" prefetch>`              | The App Shell, plus per-link prefetching: cached content behind `params`, `searchParams` or the full URL. |
+| `<Link href="/x" prefetch="navigation">` | The per-link prefetch, plus the content a route defers with `navigation()` (Next.js 16.5).                |
+| `<Link href="/x" prefetch={false}>`      | Nothing.                                                                                                  |
+
+Next.js 16.5 also names the first two after the stage they load:
+`prefetch="shell"` is the default and `prefetch="prefetch"` is `prefetch={true}`.
+`router.prefetch(href, { kind })` starts the same prefetch from code, with
+`"shell"`, `"prefetch"` or `"navigation"` as the `kind`.
 
 Session content read through `cookies()` or `headers()` is part of the App
 Shell, because it varies per session rather than per link. URL data varies per
@@ -41,7 +47,10 @@ inside a child wrapped in `<Suspense>`.
 `prefetch={true}` is not free. It resolves URL-specific content with one
 server invocation per prefetchable link, so use it where the click must show
 that content immediately (a row that opens a detail page, a sidebar link to an
-article). The default App Shell prefetch is shared and costs one render per
+article). `prefetch="navigation"` costs the same and also runs the reads behind
+`navigation()`, so when those read the session, each prefetch is a server
+render for one user and one link. Keep it for a link the user is likely to
+follow. The default App Shell prefetch is shared and costs one render per
 route. A list that adds `prefetch` to every row multiplies the cost by the
 number of rows; prefer the default and let the detail stream, or prefetch on
 intent.
@@ -445,8 +454,10 @@ const { db } = await bsb.cached({ tables: ["customers"], id, life: "max" });
 
 `stage` holds the read back until a render stage. `stage: "navigation"` awaits
 `navigation()` from `next/cache` and `stage: "prefetch"` awaits `prefetch()`,
-both before the context resolves, so the read stays out of the App Shell and
-out of the runtime prefetch (`"navigation"`) or the shell (`"prefetch"`):
+both before the context resolves. A `"prefetch"` read stays out of the App
+Shell. A `"navigation"` read also stays out of per-link prefetches, except for
+a link that sets `prefetch="navigation"` (Next.js 16.5), which renders it
+before the click:
 
 ```ts
 const { db } = await bsb.cached({ tables: ["customers"], stage: "navigation" });
@@ -467,24 +478,58 @@ works inside and outside `'use cache: private'`; see
 
 ### Durable use cache entries
 
-Next.js 16.4.6 has `experimental.durableUseCacheEntries` (Turbopack only). With
-it on, a `"use cache"` entry is keyed on a hash of the function's code, the
-Next.js version and the env vars the code names, instead of the build, so a
-deploy that changes none of them reads the entries of the one before.
-`"use cache: private"` entries never reach a cache handler, so the flag
-doesn't touch them.
+Next.js has `experimental.durableUseCacheEntries` (Turbopack production builds
+only): off by default on 16.4, on by default from 16.5
+([vercel/next.js#101922](https://github.com/vercel/next.js/pull/101922)). With
+it on, Next.js records a code hash and the env vars a `"use cache"` function
+names, and keys the entry on those and the Next.js version instead of the
+build, so a deploy that changes none of them reads the entries of the one
+before. `"use cache: private"` entries never reach a cache handler, so the
+flag doesn't touch them.
+
+Next.js 16.5 decides this for each cached function, from the modules that
+function reaches. A function gets no durability when one of those modules
+reads `process.env` by a computed name or passes `process.env` to a function
+([vercel/next.js#102094](https://github.com/vercel/next.js/pull/102094)),
+because Next.js can then no longer list the variables the entry depends on.
+Such an entry is keyed on the build again, as without the flag.
+
+better-supabase loads its env that way, and so does `@supabase/server`
+([supabase/server#229](https://github.com/supabase/server/issues/229)), which
+every reader imports. On 16.5 a function that calls `bsb.public()`,
+`bsb.remote()` or `bsb.cached({ scope: "remote" })` therefore gets no
+durability, and its entries end with each deploy whether the flag is on or
+not. `tests/next-durable-cache` builds the example on 16.5.0 and checks it:
+
+| `"use cache: remote"` function                              | Durability on 16.5.0          | A later build reads its entry                   |
+| ----------------------------------------------------------- | ----------------------------- | ----------------------------------------------- |
+| Calls `bsb.public()` or `bsb.remote()`                      | None                          | No                                              |
+| Reads `process.env[name]` and imports no library            | None                          | No                                              |
+| Destructures `process.env` (or reads `process.env["NAME"]`) | Yes, with the name in the key | Yes, until that variable changes                |
+| `bsb.durableCached()` (its own store)                       | Not used                      | Yes, until the schema hash or `version` changes |
+
+A function that imports only `createContextClient` from
+`@supabase/server/core` gets none either (measured once on 16.5.0, ADR 1273).
+An entry without durability is still read by a restart of the same build,
+even when an env var it reads has changed, because its key holds no env var.
+
+`bsb.durableCached()` is the way to keep a read across deploys on 16.5: its
+key holds the name, arguments, user and schema version, and never the build.
+The old-entries risk [BS646](/docs/cli/doctor#bs646) warns about does not
+arise on 16.5, so doctor skips the rule there.
+
+#### Next.js 16.4 with the flag on
+
+On 16.4.6 the code hash covers the whole module graph of the route, and the
+env part holds only variables the code names literally, so better-supabase's
+own never join the key. A reader then starts new entries after these changes
+and keeps the old ones after the others:
 
 | Reader                                  | Starts new entries after                                                       | Keeps the old entries after                                                                                 |
 | --------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
 | `bsb.public()` in `"use cache: remote"` | a change to your code, `gen` output or better-supabase                         | a migration that changes only policies or function bodies; another Supabase project set only in runtime env |
 | `bsb.remote()`, `scope: "remote"`       | the same, and a new schema hash or better-supabase version in `RemoteCacheKey` | the same; the user, session, tenant, authorization version and share key still bound each entry             |
 | `bsb.durableCached()`                   | a new schema hash, `version` or better-supabase version                        | anything else, as without the flag                                                                          |
-
-The code hash covers the whole module graph of the route, including the
-generated `generated.meta.js` and better-supabase's built code. The env part
-holds only variables the code names literally: better-supabase reads its own
-by a computed name, so they never join the key, and neither do the
-per-deployment `VERCEL_*` variables unless your code names them.
 
 Use the flag on 16.4 when your remote reads are expensive and your deploys
 rarely change the database: a deploy then starts warm. Keep it off, and use
@@ -493,28 +538,9 @@ read returns without changing the generated files (a new policy, a changed
 function body), or when previews and production share one cache handler but
 use different Supabase projects. With the flag on and a shared reader,
 `better-supabase doctor` reports [BS646](/docs/cli/doctor#bs646).
-`tests/next-durable-cache` builds the example with the flag and checks each
-row of this table.
 
-#### Next.js 16.5
-
-Next.js 16.5 turns `durableUseCacheEntries` on by default for Turbopack
-production builds ([vercel/next.js#101922](https://github.com/vercel/next.js/pull/101922)).
-It also drops durability from any `"use cache"` function whose module graph
-reads `process.env` by a computed name or passes `process.env` to a function
-([vercel/next.js#102094](https://github.com/vercel/next.js/pull/102094)),
-because Next.js can then no longer list the variables the entry depends on.
-Such an entry is keyed on the deployment again, as without the flag.
-
-better-supabase loads its env that way, and so does `@supabase/server`
-([supabase/server#229](https://github.com/supabase/server/issues/229)). On
-16.5, `bsb.public()` and remote-scope entries therefore end with each deploy,
-whether the flag is on or not: `tests/next-durable-cache` on 16.5.0-rc.1 finds
-no durability for the probe route, and 1 of the example's 15,456 server
-reference workers keeps it. The table above describes 16.4 with the flag on.
-On 16.5 the old-entries risk BS646 warns about does not arise, so doctor skips
-the rule there, and `bsb.durableCached()` is the way to keep a read across
-deploys. Once the env reads are static, the Supabase variables join the key,
+Once better-supabase and `@supabase/server` read their env by literal names,
+the Supabase variables join the key on 16.5,
 and an entry filled against one Supabase project is not read by a deployment
 on another.
 

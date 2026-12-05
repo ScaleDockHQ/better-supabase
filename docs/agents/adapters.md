@@ -18,6 +18,21 @@ the clients (`client`, `client/native`) and the local-first entries
   routes typed with `never` params (`src/edge/routes.ts`): a cast from the
   key-typed map to a record of handlers is not comparable.
 
+## Hooks
+
+- A hook reads the latest props from an effect through `useEffectEvent`, and
+  never lists that function as a dependency: it is new on each render. A
+  function the app calls from an event handler (`run`, `upload`, `signIn`)
+  reads them from a ref written in `useLayoutEffect` instead, because an
+  Effect Event may be called only from effects (ADR 1275).
+- `pnpm --filter better-supabase test:compiled` compiles every hook file with
+  the React Compiler and fails on a function the compiler would skip. Keep
+  conditionals (`?:`, `??`, `?.`) out of `try` and `catch` inside a hook, and
+  write refs in effects, not during render.
+- A test runtime's `useEffectEvent` returns a new function on each render
+  (`tests/fixtures/hook-runtime.ts`), so an Effect Event in a dependency array
+  shows up as a render loop.
+
 ## Loading in Node
 
 - `tests/bundle` imports each adapter in plain Node ESM (`NODE_LOADED`).

@@ -44,6 +44,8 @@ vi.mock("react", async (original) => ({
   useLayoutEffect: (effect: () => void) => {
     effect();
   },
+  // This mock renders once, so the callback it gets is the latest one.
+  useEffectEvent: <T>(fn: T): T => fn,
 }));
 
 describe("useSessionChange", () => {

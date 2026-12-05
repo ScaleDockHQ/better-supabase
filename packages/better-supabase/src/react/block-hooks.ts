@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 import type {
   BlockArgsOf,
@@ -25,7 +25,7 @@ import {
   createBlockQuery,
   listenToBlockEvents,
 } from "../blocks/block-controller.ts";
-import { useController, useLatest } from "../blocks/react-controller.ts";
+import { useController } from "../blocks/react-controller.ts";
 
 /**
  * Calls a read method of any block client (`blocks.tasks.list`, renamed or not)
@@ -89,10 +89,10 @@ export function useBlockEvent<
   pattern: P,
   handler: (event: BlockEvent<M, BlockEventsMatching<M, P>>) => void,
 ): void {
-  const latest = useLatest(handler);
+  const latest = useEffectEvent(() => handler);
 
   useEffect(
-    () => listenToBlockEvents(source, events, pattern, () => latest.current),
-    [source, events, pattern, latest],
+    () => listenToBlockEvents(source, events, pattern, () => latest()),
+    [source, events, pattern],
   );
 }

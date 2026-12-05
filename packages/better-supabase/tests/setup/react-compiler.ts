@@ -4,18 +4,20 @@ import { transformAsync } from "@babel/core";
 import reactCompiler from "babel-plugin-react-compiler";
 
 /**
- * The library's hooks and components, as apps with the React Compiler on
- * compile them (Next.js `reactCompiler: true`, Expo).
+ * Every file with a hook or a component, as apps with the React Compiler on
+ * compile them (Next.js `reactCompiler: true`, Expo): the React, client,
+ * Realtime, Next.js client and AI SDK bindings, and the block hooks in
+ * `src/blocks/react-*.ts`.
  */
 const HOOKS =
-  /\/src\/(?:react|client|realtime|next\/(?:client|offline|auth-gate))\/[^?]+\.tsx?$/u;
+  /\/src\/(?:(?:react|client|realtime|next\/(?:client|offline|auth-gate)|ai-sdk\/(?:react|workflow-react))\/[^?]+|blocks\/react-[^/?]+)\.tsx?$/u;
 
 /**
  * Compiles the hooks with the React Compiler before the unit tests import them,
- * so the tests check the memoized code apps run. A function the compiler cannot
- * compile (a ref write during render, a value block in a try/catch) stays as
- * written, as it does in an app; `critical_errors` fails only on the compiler's
- * own invariants.
+ * so the tests check the memoized code apps run. `all_errors` fails the
+ * transform on any function the compiler would skip (a ref write during render,
+ * a conditional inside `try`), so a hook that loses its memoization in an app
+ * fails here first.
  */
 export function compileReactHooks(): Plugin {
   return {
@@ -31,7 +33,7 @@ export function compileReactHooks(): Plugin {
         babelrc: false,
         configFile: false,
         parserOpts: { plugins: ["typescript", "jsx"] },
-        plugins: [[reactCompiler, { panicThreshold: "none" }]],
+        plugins: [[reactCompiler, { panicThreshold: "all_errors" }]],
         sourceMaps: true,
       });
 

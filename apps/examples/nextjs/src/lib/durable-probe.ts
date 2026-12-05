@@ -2,24 +2,13 @@ import type { RemoteCacheKey } from "better-supabase/next";
 
 import "server-only";
 
+import { processId } from "@/lib/durable-probe-process";
 import { bsbCore } from "@/lib/supabase/server-core";
 
 /** Which `next start` process filled an entry, so a later build can tell. */
 export interface Fill {
   readonly filledBy: string;
   readonly key: RemoteCacheKey | null;
-}
-
-const PROCESS = Symbol.for("bsb.durable-probe.process");
-
-/** One id per server process; never an env var, which would join the key. */
-export function processId(): string {
-  // SAFETY: PROCESS is a registered symbol only this module writes.
-  const scope = globalThis as { [PROCESS]?: string };
-
-  scope[PROCESS] ??= crypto.randomUUID();
-
-  return scope[PROCESS];
 }
 
 /** A `bsb.public()` read: its key is the arguments and Next's code hash. */

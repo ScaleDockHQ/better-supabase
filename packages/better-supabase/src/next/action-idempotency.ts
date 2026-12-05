@@ -3,14 +3,10 @@ import type { IdempotencyClaims } from "../core/idempotent-write.ts";
 import type { Settled } from "../server/respond.ts";
 
 import { dbError } from "../core/errors.ts";
+import { IDEMPOTENCY_FIELD } from "../core/idempotency-key.ts";
 import { sha256Hex } from "../core/sha256.ts";
 
-/**
- * The form field (or input property) that carries a submit's idempotency key.
- * The `$` keeps it apart from the action's own fields; it is removed before the
- * input schema runs.
- */
-export const IDEMPOTENCY_FIELD = "$idempotencyKey";
+export { IDEMPOTENCY_FIELD } from "../core/idempotency-key.ts";
 
 /** The longest key, as for the `Idempotency-Key` header. */
 const KEY_MAX = 255;

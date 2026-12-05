@@ -30,6 +30,7 @@ import type { DataEngine } from "./data-engine.ts";
 
 import { authModuleOf } from "../core/auth-module.ts";
 import { dbError } from "../core/errors.ts";
+import { withIdempotencyKey } from "../core/idempotency-key.ts";
 import { invalidateTables } from "../query/invalidate.ts";
 import { liveCount, liveQuery } from "../realtime/live.ts";
 import { claimedTenant, sessionUserId, specKey } from "./keys.ts";
@@ -73,6 +74,15 @@ export type ActionInputOf<I> = [Exclude<I, FormData>] extends [never]
 export interface UseActionOptions<I, T> {
   readonly onSuccess?: (data: T, input: I) => void;
   readonly onError?: (error: DbError, input: I) => void;
+  /**
+   * Sends a new idempotency key with each run, as `$idempotencyKey` in a copy
+   * of the `FormData` or the input object, so a run the network delivers twice
+   * (a submit Next.js `useOffline` replays) runs the action body once. The
+   * action needs `idempotent` and `actions.idempotency` (`bsb.action`); without
+   * them the key is dropped. An input that is neither `FormData` nor a plain
+   * object is sent without a key. Defaults to false.
+   */
+  readonly idempotent?: boolean;
 }
 
 export interface BroadcastOptions extends Omit<SubscribeOptions, "onStatus"> {
@@ -709,7 +719,9 @@ export function createActionRunner<I, T>(
       let result: ActionResultOf<T>;
 
       try {
-        result = await action(input);
+        result = await action(
+          options.idempotent ? withIdempotencyKey(input) : input,
+        );
       } catch (cause) {
         done();
         emit();
