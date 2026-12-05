@@ -776,7 +776,8 @@ A Server Action can run twice for one submit: `useOffline` replays a form that
 was in flight when the connection dropped, and a user can press the button
 again. Give the action a name with `idempotent`, store the keys with the
 [idempotency block](/docs/blocks/queue#idempotency-keys), and send a key per
-submit in the `$idempotencyKey` field:
+submit in the `$idempotencyKey` field. `useActionForm` and `useAction` add
+the field when you pass `idempotent: true`:
 
 ```ts title="src/lib/supabase/server.ts"
 import "server-only";
@@ -795,15 +796,18 @@ export const createInvoice = bsb.action(
 ```
 
 ```tsx title="src/features/invoices/invoice-form.tsx"
-const [key, setKey] = useState(() => crypto.randomUUID());
+const form = useActionForm(createInvoice, { idempotent: true });
 
-<form
-  action={async (form) => {
-    const result = await createInvoice(form);
-    if (result.ok) setKey(crypto.randomUUID());
-  }}
->
-  <input type="hidden" name="$idempotencyKey" value={key} />
+<form {...form.formProps}>
+```
+
+The hooks send a new key with each submit, so a replay of that submit carries
+the same key and a later submit a new one. A form that posts without the
+hooks (`<form action={createInvoice}>`) sets the field itself, with a key it
+replaces after each success:
+
+```tsx
+<input type="hidden" name="$idempotencyKey" value={key} />
 ```
 
 The key is taken out of the input before the schema runs. The first call

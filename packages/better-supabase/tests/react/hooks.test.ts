@@ -228,6 +228,15 @@ vi.mock("react", async (importOriginal) => {
     ) => {
       queueEffect(state.layout, effect, deps);
     },
+    // As in React: a new function each render, and every one of them, old or
+    // new, calls the callback of the latest render.
+    useEffectEvent: (fn: (...args: unknown[]) => unknown) => {
+      const cell = slot();
+      cell.value = fn;
+
+      return (...args: unknown[]) =>
+        (cell.value as (...rest: unknown[]) => unknown)(...args);
+    },
     // Applies the reducer to the confirmed state at once and keeps it; React
     // drops it when the transition settles, which this runtime does not model.
     useOptimistic: (
@@ -1390,6 +1399,68 @@ describe("useAction", () => {
     await expect(view.result.run(undefined)).rejects.toThrow("offline");
     expect(view.result.pending).toBe(false);
   });
+
+  it("sends a new idempotency key with each run when asked to", async () => {
+    const sent: Record<string, unknown>[] = [];
+    const onSuccess = vi.fn();
+
+    const action = vi.fn((input: { id: string }) => {
+      sent.push(input);
+
+      return Promise.resolve<Out>({ ok: true, data: { id: "a" }, error: null });
+    });
+
+    const view = renderHook(
+      () => useAction(action, { idempotent: true, onSuccess }),
+      undefined,
+      null,
+    );
+
+    const input = { id: "a" };
+    const first = view.result.run(input);
+    expect(view.result.pendingInputs).toEqual([input]);
+    await first;
+    await view.result.run(input);
+
+    expect(sent[0]).toEqual({ id: "a", $idempotencyKey: expect.any(String) });
+    expect(sent[0]?.["$idempotencyKey"]).not.toBe(sent[1]?.["$idempotencyKey"]);
+    expect(onSuccess).toHaveBeenLastCalledWith({ id: "a" }, input);
+    view.unmount();
+  });
+
+  it("keeps the key out of the optimistic update", async () => {
+    const sent: unknown[] = [];
+
+    const update = vi.fn(
+      (_state: boolean, input: { done: boolean }) => input.done,
+    );
+
+    const view = renderHook(
+      () =>
+        useOptimisticAction(
+          (input: { done: boolean }) => {
+            sent.push(input);
+
+            return Promise.resolve<ActionResultOf<boolean>>({
+              ok: true,
+              data: input.done,
+              error: null,
+            });
+          },
+          { state: false, update, idempotent: true },
+        ),
+      undefined,
+      null,
+    );
+
+    await view.result.run({ done: true });
+    expect(update).toHaveBeenCalledWith(false, { done: true });
+    expect(sent[0]).toEqual({
+      done: true,
+      $idempotencyKey: expect.any(String),
+    });
+    view.unmount();
+  });
 });
 
 describe("useActionForm", () => {
@@ -1481,6 +1552,65 @@ describe("useActionForm", () => {
       view.result.formProps.onSubmit(kept.event as never);
       await flush();
       expect(kept.form.reset).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("sends one new key per submit when asked to", async () => {
+    vi.stubGlobal("FormData", FakeFormData);
+
+    try {
+      const keys: unknown[] = [];
+
+      const view = renderHook(
+        () =>
+          useActionForm(
+            (input: FormData) => {
+              keys.push(input.get("$idempotencyKey"));
+
+              return Promise.resolve({
+                ok: true,
+                data: String(input.get("name")),
+                error: null,
+              } as const);
+            },
+            { idempotent: true },
+          ),
+        undefined,
+        null,
+      );
+
+      view.result.formProps.onSubmit(submit({ name: "a" }).event as never);
+      await flush();
+      view.result.formProps.onSubmit(submit({ name: "b" }).event as never);
+      await flush();
+
+      expect(keys).toEqual([expect.any(String), expect.any(String)]);
+      expect(keys[0]).not.toBe(keys[1]);
+      expect(view.result.data).toBe("b");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("sends no key without the option", async () => {
+    vi.stubGlobal("FormData", FakeFormData);
+
+    try {
+      const action = vi.fn((input: FormData) =>
+        Promise.resolve({
+          ok: true,
+          data: input.has("$idempotencyKey"),
+          error: null,
+        } as const),
+      );
+
+      const view = renderHook(() => useActionForm(action), undefined, null);
+
+      view.result.formProps.onSubmit(submit({ name: "a" }).event as never);
+      await flush();
+      expect(view.result.data).toBe(false);
     } finally {
       vi.unstubAllGlobals();
     }

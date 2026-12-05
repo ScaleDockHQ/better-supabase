@@ -159,6 +159,24 @@ const roleOf = (member: Member) =>
     ?.role ?? member.role;
 ```
 
+Pass `idempotent: true` to either hook to send a new key with each run, as
+`$idempotencyKey` in a copy of the `FormData` or the input object. An action
+with [`idempotent`](/docs/frameworks/next#idempotent-actions) then runs its
+body once for a submit the network delivers twice, such as one that Next.js
+`useOffline` replays after a dropped connection:
+
+```tsx
+const form = useActionForm(createCustomer, { idempotent: true });
+const archive = useAction(archiveCustomer, { idempotent: true });
+```
+
+Each `run` and each submit gets its own key, so two clicks are two calls:
+disable the button while `pending`. The callbacks and `pendingInputs` see the
+input as you passed it, without the key. An input that is neither `FormData`
+nor a plain object (a string id, an array) is sent without a key, and a key
+you set yourself is kept. `useOptimisticAction` takes the same option, and so
+does `useAction` in the Vue, Svelte and Solid bindings.
+
 - `useOptimisticAction(action, { state, update, onSuccess, onError })` is
   `useAction` with React's `useOptimistic` (React 19). `optimistic` is
   `update(state, input)` while a run is in flight, and it returns to `state`

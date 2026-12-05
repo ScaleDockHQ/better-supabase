@@ -33,13 +33,12 @@ export function CreateCustomerDialog() {
   const fieldId = useId();
   const errorMessage = useErrorMessage();
   const [open, setOpen] = useState(useNewParam());
-  // One key per submit: a replay of the same submit reuses it, so the action
-  // returns the first customer (`idempotent` in the action).
-  const [submitKey, setSubmitKey] = useState(() => crypto.randomUUID());
 
+  // One key per submit: a replay of the same submit carries it again, so the
+  // action returns the first customer (`idempotent` in the action).
   const form = useActionForm(createCustomer, {
+    idempotent: true,
     onSuccess: (customer) => {
-      setSubmitKey(crypto.randomUUID());
       setOpen(false);
       toast.success(t("{name} added", { name: customer.name }));
     },
@@ -70,7 +69,6 @@ export function CreateCustomerDialog() {
               )}
             </DialogDescription>
           </DialogHeader>
-          <input type="hidden" name="$idempotencyKey" value={submitKey} />
           <FieldGroup>
             <Field data-invalid={error ? true : undefined}>
               <FieldLabel htmlFor={`${fieldId}-customer-name`}>
