@@ -1,5 +1,15 @@
 # better-supabase
 
+## 0.98.0
+
+### Minor Changes
+
+- [#1233](https://github.com/ScaleDockHQ/better-supabase/pull/1233) [`dcad455`](https://github.com/ScaleDockHQ/better-supabase/commit/dcad45569bdb71b2c0f2d6cf114a92af74abace0) Thanks [@martijn00](https://github.com/martijn00)! - The data-lifecycle block reads the pending deletions of up to 1000 organizations in one call with `organizationDeletions(organizationIds)`, backed by the new `organization_deletions_of(tenants)` function, so a list of the caller's organizations needs one round trip instead of one per organization.
+
+### Patch Changes
+
+- [#1233](https://github.com/ScaleDockHQ/better-supabase/pull/1233) [`dbdc230`](https://github.com/ScaleDockHQ/better-supabase/commit/dbdc230404e82308aa26519e43d56fd07ad703c2) Thanks [@martijn00](https://github.com/martijn00)! - `db.$search()` loads a lazy table and the tables its `select`, `include` and `where` reach before it searches, so a schema with `lazyTables` no longer answers `unknown table` for a table nothing has read yet.
+
 ## 0.97.0
 
 ### Minor Changes

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.98.0 (2026-12-05)
+
+- The data-lifecycle block reads the pending deletions of up to 1000 organizations in one call with `organizationDeletions(organizationIds)`, backed by the new `organization_deletions_of(tenants)` function, so a list of the caller's organizations needs one round trip instead of one per organization.
+- `db.$search()` loads a lazy table and the tables its `select`, `include` and `where` reach before it searches, so a schema with `lazyTables` no longer answers `unknown table` for a table nothing has read yet.
+
 ## 0.97.0 (2026-12-02)
 
 - Invoices take an opt-in fixed tax per line (`columns.lines.fixedTax`). With it, a deposit invoice from a quote charges exactly the amount asked for, split over the quote's tax rates, and the final invoice deducts each deposit per rate with the taxable amount and tax it charged, less its credit notes, outside the document discount, so the final invoice and its deposits add up to the quote's total to the cent. A deduction that takes a rate below zero answers `INVOICE_DEPOSIT_EXCEEDS_RATE`, `{date}` names the deposit's issue date in the deduction description, and the tax block's `tax_compute_lines` and `computeDocumentTax` honour `fixedTax` and no longer zero a negative line.
