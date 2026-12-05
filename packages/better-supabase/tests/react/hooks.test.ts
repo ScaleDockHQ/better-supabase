@@ -228,6 +228,15 @@ vi.mock("react", async (importOriginal) => {
     ) => {
       queueEffect(state.layout, effect, deps);
     },
+    // Insertion effects run with the layout ones here; `unmount()` runs their
+    // cleanup. React keeps them through an <Activity> hide, which this runtime
+    // does not model (tests/react/storage.test.ts renders in real React).
+    useInsertionEffect: (
+      effect: () => (() => void) | undefined,
+      deps?: readonly unknown[],
+    ) => {
+      queueEffect(state.layout, effect, deps);
+    },
     // As in React: a new function each render, and every one of them, old or
     // new, calls the callback of the latest render.
     useEffectEvent: (fn: (...args: unknown[]) => unknown) => {

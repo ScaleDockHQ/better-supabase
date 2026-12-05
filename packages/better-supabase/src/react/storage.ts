@@ -3,6 +3,7 @@
 import {
   useEffect,
   useEffectEvent,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -425,7 +426,9 @@ const IDLE: UploadState<never> = {
 
 /**
  * Uploads to a connected bucket with progress, abort and status state.
- * Unmounting aborts the upload in flight.
+ * Unmounting aborts the upload in flight. Hiding the route with `<Activity>`
+ * does not: the upload goes on, `onSuccess` or `onError` still runs, and the
+ * progress and result are there when the route is shown again.
  *
  * ```tsx
  * const avatar = useUpload(avatars, { onSuccess: ({ path }) => save(path) });
@@ -450,7 +453,11 @@ export function useUpload<T, R>(
     latest.current.options = options;
   });
 
-  useEffect(
+  // An insertion effect, because its cleanup runs only when the component
+  // unmounts. React destroys layout and passive effects when an `<Activity>`
+  // hides the route (and once more in Strict Mode), and a cleanup there
+  // aborted an upload whose state then stayed on `uploading`.
+  useInsertionEffect(
     () => () => {
       latest.current.controller?.abort();
     },

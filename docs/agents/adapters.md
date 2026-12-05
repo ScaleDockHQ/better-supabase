@@ -29,6 +29,12 @@ the clients (`client`, `client/native`) and the local-first entries
   the React Compiler and fails on a function the compiler would skip. Keep
   conditionals (`?:`, `??`, `?.`) out of `try` and `catch` inside a hook, and
   write refs in effects, not during render.
+- React destroys layout and passive effects when an `<Activity>` hides a
+  route, and keeps the state. A cleanup that must run only on a real unmount
+  (aborting an upload) goes in `useInsertionEffect`, whose cleanup React runs
+  on unmount alone (ADR 1276). `mountHook` in `tests/fixtures/react-root.ts`
+  renders a hook in real React with `hide()`, `show()` and Strict Mode; use
+  it for anything the synchronous runtimes cannot model.
 - A test runtime's `useEffectEvent` returns a new function on each render
   (`tests/fixtures/hook-runtime.ts`), so an Effect Event in a dependency array
   shows up as a render loop.

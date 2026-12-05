@@ -108,6 +108,11 @@ cancels the request. Elsewhere, and for uploads with `metadata`, progress
 jumps to 1 when the upload finishes. The same `onProgress` option works on
 `bucket.upload()` directly.
 
+Unmounting the component aborts the upload in flight. Hiding it does not: when
+Next.js keeps a route you left in a hidden `<Activity>`, the upload goes on,
+`onSuccess` or `onError` still runs, and `status`, `progress` and `data` are
+current when the route is shown again. Call `abort()` to stop it yourself.
+
 `usePresence` tracks the `state` option after the join and again when its
 JSON changes; pass `null` to untrack. It rejoins when the user changes.
 
