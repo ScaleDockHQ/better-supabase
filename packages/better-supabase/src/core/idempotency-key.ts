@@ -5,10 +5,13 @@
  */
 export const IDEMPOTENCY_FIELD = "$idempotencyKey";
 
-/** The part of Web Crypto a key needs. */
+/**
+ * The part of Web Crypto a key needs. `getRandomValues` is generic so that the
+ * DOM and the Node typings of `crypto` both fit it.
+ */
 interface KeySource {
   readonly randomUUID?: () => string;
-  readonly getRandomValues: (bytes: Uint8Array) => Uint8Array;
+  readonly getRandomValues: <T extends Uint8Array<ArrayBuffer>>(bytes: T) => T;
 }
 
 /**

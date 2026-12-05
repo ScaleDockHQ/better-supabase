@@ -18,7 +18,7 @@ describe("newIdempotencyKey", () => {
 
   it("works without crypto.randomUUID, as on an insecure origin", () => {
     const key = newIdempotencyKey({
-      getRandomValues: (bytes: Uint8Array) => bytes.fill(171),
+      getRandomValues: <T extends Uint8Array>(bytes: T): T => bytes.fill(171),
     });
 
     expect(key).toBe("ab".repeat(16));
