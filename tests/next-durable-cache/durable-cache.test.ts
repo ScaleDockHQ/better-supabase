@@ -26,6 +26,8 @@ interface Probe {
   readonly public: { readonly filledBy: string };
   readonly remote: { readonly filledBy: string };
   readonly kept: { readonly filledBy: string };
+  readonly static: { readonly filledBy: string };
+  readonly computed: { readonly filledBy: string };
 }
 
 interface Durability {
@@ -33,17 +35,33 @@ interface Durability {
   readonly runtimeEnvVarsRead: readonly string[];
 }
 
-/** Whether each reader read the entry the previous run filled. */
+/**
+ * Whether each reader read an entry another process filled. An entry that
+ * outlives several builds keeps the id of the first process, so the rows
+ * compare with this process and not with the previous one.
+ */
 interface Row {
   readonly scenario: string;
   readonly buildMs: number | null;
+  /** The code hash of the literal-env probe, the one function with durability. */
   readonly codeHash: string;
   readonly public: boolean;
   readonly remote: boolean;
-  /** Whether a process other than this one filled the durable cache entry. */
+  /** The `bsb.durableCached()` entry in the durable cache store. */
   readonly kept: boolean;
+  /** The `"use cache: remote"` read that names its env var literally. */
+  readonly static: boolean;
+  /** The same read with the env var read by a computed name. */
+  readonly computed: boolean;
   readonly probeMs: number;
 }
+
+/** The probe route's cached functions, by the end of their source file. */
+const SOURCES = {
+  bsb: "src/lib/durable-probe.ts",
+  static: "src/lib/durable-probe-static.ts",
+  computed: "src/lib/durable-probe-computed.ts",
+} as const;
 
 /**
  * The variables better-supabase reads by computed name, and the ones Vercel
@@ -168,11 +186,21 @@ async function probe(
   }
 }
 
-async function durability(): Promise<Durability> {
+/**
+ * The durability Next.js 16.5 recorded for the probe route's cached functions
+ * in `file`: a worker names a key into the action's `durability` record, and a
+ * function without one is keyed on the build. `undefined` for a file whose
+ * functions have none.
+ */
+async function durability(file: string): Promise<Durability | undefined> {
   const manifest: {
     node: Record<
       string,
-      { workers: Record<string, { durability?: Durability }> }
+      {
+        filename?: string;
+        durability?: Record<string, Durability>;
+        workers: Record<string, { durability?: string }>;
+      }
     >;
   } = JSON.parse(
     await readFile(
@@ -181,15 +209,25 @@ async function durability(): Promise<Durability> {
     ),
   );
 
-  for (const entry of Object.values(manifest.node)) {
-    const found = entry.workers[ROUTE]?.durability;
+  let seen = false;
 
-    if (found) {
-      return found;
+  for (const entry of Object.values(manifest.node)) {
+    const worker = entry.workers[ROUTE];
+
+    if (worker && entry.filename?.endsWith(file)) {
+      seen = true;
+
+      if (worker.durability !== undefined) {
+        return entry.durability?.[worker.durability];
+      }
     }
   }
 
-  throw new Error(`no durability for ${ROUTE}; is the flag on?`);
+  if (!seen) {
+    throw new Error(`${ROUTE} has no cached function from ${file}`);
+  }
+
+  return undefined;
 }
 
 /** Runs `change`, then puts the file back. */
@@ -217,10 +255,10 @@ async function withEdit<T>(
 const enabled = process.env["NEXT_DURABLE_CACHE"] === "1";
 
 describe.skipIf(!enabled || !existsSync(ENV_FILE))(
-  "experimental.durableUseCacheEntries on the Next.js example",
+  "durable use cache entries on the Next.js example (Next.js 16.5)",
   () => {
     it(
-      "reads the previous build's entry only while nothing it depends on changed",
+      "keeps an entry across builds only for a function with static env reads",
       async () => {
         const dir = await mkdtemp(join(tmpdir(), "bsb-durable-"));
         const kept = `${NEXT}-before-durable-cache`;
@@ -234,7 +272,6 @@ describe.skipIf(!enabled || !existsSync(ENV_FILE))(
         };
 
         const rows: Row[] = [];
-        let previous: string | undefined;
         let envList: readonly string[] = [];
 
         const step = async (
@@ -243,20 +280,33 @@ describe.skipIf(!enabled || !existsSync(ENV_FILE))(
           extra: NodeJS.ProcessEnv = {},
         ): Promise<void> => {
           const buildMs = build ? await run(["build"], env) : null;
-          const { codeHash, runtimeEnvVarsRead } = await durability();
+          const named = await durability(SOURCES.static);
+
+          if (!named) {
+            throw new Error(
+              `no durability for ${SOURCES.static}; is the flag on?`,
+            );
+          }
+
+          // The functions that reach better-supabase and the one that reads
+          // its env var by a computed name get none.
+          expect(await durability(SOURCES.bsb)).toBeUndefined();
+          expect(await durability(SOURCES.computed)).toBeUndefined();
+
           const { answer, ms } = await probe({ ...env, ...extra });
 
-          envList = runtimeEnvVarsRead;
+          envList = named.runtimeEnvVarsRead;
           rows.push({
             scenario,
             buildMs,
-            codeHash,
-            public: answer.public.filledBy === previous,
-            remote: answer.remote.filledBy === previous,
+            codeHash: named.codeHash,
+            public: answer.public.filledBy !== answer.process,
+            remote: answer.remote.filledBy !== answer.process,
             kept: answer.kept.filledBy !== answer.process,
+            static: answer.static.filledBy !== answer.process,
+            computed: answer.computed.filledBy !== answer.process,
             probeMs: ms,
           });
-          previous = answer.process;
         };
 
         if (existsSync(NEXT)) {
@@ -310,21 +360,48 @@ describe.skipIf(!enabled || !existsSync(ENV_FILE))(
         );
 
         const read = Object.fromEntries(
-          rows.map((row) => [row.scenario, [row.public, row.remote, row.kept]]),
+          rows.map((row) => [
+            row.scenario,
+            [row.public, row.remote, row.kept, row.static, row.computed],
+          ]),
         );
 
-        // The durable cache entry's key holds the schema hash and the library version,
-        // not the build: it survives a rebuild, an app code change and a
-        // restart, misses on a new schema hash, and is read again once the
-        // schema is back.
+        // Each row is public, remote, kept, static, computed.
+        //
+        // On Next.js 16.5 a function whose module graph reads an env var by a
+        // computed name gets no durability and is keyed on the build. That
+        // covers `bsb.public()` and `bsb.remote()` (better-supabase and
+        // `@supabase/server` read their env that way) and the computed probe:
+        // each build starts them again, and a restart of the same build reads
+        // them even after an env var changed. The static probe is keyed on its
+        // code hash and on `PDL_API_KEY`, so it survives every build here and
+        // misses only when that variable changes.
+        //
+        // The durable cache entry's key holds the schema hash and the library
+        // version, not the build: it survives a rebuild, an app code change
+        // and a restart, misses on a new schema hash, and is read again once
+        // the schema is back.
         expect(read).toEqual({
-          fill: [false, false, false],
-          "rebuild, no change": [true, true, true],
-          "migration and gen (a new enum value)": [false, false, false],
-          "better-supabase code change": [false, false, true],
-          "restart, a listed env var changed": [false, false, true],
-          "restart, per-deployment Vercel vars changed": [true, true, true],
+          fill: [false, false, false, false, false],
+          "rebuild, no change": [false, false, true, true, false],
+          "migration and gen (a new enum value)": [
+            false,
+            false,
+            false,
+            true,
+            false,
+          ],
+          "better-supabase code change": [false, false, true, true, false],
+          "restart, a listed env var changed": [true, true, true, false, true],
+          "restart, per-deployment Vercel vars changed": [
+            true,
+            true,
+            true,
+            true,
+            true,
+          ],
         });
+        expect(envList).toContain("PDL_API_KEY");
         expect(envList.filter((name) => NOT_IN_KEY.has(name))).toEqual([]);
       },
       30 * 60_000,

@@ -4,7 +4,7 @@ A multi-tenant SaaS on the Next.js App Router over better-supabase. `docs/agents
 
 ## Next.js features
 
-The shared config in `packages/next-config` turns these on for every page, and the example builds on Next.js 16.4.
+The shared config in `packages/next-config` turns these on for every page, and the example builds on Next.js 16.5.
 
 | Feature                                                                                                  | Where to look                                                                                                                                                                                                                                                                                   |
 | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -35,4 +35,4 @@ Passkey sign-in is in beta in Supabase Auth. A server without it answers the fir
 
 ## Next.js 16.5
 
-The example stays on Next.js 16.4.6, the newest stable release. On 16.5, `durableUseCacheEntries` is on by default, and an entry that reads environment variables by a computed name is not kept across deploys ([vercel/next.js#102094](https://github.com/vercel/next.js/issues/102094)). better-supabase and `@supabase/server` read their variables that way ([supabase/server#229](https://github.com/supabase/server/issues/229)), so `bsb.public()` and remote-scope entries are filled again after each deploy. `tests/next-durable-cache` builds the example with `BSB_DURABLE_USE_CACHE=1`, which turns the flag on today, and checks which entries survive. `bsb.durableCached()` with `BSB_KEPT_STORE` set is the workaround that does survive (ADR 1240).
+The example runs on Next.js 16.5.0. There, `durableUseCacheEntries` is on by default, and a `"use cache"` function whose modules read environment variables by a computed name is not kept across deploys ([vercel/next.js#102094](https://github.com/vercel/next.js/pull/102094)). better-supabase and `@supabase/server` read their variables that way ([supabase/server#229](https://github.com/supabase/server/issues/229)), so `bsb.public()` and remote-scope entries are filled again after each deploy. `tests/next-durable-cache` builds the example and checks which entries a later build reads: the probe route (`src/app/api/probe/durable-cache`) has one read through each reader, one with a literal env read (`src/lib/durable-probe-static.ts`, kept) and one with a computed env read (`src/lib/durable-probe-computed.ts`, not kept). `bsb.durableCached()` with `BSB_KEPT_STORE` set is the workaround that does survive (ADR 1240).

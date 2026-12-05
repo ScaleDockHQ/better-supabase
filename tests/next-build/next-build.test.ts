@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
+import { runInNewContext } from "node:vm";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
@@ -31,6 +32,11 @@ interface ClientManifest {
   readonly entryJSFiles: Readonly<Record<string, readonly string[]>>;
 }
 
+/** The global a client reference manifest file writes its route to. */
+interface ManifestGlobal {
+  __RSC_MANIFEST?: Record<string, ClientManifest>;
+}
+
 /**
  * The key of the nomodule polyfill bundle. Until 0.58 it was added to every
  * route (113 KB raw, 35 KB brotli each), so each route's baseline before the
@@ -59,22 +65,28 @@ async function files(dir: string): Promise<string[]> {
   return found;
 }
 
-/** The route's own manifest: `globalThis.__RSC_MANIFEST[route] = {...}`. */
+/**
+ * The route's own manifest. Next.js 16.4 wrote it as one JSON literal assigned
+ * to `globalThis.__RSC_MANIFEST[route]`; 16.5 writes a small program that
+ * builds the object from a table of chunk paths. Running the file in an empty
+ * context reads both forms.
+ */
 async function clientManifest(
   file: string,
 ): Promise<{ route: string; manifest: ClientManifest }> {
-  const source = await readFile(file, "utf-8");
-  const match = /__RSC_MANIFEST\["([^"]+)"\]\s*=\s*/.exec(source);
+  const sandbox: ManifestGlobal = {};
 
-  if (!match?.[1]) {
+  runInNewContext(await readFile(file, "utf-8"), sandbox, { filename: file });
+
+  const [entry] = Object.entries(sandbox.__RSC_MANIFEST ?? {});
+
+  if (!entry) {
     throw new Error(`${file} has no __RSC_MANIFEST entry`);
   }
 
-  const body = source.slice(match.index + match[0].length).trim();
-  const json = body.replace(/;?\s*$/, "");
-
-  // SAFETY: Next writes this file as one JSON object literal.
-  return { route: match[1], manifest: JSON.parse(json) as ClientManifest };
+  // An object made in another context has that context's prototypes, so copy
+  // it into this one before the tests compare it.
+  return { route: entry[0], manifest: structuredClone(entry[1]) };
 }
 
 /** Chunks are shared across routes, so each one is compressed once. */
@@ -598,10 +610,11 @@ describe("the Next.js example's first-load JavaScript", () => {
 
   // The proxy takes the claims schemas, not the app definition. Next's own
   // runtime is about 510 KB of the proxy, so 400 KB is out of reach for the
-  // whole bundle; the ceiling is the measured size (716 KB, down from 855 KB)
-  // and a schema or block import pulling back in trips it.
+  // whole bundle; the ceiling is the measured size (720 KB on Next.js 16.5.0,
+  // 719 KB on 16.4.6, down from 855 KB) and a schema or block import pulling
+  // back in trips it.
   it.skipIf(UPDATE)(
-    "keeps the proxy under 720 KB",
+    "keeps the proxy under 725 KB",
     async () => {
       const source = await readFile(
         join(NEXT, "server/middleware.js"),
@@ -614,7 +627,7 @@ describe("the Next.js example's first-load JavaScript", () => {
         ),
       );
 
-      expect((await serverSize(chunks)).raw).toBeLessThan(720_000);
+      expect((await serverSize(chunks)).raw).toBeLessThan(725_000);
     },
     120_000,
   );

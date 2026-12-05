@@ -3,10 +3,7 @@
 // counters live on `globalThis` so the testing route in the app bundle reads
 // the ones the handler module (loaded by Next.js, not bundled) writes. Node
 // loads it with type stripping, so it stays erasable syntax.
-import type {
-  CacheEntry,
-  CacheHandler,
-} from "next/dist/server/lib/cache-handlers/types";
+import type { CacheEntry, CacheHandler } from "next/cache";
 
 export interface RemoteCacheCounters {
   gets: number;

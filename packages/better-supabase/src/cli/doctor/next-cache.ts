@@ -184,7 +184,8 @@ function durableFlagAt(program: Program): number | undefined {
  * computed name gets no durability (vercel/next.js#102094), and better-supabase
  * and `@supabase/server` read their variables that way (supabase/server#229),
  * so the shared entries end with the deploy again: `tests/next-durable-cache`
- * on 16.5.0-rc.1 found no durability on the probe route.
+ * on 16.5.0 finds no durability for the probe route's `bsb.public()` and
+ * `bsb.remote()` functions.
  */
 function durabilityDropped(context: DoctorContext): boolean {
   const installed = context.peers?.find(

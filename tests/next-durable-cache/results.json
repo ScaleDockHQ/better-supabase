@@ -2,52 +2,70 @@
   "rows": [
     {
       "scenario": "fill",
-      "buildMs": 57635,
-      "codeHash": "d5d58ee24b6f1e6d391c9b1af993683b",
+      "buildMs": 33857,
+      "codeHash": "3f2b92f9eacd5d823aaa496e1f2034d8",
       "public": false,
       "remote": false,
-      "probeMs": 1561
+      "kept": false,
+      "static": false,
+      "computed": false,
+      "probeMs": 993
     },
     {
       "scenario": "rebuild, no change",
-      "buildMs": 18465,
-      "codeHash": "d5d58ee24b6f1e6d391c9b1af993683b",
-      "public": true,
-      "remote": true,
-      "probeMs": 1069
+      "buildMs": 16270,
+      "codeHash": "3f2b92f9eacd5d823aaa496e1f2034d8",
+      "public": false,
+      "remote": false,
+      "kept": true,
+      "static": true,
+      "computed": false,
+      "probeMs": 2212
     },
     {
       "scenario": "migration and gen (a new enum value)",
-      "buildMs": 15996,
-      "codeHash": "c393803e51daba3d392d13bacb137553",
+      "buildMs": 29950,
+      "codeHash": "3f2b92f9eacd5d823aaa496e1f2034d8",
       "public": false,
       "remote": false,
-      "probeMs": 1160
+      "kept": false,
+      "static": true,
+      "computed": false,
+      "probeMs": 1542
     },
     {
       "scenario": "better-supabase code change",
-      "buildMs": 17239,
-      "codeHash": "6db217c372a2ff8cb7986302f05484ab",
+      "buildMs": 15916,
+      "codeHash": "3f2b92f9eacd5d823aaa496e1f2034d8",
       "public": false,
       "remote": false,
-      "probeMs": 1150
+      "kept": true,
+      "static": true,
+      "computed": false,
+      "probeMs": 711
     },
     {
       "scenario": "restart, a listed env var changed",
       "buildMs": null,
-      "codeHash": "6db217c372a2ff8cb7986302f05484ab",
-      "public": false,
-      "remote": false,
-      "probeMs": 1225
+      "codeHash": "3f2b92f9eacd5d823aaa496e1f2034d8",
+      "public": true,
+      "remote": true,
+      "kept": true,
+      "static": false,
+      "computed": true,
+      "probeMs": 595
     },
     {
       "scenario": "restart, per-deployment Vercel vars changed",
       "buildMs": null,
-      "codeHash": "6db217c372a2ff8cb7986302f05484ab",
+      "codeHash": "3f2b92f9eacd5d823aaa496e1f2034d8",
       "public": true,
       "remote": true,
-      "probeMs": 1253
+      "kept": true,
+      "static": true,
+      "computed": true,
+      "probeMs": 620
     }
   ],
-  "envVarsInKey": 36
+  "envVarsInKey": 4
 }
