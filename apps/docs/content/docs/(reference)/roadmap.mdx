@@ -348,13 +348,6 @@ tested skeletons in [Write an adapter](/docs/extending/write-an-adapter):
   that subscribes to `enrollment.*` gets every program's events. A filter on
   `data.program` would let it keep only `sequence:` runs.
 
-### Removed in 0.48
-
-0.48 drops what 0.47 keeps for one minor. These are still in the code today:
-the old entity keys and subject types, the outbox `legacyEventTypes` option
-and `SequenceEnrollmentEventData`, and the 0.46 permission keys in configured
-roles, `DbError.legacyHint` and `workItemChecklistBinding` go with them.
-
 ## Project page, not in this release
 
 The `projects` composite reads a project, but the Next.js example does not yet

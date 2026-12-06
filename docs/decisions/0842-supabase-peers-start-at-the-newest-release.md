@@ -1,6 +1,6 @@
 # 0842: Start the Supabase peers at the newest release
 
-- Status: accepted
+- Status: superseded for the CLI version by [1177](1177-supabase-cli-3-2-is-the-floor.md)
 - Date: 2026-11-13
 - Amends: 0016
 
