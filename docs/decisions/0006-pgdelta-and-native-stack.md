@@ -1,6 +1,6 @@
 # 0006: Diff the fixture schema with pg-delta; the native stack stays opt-in
 
-- Status: accepted
+- Status: accepted; the native stack part is superseded by [0032](0032-fixture-on-the-stack-engine.md)
 - Date: 2026-10-02
 
 ## Context

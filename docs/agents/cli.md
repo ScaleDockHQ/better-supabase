@@ -34,9 +34,9 @@ has to keep.
   for a severity. The table on `cli/index.mdx` is the reference.
 - Global flags live in `GLOBAL_ARGS`. A command flag that shares a global name
   is a bug (`skills install --agent` became `--for` for that reason).
-- Renaming or moving a flag or a command adds an entry to `core/moved.ts`,
-  a row to the 0.8 to 0.9 migration table, and a codemod rule when scripts
-  call the old form.
+- Removing or renaming a flag adds an entry to `src/cli/core/removed.ts`,
+  which exits 2 and names the replacement, and a codemod rule when scripts
+  call the old form. There are no aliases (ADR 0245).
 - A flag with a fixed set of values gets a `valueHint` like `auto|yes|no`, or a
   `completions` hook on `defineCliCommand` for values from code (block
   names, presets, rule codes). Completion reads both.
