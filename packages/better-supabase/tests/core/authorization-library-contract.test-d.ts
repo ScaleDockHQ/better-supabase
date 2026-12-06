@@ -328,7 +328,10 @@ describe("authorization library contract", () => {
           permissions: ["crm.read"],
         },
       },
-      permissionFilters: { "app_auth.allowed_ids": { keyArgument: 0 } },
+      permissionFilters: {
+        "app_auth.allowed_ids": { keyArgument: 0 },
+        "app_auth.tenant_has": { keyArgument: 0, tenantArgument: 1 },
+      },
     };
 
     expectTypeOf(older.apiVersion).toEqualTypeOf<1>();

@@ -2670,11 +2670,11 @@ entry of `shares.functions` is checked the same way, and the finding names
 `shares.functions.<name>`. A call
 is admitted in three cases:
 
-| The callee                                                                                             | Condition                                                                      |
-| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| A function `sharedFunctions` lists                                                                     | Its reads stay inside this entry's `tables`; its own finding covers the rest   |
-| A `better_supabase` helper                                                                             | It passes the same check on its own                                            |
-| One of the provider's [`permissionFilters`](/docs/extending/authorization-providers#permissionfilters) | The permission key is a string literal, and the entry's `permissions` lists it |
+| The callee                                                                                             | Condition                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A function `sharedFunctions` lists                                                                     | Its reads stay inside this entry's `tables`; its own finding covers the rest                                                                                                                                     |
+| A `better_supabase` helper                                                                             | It passes the same check on its own                                                                                                                                                                              |
+| One of the provider's [`permissionFilters`](/docs/extending/authorization-providers#permissionfilters) | The permission key is a string literal, or an array literal of string literals, and the entry's `permissions` lists every key. With `tenantArgument`, the tenant argument is the function's own tenant parameter |
 
 The library helpers that pass on their own read no tables and no caller, so
 their result depends only on their arguments. With every block installed, this

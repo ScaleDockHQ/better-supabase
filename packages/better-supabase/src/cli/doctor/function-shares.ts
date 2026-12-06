@@ -1,11 +1,13 @@
 import type {
   AuthorizationPermissionFilter,
   AuthorizationProvider,
+  ResolvedConfig,
 } from "../../config/index.ts";
 import type { ResolvedShares } from "../../config/shares.ts";
 import type { CatalogFunction, CatalogTable } from "../introspect/types.ts";
 import type { DoctorContext, FindingInput } from "./rules.ts";
 
+import { tenantNameOf } from "../../config/index.ts";
 import { resolveShares } from "../../config/shares.ts";
 import { providerLabel } from "../authorization.ts";
 import { bodyOf, list, obj, str, strings } from "../schema-reader/ast.ts";
@@ -108,6 +110,248 @@ function literal(node: unknown): string | undefined {
   return str(obj(bodyOf(node, "A_Const")?.["sval"])["sval"]);
 }
 
+/**
+ * The elements of a one-dimensional array literal (`{a,"b c"}`), or `undefined`
+ * for any other text and for one with a null or empty element.
+ */
+function arrayElements(text: string): readonly string[] | undefined {
+  const trimmed = text.trim();
+
+  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
+    return undefined;
+  }
+
+  const inner = trimmed.slice(1, -1);
+
+  if (inner.trim() === "") {
+    return [];
+  }
+
+  const elements: string[] = [];
+  let current = "";
+  let quoted = false;
+  let wasQuoted = false;
+
+  const close = (): boolean => {
+    const value = wasQuoted ? current : current.trim();
+
+    // An unquoted NULL is a null element, which names no key.
+    if (value === "" || (!wasQuoted && value.toLowerCase() === "null")) {
+      return false;
+    }
+
+    elements.push(value);
+    current = "";
+    wasQuoted = false;
+
+    return true;
+  };
+
+  for (let index = 0; index < inner.length; index += 1) {
+    const char = inner.charAt(index);
+
+    if (char === "\\") {
+      index += 1;
+      current += inner.charAt(index);
+    } else if (char === '"') {
+      quoted = !quoted;
+      wasQuoted = true;
+    } else if (quoted) {
+      current += char;
+    } else if (char === "{" || char === "}") {
+      return undefined;
+    } else if (char === ",") {
+      if (!close()) {
+        return undefined;
+      }
+    } else {
+      current += char;
+    }
+  }
+
+  return !quoted && close() ? elements : undefined;
+}
+
+/**
+ * The keys a key argument names: one string literal, an `array[...]` of string
+ * literals, or a `'{a,b}'::text[]` literal, through any cast. `undefined` when
+ * the argument is anything else or an element isn't a string literal.
+ */
+function literalKeys(node: unknown): readonly string[] | undefined {
+  const cast = bodyOf(node, "TypeCast");
+
+  if (cast !== undefined) {
+    const isArray = list(obj(cast["typeName"])["arrayBounds"]).length > 0;
+    const text = literal(cast["arg"]);
+
+    if (isArray && text !== undefined) {
+      return arrayElements(text);
+    }
+
+    return literalKeys(cast["arg"]);
+  }
+
+  const array = bodyOf(node, "A_ArrayExpr");
+
+  if (array !== undefined) {
+    const elements = list(array["elements"]).map((element) =>
+      bodyOf(element, "A_ArrayExpr") === undefined
+        ? literal(element)
+        : undefined,
+    );
+
+    return elements.every((element) => element !== undefined)
+      ? elements
+      : undefined;
+  }
+
+  const text = literal(node);
+
+  return text === undefined ? undefined : [text];
+}
+
+/**
+ * The parameter names that hold a function's tenant: the tenant column
+ * (`organization_id`), with a `p_` or `_` prefix or without one.
+ */
+export function tenantParameterNames(column: string): readonly string[] {
+  return [`p_${column}`, `_${column}`, column];
+}
+
+/** The tenant column whose parameter holds a shared function's tenant. */
+export function shareTenantColumn(config: ResolvedConfig): string {
+  return (
+    config.sql.tenantColumn ??
+    `${tenantNameOf(config.blocks) ?? "organization"}_id`
+  );
+}
+
+/** What kind of expression `node` is, for a message. */
+function expressionKind(node: unknown): string {
+  if (bodyOf(node, "A_Const") !== undefined) {
+    return "a literal";
+  }
+
+  if (bodyOf(node, "SubLink") !== undefined) {
+    return "a subquery";
+  }
+
+  return node === undefined ? "missing" : "an expression";
+}
+
+/** How a tenant argument in a function body checks out. */
+type TenantArgument =
+  /** It is the shared function's own tenant parameter. */
+  | { readonly kind: "own" }
+  /** It is a parameter of a nested function, at this zero-based position. */
+  | { readonly kind: "forwarded"; readonly position: number }
+  | { readonly kind: "refused"; readonly problem: string };
+
+/**
+ * The parameter of `fn` that `node` names (`$1`, `fn.param`, or a bare
+ * `p_param`/`_param`), or a problem. A bare name without the prefix could name
+ * a column, which wins over a parameter in a SQL function.
+ */
+function parameterOf(
+  node: unknown,
+  fn: CatalogFunction,
+): { readonly position: number } | { readonly problem: string } | undefined {
+  const param = bodyOf(node, "ParamRef");
+
+  if (param !== undefined) {
+    const position = Number(param["number"]) - 1;
+
+    return position >= 0 && position < fn.args.length
+      ? { position }
+      : { problem: `it is $${String(position + 1)}, which ${fn.name} lacks` };
+  }
+
+  const column = bodyOf(node, "ColumnRef");
+
+  if (column === undefined) {
+    return undefined;
+  }
+
+  const fields = strings(column["fields"]);
+  const [first, second] = fields;
+
+  const name =
+    fields.length === 2 && first === fn.name
+      ? second
+      : fields.length === 1
+        ? first
+        : undefined;
+
+  const position = fn.args.findIndex((arg) => arg.name === name);
+
+  if (name === undefined || position === -1) {
+    return { problem: `it is the column ${fields.join(".")}` };
+  }
+
+  if (fields.length === 1 && !name.startsWith("p_") && !name.startsWith("_")) {
+    return {
+      problem: `${name} could also name a column, which wins over a parameter in SQL. Write ${fn.name}.${name} or $${String(position + 1)}`,
+    };
+  }
+
+  return { position };
+}
+
+/**
+ * How `node`, a tenant argument in `fn`'s body, checks out. In the shared
+ * function itself (`root`) it must be the tenant parameter. A nested function
+ * may pass any of its parameters, and its caller's argument at that position is
+ * then checked the same way.
+ */
+function tenantArgumentOf(
+  node: unknown,
+  fn: CatalogFunction,
+  names: readonly string[],
+  root: boolean,
+): TenantArgument {
+  const cast = bodyOf(node, "TypeCast");
+
+  if (cast !== undefined) {
+    return tenantArgumentOf(cast["arg"], fn, names, root);
+  }
+
+  const tenant = fn.args.find((arg) => names.includes(arg.name));
+  let expected = `only a parameter of ${fn.name} can carry the tenant of the shared function`;
+
+  if (root) {
+    expected =
+      tenant === undefined
+        ? `${fn.name} has no tenant parameter (${names.join(", ")})`
+        : `the tenant parameter of ${fn.name} is ${tenant.name}`;
+  }
+
+  const found = parameterOf(node, fn);
+
+  if (found === undefined) {
+    return {
+      kind: "refused",
+      problem: `it is ${expressionKind(node)}, and ${expected}`,
+    };
+  }
+
+  if ("problem" in found) {
+    return { kind: "refused", problem: `${found.problem}, and ${expected}` };
+  }
+
+  if (!root) {
+    return { kind: "forwarded", position: found.position };
+  }
+
+  const name = fn.args[found.position]?.name;
+
+  return tenant !== undefined && name === tenant.name
+    ? { kind: "own" }
+    : {
+        kind: "refused",
+        problem: `it is the parameter ${name ?? ""}, and ${expected}`,
+      };
+}
+
 /** The declared table `name` (an app key or `schema.name`) in the catalog. */
 function tableNamed(
   tables: readonly CatalogTable[],
@@ -146,6 +390,11 @@ export interface ShareCheck {
   readonly outside: readonly string[];
   /** The literal keys it passes to the provider's `permissionFilters`. */
   readonly permissions: readonly string[];
+  /**
+   * The zero-based positions of its parameters that reach a permission filter's
+   * tenant argument, which a caller must fill with its own tenant.
+   */
+  readonly forwardsTenant: readonly number[];
   /** Whether `sharedFunctions` lists it. */
   readonly listed: boolean;
   /** The functions it calls in the read schemas, checked the same way. */
@@ -168,6 +417,11 @@ export interface ShareScope {
   readonly tables?: ReadonlySet<string>;
   /** `schema.name` of the tables the provider shares per tenant. */
   readonly tenantTables: ReadonlySet<string>;
+  /**
+   * The parameter names that hold a function's tenant, for a filter's
+   * `tenantArgument` (`tenantParameterNames`).
+   */
+  readonly tenantParameters: readonly string[];
 }
 
 /** `scope` for a provider over a catalog. */
@@ -176,6 +430,7 @@ export function shareScope(
   functions: readonly CatalogFunction[],
   tables: readonly CatalogTable[],
   sources: Readonly<Record<string, string>> | undefined,
+  tenantColumn: string,
   shares?: ResolvedShares,
 ): ShareScope {
   const resolved =
@@ -202,6 +457,7 @@ export function shareScope(
       ),
     ),
     tenantTables,
+    tenantParameters: tenantParameterNames(tenantColumn),
   };
 }
 
@@ -210,6 +466,7 @@ const PASSED: Omit<ShareCheck, "name" | "listed"> = {
   reads: [],
   outside: [],
   permissions: [],
+  forwardsTenant: [],
   calls: [],
 };
 
@@ -221,6 +478,7 @@ export async function checkShareable(
   fn: CatalogFunction,
   scope: ShareScope,
   seen: Set<string> = new Set<string>(),
+  root = true,
 ): Promise<ShareCheck> {
   const name = qualifiedFn(fn);
   const listed = scope.listed.has(name);
@@ -235,7 +493,29 @@ export async function checkShareable(
   const reads = new Set<string>();
   const outside = new Set<string>();
   const permissions = new Set<string>();
+  const forwards = new Set<number>();
   const calls: ShareCheck[] = [];
+
+  const checkTenant = (
+    args: readonly unknown[],
+    callee: string,
+    position: number,
+  ): void => {
+    const tenant = tenantArgumentOf(
+      args[position],
+      fn,
+      scope.tenantParameters,
+      root,
+    );
+
+    if (tenant.kind === "forwarded") {
+      forwards.add(tenant.position);
+    } else if (tenant.kind === "refused") {
+      reasons.push(
+        `it calls ${callee} with a tenant (argument ${String(position + 1)}) that isn't this function's tenant: ${tenant.problem}`,
+      );
+    }
+  };
 
   if (fn.securityDefiner) {
     reasons.push(
@@ -300,14 +580,20 @@ export async function checkShareable(
 
       if (filterName !== undefined) {
         const filter = scope.filters[filterName]!;
-        const key = literal(call.args[filter.keyArgument]);
+        const keys = literalKeys(call.args[filter.keyArgument]);
 
-        if (key === undefined) {
+        if (keys === undefined) {
           reasons.push(
-            `it calls ${filterName} with a permission key that isn't a string literal, so the key can't join the share key`,
+            `it calls ${filterName} with a permission key (argument ${String(filter.keyArgument + 1)}) that isn't a string literal or an array of string literals, so the key can't join the share key`,
           );
         } else {
-          permissions.add(key);
+          for (const key of keys) {
+            permissions.add(key);
+          }
+        }
+
+        if (filter.tenantArgument !== undefined) {
+          checkTenant(call.args, filterName, filter.tenantArgument);
         }
 
         continue;
@@ -329,9 +615,13 @@ export async function checkShareable(
         continue;
       }
 
-      const checked = await checkShareable(target, scope, seen);
+      const checked = await checkShareable(target, scope, seen, false);
 
       calls.push(checked);
+
+      for (const position of checked.forwardsTenant) {
+        checkTenant(call.args, checked.name, position);
+      }
 
       for (const table of checked.reads) {
         reads.add(table);
@@ -400,6 +690,7 @@ export async function checkShareable(
     reads: [...reads].toSorted(),
     outside: [...outside].toSorted(),
     permissions: [...permissions].toSorted(),
+    forwardsTenant: [...forwards].toSorted((a, b) => a - b),
     listed,
     calls,
   };
@@ -429,6 +720,7 @@ export async function functionShares(
     catalog.functions,
     catalog.tables,
     context.snapshot.extras.functionSources,
+    shareTenantColumn(context.config),
     shares,
   );
 
