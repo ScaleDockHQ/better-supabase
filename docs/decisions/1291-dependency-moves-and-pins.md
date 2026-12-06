@@ -54,10 +54,13 @@ record only summarizes their pins. The Ledger below covers all thirteen.
 
 ### Exclusions in force
 
-`pnpm-workspace.yaml` has no `minimumReleaseAgeExclude` key. The entries ADR
+`minimumReleaseAgeExclude` holds the turbo 2.11.14 set: `turbo`,
+`eslint-plugin-turbo` and the six `@turbo/*` platform binaries, all at 2.11.14.
+turbo 2.11.14 was published on 2026-12-06 at 08:17 UTC, and the owner asked for
+every ScaleDock repository to move to it that day so all three monorepos run the
+same turbo. Remove the entries after 2026-12-07 08:17 UTC. The entries ADR
 0210, ADR 1097, ADR 1105 and ADR 1248 granted are gone (ADR 1097 and ADR 1105
-record the removal on 2026-11-24), and every pinned release passes the window
-on its own.
+record the removal on 2026-11-24).
 
 `trustPolicyExclude` holds six entries, all present in the lockfile:
 
@@ -127,6 +130,7 @@ Checked against `pnpm-workspace.yaml` and the source on 2026-12-06.
 | [1249](archive/1249-supabase-cli-3-3-is-the-floor.md)                                 | 2026-11-25 | Supabase CLI floor 3.3.0, pin 3.4.0, `--stack` flag                                                         | floor in force; pin now 3.5.0                                  |
 | [1270](1270-eve-1-6-and-outbox-subscriptions.md)                                      | 2026-11-29 | eve 1.6.0; subscriptions relayed from the outbox; trust exclusions                                          | done; four trust entries remain                                |
 | [1273](1273-move-to-next-16-5.md)                                                     | 2026-12-05 | Next.js 16.5.0; nightly job against the newest release                                                      | in force                                                       |
+| this record                                                                           | 2026-12-06 | turbo and `eslint-plugin-turbo` 2.11.14, with eight release age exclusions until 2026-12-07 08:17 UTC       | in force                                                       |
 
 ## Alternatives considered
 
