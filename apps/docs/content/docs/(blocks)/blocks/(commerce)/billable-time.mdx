@@ -168,9 +168,9 @@ that time at the rate card's `cost`, and `uncostedHours` the time no cost
 covers. `billed` is the time billed on invoices at the billed rate. With
 [accounting](/docs/blocks/accounting) installed, `expenses` and `income` are
 the posted expense and income lines whose `project` dimension is the project,
-such as expense claims and purchase bills booked to it. Leave the `project`
-dimension off invoice lines that bill time, or that revenue counts twice. The
-margin is `billed` and `income` less `timeCost` and `expenses`, per currency.
+such as expense claims and purchase bills booked to it. Time billed on an
+invoice whose income is already booked to the project's dimension is left out
+of `billed`, so that revenue counts once. The margin is `billed` and `income` less `timeCost` and `expenses`, per currency.
 `budgetUsed` compares the hours to the project's `budgetHours`, and the time
 cost and expenses in the budget's currency to its `budget`.
 

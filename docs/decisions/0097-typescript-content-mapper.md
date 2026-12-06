@@ -54,7 +54,8 @@ without `--runExternalCode`.
 The toolchain stays on TypeScript 7.0.2. The `ts71` catalog pins
 `7.1.0-beta` for two consumers only: `tests/types/ts-7.1`, which type-checks
 the shared consumer on 7.1 and checks that both modes give identical types,
-and the type benchmark. This is a scoped exception to "never install the
+and the content-mapper example (`apps/examples/content-mapper`). The type
+benchmark finds the 7.1 compiler through `tests/types/ts-7.1`. This is a scoped exception to "never install the
 pre-release"; it ends when 7.1 ships stable with a tsgolint build, and the
 default catalog moves as `docs/agents/tooling.md` describes.
 

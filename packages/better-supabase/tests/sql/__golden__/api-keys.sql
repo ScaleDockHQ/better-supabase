@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
--- @bsb-block api-keys@4 managed
--- @bsb-hash sha256:1a2c02e52b152108a584dfc369b6c9f696b101118e982e343a0fb57effd99796
+-- @bsb-block api-keys@5 managed
+-- @bsb-hash sha256:10cf787c09231d460b0f74f6a67dd74f58d35587bf932321c8121da7b40ccc96
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -113,6 +113,26 @@ begin
     end
   ) then
     raise exception 'A token may only give a key the scopes it holds itself' using errcode = '42501', hint = 'API_KEY_FORBIDDEN';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and exists (
+    select 1 from unnest(coalesce(scopes, '{}')) s
+    where (tenant is null and not exists (select 1 from better_supabase.member_organization_ids() as m(id)))
+      or exists (
+        select 1 from (
+          select tenant where tenant is not null
+          union all
+          select m.id from better_supabase.member_organization_ids() as m(id) where tenant is null
+        ) t(id)
+        where not (case
+          when s = '*' or right(s, 2) = '.*' then (
+            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c) k where better_supabase.permission_matches(s, k.scope_key)
+          )
+          else coalesce(better_supabase.can('tenant', t.id, s), false)
+        end)
+      )
+  ) then
+    raise exception 'A key may only carry scopes its creator holds in its tenant' using errcode = '42501', hint = 'API_KEY_SCOPE_NOT_HELD';
   end if;
   if expires_at is not null and expires_at <= now() then
     raise exception 'expires_at is in the past' using errcode = '22023', hint = 'API_KEY_EXPIRED';
@@ -845,6 +865,26 @@ begin
   ) then
     raise exception 'A token may only give a key the scopes it holds itself' using errcode = '42501', hint = 'API_KEY_FORBIDDEN';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and exists (
+    select 1 from unnest(coalesce(old."scopes", '{}')) s
+    where (old."tenant_id" is null and not exists (select 1 from better_supabase.member_organization_ids() as m(id)))
+      or exists (
+        select 1 from (
+          select old."tenant_id" where old."tenant_id" is not null
+          union all
+          select m.id from better_supabase.member_organization_ids() as m(id) where old."tenant_id" is null
+        ) t(id)
+        where not (case
+          when s = '*' or right(s, 2) = '.*' then (
+            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c) k where better_supabase.permission_matches(s, k.scope_key)
+          )
+          else coalesce(better_supabase.can('tenant', t.id, s), false)
+        end)
+      )
+  ) then
+    raise exception 'A key may only carry scopes its creator holds in its tenant' using errcode = '42501', hint = 'API_KEY_SCOPE_NOT_HELD';
+  end if;
   if old."revoked_at" is not null and old."revoked_at" <= now() then
     raise exception 'A revoked API key cannot be rotated' using errcode = '22023', hint = 'API_KEY_REVOKED';
   end if;
@@ -1003,21 +1043,21 @@ grant execute on function "better_supabase"."api_key_tenant"() to anon, authenti
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
--- @bsb-hash sha256:d000d6b4af22ccfa33ed783ca7a0f5854cda14a231737270afde85b5036d7b57
+-- @bsb-hash sha256:e1bbb6ef076b5bf27b8cc588382bb563e20530ba9bb26562b6d286ee18aca31e
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('api-keys', 4, 'managed')
+values ('api-keys', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
--- @bsb-block api-keys@4 managed
--- @bsb-hash sha256:fd37b4eddff2266d342e2b303e2e7c2e68b06e880b5a71641b1eaba5611310a4
+-- @bsb-block api-keys@5 managed
+-- @bsb-hash sha256:f0e87e3b878eaaf95dede2d8b53e319ec69e69f57d60008296fe3f719b4e0a96
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1132,6 +1172,26 @@ begin
     end
   ) then
     raise exception 'A token may only give a key the scopes it holds itself' using errcode = '42501', hint = 'API_KEY_FORBIDDEN';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and exists (
+    select 1 from unnest(coalesce(scopes, '{}')) s
+    where (tenant is null and not exists (select 1 from better_supabase.member_organization_ids() as m(id)))
+      or exists (
+        select 1 from (
+          select tenant where tenant is not null
+          union all
+          select m.id from better_supabase.member_organization_ids() as m(id) where tenant is null
+        ) t(id)
+        where not (case
+          when s = '*' or right(s, 2) = '.*' then (
+            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c where scope_key <> all ('{impersonation.start,organization.delete,organization.transfer_ownership,platform.invite,sso.manage}'::text[])) k where better_supabase.permission_matches(s, k.scope_key)
+          )
+          else coalesce(better_supabase.can('tenant', t.id, s), false)
+        end)
+      )
+  ) then
+    raise exception 'A key may only carry scopes its creator holds in its tenant' using errcode = '42501', hint = 'API_KEY_SCOPE_NOT_HELD';
   end if;
   if expires_at is not null and expires_at <= now() then
     raise exception 'expires_at is in the past' using errcode = '22023', hint = 'API_KEY_EXPIRED';
@@ -1882,6 +1942,26 @@ begin
   ) then
     raise exception 'A token may only give a key the scopes it holds itself' using errcode = '42501', hint = 'API_KEY_FORBIDDEN';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and exists (
+    select 1 from unnest(coalesce(old."scopes", '{}')) s
+    where (old."tenant_id" is null and not exists (select 1 from better_supabase.member_organization_ids() as m(id)))
+      or exists (
+        select 1 from (
+          select old."tenant_id" where old."tenant_id" is not null
+          union all
+          select m.id from better_supabase.member_organization_ids() as m(id) where old."tenant_id" is null
+        ) t(id)
+        where not (case
+          when s = '*' or right(s, 2) = '.*' then (
+            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c where scope_key <> all ('{impersonation.start,organization.delete,organization.transfer_ownership,platform.invite,sso.manage}'::text[])) k where better_supabase.permission_matches(s, k.scope_key)
+          )
+          else coalesce(better_supabase.can('tenant', t.id, s), false)
+        end)
+      )
+  ) then
+    raise exception 'A key may only carry scopes its creator holds in its tenant' using errcode = '42501', hint = 'API_KEY_SCOPE_NOT_HELD';
+  end if;
   if old."revoked_at" is not null and old."revoked_at" <= now() then
     raise exception 'A revoked API key cannot be rotated' using errcode = '22023', hint = 'API_KEY_REVOKED';
   end if;
@@ -2052,21 +2132,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
--- @bsb-hash sha256:d000d6b4af22ccfa33ed783ca7a0f5854cda14a231737270afde85b5036d7b57
+-- @bsb-hash sha256:e1bbb6ef076b5bf27b8cc588382bb563e20530ba9bb26562b6d286ee18aca31e
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('api-keys', 4, 'managed')
+values ('api-keys', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
--- @bsb-block api-keys@4 managed
--- @bsb-hash sha256:489a9cb129ad6cf6b79137edbcf20ef6a5776300f993fe55ae3ee0f9470f9a46
+-- @bsb-block api-keys@5 managed
+-- @bsb-hash sha256:39f809316f11c0dfdebb960ec336b275adc1e782d958b696d250179c6e639f76
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2183,6 +2263,26 @@ begin
     end
   ) then
     raise exception 'A token may only give a key the scopes it holds itself' using errcode = '42501', hint = 'API_KEY_FORBIDDEN';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and exists (
+    select 1 from unnest(coalesce(scopes, '{}')) s
+    where (tenant is null and not exists (select 1 from better_supabase.member_organization_ids() as m(id)))
+      or exists (
+        select 1 from (
+          select tenant where tenant is not null
+          union all
+          select m.id from better_supabase.member_organization_ids() as m(id) where tenant is null
+        ) t(id)
+        where not (case
+          when s = '*' or right(s, 2) = '.*' then (
+            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c) k where better_supabase.permission_matches(s, k.scope_key)
+          )
+          else coalesce(better_supabase.can('tenant', t.id, s), false)
+        end)
+      )
+  ) then
+    raise exception 'A key may only carry scopes its creator holds in its tenant' using errcode = '42501', hint = 'API_KEY_SCOPE_NOT_HELD';
   end if;
   if expires_at is not null and expires_at <= now() then
     raise exception 'expires_at is in the past' using errcode = '22023', hint = 'API_KEY_EXPIRED';
@@ -2915,6 +3015,26 @@ begin
   ) then
     raise exception 'A token may only give a key the scopes it holds itself' using errcode = '42501', hint = 'API_KEY_FORBIDDEN';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and exists (
+    select 1 from unnest(coalesce(old."scopes", '{}')) s
+    where (old."tenant_id" is null and not exists (select 1 from better_supabase.member_organization_ids() as m(id)))
+      or exists (
+        select 1 from (
+          select old."tenant_id" where old."tenant_id" is not null
+          union all
+          select m.id from better_supabase.member_organization_ids() as m(id) where old."tenant_id" is null
+        ) t(id)
+        where not (case
+          when s = '*' or right(s, 2) = '.*' then (
+            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c) k where better_supabase.permission_matches(s, k.scope_key)
+          )
+          else coalesce(better_supabase.can('tenant', t.id, s), false)
+        end)
+      )
+  ) then
+    raise exception 'A key may only carry scopes its creator holds in its tenant' using errcode = '42501', hint = 'API_KEY_SCOPE_NOT_HELD';
+  end if;
   if old."revoked_at" is not null and old."revoked_at" <= now() then
     raise exception 'A revoked API key cannot be rotated' using errcode = '22023', hint = 'API_KEY_REVOKED';
   end if;
@@ -3073,21 +3193,21 @@ grant execute on function "app_private"."api_key_tenant"() to anon, authenticate
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
--- @bsb-hash sha256:d000d6b4af22ccfa33ed783ca7a0f5854cda14a231737270afde85b5036d7b57
+-- @bsb-hash sha256:e1bbb6ef076b5bf27b8cc588382bb563e20530ba9bb26562b6d286ee18aca31e
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('api-keys', 4, 'managed')
+values ('api-keys', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
--- @bsb-block api-keys@4 managed
--- @bsb-hash sha256:180f5130981cd90b292277b5e6c02c3923463986b544d8f37d3ea7c6dadf6412
+-- @bsb-block api-keys@5 managed
+-- @bsb-hash sha256:1a51f17e73ff61b9ccbb21a0738fcef92fb6c0bfd0db8862e9d36c6b3e215234
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3199,6 +3319,26 @@ begin
     end
   ) then
     raise exception 'A token may only give a key the scopes it holds itself' using errcode = '42501', hint = 'API_KEY_FORBIDDEN';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and exists (
+    select 1 from unnest(coalesce(scopes, '{}')) s
+    where (tenant is null and not exists (select 1 from better_supabase.member_organization_ids() as m(id)))
+      or exists (
+        select 1 from (
+          select tenant where tenant is not null
+          union all
+          select m.id from better_supabase.member_organization_ids() as m(id) where tenant is null
+        ) t(id)
+        where not (case
+          when s = '*' or right(s, 2) = '.*' then (
+            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c) k where better_supabase.permission_matches(s, k.scope_key)
+          )
+          else coalesce(better_supabase.can('tenant', t.id, s), false)
+        end)
+      )
+  ) then
+    raise exception 'A key may only carry scopes its creator holds in its tenant' using errcode = '42501', hint = 'API_KEY_SCOPE_NOT_HELD';
   end if;
   if expires_at is not null and expires_at <= now() then
     raise exception 'expires_at is in the past' using errcode = '22023', hint = 'API_KEY_EXPIRED';
@@ -3931,6 +4071,26 @@ begin
   ) then
     raise exception 'A token may only give a key the scopes it holds itself' using errcode = '42501', hint = 'API_KEY_FORBIDDEN';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and exists (
+    select 1 from unnest(coalesce(old."scopes", '{}')) s
+    where (old."tenant_id" is null and not exists (select 1 from better_supabase.member_organization_ids() as m(id)))
+      or exists (
+        select 1 from (
+          select old."tenant_id" where old."tenant_id" is not null
+          union all
+          select m.id from better_supabase.member_organization_ids() as m(id) where old."tenant_id" is null
+        ) t(id)
+        where not (case
+          when s = '*' or right(s, 2) = '.*' then (
+            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c) k where better_supabase.permission_matches(s, k.scope_key)
+          )
+          else coalesce(better_supabase.can('tenant', t.id, s), false)
+        end)
+      )
+  ) then
+    raise exception 'A key may only carry scopes its creator holds in its tenant' using errcode = '42501', hint = 'API_KEY_SCOPE_NOT_HELD';
+  end if;
   if old."revoked_at" is not null and old."revoked_at" <= now() then
     raise exception 'A revoked API key cannot be rotated' using errcode = '22023', hint = 'API_KEY_REVOKED';
   end if;
@@ -4169,21 +4329,21 @@ grant execute on function "api"."api_key_tenant"() to anon, authenticated, servi
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
--- @bsb-hash sha256:d000d6b4af22ccfa33ed783ca7a0f5854cda14a231737270afde85b5036d7b57
+-- @bsb-hash sha256:e1bbb6ef076b5bf27b8cc588382bb563e20530ba9bb26562b6d286ee18aca31e
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('api-keys', 4, 'managed')
+values ('api-keys', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
--- @bsb-block api-keys@4 managed
--- @bsb-hash sha256:5bdb84e8f1c9301daa54729a47899a5c2d3c77695a91a0b99c371c14e0fe14a1
+-- @bsb-block api-keys@5 managed
+-- @bsb-hash sha256:3ac38b6ddf6e8153d77b161ca7780506579596471dda6cf5fefe21772df36b57
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4289,6 +4449,26 @@ begin
     end
   ) then
     raise exception 'A token may only give a key the scopes it holds itself' using errcode = '42501', hint = 'API_KEY_FORBIDDEN';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and exists (
+    select 1 from unnest(coalesce(scopes, '{}')) s
+    where (tenant is null and not exists (select 1 from better_supabase.member_organization_ids() as m(id)))
+      or exists (
+        select 1 from (
+          select tenant where tenant is not null
+          union all
+          select m.id from better_supabase.member_organization_ids() as m(id) where tenant is null
+        ) t(id)
+        where not (case
+          when s = '*' or right(s, 2) = '.*' then (
+            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c) k where better_supabase.permission_matches(s, k.scope_key)
+          )
+          else coalesce(better_supabase.can('tenant', t.id, s), false)
+        end)
+      )
+  ) then
+    raise exception 'A key may only carry scopes its creator holds in its tenant' using errcode = '42501', hint = 'API_KEY_SCOPE_NOT_HELD';
   end if;
   if expires_at is not null and expires_at <= now() then
     raise exception 'expires_at is in the past' using errcode = '22023', hint = 'API_KEY_EXPIRED';
@@ -5021,6 +5201,26 @@ begin
   ) then
     raise exception 'A token may only give a key the scopes it holds itself' using errcode = '42501', hint = 'API_KEY_FORBIDDEN';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and exists (
+    select 1 from unnest(coalesce(old."scopes", '{}')) s
+    where (old."tenant_id" is null and not exists (select 1 from better_supabase.member_organization_ids() as m(id)))
+      or exists (
+        select 1 from (
+          select old."tenant_id" where old."tenant_id" is not null
+          union all
+          select m.id from better_supabase.member_organization_ids() as m(id) where old."tenant_id" is null
+        ) t(id)
+        where not (case
+          when s = '*' or right(s, 2) = '.*' then (
+            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c) k where better_supabase.permission_matches(s, k.scope_key)
+          )
+          else coalesce(better_supabase.can('tenant', t.id, s), false)
+        end)
+      )
+  ) then
+    raise exception 'A key may only carry scopes its creator holds in its tenant' using errcode = '42501', hint = 'API_KEY_SCOPE_NOT_HELD';
+  end if;
   if old."revoked_at" is not null and old."revoked_at" <= now() then
     raise exception 'A revoked API key cannot be rotated' using errcode = '22023', hint = 'API_KEY_REVOKED';
   end if;
@@ -5179,21 +5379,21 @@ grant execute on function "better_supabase"."api_key_tenant"() to anon, authenti
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
--- @bsb-hash sha256:d000d6b4af22ccfa33ed783ca7a0f5854cda14a231737270afde85b5036d7b57
+-- @bsb-hash sha256:e1bbb6ef076b5bf27b8cc588382bb563e20530ba9bb26562b6d286ee18aca31e
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('api-keys', 4, 'managed')
+values ('api-keys', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
--- @bsb-block api-keys@4 managed
--- @bsb-hash sha256:f3c28f42f4cb97c6a98bc8668eddfe5ec113604b8c010d64863b61e899e781fb
+-- @bsb-block api-keys@5 managed
+-- @bsb-hash sha256:f73258b20fbc18d238da60b18f33521924c7465059ee5652285992002b7bdea3
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5305,6 +5505,26 @@ begin
     end
   ) then
     raise exception 'A token may only give a key the scopes it holds itself' using errcode = '42501', hint = 'API_KEY_FORBIDDEN';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and exists (
+    select 1 from unnest(coalesce(scopes, '{}')) s
+    where (tenant is null and not exists (select 1 from better_supabase.member_organization_ids() as m(id)))
+      or exists (
+        select 1 from (
+          select tenant where tenant is not null
+          union all
+          select m.id from better_supabase.member_organization_ids() as m(id) where tenant is null
+        ) t(id)
+        where not (case
+          when s = '*' or right(s, 2) = '.*' then (
+            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c) k where better_supabase.permission_matches(s, k.scope_key)
+          )
+          else coalesce(better_supabase.can('tenant', t.id, s), false)
+        end)
+      )
+  ) then
+    raise exception 'A key may only carry scopes its creator holds in its tenant' using errcode = '42501', hint = 'API_KEY_SCOPE_NOT_HELD';
   end if;
   if expires_at is not null and expires_at <= now() then
     raise exception 'expires_at is in the past' using errcode = '22023', hint = 'API_KEY_EXPIRED';
@@ -6037,6 +6257,26 @@ begin
   ) then
     raise exception 'A token may only give a key the scopes it holds itself' using errcode = '42501', hint = 'API_KEY_FORBIDDEN';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and exists (
+    select 1 from unnest(coalesce(old."scopes", '{}')) s
+    where (old."org_id" is null and not exists (select 1 from better_supabase.member_organization_ids() as m(id)))
+      or exists (
+        select 1 from (
+          select old."org_id" where old."org_id" is not null
+          union all
+          select m.id from better_supabase.member_organization_ids() as m(id) where old."org_id" is null
+        ) t(id)
+        where not (case
+          when s = '*' or right(s, 2) = '.*' then (
+            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c) k where better_supabase.permission_matches(s, k.scope_key)
+          )
+          else coalesce(better_supabase.can('tenant', t.id, s), false)
+        end)
+      )
+  ) then
+    raise exception 'A key may only carry scopes its creator holds in its tenant' using errcode = '42501', hint = 'API_KEY_SCOPE_NOT_HELD';
+  end if;
   if old."revoked_at" is not null and old."revoked_at" <= now() then
     raise exception 'A revoked API key cannot be rotated' using errcode = '22023', hint = 'API_KEY_REVOKED';
   end if;
@@ -6195,13 +6435,13 @@ grant execute on function "better_supabase"."api_key_tenant"() to anon, authenti
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
--- @bsb-hash sha256:d000d6b4af22ccfa33ed783ca7a0f5854cda14a231737270afde85b5036d7b57
+-- @bsb-hash sha256:e1bbb6ef076b5bf27b8cc588382bb563e20530ba9bb26562b6d286ee18aca31e
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('api-keys', 4, 'managed')
+values ('api-keys', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

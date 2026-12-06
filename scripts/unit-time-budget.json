@@ -1784,7 +1784,7 @@
       "packages/better-supabase/tests/sql/modules/prompts.test.ts": 2019,
       "packages/better-supabase/tests/sql/modules/provider-people.test.ts": 3973,
       "packages/better-supabase/tests/sql/modules/purchase-order-fields.test.ts": 2370,
-      "packages/better-supabase/tests/sql/modules/purchasing.test.ts": 8703,
+      "packages/better-supabase/tests/sql/modules/purchasing.test.ts": 17728,
       "packages/better-supabase/tests/sql/modules/push-tickets-db.test.ts": 34763,
       "packages/better-supabase/tests/sql/modules/push.test.ts": 1766,
       "packages/better-supabase/tests/sql/modules/qualifications-integrations.test.ts": 13885,

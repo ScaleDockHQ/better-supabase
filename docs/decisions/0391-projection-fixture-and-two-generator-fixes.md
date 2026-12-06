@@ -1,8 +1,7 @@
 # 0391: Check the projection shape in a Lienlink fixture, and fix two gaps it found
 
-## Status
-
-Accepted
+- Status: accepted
+- Date: 2026-11-24
 
 ## Context
 

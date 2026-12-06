@@ -1,8 +1,7 @@
 # 0390: Hold the declarative base layer to a fixture of its own
 
-## Status
-
-Accepted
+- Status: accepted
+- Date: 2026-11-24
 
 ## Context
 

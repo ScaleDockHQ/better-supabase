@@ -1,8 +1,7 @@
 # 0237: A filings preset on the evidence primitives
 
-## Status
-
-Accepted
+- Status: accepted
+- Date: 2026-11-24
 
 ## Context
 

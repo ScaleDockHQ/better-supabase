@@ -8,7 +8,7 @@
 `bsb.kept()` keeps its entries in `memoryKeptStore()` unless `createNext` gets
 `kept: { store }`. The example app set none, so every instance and every
 restart started cold: the hard-load measurements in
-`docs/agents/one-round-trip-after.md` showed the same calls on a second hard
+`docs/agents/archive/one-round-trip-after.md` showed the same calls on a second hard
 load, a second user and a load after a restart, because no entry survived.
 Every shared kept read the plan adds (tenant counts, definitions, the shell)
 needs a store that more than one instance can read.

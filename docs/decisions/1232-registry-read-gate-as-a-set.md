@@ -5,7 +5,7 @@
 
 ## Context
 
-`docs/agents/one-round-trip-after.md` found that the slow care and funding
+`docs/agents/archive/one-round-trip-after.md` found that the slow care and funding
 routes (`/funding`, `/care/[clientId]`, `/medications`, `/care`) lose their time
 to planning, not to execution. Each read policy of a table that points at a
 registry subject (`funding_awards`, `medication_orders`, `observations`,

@@ -330,16 +330,23 @@
     "//#catalog": {
       "inputs": [
         "scripts/build-catalog.ts",
+        "scripts/entity-matrix.ts",
+        "docs/agents/entity-matrix.md",
         "packages/better-supabase/package.json",
         "packages/better-supabase/src/**",
         "apps/docs/content/docs/blocks/**",
         "packages/registry/registry.json"
       ],
-      "outputs": ["apps/marketing/lib/catalog.json"]
+      "outputs": [
+        "apps/marketing/lib/catalog.json",
+        "docs/agents/entity-matrix.md"
+      ]
     },
     "//#catalog:check": {
       "inputs": [
         "scripts/build-catalog.ts",
+        "scripts/entity-matrix.ts",
+        "docs/agents/entity-matrix.md",
         "packages/better-supabase/package.json",
         "packages/better-supabase/src/**",
         "apps/docs/content/docs/blocks/**",

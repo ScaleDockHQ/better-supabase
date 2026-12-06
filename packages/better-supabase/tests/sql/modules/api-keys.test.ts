@@ -53,6 +53,51 @@ describe("api-keys module", () => {
     expect(sql).toContain("?| array['*', s]");
   });
 
+  it("refuses a scope the creator does not hold, on create and on rotate", () => {
+    const sql = render({});
+
+    expect(sql.split("API_KEY_SCOPE_NOT_HELD")).toHaveLength(3);
+    // The key's tenant, or every tenant for a personal key without one.
+    expect(sql).toContain(
+      "select tenant where tenant is not null\n          union all\n          select m.id from better_supabase.member_organization_ids() as m(id) where tenant is null",
+    );
+    expect(sql).toContain(
+      `select old."tenant_id" where old."tenant_id" is not null`,
+    );
+    expect(sql).toContain(
+      "else coalesce(better_supabase.can('tenant', t.id, s), false)",
+    );
+    // * and prefix.* need every catalog key they stand for.
+    expect(sql).toContain(
+      `select p."key"::text as scope_key from "better_supabase"."permissions" p`,
+    );
+    expect(sql).toContain(
+      "select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)",
+    );
+  });
+
+  it("expands a pattern scope from the provider's catalog, or refuses it", () => {
+    const listed = moduleBody("api-keys", {
+      modules: {
+        "api-keys": { options: { scopes: "catalog" } },
+        permissions: { model: "provider" },
+      },
+      accessProvider: moduleProvider,
+      permissionCatalog: ["invoice.read", "invoice.write"],
+    })!;
+
+    expect(listed).toContain(
+      "unnest('{invoice.read,invoice.write}'::text[]) c(scope_key)",
+    );
+
+    const unlisted = moduleBody("api-keys", {
+      modules: { permissions: { model: "provider" } },
+      accessProvider: moduleProvider,
+    })!;
+
+    expect(unlisted).toContain("(s <> '*' and right(s, 2) <> '.*' and");
+  });
+
   it("adds the kind column, checks it against the kinds option and takes it on create", () => {
     const sql = render({ kinds: ["client", "admin", "export", "feed"] });
     expect(sql).toContain(

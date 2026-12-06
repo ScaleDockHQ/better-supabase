@@ -1,5 +1,9 @@
 # One round trip: before numbers
 
+> Archived on 2026-12-06. This report is finished and no longer updated. Its
+> remaining open items moved to the prioritized list at the top of the roadmap
+> (`apps/docs/content/docs/(reference)/roadmap.mdx`).
+
 Measured on the production build with the testing API against the local stack, before the one-round-trip changes (branch `feat/examples-ports-area-gaps`, Track 0 harness). Warm render of each route; milliseconds are indicative, the counts are the budget. Routes with dynamic ids the seed has no row for are not in the page tables.
 
 ## Pages as admin

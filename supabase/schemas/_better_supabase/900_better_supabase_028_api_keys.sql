@@ -1,6 +1,6 @@
 -- better-supabase module: api-keys
--- @bsb-block api-keys@4 managed
--- @bsb-hash sha256:fe295a9d8df8ceab9c5305cae23efce470fb2d33ad13eb7fc0a2da4f36aedb6a
+-- @bsb-block api-keys@5 managed
+-- @bsb-hash sha256:2772f58aff619243429e6e8d16dbe9157d1b16a54a1d184d479331532eb1ff51
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -115,6 +115,26 @@ begin
     end
   ) then
     raise exception 'A token may only give a key the scopes it holds itself' using errcode = '42501', hint = 'API_KEY_FORBIDDEN';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and exists (
+    select 1 from unnest(coalesce(scopes, '{}')) s
+    where (tenant is null and not exists (select 1 from better_supabase.member_organization_ids() as m(id)))
+      or exists (
+        select 1 from (
+          select tenant where tenant is not null
+          union all
+          select m.id from better_supabase.member_organization_ids() as m(id) where tenant is null
+        ) t(id)
+        where not (case
+          when s = '*' or right(s, 2) = '.*' then (
+            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c where scope_key <> all ('{impersonation.start,organization.delete,organization.transfer_ownership,platform.invite,sso.manage}'::text[])) k where better_supabase.permission_matches(s, k.scope_key)
+          )
+          else coalesce(better_supabase.can('tenant', t.id, s), false)
+        end)
+      )
+  ) then
+    raise exception 'A key may only carry scopes its creator holds in its tenant' using errcode = '42501', hint = 'API_KEY_SCOPE_NOT_HELD';
   end if;
   if expires_at is not null and expires_at <= now() then
     raise exception 'expires_at is in the past' using errcode = '22023', hint = 'API_KEY_EXPIRED';
@@ -864,6 +884,26 @@ begin
     end
   ) then
     raise exception 'A token may only give a key the scopes it holds itself' using errcode = '42501', hint = 'API_KEY_FORBIDDEN';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and exists (
+    select 1 from unnest(coalesce(old."scopes", '{}')) s
+    where (old."tenant_id" is null and not exists (select 1 from better_supabase.member_organization_ids() as m(id)))
+      or exists (
+        select 1 from (
+          select old."tenant_id" where old."tenant_id" is not null
+          union all
+          select m.id from better_supabase.member_organization_ids() as m(id) where old."tenant_id" is null
+        ) t(id)
+        where not (case
+          when s = '*' or right(s, 2) = '.*' then (
+            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c where scope_key <> all ('{impersonation.start,organization.delete,organization.transfer_ownership,platform.invite,sso.manage}'::text[])) k where better_supabase.permission_matches(s, k.scope_key)
+          )
+          else coalesce(better_supabase.can('tenant', t.id, s), false)
+        end)
+      )
+  ) then
+    raise exception 'A key may only carry scopes its creator holds in its tenant' using errcode = '42501', hint = 'API_KEY_SCOPE_NOT_HELD';
   end if;
   if old."revoked_at" is not null and old."revoked_at" <= now() then
     raise exception 'A revoked API key cannot be rotated' using errcode = '22023', hint = 'API_KEY_REVOKED';

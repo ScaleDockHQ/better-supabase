@@ -8,7 +8,7 @@
  * `maxCalls` and `maxWaves` start as ceilings per archetype. The first
  * `budgets.spec.ts` run on a seeded stack prints the measured numbers (`pnpm
  * example:perf-report`); tighten an entry to the measurement plus slack, and
- * never loosen one without a finding in docs/agents/example-findings.md. The
+ * never loosen one without the measured cause in the commit message. The
  * signed-in layout reads `caller_authz_version()` once so `SessionProvider` can
  * skip the catch-up RPC (EX-1615), and the detail ceilings that the measurement
  * put one call over include that read. A `url` of `null` needs an id the seed
