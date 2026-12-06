@@ -205,6 +205,173 @@ describe.skipIf(!live)("accounting postings", () => {
     expect(await reversals("invoice")).toBe(1);
   });
 
+  it("books a reversed payment under its own source, reversing the payment's entry", async () => {
+    const transport = sqlTransport(s.sql);
+    const invoices = createInvoices({ transport });
+
+    const draft = await invoices
+      .create({
+        organizationId: tenant,
+        input: { title: "Bounced" },
+        lines: [{ description: "Work", unitAmount: eur(400n) }],
+      })
+      .orThrow();
+
+    const invoice = await invoices.issue({ invoiceId: draft.id }).orThrow();
+
+    await invoices
+      .recordPayment({ invoiceId: invoice.id, payment: { amount: eur(400n) } })
+      .orThrow();
+
+    await s.service();
+
+    const [payment] = await s.rows<{ id: string }>(
+      "select id::text from better_supabase.ledger_transactions where tenant_id = $1 and metadata ->> 'invoiceId' = $2",
+      [tenant, invoice.id],
+    );
+
+    await s.as(owner);
+    await invoices
+      .reversePayment({ paymentId: payment!.id, reason: "bounced" })
+      .orThrow();
+    await s.service();
+
+    const [reversal] = await s.rows<{ id: string }>(
+      "select id::text from better_supabase.ledger_transactions where tenant_id = $1 and reverses = $2",
+      [tenant, payment!.id],
+    );
+
+    const links = await s.rows<{ linked: boolean; lines: string }>(
+      `select r.reverses_id = e.id as linked,
+         (select string_agg(ro.role || ':' || l.debit || '/' || l.credit, ',' order by l.position)
+          from better_supabase.accounting_entry_lines l
+          join better_supabase.accounting_account_roles ro on ro.account_id = l.account_id and ro.tenant_id = r.tenant_id
+          where l.entry_id = r.id) as lines
+       from better_supabase.accounting_entries r
+       join better_supabase.accounting_entries e on e.tenant_id = r.tenant_id
+         and e.source_type = 'invoice_payment' and e.source_id = $2
+       where r.tenant_id = $1 and r.source_type = 'invoice_payment_reversal' and r.source_id = $3`,
+      [tenant, payment!.id, reversal!.id],
+    );
+
+    const [balance] = await s.rows<{ debit: string; credit: string }>(
+      `select sum(l.debit)::text as debit, sum(l.credit)::text as credit
+       from better_supabase.accounting_entry_lines l
+       join better_supabase.accounting_entries e on e.id = l.entry_id
+       where e.tenant_id = $1 and e.status <> 'draft'`,
+      [tenant],
+    );
+
+    await s.as(owner);
+
+    expect(links).toEqual([
+      { linked: true, lines: "bank:0/400,receivable:400/0" },
+    ]);
+    expect(await booked("invoice_payment", payment!.id)).toEqual([
+      { status: "reversed", total: "400" },
+    ]);
+    expect(await booked("invoice_payment_reversal", reversal!.id)).toEqual([
+      { status: "posted", total: "400" },
+    ]);
+    expect(balance?.debit).toBe(balance?.credit);
+  });
+
+  it("books party credit applied to an invoice from the receivable that holds it", async () => {
+    const transport = sqlTransport(s.sql);
+    const invoices = createInvoices({ transport });
+
+    const { id: party } = await createContacts({ transport })
+      .saveCompany({ organizationId: tenant, input: { name: "Prepaid" } })
+      .orThrow();
+
+    const draft = await invoices
+      .create({
+        organizationId: tenant,
+        input: {
+          title: "Prepaid work",
+          company: { type: "company", id: party },
+        },
+        lines: [{ description: "Work", unitAmount: eur(800n) }],
+      })
+      .orThrow();
+
+    const invoice = await invoices.issue({ invoiceId: draft.id }).orThrow();
+
+    const payment = await invoices
+      .recordPartyPayment({
+        organizationId: tenant,
+        payment: {
+          partyId: party,
+          amount: eur(1000n),
+          allocations: [{ invoiceId: invoice.id, amount: eur(200n) }],
+          reference: "prepaid-1",
+        },
+      })
+      .orThrow();
+
+    expect(
+      await booked("invoice_party_payment", payment.creditTransactionId!),
+    ).toEqual([{ status: "posted", total: "800" }]);
+
+    await invoices
+      .applyPartyCredit({
+        partyId: party,
+        invoiceId: invoice.id,
+        amount: eur(300n),
+      })
+      .orThrow();
+
+    await s.service();
+
+    const [applied] = await s.rows<{ id: string }>(
+      "select id::text from better_supabase.ledger_transactions where tenant_id = $1 and metadata ->> 'invoiceId' = $2 and metadata ->> 'method' = 'credit'",
+      [tenant, invoice.id],
+    );
+
+    const lines = await s.rows<{
+      role: string;
+      debit: string;
+      credit: string;
+      party: string | null;
+    }>(
+      `select r.role, l.debit::text, l.credit::text, l.party_id::text as party
+       from better_supabase.accounting_entries e
+       join better_supabase.accounting_entry_lines l on l.entry_id = e.id
+       join better_supabase.accounting_account_roles r on r.account_id = l.account_id and r.tenant_id = e.tenant_id
+       where e.tenant_id = $1 and e.source_type = 'invoice_credit_application' and e.source_id = $2
+       order by l.position`,
+      [tenant, applied!.id],
+    );
+
+    await s.as(owner);
+
+    expect(lines).toEqual([
+      { role: "receivable", debit: "300", credit: "0", party },
+      { role: "receivable", debit: "0", credit: "300", party },
+    ]);
+    expect(await booked("invoice_credit_application", applied!.id)).toEqual([
+      { status: "posted", total: "300" },
+    ]);
+    expect(await booked("invoice_payment", applied!.id)).toEqual([]);
+
+    await invoices.reversePayment({ paymentId: applied!.id }).orThrow();
+    await s.service();
+
+    const [undone] = await s.rows<{ id: string }>(
+      "select id::text from better_supabase.ledger_transactions where tenant_id = $1 and reverses = $2",
+      [tenant, applied!.id],
+    );
+
+    await s.as(owner);
+
+    expect(await booked("invoice_credit_application", applied!.id)).toEqual([
+      { status: "reversed", total: "300" },
+    ]);
+    expect(await booked("invoice_payment_reversal", undone!.id)).toEqual([
+      { status: "posted", total: "300" },
+    ]);
+  });
+
   it("books an invoice charge, takes it back and writes the balance off", async () => {
     const transport = sqlTransport(s.sql);
     const invoices = createInvoices({ transport });

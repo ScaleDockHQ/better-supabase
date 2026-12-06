@@ -396,7 +396,8 @@ ${userGrant(`${fn("record_party_payment")}(${ctx.idType}, text, bigint, text, js
 
 -- Pays part or all of an open invoice from its party's credit in the
 -- invoice's currency, as a ledger transaction from the receivable to the
--- credit account. It shows among the invoice's payments with method credit.
+-- credit account. It shows among the invoice's payments with method credit,
+-- and accounting books it as an invoice_credit_application.
 create or replace function ${fn("apply_party_credit")}(party_id text, invoice uuid, amount bigint, actor jsonb default null)
 returns jsonb
 language plpgsql
@@ -438,7 +439,8 @@ begin
       jsonb_build_object('account', ${h.ledger.receivable("v_row")}, 'amount', -apply_party_credit.amount),
       jsonb_build_object('account', v_account, 'amount', apply_party_credit.amount)),
     'invoices', v_row.${i("id")}::text, null, null, now(),
-    jsonb_build_object('invoiceId', v_row.${i("id")}, 'method', 'credit', 'partyId', apply_party_credit.party_id));${h.settle("v_row")}
+    jsonb_build_object('invoiceId', v_row.${i("id")}, 'method', 'credit', 'partyId', apply_party_credit.party_id));
+  ${bookSource(ctx, "invoice_credit_application", "v_payment")}${h.settle("v_row")}
   ${h.record("invoice.credit_applied", "v_row", `, 'paymentId', v_payment, 'partyId', apply_party_credit.party_id, 'amount', apply_party_credit.amount::text, 'balance', ${h.balance("v_row")}::text`, true)}
   if ${h.st(`v_row.${i("status")}`, ["paid"])} and ${h.st("v_was", ["paid"], true)} then
     ${h.record("invoice.paid", "v_row", `, 'total', v_row.${i("total")}::text`)}
@@ -763,9 +765,12 @@ export function collectionContract(
 }
 
 /**
- * The accounting source of a party payment's unallocated rest: bank against the
- * party's receivable, so the customer's balance in the books drops when the
- * money arrives, not when its credit is applied to an invoice.
+ * The accounting sources of party credit. A party payment's unallocated rest
+ * books bank against the party's receivable, so the customer's balance in the
+ * books drops when the money arrives. Applying that credit to an invoice books
+ * an `invoice_credit_application`: the receivable the credit sits on against
+ * the invoice's receivable, so the settlement of each invoice reaches the books
+ * while the party's balance stays the same.
  */
 export function partyPaymentSource(
   ctx: BlockSqlContext,
@@ -778,6 +783,8 @@ export function partyPaymentSource(
   const tx = (column: string): string => ledger.col("transactions", column);
   const le = (column: string): string => ledger.col("entries", column);
   const la = (column: string): string => ledger.col("accounts", column);
+  const invoices = ctx.table("invoices");
+  const i = (column: string): string => ctx.col("invoices", column);
 
   return [
     {
@@ -804,6 +811,32 @@ export function partyPaymentSource(
   ) p
   where y.${tx("id")} = better_supabase.try_column_type(source_id, (null::${ledger.table("transactions")}).${tx("id")}) and y.${tx("referenceType")} = 'invoices'
     and y.${tx("metadata")} ? 'partyId' and not y.${tx("metadata")} ? 'invoiceId' and p.amount <> 0`,
+    },
+    {
+      source: "invoice_credit_application",
+      journal: "general",
+      fn: "accounting_invoice_credit_application_lines",
+      comment:
+        "The entry of party credit applied to an invoice for accounting: the party's\nreceivable that holds the credit against the invoice's receivable.",
+      body: `  select jsonb_build_object(
+    'organizationId', inv.${i("tenant")},
+    'entryDate', (y.${tx("effectiveAt")} at time zone 'UTC')::date,
+    'currency', inv.${i("currency")},
+    'reference', inv.${i("identifier")},
+    'memo', 'Credit applied to ' || coalesce(inv.${i("identifier")}, inv.${i("title")}), 'memoKey', 'accounting.invoice_credit_application', 'memoParams', jsonb_build_object('invoice', coalesce(inv.${i("identifier")}, inv.${i("title")})),
+    'lines', jsonb_build_array(
+      jsonb_build_object('role', 'receivable', 'debit', p.amount::text, 'partyId', y.${tx("metadata")} ->> 'partyId'),
+      jsonb_build_object('role', 'receivable', 'credit', p.amount::text, 'partyId', y.${tx("metadata")} ->> 'partyId'))
+  )
+  from ${ledger.table("transactions")} y
+  join ${invoices} inv on inv.${i("id")}::text = y.${tx("metadata")} ->> 'invoiceId'
+  cross join lateral (
+    select sum(e.${le("amount")}) as amount from ${ledger.table("entries")} e
+    join ${ledger.table("accounts")} a on a.${la("id")} = e.${le("account")}
+    where e.${le("transaction")} = y.${tx("id")} and a.${la("code")} = ${creditCode(`(y.${tx("metadata")} ->> 'partyId')`, `inv.${i("currency")}`)}
+  ) p
+  where y.${tx("id")} = better_supabase.try_column_type(source_id, (null::${ledger.table("transactions")}).${tx("id")}) and y.${tx("referenceType")} = 'invoices'
+    and y.${tx("metadata")} ->> 'method' = 'credit' and y.${tx("metadata")} ? 'partyId' and y.${tx("reverses")} is null and p.amount > 0`,
     },
   ];
 }

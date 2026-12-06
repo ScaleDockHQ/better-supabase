@@ -230,6 +230,12 @@ export interface AuthorizationHooks {
   readonly apiVersion: 1;
   /** The provider's name, for messages. */
   readonly name: string;
+  /**
+   * Builds what the first decision would otherwise build, for `warm(bsb)`.
+   * Resolves `{ ok, ms }` and should not reject; better-supabase calls it once
+   * per process and reports a failure without throwing.
+   */
+  readonly warm?: () => Promise<{ readonly ok: boolean; readonly ms: number }>;
   readonly automation?: AutomationHooks;
   readonly support?: { readonly authorize: SupportAuthorize };
   readonly delivery?: {

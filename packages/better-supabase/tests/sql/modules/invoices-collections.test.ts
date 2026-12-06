@@ -61,4 +61,23 @@ describe("invoice collections", () => {
       "accounting_invoice_party_payment_lines",
     );
   });
+
+  it("books applied party credit as its own source", () => {
+    const sql = sqlOf(["invoices", "accounting"]);
+
+    const apply = sql.slice(
+      sql.indexOf('function "better_supabase"."apply_party_credit"'),
+    );
+
+    expect(
+      apply.slice(0, apply.indexOf("$$;", apply.indexOf("$$") + 2)),
+    ).toContain(
+      `accounting_post_source"('invoice_credit_application', v_payment::text)`,
+    );
+    expect(sql).toContain("accounting_invoice_credit_application_lines");
+    expect(sql).toContain("'accounting.invoice_credit_application'");
+    expect(sqlOf(["invoices"])).not.toContain(
+      "accounting_invoice_credit_application_lines",
+    );
+  });
 });

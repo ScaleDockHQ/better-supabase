@@ -35,8 +35,15 @@ interface Authorizer<
     requests: readonly AuthorizationRequest<Ref>[],
     runtime?: AuthorizerRuntime<V>,
   ): Promise<readonly AuthorizationOutcome[]>;
+  // Builds what the first decision would build; `warm(bsb)` calls it once.
+  warm?(): Promise<{ ok: boolean; ms: number }>;
 }
 ```
+
+`warm()` is optional. `server.warm()` calls it, and the `warm()` of the
+`authorization` hooks, in its `authorization` step, once per process. A
+rejection or `ok: false` is reported as a failed step and never thrown,
+because the first request builds the instance itself.
 
 `runtime` holds the server's `versions` cache and the request scope's
 `memo` (see [Share work in a request](#share-work-in-a-request)).

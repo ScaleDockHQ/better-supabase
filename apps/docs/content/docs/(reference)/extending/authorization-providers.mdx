@@ -1064,6 +1064,7 @@ over the provider's.
 | `context.enforcement` on the authorizer's request                                                    | `rls` or `definer`, so the adapter can skip its live version read for a write RLS checks again ([Enforcement](/docs/extending/authorizers#enforcement)) | 0.85    |
 | `sharedFunctions`                                                                                    | the functions a `share: "tenant"` fill may call, with the tables each reads and the permissions they check                                              | 0.85    |
 | `permissionFilters`                                                                                  | helpers that return the ids a literal permission key grants, which a `sharedFunctions` function may call                                                | 0.86    |
+| `permissionFilters.<name>.tenantArgument`, array keys                                                | a filter that takes the tenant, which must be the shared function's tenant parameter, and an array literal of keys at `keyArgument`                     | 0.98    |
 
 Doctor reports a config value equal to the provider's (BS427).
 
@@ -1128,6 +1129,38 @@ helper here only when its result depends on nothing but the caller's grants
 for that key in the current tenant: no user id, no row-level grant, no time.
 [ADR 1228](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1228-shared-cache-tier-for-apps-with-their-own-services.md)
 has the argument.
+
+A helper that takes several keys gets them as an array literal at
+`keyArgument`, either `array['crm.read', 'crm.export']` or
+`'{crm.read,crm.export}'::text[]`. Every element must be a string literal that
+the entry's `permissions` lists, and each one joins the share key.
+
+A helper that takes the tenant as an argument instead of reading it from the
+token sets `tenantArgument`, the position of that argument:
+
+```ts
+permissionFilters: {
+  "app_auth.tenant_has": { keyArgument: 0, tenantArgument: 1 },
+},
+```
+
+BS430 then also requires the tenant argument to be the shared function's own
+tenant parameter, the one named after the tenant column: `p_organization_id`,
+`_organization_id`, or `organization_id` written as `$1` or
+`customer_payload.organization_id` (a bare `organization_id` could name a
+column, which wins over a parameter). A literal, a column, a subquery, any
+other expression, or a parameter of a function the shared function calls
+fails, and the message names the argument. Without `tenantArgument`, a
+caller could pass another tenant and get an entry keyed by its grants in the
+current one.
+
+```sql
+create function api.customer_payload(p_organization_id uuid)
+returns jsonb language sql stable as $$
+  select jsonb_agg(c) from customers c
+  where app_auth.tenant_has('crm.read', p_organization_id)
+$$;
+```
 
 ```ts
 import type { AuthorizationProvider } from "better-supabase/config";

@@ -124,6 +124,9 @@ describe("withBetterResult", () => {
     expect(plain.customers.list()).toBeInstanceOf(AsyncResult);
     expect(db.customers).toBe(db.customers);
     expect(Object.keys(db)).toContain("customers");
+    expect("customers" in db).toBe(true);
+    expect("nope" in db).toBe(false);
+    expect({ ...db }.customers).toBe(db.customers);
   });
 
   it("wraps each repository once and passes plain values through", () => {

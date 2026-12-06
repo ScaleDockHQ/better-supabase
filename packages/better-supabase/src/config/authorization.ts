@@ -555,8 +555,20 @@ export interface AuthorizationFunctionShare<Key extends string = string> {
 
 /** One entry of `AuthorizationProvider.permissionFilters`. */
 export interface AuthorizationPermissionFilter {
-  /** The zero-based position of the argument that holds the permission key. */
+  /**
+   * The zero-based position of the argument that holds the permission key: a
+   * string literal, or an array literal of string literals (`array['a', 'b']`
+   * or `'{a,b}'::text[]`) for a helper that takes several keys.
+   */
   readonly keyArgument: number;
+  /**
+   * The zero-based position of the argument that holds the tenant id, for a
+   * helper that takes the tenant instead of reading it from the token. Doctor
+   * BS430 then accepts the call only when that argument is the shared
+   * function's own tenant parameter: the parameter named after the tenant
+   * column (`p_organization_id`, `_organization_id` or `organization_id`).
+   */
+  readonly tenantArgument?: number;
 }
 
 /**

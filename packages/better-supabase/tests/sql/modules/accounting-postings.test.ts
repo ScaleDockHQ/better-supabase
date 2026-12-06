@@ -70,7 +70,9 @@ describe("accounting postings", () => {
         issue_invoice: [`accounting_post_source"('invoice'`],
         record_invoice_payment: [`accounting_post_source"('invoice_payment'`],
         void_invoice: ['accounting_reverse_source"('],
-        reverse_invoice_payment: ['accounting_reverse_source"('],
+        reverse_invoice_payment: [
+          `accounting_post_source"('invoice_payment_reversal', v_reversal::text)`,
+        ],
       },
       expenses: {
         approve_expense_report: [`accounting_post_source"('expense_report'`],
@@ -147,9 +149,11 @@ describe("accounting postings", () => {
         modules: { accounting: { options: { autoPost: false } } },
       })["accounting"] ?? "";
 
-    expect(body(on, "accounting_post_source")).toContain('accounting_post"(');
+    expect(body(on, "accounting_post_source")).toContain(
+      "and v_period.\"status\" = 'open'",
+    );
     expect(body(off, "accounting_post_source")).not.toContain(
-      'accounting_post"(',
+      "and v_period.\"status\" = 'open'",
     );
     expect(() =>
       render(ALL, {
@@ -188,6 +192,29 @@ describe("accounting postings", () => {
 
     expect(alone).toContain("'accounting_budget.created'");
     expect(alone).toContain("'accounting_budget.updated'");
+  });
+
+  it("books a reversed invoice payment as a reversal of the payment's entry", () => {
+    const files = render(ALL);
+    const post = body(files["accounting"] ?? "", "accounting_post_source");
+
+    const lines = body(
+      files["invoices"] ?? "",
+      "accounting_invoice_payment_reversal_lines",
+    );
+
+    expect(post).toContain("when 'invoice_payment_reversal' then");
+    expect(post).toContain(
+      "if jsonb_typeof(v_doc -> 'reverses') = 'object' then",
+    );
+    expect(post).toContain(`set "status" = 'reversed'`);
+    expect(lines).toContain(
+      `"accounting_invoice_payment_lines"(y."reverses"::text)`,
+    );
+    expect(lines).toContain("'reverses', jsonb_build_object('sourceType'");
+    expect(
+      body(files["invoices"] ?? "", "reverse_invoice_payment"),
+    ).not.toContain("accounting_reverse_source");
   });
 
   it("books invoice charges and write-offs", () => {

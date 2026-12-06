@@ -23,7 +23,24 @@ export interface WarmOptions {
   readonly timeoutMs?: number;
 }
 
-export type WarmStepName = "jwks" | "postgrest" | "read" | "pool" | "flags";
+export type WarmStepName =
+  | "jwks"
+  | "postgrest"
+  | "read"
+  | "pool"
+  | "flags"
+  | "authorization";
+
+/** What an authorizer's or authorization provider's `warm()` resolves to. */
+export interface AuthorizationWarmResult {
+  readonly ok: boolean;
+  readonly ms: number;
+}
+
+/** An `Authorizer` or `AuthorizationHooks` object, read for its `warm()`. */
+export interface WarmAuthorization {
+  readonly warm?: () => Promise<AuthorizationWarmResult>;
+}
 
 export interface WarmStep {
   readonly name: WarmStepName;
@@ -48,6 +65,11 @@ export interface WarmDeps {
   readonly fetch: typeof globalThis.fetch;
   /** Loads the JWKS, or `undefined` when the keys are inline or not remote. */
   readonly jwks: () => Promise<void> | undefined;
+  /**
+   * Warms the authorizer and the authorization hooks once per process, or
+   * returns `undefined` when neither has a `warm()`.
+   */
+  readonly authorization?: () => Promise<void> | undefined;
 }
 
 const DEFAULT_TIMEOUT_MS = 5000;
@@ -113,15 +135,38 @@ async function ping(deps: WarmDeps, url: string): Promise<void> {
   }
 }
 
+/**
+ * Calls `warm()` on each target that has one, in parallel, and resolves when
+ * all report `ok`. `undefined` when no target has a `warm()`, so the step is
+ * skipped; a target that reports `ok: false` or rejects fails the step.
+ */
+export function warmAuthorization(
+  targets: readonly (WarmAuthorization | undefined)[],
+): Promise<void> | undefined {
+  const warms = targets.flatMap((target) =>
+    target?.warm ? [Promise.resolve().then(() => target.warm?.())] : [],
+  );
+
+  if (warms.length === 0) {
+    return undefined;
+  }
+
+  return Promise.all(warms).then((results) => {
+    if (results.some((result) => result?.ok !== true)) {
+      throw new Error("an authorization warm-up reported ok: false");
+    }
+  });
+}
+
 function selectOne(pool: WarmPool): PromiseLike<unknown> {
   return "query" in pool ? pool.query("select 1") : pool.unsafe("select 1");
 }
 
 /**
  * Opens what the first request would otherwise wait for: the JWKS, the
- * connection to PostgREST (and the read replica), a pool connection and the
- * flags client. The steps run in parallel, each with a timeout, and a failed
- * step is reported, never thrown.
+ * connection to PostgREST (and the read replica), a pool connection, the flags
+ * client and the authorizer. The steps run in parallel, each with a timeout,
+ * and a failed step is reported, never thrown.
  */
 export async function warmUp(
   deps: WarmDeps,
@@ -165,6 +210,18 @@ export async function warmUp(
 
   if (flags) {
     steps.push(timed("flags", () => flags.initialize(), timeoutMs));
+  }
+
+  const authorization = (() => {
+    try {
+      return deps.authorization?.();
+    } catch {
+      return;
+    }
+  })();
+
+  if (authorization) {
+    steps.push(timed("authorization", () => authorization, timeoutMs));
   }
 
   const done = await Promise.all(steps);

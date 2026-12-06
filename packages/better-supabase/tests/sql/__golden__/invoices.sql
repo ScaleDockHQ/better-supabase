@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:1228f6c70cc24f9a97b9b3466412c6fb3c7f9df6edd378a8a58e84013fbde7c0
+-- @bsb-hash sha256:826042c27ccb8e2e65533b9900aaa476d2c36ecf8df0cb7eda7c376643da7201
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1761,7 +1761,8 @@ revoke execute on function "better_supabase"."write_off_invoice"(uuid, text, jso
 grant execute on function "better_supabase"."write_off_invoice"(uuid, text, jsonb) to authenticated, service_role;
 
 -- Reverses a recorded payment. The reason and actor go to the state machine's
--- history.
+-- history. Accounting books the reversal as an invoice_payment_reversal keyed
+-- by the reversal, which reverses the payment's entry.
 
 create or replace function "better_supabase"."reverse_invoice_payment"(payment uuid, reason text default null, actor jsonb default null)
 returns jsonb
@@ -2298,7 +2299,8 @@ grant execute on function "better_supabase"."record_party_payment"(uuid, text, b
 
 -- Pays part or all of an open invoice from its party's credit in the
 -- invoice's currency, as a ledger transaction from the receivable to the
--- credit account. It shows among the invoice's payments with method credit.
+-- credit account. It shows among the invoice's payments with method credit,
+-- and accounting books it as an invoice_credit_application.
 create or replace function "better_supabase"."apply_party_credit"(party_id text, invoice uuid, amount bigint, actor jsonb default null)
 returns jsonb
 language plpgsql
@@ -2357,6 +2359,7 @@ begin
       jsonb_build_object('account', v_account, 'amount', apply_party_credit.amount)),
     'invoices', v_row."id"::text, null, null, now(),
     jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', apply_party_credit.party_id));
+  
   update "better_supabase"."invoices" x set
     "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
     "updated_at" = now()
@@ -4812,7 +4815,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:ad3197eab43249adf412eab510343c74c4cf5b354f24f5027cf6003cd28201fd
+-- @bsb-hash sha256:9f3abdb95bba2fb2b1bba5c97221c40da1a2a7ce4f11b6e29e01f76dfd0e729e
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6677,7 +6680,8 @@ revoke execute on function "better_supabase"."write_off_invoice"(uuid, text, jso
 grant execute on function "better_supabase"."write_off_invoice"(uuid, text, jsonb) to authenticated, service_role;
 
 -- Reverses a recorded payment. The reason and actor go to the state machine's
--- history.
+-- history. Accounting books the reversal as an invoice_payment_reversal keyed
+-- by the reversal, which reverses the payment's entry.
 
 create or replace function "better_supabase"."reverse_invoice_payment"(payment uuid, reason text default null, actor jsonb default null)
 returns jsonb
@@ -6742,7 +6746,7 @@ begin
     where x."id" = v_row."id"
     returning * into v_row;
   end if;
-  perform "better_supabase"."accounting_reverse_source"(v_row."tenant_id", 'invoice_payment', reverse_invoice_payment.payment::text);
+  perform "better_supabase"."accounting_post_source"('invoice_payment_reversal', v_reversal::text);
   perform set_config('better_supabase.transition_reason', '', true);
   perform "better_supabase".emit_event('invoice.payment_reversed', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'paymentId', reverse_invoice_payment.payment, 'reversalId', v_reversal, 'amount', v_amount::text, 'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text, 'reason', nullif(trim(reverse_invoice_payment.reason), '')), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/invoices');
   perform better_supabase.audit_event(
@@ -7376,7 +7380,8 @@ grant execute on function "better_supabase"."record_party_payment"(uuid, text, b
 
 -- Pays part or all of an open invoice from its party's credit in the
 -- invoice's currency, as a ledger transaction from the receivable to the
--- credit account. It shows among the invoice's payments with method credit.
+-- credit account. It shows among the invoice's payments with method credit,
+-- and accounting books it as an invoice_credit_application.
 create or replace function "better_supabase"."apply_party_credit"(party_id text, invoice uuid, amount bigint, actor jsonb default null)
 returns jsonb
 language plpgsql
@@ -7435,6 +7440,9 @@ begin
       jsonb_build_object('account', v_account, 'amount', apply_party_credit.amount)),
     'invoices', v_row."id"::text, null, null, now(),
     jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', apply_party_credit.party_id));
+  if not better_supabase.import_run() is not null then
+    perform "better_supabase"."accounting_post_source"('invoice_credit_application', v_payment::text);
+  end if;
   update "better_supabase"."invoices" x set
     "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
     "updated_at" = now()
@@ -10250,7 +10258,7 @@ as $$
       jsonb_strip_nulls(jsonb_build_object('role', case when inv."direction" = 'purchase' then 'payable' else 'receivable' end, case when inv."direction" = 'purchase' then 'debit' else 'credit' end, p.amount::text, 'partyId', inv."company_id"::text)))
   )
   from "better_supabase"."ledger_transactions" y
-  join "better_supabase"."invoices" inv on inv."id"::text = y."metadata" ->> 'invoiceId'
+  join "better_supabase"."invoices" inv on inv."id" = (y."metadata" ->> 'invoiceId')::uuid
   cross join lateral (
     select sum(e."amount") as amount from "better_supabase"."ledger_entries" e
     join "better_supabase"."ledger_accounts" a on a."id" = e."account_id"
@@ -10372,6 +10380,62 @@ as $$
     and y."metadata" ? 'partyId' and not y."metadata" ? 'invoiceId' and p.amount <> 0
 $$;
 revoke execute on function "better_supabase"."accounting_invoice_party_payment_lines"(text) from public, anon, authenticated;
+
+-- The entry of party credit applied to an invoice for accounting: the party's
+-- receivable that holds the credit against the invoice's receivable.
+create or replace function "better_supabase"."accounting_invoice_credit_application_lines"(source_id text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'organizationId', inv."tenant_id",
+    'entryDate', (y."effective_at" at time zone 'UTC')::date,
+    'currency', inv."currency",
+    'reference', inv."identifier",
+    'memo', 'Credit applied to ' || coalesce(inv."identifier", inv."title"), 'memoKey', 'accounting.invoice_credit_application', 'memoParams', jsonb_build_object('invoice', coalesce(inv."identifier", inv."title")),
+    'lines', jsonb_build_array(
+      jsonb_build_object('role', 'receivable', 'debit', p.amount::text, 'partyId', y."metadata" ->> 'partyId'),
+      jsonb_build_object('role', 'receivable', 'credit', p.amount::text, 'partyId', y."metadata" ->> 'partyId'))
+  )
+  from "better_supabase"."ledger_transactions" y
+  join "better_supabase"."invoices" inv on inv."id"::text = y."metadata" ->> 'invoiceId'
+  cross join lateral (
+    select sum(e."amount") as amount from "better_supabase"."ledger_entries" e
+    join "better_supabase"."ledger_accounts" a on a."id" = e."account_id"
+    where e."transaction_id" = y."id" and a."code" = 'invoices:credit:' || (y."metadata" ->> 'partyId') || ':' || inv."currency"
+  ) p
+  where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."ledger_transactions")."id") and y."reference_type" = 'invoices'
+    and y."metadata" ->> 'method' = 'credit' and y."metadata" ? 'partyId' and y."reverses" is null and p.amount > 0
+$$;
+revoke execute on function "better_supabase"."accounting_invoice_credit_application_lines"(text) from public, anon, authenticated;
+
+-- The entry of a reversed invoice payment for accounting: the entry of the
+-- payment it reverses with debit and credit swapped, linked to it.
+create or replace function "better_supabase"."accounting_invoice_payment_reversal_lines"(source_id text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (o.doc - 'lines') || jsonb_build_object(
+    'entryDate', (y."effective_at" at time zone 'UTC')::date,
+    'memo', 'Reversal of payment of ' || coalesce(inv."identifier", inv."title"), 'memoKey', 'accounting.invoice_payment_reversal', 'memoParams', jsonb_build_object('invoice', coalesce(inv."identifier", inv."title")),
+    'reverses', jsonb_build_object('sourceType', s.source_type, 'sourceId', y."reverses"::text),
+    'lines', (select jsonb_agg((l.value - 'debit' - 'credit') || jsonb_strip_nulls(jsonb_build_object('debit', l.value -> 'credit', 'credit', l.value -> 'debit'))
+      order by l.ordinality) from jsonb_array_elements(o.doc -> 'lines') with ordinality l))
+  from "better_supabase"."ledger_transactions" y
+  join "better_supabase"."invoices" inv on inv."id" = (y."metadata" ->> 'invoiceId')::uuid
+  cross join lateral (select case when y."metadata" ->> 'method' = 'credit' then 'invoice_credit_application' else 'invoice_payment' end as source_type) s
+  cross join lateral (select case s.source_type when 'invoice_credit_application' then "better_supabase"."accounting_invoice_credit_application_lines"(y."reverses"::text)
+      else "better_supabase"."accounting_invoice_payment_lines"(y."reverses"::text) end as doc) o
+  where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."ledger_transactions")."id") and y."reference_type" = 'invoices'
+    and y."reverses" is not null and o.doc is not null
+$$;
+revoke execute on function "better_supabase"."accounting_invoice_payment_reversal_lines"(text) from public, anon, authenticated;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -10635,7 +10699,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:d3b101a7dd55f098ddd68400492a22e070777e451a41fd4ef0e1d21c28b4afae
+-- @bsb-hash sha256:9cadb1d94d370ec18e636b4513b9656e6d80bd3f1e2edffe7057b6f7f61b4307
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12400,7 +12464,8 @@ revoke execute on function "app_private"."write_off_invoice"(uuid, text, jsonb) 
 grant execute on function "app_private"."write_off_invoice"(uuid, text, jsonb) to authenticated, service_role;
 
 -- Reverses a recorded payment. The reason and actor go to the state machine's
--- history.
+-- history. Accounting books the reversal as an invoice_payment_reversal keyed
+-- by the reversal, which reverses the payment's entry.
 
 create or replace function "app_private"."reverse_invoice_payment"(payment uuid, reason text default null, actor jsonb default null)
 returns jsonb
@@ -12937,7 +13002,8 @@ grant execute on function "app_private"."record_party_payment"(uuid, text, bigin
 
 -- Pays part or all of an open invoice from its party's credit in the
 -- invoice's currency, as a ledger transaction from the receivable to the
--- credit account. It shows among the invoice's payments with method credit.
+-- credit account. It shows among the invoice's payments with method credit,
+-- and accounting books it as an invoice_credit_application.
 create or replace function "app_private"."apply_party_credit"(party_id text, invoice uuid, amount bigint, actor jsonb default null)
 returns jsonb
 language plpgsql
@@ -12996,6 +13062,7 @@ begin
       jsonb_build_object('account', v_account, 'amount', apply_party_credit.amount)),
     'invoices', v_row."id"::text, null, null, now(),
     jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', apply_party_credit.party_id));
+  
   update "app_private"."invoices" x set
     "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
     "updated_at" = now()
@@ -15451,7 +15518,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:3adbe18c30f88ffa68f9f5108fa789782fc6b42b1e7a437863a6cb6866db05b3
+-- @bsb-hash sha256:42b72a745188f81c77838c38375d4939e315706f2c4d3a25c639e61ac7f50eda
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17211,7 +17278,8 @@ revoke execute on function "better_supabase"."write_off_invoice"(uuid, text, jso
 grant execute on function "better_supabase"."write_off_invoice"(uuid, text, jsonb) to authenticated, service_role;
 
 -- Reverses a recorded payment. The reason and actor go to the state machine's
--- history.
+-- history. Accounting books the reversal as an invoice_payment_reversal keyed
+-- by the reversal, which reverses the payment's entry.
 
 create or replace function "better_supabase"."reverse_invoice_payment"(payment uuid, reason text default null, actor jsonb default null)
 returns jsonb
@@ -17748,7 +17816,8 @@ grant execute on function "better_supabase"."record_party_payment"(uuid, text, b
 
 -- Pays part or all of an open invoice from its party's credit in the
 -- invoice's currency, as a ledger transaction from the receivable to the
--- credit account. It shows among the invoice's payments with method credit.
+-- credit account. It shows among the invoice's payments with method credit,
+-- and accounting books it as an invoice_credit_application.
 create or replace function "better_supabase"."apply_party_credit"(party_id text, invoice uuid, amount bigint, actor jsonb default null)
 returns jsonb
 language plpgsql
@@ -17807,6 +17876,7 @@ begin
       jsonb_build_object('account', v_account, 'amount', apply_party_credit.amount)),
     'invoices', v_row."id"::text, null, null, now(),
     jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', apply_party_credit.party_id));
+  
   update "better_supabase"."invoices" x set
     "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
     "updated_at" = now()
@@ -20839,7 +20909,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:71f4b7542fa1ce82f23a8c5a8c746ed257b54fe62236f6f7a123bb8ca7bce2fb
+-- @bsb-hash sha256:eae00dfba4f7a7de4a6b50e023ce0d26e3192123f90023b3464bf61e585c8baa
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22566,7 +22636,8 @@ revoke execute on function "better_supabase"."write_off_invoice"(uuid, text, jso
 grant execute on function "better_supabase"."write_off_invoice"(uuid, text, jsonb) to authenticated, service_role;
 
 -- Reverses a recorded payment. The reason and actor go to the state machine's
--- history.
+-- history. Accounting books the reversal as an invoice_payment_reversal keyed
+-- by the reversal, which reverses the payment's entry.
 
 create or replace function "better_supabase"."reverse_invoice_payment"(payment uuid, reason text default null, actor jsonb default null)
 returns jsonb
@@ -23103,7 +23174,8 @@ grant execute on function "better_supabase"."record_party_payment"(uuid, text, b
 
 -- Pays part or all of an open invoice from its party's credit in the
 -- invoice's currency, as a ledger transaction from the receivable to the
--- credit account. It shows among the invoice's payments with method credit.
+-- credit account. It shows among the invoice's payments with method credit,
+-- and accounting books it as an invoice_credit_application.
 create or replace function "better_supabase"."apply_party_credit"(party_id text, invoice uuid, amount bigint, actor jsonb default null)
 returns jsonb
 language plpgsql
@@ -23162,6 +23234,7 @@ begin
       jsonb_build_object('account', v_account, 'amount', apply_party_credit.amount)),
     'invoices', v_row."id"::text, null, null, now(),
     jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', apply_party_credit.party_id));
+  
   update "better_supabase"."invoices" x set
     "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
     "updated_at" = now()
@@ -25614,7 +25687,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:7fb93cf5aebbded36f43651cb6819f00be4bd987785cd34f1cc3e4633e09b4da
+-- @bsb-hash sha256:39b429ec07550260b7c7c2761ad005c90924d644693deea4561cb6ce2295f8b5
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -27374,7 +27447,8 @@ revoke execute on function "better_supabase"."write_off_invoice"(uuid, text, jso
 grant execute on function "better_supabase"."write_off_invoice"(uuid, text, jsonb) to authenticated, service_role;
 
 -- Reverses a recorded payment. The reason and actor go to the state machine's
--- history.
+-- history. Accounting books the reversal as an invoice_payment_reversal keyed
+-- by the reversal, which reverses the payment's entry.
 
 create or replace function "better_supabase"."reverse_invoice_payment"(payment uuid, reason text default null, actor jsonb default null)
 returns jsonb
@@ -27911,7 +27985,8 @@ grant execute on function "better_supabase"."record_party_payment"(uuid, text, b
 
 -- Pays part or all of an open invoice from its party's credit in the
 -- invoice's currency, as a ledger transaction from the receivable to the
--- credit account. It shows among the invoice's payments with method credit.
+-- credit account. It shows among the invoice's payments with method credit,
+-- and accounting books it as an invoice_credit_application.
 create or replace function "better_supabase"."apply_party_credit"(party_id text, invoice uuid, amount bigint, actor jsonb default null)
 returns jsonb
 language plpgsql
@@ -27970,6 +28045,7 @@ begin
       jsonb_build_object('account', v_account, 'amount', apply_party_credit.amount)),
     'invoices', v_row."id"::text, null, null, now(),
     jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', apply_party_credit.party_id));
+  
   update "better_supabase"."invoices" x set
     "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."org_id" = x."org_id" and a."code" = 'invoice:' || x."id"::text)), 0),
     "updated_at" = now()

@@ -363,7 +363,7 @@ function view(db: DbLike, convert: Convert): object {
     return wrapped;
   };
 
-  const result: Record<string, unknown> = {
+  const result: Record<PropertyKey, unknown> = {
     $db: db,
     $from: convert,
     $table: (name: string): object => repository(db.$table(name), name),
@@ -378,18 +378,62 @@ function view(db: DbLike, convert: Convert): object {
     result[key] = call(db, db[key], `db.${key}`);
   }
 
-  for (const key in db) {
-    if (key.startsWith("$")) {
-      continue;
+  const tables = tableKeysOf(db);
+
+  const isTable = (prop: PropertyKey): prop is string =>
+    typeof prop === "string" &&
+    !Object.hasOwn(result, prop) &&
+    tables().has(prop);
+
+  // A proxy instead of one getter per table, so a view costs the same for a
+  // schema of 5 tables or 300; the table keys are read on first use.
+  return new Proxy(result, {
+    get(target, prop) {
+      return isTable(prop) ? repository(db.$table(prop), prop) : target[prop];
+    },
+    has(target, prop) {
+      return Reflect.has(target, prop) || isTable(prop);
+    },
+    ownKeys(target) {
+      return [...Reflect.ownKeys(target), ...tables()];
+    },
+    getOwnPropertyDescriptor(target, prop) {
+      if (!isTable(prop)) {
+        return Reflect.getOwnPropertyDescriptor(target, prop);
+      }
+
+      return {
+        configurable: true,
+        enumerable: true,
+        get: () => repository(db.$table(prop), prop),
+      };
+    },
+  });
+}
+
+const tableKeys = new WeakMap<object, ReadonlySet<string>>();
+
+/** The table keys of `db`, read once per db and shared by its views. */
+function tableKeysOf(db: DbLike): () => ReadonlySet<string> {
+  return () => {
+    const cached = tableKeys.get(db);
+
+    if (cached) {
+      return cached;
     }
 
-    Object.defineProperty(result, key, {
-      enumerable: true,
-      get: () => repository(db.$table(key), key),
-    });
-  }
+    const keys = new Set<string>();
 
-  return result;
+    for (const key in db) {
+      if (!key.startsWith("$")) {
+        keys.add(key);
+      }
+    }
+
+    tableKeys.set(db, keys);
+
+    return keys;
+  };
 }
 
 /**

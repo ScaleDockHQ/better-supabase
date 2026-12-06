@@ -73,7 +73,7 @@ import { serverSessions } from "./sessions.ts";
 import { supportOff } from "./support-off.ts";
 import { supportStorage } from "./support-storage.ts";
 import { serverTransaction } from "./transaction.ts";
-import { warmUp } from "./warm.ts";
+import { warmAuthorization, warmUp } from "./warm.ts";
 
 provideConnectionRuntime();
 
@@ -748,6 +748,9 @@ export function createServer<
     Map<string, Promise<ServerContext<M, F, E, C, P, B>>>
   >();
 
+  // The authorizer and the hooks warm once per process, however often warm() runs.
+  let authorizationWarm: Promise<void> | undefined;
+
   const authorizer = bindAuthorizer(
     options.authorizer,
     options.versions ? { versions: options.versions } : {},
@@ -802,6 +805,14 @@ export function createServer<
     warm: (warmOptions) =>
       warmUp(
         {
+          authorization: () => {
+            authorizationWarm ??= warmAuthorization([
+              options.authorizer,
+              options.authorization,
+            ]);
+
+            return authorizationWarm;
+          },
           url: () => env().url,
           readUrl,
           publishableKey: () => env().publishableKey,

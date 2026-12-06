@@ -548,6 +548,9 @@ const authorization = v.strictObject({
       v.string(),
       v.strictObject({
         keyArgument: v.pipe(v.number(), v.integer(), v.minValue(0)),
+        tenantArgument: v.optional(
+          v.pipe(v.number(), v.integer(), v.minValue(0)),
+        ),
       }),
     ),
   ),

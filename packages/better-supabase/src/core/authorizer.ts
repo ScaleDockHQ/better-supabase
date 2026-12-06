@@ -163,6 +163,12 @@ export interface Authorizer<
     requests: readonly AuthorizationRequest<Ref>[],
     runtime?: AuthorizerRuntime<V>,
   ): Promise<readonly AuthorizationOutcome[]>;
+  /**
+   * Builds what the first decision would otherwise build, for `warm(bsb)`.
+   * Resolves `{ ok, ms }` and should not reject; better-supabase calls it once
+   * per process and reports a failure without throwing.
+   */
+  warm?(): Promise<{ readonly ok: boolean; readonly ms: number }>;
 }
 
 /**

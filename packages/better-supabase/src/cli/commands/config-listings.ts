@@ -17,6 +17,7 @@ import {
   checkShareable,
   qualifiedName,
   shareScope,
+  shareTenantColumn,
 } from "../doctor/function-shares.ts";
 import { toCatalog } from "../introspect/catalog.ts";
 import { schemaTagComments } from "../schema-tags.ts";
@@ -100,6 +101,7 @@ export async function shareableReport(
     catalog.functions,
     catalog.tables,
     snapshot.extras.functionSources,
+    shareTenantColumn(config),
   );
 
   const checks = await Promise.all(

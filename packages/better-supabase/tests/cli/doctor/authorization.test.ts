@@ -1811,6 +1811,187 @@ describe("BS430", () => {
     expect(computed?.message).toContain("isn't a string literal");
   });
 
+  it("checks the tenant argument of a permission filter that takes one", async () => {
+    const { table } = withFunction({ source: "" });
+
+    const provider = {
+      permissionFilters: {
+        "app_auth.tenant_has": { keyArgument: 0, tenantArgument: 1 },
+      },
+    };
+
+    const tenantArg = {
+      name: "p_organization_id",
+      udt: "uuid",
+      isArray: false,
+      hasDefault: false,
+    };
+
+    const withTenant = (argument: string, args = [tenantArg]) =>
+      run(
+        {
+          source: `${reads(table)} where app_auth.tenant_has('customer.read', ${argument})`,
+          args,
+        },
+        undefined,
+        { provider },
+      );
+
+    expect(await withTenant("p_organization_id")).toEqual([]);
+    expect(await withTenant("$1")).toEqual([]);
+    expect(await withTenant("customer_payload.p_organization_id")).toEqual([]);
+    expect(await withTenant("p_organization_id::uuid")).toEqual([]);
+
+    const other = { ...tenantArg, name: "p_other" };
+    const [another] = await withTenant("p_other", [tenantArg, other]);
+
+    expect(another?.message).toContain(
+      "it calls app_auth.tenant_has with a tenant (argument 2) that isn't this function's tenant: it is the parameter p_other, and the tenant parameter of customer_payload is p_organization_id",
+    );
+
+    const [literal] = await withTenant(
+      "'00000000-0000-0000-0000-000000000000'",
+    );
+
+    expect(literal?.message).toContain("(argument 2)");
+    expect(literal?.message).toContain("it is a literal");
+
+    const [column] = await withTenant("c.organization_id");
+
+    expect(column?.message).toContain("it is the column c.organization_id");
+
+    const [subquery] = await withTenant(
+      "(select organization_id from public.orgs limit 1)",
+    );
+
+    expect(subquery?.message).toContain("it is a subquery");
+
+    const [bare] = await withTenant("organization_id", [
+      { ...tenantArg, name: "organization_id" },
+    ]);
+
+    expect(bare?.message).toContain(
+      "organization_id could also name a column, which wins over a parameter in SQL. Write customer_payload.organization_id or $1",
+    );
+
+    const [none] = await withTenant("$1", [other]);
+
+    expect(none?.message).toContain(
+      "customer_payload has no tenant parameter (p_organization_id, _organization_id, organization_id)",
+    );
+  });
+
+  it("checks a tenant a nested function forwards to a permission filter", async () => {
+    const { table } = withFunction({ source: "" });
+
+    const tenantArg = {
+      name: "p_organization_id",
+      udt: "uuid",
+      isArray: false,
+      hasDefault: false,
+    };
+
+    const inner = {
+      name: "customer_ids",
+      args: [tenantArg],
+      source: `select c.id from ${schemaOf(table)}.${table} c where app_auth.tenant_has('customer.read', $1)`,
+    };
+
+    const options = (source: string) =>
+      [
+        { source, args: [tenantArg] },
+        undefined,
+        {
+          helpers: [inner],
+          provider: {
+            permissionFilters: {
+              "app_auth.tenant_has": { keyArgument: 0, tenantArgument: 1 },
+            },
+            sharedFunctions: {
+              customer_ids: { tables: [table], permissions: ["customer.read"] },
+            },
+          },
+        },
+      ] as const;
+
+    const passes = await run(
+      ...options(
+        `${reads(table)} where c.id in (select public.customer_ids(p_organization_id))`,
+      ),
+    );
+
+    expect(passes).toEqual([]);
+
+    const fails = await run(
+      ...options(
+        `${reads(table)} where c.id in (select public.customer_ids(c.organization_id))`,
+      ),
+    );
+
+    expect(
+      fails.find((found) =>
+        found.message.includes("declares public.customer_payload"),
+      )?.message,
+    ).toContain(
+      "it calls public.customer_ids with a tenant (argument 1) that isn't this function's tenant: it is the column c.organization_id",
+    );
+  });
+
+  it("accepts an array of literal keys at a permission filter's key argument", async () => {
+    const { table } = withFunction({ source: "" });
+
+    const provider = {
+      permissionFilters: {
+        "app_auth.permission_keys_active": { keyArgument: 0 },
+      },
+    };
+
+    const withKeys = (keys: string, permissions = ["customer.read"]) =>
+      run(
+        {
+          source: `${reads(table)} where 'customer.read' = any(app_auth.permission_keys_active(${keys}))`,
+        },
+        undefined,
+        { provider, permissions },
+      );
+
+    expect(await withKeys("array['customer.read']")).toEqual([]);
+    expect(await withKeys("array['customer.read']::text[]")).toEqual([]);
+    expect(await withKeys("'{customer.read}'::text[]")).toEqual([]);
+    expect(
+      await withKeys(`'{customer.read,"customer.export"}'::text[]`, [
+        "customer.read",
+        "customer.export",
+      ]),
+    ).toEqual([]);
+
+    const [unlisted] = await withKeys(
+      "array['customer.read', 'customer.export']",
+    );
+
+    expect(unlisted?.message).toContain(
+      "it filters by the permission customer.export, which its permissions don't list",
+    );
+
+    const [unlistedText] = await withKeys(
+      "'{customer.read,customer.export}'::text[]",
+    );
+
+    expect(unlistedText?.message).toContain(
+      "it filters by the permission customer.export",
+    );
+
+    const [computed] = await withKeys("array['customer.read', c.kind]");
+
+    expect(computed?.message).toContain(
+      "with a permission key (argument 1) that isn't a string literal or an array of string literals",
+    );
+
+    const [nulls] = await withKeys("'{customer.read,NULL}'::text[]");
+
+    expect(nulls?.message).toContain("isn't a string literal");
+  });
+
   it("refuses a call into a schema doctor didn't read", async () => {
     const { table } = withFunction({ source: "" });
 

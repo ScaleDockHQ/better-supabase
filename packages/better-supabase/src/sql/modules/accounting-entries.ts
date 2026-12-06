@@ -472,20 +472,7 @@ begin
   v_reversal := ${fn("accounting_post")}(v_reversal.${e("id")});
   update ${entries} y set ${e("status")} = 'reversed', ${e("updatedAt")} = now() where y.${e("id")} = v_row.${e("id")}
   returning * into v_row;
-  ${ctx.record({
-    type: "accounting_entry.reversed",
-    payload: `jsonb_build_object('organizationId', v_row.${e("tenant")}, 'id', v_row.${e("id")}, 'journalId', v_row.${e("journal")}, 'number', v_row.${e("number")}, 'sourceType', v_row.${e("sourceType")}, 'sourceId', v_row.${e("sourceId")}, 'reversalId', v_reversal.${e("id")})`,
-    subject: `'accounting-entries/' || v_row.${e("id")}::text`,
-    tenant: `v_row.${e("tenant")}`,
-    audit: {
-      category: "data",
-      targetType: "accounting_entry",
-      recordId: `v_row.${e("id")}::text`,
-      targetLabel: `v_row.${e("number")}`,
-      summary: `'reversed entry ' || v_row.${e("number")} || ' with ' || v_reversal.${e("number")}`,
-      summaryParams: `jsonb_build_object('number', v_row.${e("number")}, 'reversalNumber', v_reversal.${e("number")})`,
-    },
-  })}
+  ${entryReversedRecord(ctx, "v_row", "v_reversal")}
   ${ctx.hook("after_accounting_entry_reverse", [["uuid", `v_row.${e("id")}`]])}
   return v_reversal;
 end;
@@ -599,4 +586,31 @@ end;
 $$;
 ${userGrant(`${fn("page_accounting_entries")}(${idType}, jsonb)`)}
 `;
+}
+
+/**
+ * Records `accounting_entry.reversed` for the entry in `original`, reversed by
+ * the entry in `reversal` (both row variables of the entries table).
+ */
+export function entryReversedRecord(
+  ctx: BlockSqlContext,
+  original: string,
+  reversal: string,
+): string {
+  const e = (column: string): string => ctx.col("entries", column);
+
+  return ctx.record({
+    type: "accounting_entry.reversed",
+    payload: `jsonb_build_object('organizationId', ${original}.${e("tenant")}, 'id', ${original}.${e("id")}, 'journalId', ${original}.${e("journal")}, 'number', ${original}.${e("number")}, 'sourceType', ${original}.${e("sourceType")}, 'sourceId', ${original}.${e("sourceId")}, 'reversalId', ${reversal}.${e("id")})`,
+    subject: `'accounting-entries/' || ${original}.${e("id")}::text`,
+    tenant: `${original}.${e("tenant")}`,
+    audit: {
+      category: "data",
+      targetType: "accounting_entry",
+      recordId: `${original}.${e("id")}::text`,
+      targetLabel: `${original}.${e("number")}`,
+      summary: `'reversed entry ' || ${original}.${e("number")} || ' with ' || ${reversal}.${e("number")}`,
+      summaryParams: `jsonb_build_object('number', ${original}.${e("number")}, 'reversalNumber', ${reversal}.${e("number")})`,
+    },
+  });
 }

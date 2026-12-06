@@ -4,7 +4,7 @@ import type { WarmDeps } from "../../src/server/warm.ts";
 
 import { createSupabase } from "../../src/core/define.ts";
 import { createServer } from "../../src/server/server.ts";
-import { warmUp } from "../../src/server/warm.ts";
+import { warmAuthorization, warmUp } from "../../src/server/warm.ts";
 import { createTestSigner } from "../../src/testing/jwt.ts";
 import { schema } from "../fixtures/generated-camel.ts";
 
@@ -154,5 +154,81 @@ describe("server.warm", () => {
     const report = await server.warm();
 
     expect(report.steps.map((step) => step.name)).toEqual(["postgrest"]);
+  });
+
+  it("warms the authorizer and the hooks in parallel and skips targets without warm", async () => {
+    const authorizer = vi.fn(async () => ({ ok: true, ms: 1 }));
+    const hooks = vi.fn(async () => ({ ok: true, ms: 2 }));
+
+    const report = await warmUp(
+      deps({
+        authorization: () =>
+          warmAuthorization([{ warm: authorizer }, { warm: hooks }, {}]),
+      }),
+    );
+
+    expect(report.steps.map((step) => [step.name, step.ok])).toEqual([
+      ["postgrest", true],
+      ["authorization", true],
+    ]);
+    expect(authorizer).toHaveBeenCalledOnce();
+    expect(hooks).toHaveBeenCalledOnce();
+    expect(warmAuthorization([{}, undefined])).toBeUndefined();
+  });
+
+  it("reports a failed authorization step when warm rejects or is not ok", async () => {
+    const rejects = await warmUp(
+      deps({
+        authorization: () =>
+          warmAuthorization([
+            {
+              warm: async () => {
+                throw new Error("no policy");
+              },
+            },
+          ]),
+      }),
+    );
+
+    const notOk = await warmUp(
+      deps({
+        authorization: () =>
+          warmAuthorization([{ warm: async () => ({ ok: false, ms: 1 }) }]),
+      }),
+    );
+
+    expect(rejects.steps.at(-1)).toMatchObject({
+      name: "authorization",
+      ok: false,
+      error: "no policy",
+    });
+    expect(notOk.steps.at(-1)).toMatchObject({
+      name: "authorization",
+      ok: false,
+    });
+  });
+
+  it("warms the server's authorizer once per process", async () => {
+    const warm = vi.fn(async () => ({ ok: true, ms: 1 }));
+
+    const server = createServer(createSupabase(schema), {
+      env: { url: PROJECT_URL, publishableKey: "sb_publishable_test" },
+      fetch: async () => new Response("{}"),
+      auth: { jwks: signer.jwks },
+      authorizer: {
+        apiVersion: 1,
+        name: "test",
+        key: (ref: string) => ref,
+        evaluate: () => ({ outcome: "granted" as const }),
+        warm,
+      },
+    });
+
+    const first = await server.warm();
+
+    await server.warm();
+
+    expect(first.steps.map((step) => step.name)).toContain("authorization");
+    expect(warm).toHaveBeenCalledOnce();
   });
 });
