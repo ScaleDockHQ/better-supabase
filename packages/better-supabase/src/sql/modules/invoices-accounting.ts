@@ -2,7 +2,7 @@ import type { AccountingSource } from "../accounting-sources-sql.ts";
 import type { BlockSqlContext } from "../context.ts";
 
 import { countedLine, lineAmount, lineColumn } from "../line-items-sql.ts";
-import { partyPaymentSource } from "./invoices-collections.ts";
+import { hasPartyCredit, partyPaymentSource } from "./invoices-collections.ts";
 import { invoiceParty } from "./invoices-functions.ts";
 import { invoiceCashCode } from "./invoices-ledger.ts";
 import { discountSources } from "./invoices-open-items.ts";
@@ -214,5 +214,52 @@ export function invoiceAccountingSources(
   where inv.${i("id")} = better_supabase.try_column_type(source_id, (null::${invoices}).${i("id")}) and b.balance > 0 and not (${direction("inv")})`,
     },
     ...partyPaymentSource(ctx),
+    paymentReversalSource(ctx),
   ];
+}
+
+/**
+ * The accounting source of a reversed invoice payment, keyed by the reversal's
+ * ledger transaction: the entry of the payment it reverses (an
+ * `invoice_payment`, or an `invoice_credit_application` for credit) with debit
+ * and credit swapped, dated on the reversal and linked to that entry through
+ * `reverses`. It comes last, because its body calls the other lines functions.
+ */
+function paymentReversalSource(ctx: BlockSqlContext): AccountingSource {
+  const invoices = ctx.table("invoices");
+  const i = (column: string): string => ctx.col("invoices", column);
+  const ledger = ctx.of("ledger");
+  const transactions = ledger.table("transactions");
+  const tx = (column: string): string => ledger.col("transactions", column);
+  const credit = hasPartyCredit(ctx);
+  const label = `coalesce(inv.${i("identifier")}, inv.${i("title")})`;
+
+  const original = credit
+    ? `case when y.${tx("metadata")} ->> 'method' = 'credit' then 'invoice_credit_application' else 'invoice_payment' end`
+    : "'invoice_payment'";
+
+  const doc = credit
+    ? `case s.source_type when 'invoice_credit_application' then ${ctx.fn("accounting_invoice_credit_application_lines")}(y.${tx("reverses")}::text)
+      else ${ctx.fn("accounting_invoice_payment_lines")}(y.${tx("reverses")}::text) end`
+    : `${ctx.fn("accounting_invoice_payment_lines")}(y.${tx("reverses")}::text)`;
+
+  return {
+    source: "invoice_payment_reversal",
+    journal: "bank",
+    fn: "accounting_invoice_payment_reversal_lines",
+    comment:
+      "The entry of a reversed invoice payment for accounting: the entry of the\npayment it reverses with debit and credit swapped, linked to it.",
+    body: `  select (o.doc - 'lines') || jsonb_build_object(
+    'entryDate', (y.${tx("effectiveAt")} at time zone 'UTC')::date,
+    'memo', 'Reversal of payment of ' || ${label}, 'memoKey', 'accounting.invoice_payment_reversal', 'memoParams', jsonb_build_object('invoice', ${label}),
+    'reverses', jsonb_build_object('sourceType', s.source_type, 'sourceId', y.${tx("reverses")}::text),
+    'lines', (select jsonb_agg((l.value - 'debit' - 'credit') || jsonb_strip_nulls(jsonb_build_object('debit', l.value -> 'credit', 'credit', l.value -> 'debit'))
+      order by l.ordinality) from jsonb_array_elements(o.doc -> 'lines') with ordinality l))
+  from ${transactions} y
+  join ${invoices} inv on inv.${i("id")}::text = y.${tx("metadata")} ->> 'invoiceId'
+  cross join lateral (select ${original} as source_type) s
+  cross join lateral (select ${doc} as doc) o
+  where y.${tx("id")} = better_supabase.try_column_type(source_id, (null::${transactions}).${tx("id")}) and y.${tx("referenceType")} = 'invoices'
+    and y.${tx("reverses")} is not null and o.doc is not null`,
+  };
 }

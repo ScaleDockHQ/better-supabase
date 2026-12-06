@@ -3,7 +3,7 @@ import type { BlockSqlContext } from "../context.ts";
 import { sqlString } from "../../core/template.ts";
 import { uniqueContributions } from "../contributions.ts";
 import { fail, userGrant } from "../shared.ts";
-import { entryJson } from "./accounting-entries.ts";
+import { entryJson, entryReversedRecord } from "./accounting-entries.ts";
 import { accountingSql, entryMemoKey } from "./accounting-shared.ts";
 
 /**
@@ -90,7 +90,10 @@ ${sources.map((source) => `    when ${sqlString(source.source)} then ${sqlString
 -- journal type and posts it (autoPost) when its date falls in an open period
 -- after the lock date. A document books once until its entry is reversed, so
 -- calling it again returns the same entry. Returns null when the organization
--- hasn't set up accounting or the document has nothing to book.
+-- hasn't set up accounting or the document has nothing to book. A document
+-- whose reverses names another source's entry (sourceType, sourceId) books as
+-- that entry's reversal: it posts at once, links reverses and marks the entry
+-- reversed; with no such entry it books nothing, and a draft is deleted.
 create or replace function ${fn("accounting_post_source")}(source_type text, source_id text)
 returns uuid
 language plpgsql
@@ -106,6 +109,7 @@ declare
   v_journal ${journals}%rowtype;
   v_period ${periods}%rowtype;
   v_row ${entries}%rowtype;
+  v_original ${entries}%rowtype;
   v_date date;
   v_line record;
   v_amount bigint;
@@ -146,6 +150,19 @@ begin
     and y.${e("sourceId")} = accounting_post_source.source_id and y.${e("status")} <> 'reversed';
   if found then
     return v_row.${e("id")};
+  end if;
+  if jsonb_typeof(v_doc -> 'reverses') = 'object' then
+    select * into v_original from ${entries} y
+    where y.${e("tenant")} = v_tenant and y.${e("sourceType")} = v_doc -> 'reverses' ->> 'sourceType'
+      and y.${e("sourceId")} = v_doc -> 'reverses' ->> 'sourceId' and y.${e("status")} <> 'reversed'
+    for update;
+    if not found then
+      return null;
+    end if;
+    if v_original.${e("status")} = 'draft' then
+      delete from ${entries} y where y.${e("id")} = v_original.${e("id")};
+      return null;
+    end if;
   end if;
   v_date := coalesce((v_doc ->> 'entryDate')::date, current_date);
   v_kind := coalesce(v_doc ->> 'journal', v_kind);
@@ -225,9 +242,9 @@ begin
     end if;
     v_functionals[v_largest] := v_functionals[v_largest] - v_diff;
   end if;
-  insert into ${entries} (${e("tenant")}, ${e("journal")}, ${e("entryDate")}, ${e("reference")}, ${e("sourceType")}, ${e("sourceId")}, ${e("memo")}${memoKey.columns}, ${e("createdBy")}, ${e("period")})
+  insert into ${entries} (${e("tenant")}, ${e("journal")}, ${e("entryDate")}, ${e("reference")}, ${e("sourceType")}, ${e("sourceId")}, ${e("reverses")}, ${e("memo")}${memoKey.columns}, ${e("createdBy")}, ${e("period")})
   values (v_tenant, v_journal.${j("id")}, v_date, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
-    accounting_post_source.source_type, accounting_post_source.source_id, left(nullif(trim(v_doc ->> 'memo'), ''), 2000)${memoKey.values}, auth.uid(),
+    accounting_post_source.source_type, accounting_post_source.source_id, v_original.${e("id")}, left(nullif(trim(v_doc ->> 'memo'), ''), 2000)${memoKey.values}, auth.uid(),
     (select y.${p("id")} from ${periods} y where y.${p("tenant")} = v_tenant and v_date >= y.${p("startsOn")} and v_date <= y.${p("endsOn")}))
   returning * into v_row;
   insert into ${lines} (${l("tenant")}, ${l("entry")}, ${l("position")}, ${l("account")}, ${l("debit")}, ${l("credit")}, ${l("currency")},
@@ -236,6 +253,15 @@ begin
     case when u.rate is null then u.functional else u.amount end, u.rate, u.tax, u.party, u.dimensions, u.description
   from unnest(v_accounts, v_functionals, v_amounts, v_currencies, v_rates, v_taxes, v_parties, v_dimensions, v_descriptions)
     with ordinality u(account, functional, amount, currency, rate, tax, party, dimensions, description, n);
+  if v_original.${e("id")} is not null then
+    ${ctx.hook("before_accounting_entry_reverse", [["uuid", `v_original.${e("id")}`]])}
+    v_row := ${fn("accounting_post")}(v_row.${e("id")});
+    update ${entries} y set ${e("status")} = 'reversed', ${e("updatedAt")} = now() where y.${e("id")} = v_original.${e("id")}
+    returning * into v_original;
+    ${entryReversedRecord(ctx, "v_original", "v_row")}
+    ${ctx.hook("after_accounting_entry_reverse", [["uuid", `v_original.${e("id")}`]])}
+    return v_row.${e("id")};
+  end if;
 ${
   autoPost(ctx)
     ? `  select * into v_period from ${periods} y where y.${p("id")} = v_row.${e("period")};

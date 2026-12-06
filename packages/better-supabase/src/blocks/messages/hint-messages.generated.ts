@@ -169,6 +169,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "API_KEY_RATE_LIMITED": "Api key rate limited.",
   "API_KEY_REQUIRED": "Api key required.",
   "API_KEY_REVOKED": "A revoked API key cannot be rotated.",
+  "API_KEY_SCOPE_NOT_HELD": "A key may only carry scopes its creator holds in its tenant.",
   "API_KEY_SIGN_IN": "Sign in to create a personal API key.",
   "API_KEY_TENANT_REQUIRED": "A tenant API key needs a tenant.",
   "APPRAISALS_CYCLE_NOT_FOUND": "No such review cycle.",

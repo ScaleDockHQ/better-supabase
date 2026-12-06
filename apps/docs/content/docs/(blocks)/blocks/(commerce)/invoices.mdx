@@ -138,7 +138,7 @@ Amounts are `Money` values from [commerce](/docs/concepts/commerce): lines, tota
 
 The balance is the total minus credits minus payments. `recordPayment` takes an optional `note` kept with the payment, and each of an invoice's `payments` returns its `note` and `recordedBy`, the user who recorded it. It adds a payment (a negative amount is a refund, which can't exceed what was paid: `INVOICE_REFUND_TOO_LARGE`) and moves the invoice to `partially_paid` or `paid`. A `reference`, such as a bank transaction or a payment provider id, is unique per organization, so a webhook that delivers the same payment twice records it once.
 
-Payments live on the [ledger](/docs/blocks/ledger). Each invoice has a receivable account (code `invoice:<id>`) and each currency a cash account (`invoices:cash:<currency>`); a payment is a transaction of kind `invoice.payment` (or `invoice.refund`) that moves the amount from the receivable to cash, and its `paymentId` is the transaction id. `reversePayment(paymentId, reason?)` reverses a payment recorded by hand, such as a bounced transfer: it posts the opposite transaction (kind `invoice.payment_reversal`, pointing at the payment) and keeps the original, so the invoice is open again. A payment is reversed once (`INVOICE_PAYMENT_REVERSED`). A payment whose method is in `options.providerPaymentMethods` (default `stripe` and `order`) is refunded through its provider instead (`INVOICE_PAYMENT_PROVIDER`). Needs `invoices.manage`. The ledger client's `holderAccounts({ type: "invoices", id })` reads an invoice's receivable account with its entries.
+Payments live on the [ledger](/docs/blocks/ledger). Each invoice has a receivable account (code `invoice:<id>`) and each currency a cash account (`invoices:cash:<currency>`); a payment is a transaction of kind `invoice.payment` (or `invoice.refund`) that moves the amount from the receivable to cash, and its `paymentId` is the transaction id. `reversePayment(paymentId, reason?)` reverses a payment recorded by hand, such as a bounced transfer: it posts the opposite transaction (kind `invoice.payment_reversal`, pointing at the payment) and keeps the original, so the invoice is open again. A payment is reversed once (`INVOICE_PAYMENT_REVERSED`). With accounting installed, the reversal books as an `invoice_payment_reversal` keyed by the reversal's id (the event's `reversalId`), which reverses the payment's entry. A payment whose method is in `options.providerPaymentMethods` (default `stripe` and `order`) is refunded through its provider instead (`INVOICE_PAYMENT_PROVIDER`). Needs `invoices.manage`. The ledger client's `holderAccounts({ type: "invoices", id })` reads an invoice's receivable account with its entries.
 
 `recomputeStatus(invoiceId)` (`recompute_invoice_status` in SQL) derives an issued invoice's status, `paidTotal` and `creditedTotal` from its ledger payments, its imported allocations and its issued credit notes, the way the payment and credit functions do, including `credited` with `options.creditedStatus`. Call it after changing payments or credit notes outside the block's functions, instead of writing the status. The paid total never drops below the stored one, because an import's row settlement writes it without a ledger posting; reverse a payment to lower it. A draft, void or uncollectible invoice keeps its status (an uncollectible one settles with `options.paymentsAfterWriteOff`), but its totals are rewritten all the same. It records `invoice.paid` only when an invoice that was never paid (no `paidAt`) moves to `paid`; a move to `credited`, or from `paid` back to `issued`, records no block event (a state machine over the table still records `status.changed`). Needs `invoices.manage`, or `invoices.purchase` for a purchase invoice, and a session that may write.
 
@@ -468,7 +468,14 @@ balance (`INVOICE_ALLOCATION_TOO_LARGE`); keep the rest as credit instead.
 party's credit in the invoice's currency, and `partyCredits(organizationId,
 partyId)` reads what is left per currency. A credit payment shows in the
 invoice's payments with method `credit`, and reversing it moves the amount
-back to the credit. Both need the payment permission.
+back to the credit. Both need the payment permission. With
+[accounting](/docs/blocks/accounting#postings-from-other-blocks) installed,
+the rest of a party payment books as an `invoice_party_payment` (bank against
+the party's receivable), and applying credit books as an
+`invoice_credit_application` keyed by the credit payment's id: the party's
+receivable that holds the credit against the invoice's receivable, so an
+accounting sync sees which invoice the credit settled. An import books
+neither; `postSource` books an application made before accounting was set up.
 
 ## Dunning
 
@@ -638,7 +645,8 @@ With the [accounting](/docs/blocks/accounting#postings-from-other-blocks)
 block installed, issuing an invoice or credit note books it in the sales
 journal (the receivable against revenue and tax per rate), each payment or
 refund books in the bank journal, and voiding an invoice reverses its entry,
-in the same transaction. Charges and write-offs aren't booked yet.
+in the same transaction. Charges, write-offs, a party payment's rest and
+applied party credit book too, as the accounting page lists.
 
 A purchase bill books in the purchase journal: the supplier's payable against
 expense and deductible tax, with the bill's `dimensions` on the expense lines,
