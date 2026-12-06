@@ -27,6 +27,13 @@ const EXCLUDE_LEAD = new RegExp(
 
 const COLUMN_DEF = new RegExp(String.raw`^(${NAME})\s`, "i");
 
+/** A module's SQL, with its indexes and policies parsed once for every table. */
+interface Parsed {
+  readonly source: string;
+  readonly indexes: ReturnType<typeof indexStatements>;
+  readonly policies: ReturnType<typeof getPolicies>;
+}
+
 const escape = (text: string): string =>
   text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 
@@ -56,12 +63,12 @@ function tableBody(source: string, target: string): string | undefined {
  * policy that filters on the column can use it.
  */
 function hasLeadingIndex(
-  source: string,
+  { source, indexes }: Parsed,
   target: string,
   column: string,
 ): boolean {
   if (
-    indexStatements(source).some(
+    indexes.some(
       (index) => index.table === target && index.columns[0] === column,
     )
   ) {
@@ -104,7 +111,7 @@ function hasLeadingIndex(
 
 /** Whether any policy on `target` reads `column` of the row itself. */
 function policyFilters(
-  source: string,
+  { policies }: Parsed,
   target: string,
   column: string,
 ): boolean {
@@ -112,7 +119,7 @@ function policyFilters(
     String.raw`(?<![\w."$])(?:"${escape(column)}"|${escape(column)})(?![\w"$])`,
   );
 
-  return getPolicies(source).some(
+  return policies.some(
     ({ policy }) =>
       qualified(policy.table) === target &&
       [policy.using, policy.check].some(
@@ -135,6 +142,19 @@ export function applyTenantIndexes(sql: string, ctx: BlockSqlContext): string {
   }
 
   const source = withoutComments(sql);
+
+  const parsed: Parsed = {
+    source,
+    indexes: indexStatements(source),
+    policies: getPolicies(source),
+  };
+
+  const taken = new Set(
+    parsed.indexes.flatMap((index) =>
+      index.name === undefined ? [] : [index.name],
+    ),
+  );
+
   const statements: string[] = [];
 
   for (const [logical, spec] of Object.entries(ctx.names.tables)) {
@@ -157,25 +177,20 @@ export function applyTenantIndexes(sql: string, ctx: BlockSqlContext): string {
 
     if (
       tableBody(source, target) === undefined ||
-      !policyFilters(source, target, column) ||
-      hasLeadingIndex(source, target, column)
+      !policyFilters(parsed, target, column) ||
+      hasLeadingIndex(parsed, target, column)
     ) {
       continue;
     }
 
     const base = ctx.tableName(logical).name;
 
-    const taken = new Set(
-      indexStatements(source).flatMap((index) =>
-        index.name === undefined ? [] : [index.name],
-      ),
-    );
-
     const name = [`${base}_tenant_idx`, `${base}_${column}_idx`]
       .map((candidate) => candidate.slice(0, MAX_IDENTIFIER))
       .find((candidate) => !taken.has(candidate));
 
     if (name !== undefined) {
+      taken.add(name);
       statements.push(
         `create index if not exists ${sqlIdent(name)} on ${table} (${ctx.col(logical, tenant)});`,
       );
