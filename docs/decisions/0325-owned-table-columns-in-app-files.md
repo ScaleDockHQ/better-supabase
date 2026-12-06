@@ -1,8 +1,7 @@
 # 0325: Declare block columns on owned tables in the app's files
 
-## Status
-
-Accepted. Step 2 landed in ADR 0580.
+- Status: accepted; step 2 landed in ADR 0580
+- Date: 2026-11-24
 
 ## Context
 

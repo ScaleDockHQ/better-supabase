@@ -3,11 +3,12 @@
  * events and 1M notification recipients to the Acme organization (`--
  * notifications` skips the audit events). `--tier smoke|m|l|xl` adds tenants,
  * customers, notes and the append-only tables at the volume of that tier, in
- * import mode so row triggers do not run (see docs/agents/example-findings.md,
- * EX-011); `--tenants <n>` sets the organizations of a tier, `--clean` removes
- * the rows of an earlier tier first and `--dry-run` prints the batches. Neither
- * `supabase:reset` nor CI runs it. Run it after `pnpm supabase:start`; it reads
- * the database URL that `pnpm env:local` wrote.
+ * import mode so row triggers do not run (see
+ * docs/agents/archive/example-findings.md, EX-011); `--tenants <n>` sets the
+ * organizations of a tier, `--clean` removes the rows of an earlier tier first
+ * and `--dry-run` prints the batches. Neither `supabase:reset` nor CI runs it.
+ * Run it after `pnpm supabase:start`; it reads the database URL that `pnpm
+ * env:local` wrote.
  */
 import { readFileSync } from "node:fs";
 import { argv } from "node:process";

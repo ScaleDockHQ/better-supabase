@@ -1,8 +1,7 @@
 # 0321: Infer the numbering table and column
 
-## Status
-
-Accepted
+- Status: accepted
+- Date: 2026-11-24
 
 ## Context
 

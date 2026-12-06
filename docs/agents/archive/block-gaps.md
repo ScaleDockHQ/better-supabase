@@ -1,5 +1,9 @@
 # Block gaps from the declarative base layer plan (Part 5)
 
+> Archived on 2026-12-06. This report is finished and no longer updated. Its
+> remaining open items moved to the prioritized list at the top of the roadmap
+> (`apps/docs/content/docs/(reference)/roadmap.mdx`).
+
 Each line item of Part 5, checked against the code on `feat/bsb-declarative-base-layer`.
 "Exists" means a module, client method or option already ships it. "Done" names the
 commit that adds it. "Open" has a reason.

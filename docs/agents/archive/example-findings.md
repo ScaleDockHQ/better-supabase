@@ -1,5 +1,10 @@
 # Example findings
 
+> Archived on 2026-12-06. This report is finished and no longer updated. Its
+> remaining open items moved to the prioritized list at the top of the roadmap
+> (`apps/docs/content/docs/(reference)/roadmap.mdx`). The
+> `pnpm check:example-findings` checker it mentions was never written.
+
 Every bug, improvement and feature found while covering the block catalog in
 `apps/examples/nextjs`, from the plan "Example SaaS coverage". Read this before
 you change the example, and add a line when you find something.
