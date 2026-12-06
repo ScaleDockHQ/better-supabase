@@ -241,7 +241,9 @@ export function registerGoldenChecks(): void {
           .flatMap(([, paths]) => [...paths]),
       ).toEqual([]);
       // The render shares the runner with the other SQL files, so 60s is not enough.
-    }, 120_000);
+      // With coverage on a CI runner it passed 120s once tenant indexes added a
+      // policy parse per tenant module (about 15% more work).
+    }, 180_000);
 
     it("names no tenant_id column once every tenant column is renamed", () => {
       const variant = VARIANTS.find(

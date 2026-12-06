@@ -7395,7 +7395,19 @@
           "options": {
             "type": "object",
             "additionalProperties": false,
-            "properties": {}
+            "properties": {
+              "exclude": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "policies": {
+                "type": "boolean",
+                "default": false
+              }
+            }
           }
         }
       },

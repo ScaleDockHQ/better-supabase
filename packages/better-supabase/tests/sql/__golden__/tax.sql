@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:dc56929d49a7bb30cf8ce0e17f4b6c9d0e6bf2fe4a07647eae1ae551517b8163
+-- @bsb-hash sha256:17d55328d2593746da0b1cc4ccb08332e66c6fe6c7ae2af2abdffb085c41e9ac
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -972,6 +972,11 @@ create policy bsb_tenant_scope_delete on "better_supabase"."eu_sales_list_lines"
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "tax_rates_tenant_idx" on "better_supabase"."tax_rates" ("tenant_id");
+create index "eu_sales_list_lines_tenant_idx" on "better_supabase"."eu_sales_list_lines" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block-data tax
@@ -989,7 +994,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:93a795db1b333a21a0ed6df55758f5a9800e9ff652f13a1dac110fe90d70ed6e
+-- @bsb-hash sha256:c7c801ac311e83512eeaa6bd28686e1b26aa3621db882e8dd2e92aabe04aac86
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2059,6 +2064,11 @@ create policy bsb_tenant_scope_delete on "better_supabase"."eu_sales_list_lines"
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "tax_rates_tenant_idx" on "better_supabase"."tax_rates" ("tenant_id");
+create index "eu_sales_list_lines_tenant_idx" on "better_supabase"."eu_sales_list_lines" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.tax_codes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"tax_code","event_prefix":"tax_code","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.tax_rates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"tax_rate","event_prefix":"tax_rate"}');
@@ -2081,7 +2091,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:4c93af0ff1ed876de1061085cc69e53e0115ab47530a714288078ca27c5eed12
+-- @bsb-hash sha256:7fac48d75a86c57cadb9ca4a34df84c98d97401234a93f9323169416f6ae42af
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3057,6 +3067,11 @@ create policy bsb_tenant_scope_delete on "app_private"."eu_sales_list_lines" as 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "tax_rates_tenant_idx" on "app_private"."tax_rates" ("tenant_id");
+create index "eu_sales_list_lines_tenant_idx" on "app_private"."eu_sales_list_lines" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block-data tax
@@ -3074,7 +3089,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:9f58605bbe000fa547efb2aa004b3ccc934803c389f9eed7813efe207ec0e821
+-- @bsb-hash sha256:ad093a7f43463e2b0ea2faf7cc6b78ba55cf96161203786ceead2f42ee3745cb
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4045,6 +4060,11 @@ create policy bsb_tenant_scope_delete on "better_supabase"."eu_sales_list_lines"
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "tax_rates_tenant_idx" on "better_supabase"."tax_rates" ("tenant_id");
+create index "eu_sales_list_lines_tenant_idx" on "better_supabase"."eu_sales_list_lines" ("tenant_id");
+
 -- blocks.tax.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -4209,7 +4229,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:04c424e8010363e8b86ff94e046d4f4fd6b7c52b563eab7c790dfb4ebfae2098
+-- @bsb-hash sha256:4c3d0538250619138f06075456bbfca4dc78d1d5ddbdda70b18ca7120c0b6cae
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5164,6 +5184,11 @@ create policy bsb_tenant_scope_delete on "better_supabase"."eu_sales_list_lines"
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "tax_rates_tenant_idx" on "better_supabase"."tax_rates" ("tenant_id");
+create index if not exists "eu_sales_list_lines_tenant_idx" on "better_supabase"."eu_sales_list_lines" ("tenant_id");
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block-data tax
@@ -5181,7 +5206,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:1f4885f515df33a31fa27a1189e5efee225e72ce96bd064a3be46e91277bb0fd
+-- @bsb-hash sha256:9c4716498efe349fd8c904b46111d880b464d62dd78fe645c4c02b09ed04da28
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6151,6 +6176,11 @@ create policy bsb_tenant_scope_update on "better_supabase"."eu_sales_list_lines"
 create policy bsb_tenant_scope_delete on "better_supabase"."eu_sales_list_lines" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "tax_rates_tenant_idx" on "better_supabase"."tax_rates" ("org_id");
+create index "eu_sales_list_lines_tenant_idx" on "better_supabase"."eu_sales_list_lines" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_145_tax.sql
 -- better-supabase module: tax

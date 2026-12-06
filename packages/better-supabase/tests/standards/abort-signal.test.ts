@@ -78,14 +78,14 @@ describe("AbortSignal", () => {
     expect(!result.ok && result.error.kind).toBe("aborted");
   });
 
-  it("AbortSignal.timeout() works the same way", async () => {
+  it("AbortSignal.timeout() fails as timeout, not aborted", async () => {
     const { client } = hangingClient();
 
     const result = await betterSupabase
       .connect(client)
       .customers.list({ signal: AbortSignal.timeout(5) });
 
-    expect(!result.ok && result.error.kind).toBe("aborted");
+    expect(!result.ok && result.error.kind).toBe("timeout");
   });
 
   it("an aborted signal on rpc sends no request", async () => {

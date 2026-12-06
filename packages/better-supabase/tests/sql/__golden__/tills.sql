@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_169_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
--- @bsb-hash sha256:22e45d4b79872562a8a43d59243e6457bf7ecce58fd59e2ec15a3ea8e9c4ec79
+-- @bsb-hash sha256:7eb954ce3f6d9ea9c2d57d554ba5e623095c3d6b21cabc03fa1608a47618e480
 -- Till sessions with an opening float, cash in and out, end-of-day counts that book their difference in accounting, and cash deposits that reconcile to bank transactions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1155,6 +1155,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."till_deposits" as re
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "till_movements_tenant_idx" on "better_supabase"."till_movements" ("tenant_id");
+create index "till_counts_tenant_idx" on "better_supabase"."till_counts" ("tenant_id");
+create index "till_deposits_tenant_idx" on "better_supabase"."till_deposits" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_169_tills.sql
 -- better-supabase module: tills
 -- @bsb-block-data tills
@@ -1172,7 +1178,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_169_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
--- @bsb-hash sha256:80733722754c22c3df814c265c680f3e18914b889784e5cf3bbeea83f3252a7b
+-- @bsb-hash sha256:90565ae8da5a11a4242025e5907edb207504b2fa2e35ade628b2b04774d946e4
 -- Till sessions with an opening float, cash in and out, end-of-day counts that book their difference in accounting, and cash deposits that reconcile to bank transactions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2469,6 +2475,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."till_deposits" as re
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "till_movements_tenant_idx" on "better_supabase"."till_movements" ("tenant_id");
+create index "till_counts_tenant_idx" on "better_supabase"."till_counts" ("tenant_id");
+create index "till_deposits_tenant_idx" on "better_supabase"."till_deposits" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.tills deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"till","event_prefix":"till","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.till_sessions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"till_session","event_prefix":"till_session"}');
@@ -2493,7 +2505,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_169_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
--- @bsb-hash sha256:f40966f48ec8584b884edc4fe3666f3b1c7152d02c18e7a784658244279fc464
+-- @bsb-hash sha256:afcb65293ea6b5a0483ba42b51a94bc62ff7a372acc3493ca2f28c3ac0ce3fbb
 -- Till sessions with an opening float, cash in and out, end-of-day counts that book their difference in accounting, and cash deposits that reconcile to bank transactions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3652,6 +3664,12 @@ create policy bsb_tenant_scope_delete on "app_private"."till_deposits" as restri
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "till_movements_tenant_idx" on "app_private"."till_movements" ("tenant_id");
+create index "till_counts_tenant_idx" on "app_private"."till_counts" ("tenant_id");
+create index "till_deposits_tenant_idx" on "app_private"."till_deposits" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_169_tills.sql
 -- better-supabase module: tills
 -- @bsb-block-data tills
@@ -3669,7 +3687,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_169_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
--- @bsb-hash sha256:1efa952c093e6ceb34a8ab5b17ebd0113c38187ea885d55dbd2179962f991c72
+-- @bsb-hash sha256:1ac0412a684d40a07235af6182fc7c9d0bbd2b4da973ebae442408d15bd51534
 -- Till sessions with an opening float, cash in and out, end-of-day counts that book their difference in accounting, and cash deposits that reconcile to bank transactions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4822,6 +4840,12 @@ create policy bsb_tenant_scope_update on "better_supabase"."till_deposits" as re
 create policy bsb_tenant_scope_delete on "better_supabase"."till_deposits" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "till_movements_tenant_idx" on "better_supabase"."till_movements" ("tenant_id");
+create index "till_counts_tenant_idx" on "better_supabase"."till_counts" ("tenant_id");
+create index "till_deposits_tenant_idx" on "better_supabase"."till_deposits" ("tenant_id");
 
 -- blocks.tills.api: entry points for the Data API.
 create schema if not exists "api";
@@ -6111,7 +6135,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_169_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
--- @bsb-hash sha256:be467fd5826ecc99a3084906ead6a68eae12c3d28a39b08d3a190c5fc722ff99
+-- @bsb-hash sha256:9b7832d8a7525607afa31abb7e914e51ef39cfc8980ac2f349892e6526eb7e1c
 -- Till sessions with an opening float, cash in and out, end-of-day counts that book their difference in accounting, and cash deposits that reconcile to bank transactions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7264,6 +7288,12 @@ create policy bsb_tenant_scope_update on "better_supabase"."till_deposits" as re
 create policy bsb_tenant_scope_delete on "better_supabase"."till_deposits" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "till_movements_tenant_idx" on "better_supabase"."till_movements" ("org_id");
+create index "till_counts_tenant_idx" on "better_supabase"."till_counts" ("org_id");
+create index "till_deposits_tenant_idx" on "better_supabase"."till_deposits" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_169_tills.sql
 -- better-supabase module: tills

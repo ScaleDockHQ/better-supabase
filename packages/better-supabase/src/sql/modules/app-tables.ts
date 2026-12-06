@@ -60,6 +60,7 @@ import {
 import { appTableSetSql, settableColumns } from "./app-table-set.ts";
 import { tenantKeysSql, tenantReferencesOf } from "./app-table-tenant-keys.ts";
 import { appViewBehaviour, appViewChecks, appViewSql } from "./app-views.ts";
+import { mfaPolicyTables } from "./mfa.ts";
 import { appTableSearchTriggers } from "./search.ts";
 import { sessionPolicyTables } from "./sessions.ts";
 
@@ -101,6 +102,8 @@ interface AppTable {
   readonly exposed: boolean;
   /** Whether `blocks['sessions'].options.policies` adds `bsb_session_active`. */
   readonly sessionPolicy: boolean;
+  /** Whether `blocks['mfa'].options.policies` adds `bsb_mfa_satisfied`. */
+  readonly mfaPolicy: boolean;
   /** The schema pgvector is installed in. */
   readonly vectorSchema: string;
   /** The columns whose reference checks the tenant too, by column name. */
@@ -859,6 +862,7 @@ function sealTable(table: AppTable): SealTable {
     scope: table.scope,
     own: ownRows(table) ?? table.ctx.scope.check("id", "null"),
     sessionPolicy: table.sessionPolicy,
+    mfaPolicy: table.mfaPolicy,
   };
 }
 
@@ -1010,6 +1014,7 @@ function testSql(table: AppTable): string {
       scopePolicyName(table, command),
     ),
     ...(table.sessionPolicy ? ["bsb_session_active"] : []),
+    ...(table.mfaPolicy ? ["bsb_mfa_satisfied"] : []),
     ...(tenantScoped(table) ? TENANT_SCOPE_NAMES : []),
   ];
 
@@ -1160,6 +1165,10 @@ export function appTablesFiles(
         ? sessionPolicyTables(ctx.of("sessions"), layout)
         : [];
 
+      const mfaTables = ctx.installed("mfa")
+        ? mfaPolicyTables(ctx.of("mfa"), layout)
+        : [];
+
       const scope = scopeColumn(name, ctx);
       const source = layout.ownTables?.[qualifiedName];
 
@@ -1170,6 +1179,7 @@ export function appTablesFiles(
         scope,
         exposed: isExposed(name, layout),
         sessionPolicy: sessionTables.includes(qualifiedName),
+        mfaPolicy: mfaTables.includes(qualifiedName),
         vectorSchema: vectorSchemaOf(layout),
         enrich:
           source === undefined

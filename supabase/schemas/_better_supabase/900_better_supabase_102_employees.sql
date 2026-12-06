@@ -1,6 +1,6 @@
 -- better-supabase module: employees
 -- @bsb-block employees@2 managed
--- @bsb-hash sha256:de173a1fc5afe2e2e325cf2b7c147354128ec5970577cadfe58b2f9a1b1209fc
+-- @bsb-hash sha256:0c2e3d965ca7161c8e9bf473a6d3be364bffe832ffcde8cb95e382d116037515
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1338,6 +1338,11 @@ create policy bsb_tenant_scope_update on "better_supabase"."employee_contracts" 
 create policy bsb_tenant_scope_delete on "better_supabase"."employee_contracts" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "employee_private_details_tenant_idx" on "better_supabase"."employee_private_details" ("tenant_id");
+create index "employee_contracts_tenant_idx" on "better_supabase"."employee_contracts" ("tenant_id");
 create trigger "bsb_search_employee_index"
   after insert or delete on "better_supabase"."employees"
   for each row execute function "better_supabase"."search_index_row"('employee', 'id');

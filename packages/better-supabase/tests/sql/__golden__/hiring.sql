@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:60f68560dcf0c32389ae905fbe4cc68a2c89d81b3614a6f0898b1b47573aac50
+-- @bsb-hash sha256:658b1c853384ff845741e45553fa4108ad95ac57b428ac46aacf1810651b6d87
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -529,6 +529,11 @@ create policy bsb_tenant_scope_delete on "better_supabase"."interviews" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "application_scorecards_tenant_idx" on "better_supabase"."application_scorecards" ("tenant_id");
+create index "interviews_tenant_idx" on "better_supabase"."interviews" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block-data hiring
@@ -546,7 +551,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:5bc1a649ea29f1e76174148b939d39c180fc9e0286cf78340418bee3efa09e12
+-- @bsb-hash sha256:a5429246ebfa08360f519ac813e848b3c905344a6dafcb77b737e1f5f741a535
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1074,6 +1079,11 @@ create policy bsb_tenant_scope_delete on "better_supabase"."interviews" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "application_scorecards_tenant_idx" on "better_supabase"."application_scorecards" ("tenant_id");
+create index "interviews_tenant_idx" on "better_supabase"."interviews" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.job_openings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"job_opening","event_prefix":"job_opening"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.applications deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"application","event_prefix":"application"}');
@@ -1100,7 +1110,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:bd11a86b45b12d929f2ce9610c8ed5ec0cb92ffbc08f03a7a51fbe96639486e6
+-- @bsb-hash sha256:caf25d750afb31c68db56737e50987ab897b369c50e6f5c68a3f0f1cb253d251
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1633,6 +1643,11 @@ create policy bsb_tenant_scope_delete on "app_private"."interviews" as restricti
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "application_scorecards_tenant_idx" on "app_private"."application_scorecards" ("tenant_id");
+create index "interviews_tenant_idx" on "app_private"."interviews" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block-data hiring
@@ -1650,7 +1665,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:3b4c4dbe29d105153cca13fb09f896d37bad911d9a09727115587255cb0bc894
+-- @bsb-hash sha256:e6750c28e27320668e35ed61504fa618e9bd8c15dd0b481f8f965f66be1302b8
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2178,6 +2193,11 @@ create policy bsb_tenant_scope_delete on "better_supabase"."interviews" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "application_scorecards_tenant_idx" on "better_supabase"."application_scorecards" ("tenant_id");
+create index "interviews_tenant_idx" on "better_supabase"."interviews" ("tenant_id");
+
 -- blocks.hiring.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2284,7 +2304,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:61f1884f993a9257f82a447c725796f9d5d1ca26f69cc55496e05f6fd77789d5
+-- @bsb-hash sha256:35e5e372fccb96f81d23bdccc25493cc5202b948a0450658824eb87827d118e4
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2809,6 +2829,11 @@ create policy bsb_tenant_scope_delete on "better_supabase"."interviews" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "application_scorecards_tenant_idx" on "better_supabase"."application_scorecards" ("tenant_id");
+create index if not exists "interviews_tenant_idx" on "better_supabase"."interviews" ("tenant_id");
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block-data hiring
@@ -2826,7 +2851,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:2404fc8253b5dce5bbd12f94d044e168a8f8529a8745263112fb93d6160f37d5
+-- @bsb-hash sha256:1958ad32364c4c04fa80421592713848a23e89f4c66c06b15224b01e4f4fae4c
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3353,6 +3378,11 @@ create policy bsb_tenant_scope_update on "better_supabase"."interviews" as restr
 create policy bsb_tenant_scope_delete on "better_supabase"."interviews" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "application_scorecards_tenant_idx" on "better_supabase"."application_scorecards" ("org_id");
+create index "interviews_tenant_idx" on "better_supabase"."interviews" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring

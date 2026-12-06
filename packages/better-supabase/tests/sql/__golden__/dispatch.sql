@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:3fe7d16a347190d7e7443736384313686ebd79663bdcd75fdee387f4ee2a01cc
+-- @bsb-hash sha256:eef451a24af4c5082c30840ded9ef5ff6d79496eb1204cc2fba7729909b4c7e3
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1127,6 +1127,11 @@ create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "dispatch_route_stops_tenant_idx" on "better_supabase"."dispatch_route_stops" ("tenant_id");
+create index "work_order_parts_tenant_idx" on "better_supabase"."work_order_parts" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
@@ -1144,7 +1149,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:3b2a57a1ae0350795eb5895bd65dc28485eab29cce568aec98ae78d28b785b21
+-- @bsb-hash sha256:042b8ea269f44153d8aabb9779b4ba7fba6b48608e3991a5282c7188398f15bc
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2378,6 +2383,11 @@ create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "dispatch_route_stops_tenant_idx" on "better_supabase"."dispatch_route_stops" ("tenant_id");
+create index "work_order_parts_tenant_idx" on "better_supabase"."work_order_parts" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.work_orders deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"work_order","event_prefix":"work_order"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.dispatch_routes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"dispatch_route","event_prefix":"dispatch_route"}');
@@ -2400,7 +2410,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:e4dd4afd69f0d7aaffae42dedc1a408166f53e08dd91c4a703d8a0bdc35df0d6
+-- @bsb-hash sha256:a27901751e05d6d889511577d0e624c6105754687cfc967fe50cc8396c37b117
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3531,6 +3541,11 @@ create policy bsb_tenant_scope_delete on "app_private"."work_order_parts" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "dispatch_route_stops_tenant_idx" on "app_private"."dispatch_route_stops" ("tenant_id");
+create index "work_order_parts_tenant_idx" on "app_private"."work_order_parts" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
@@ -3548,7 +3563,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:28dbcaeabd258c7fa21cd06de4a0ff2cec97fa4e252de153744c3e1b3767d755
+-- @bsb-hash sha256:37f54e4158a6000d595f1432cb046a278375f9d466f139a232ea7136a39dd783
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4674,6 +4689,11 @@ create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "dispatch_route_stops_tenant_idx" on "better_supabase"."dispatch_route_stops" ("tenant_id");
+create index "work_order_parts_tenant_idx" on "better_supabase"."work_order_parts" ("tenant_id");
+
 -- blocks.dispatch.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -4827,7 +4847,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:a858e3e07cc3ab6f10a469df250c6bb557c9b768c70484d22c13841ba17e942f
+-- @bsb-hash sha256:aaa0cb836a33921b5eab015303950834230cf0131bd3abf764bda21bccb62867
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5939,6 +5959,11 @@ create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "dispatch_route_stops_tenant_idx" on "better_supabase"."dispatch_route_stops" ("tenant_id");
+create index if not exists "work_order_parts_tenant_idx" on "better_supabase"."work_order_parts" ("tenant_id");
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
@@ -5956,7 +5981,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:edcef5da8c9fb20b319cd704d48a8439fbacf05d977491ef49ce8b441465f7a9
+-- @bsb-hash sha256:1fb36373704f7b6bc83bb9c5c1624070cb9e7f9f4b74402e82fd496afd17d2ed
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7081,6 +7106,11 @@ create policy bsb_tenant_scope_update on "better_supabase"."work_order_parts" as
 create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "dispatch_route_stops_tenant_idx" on "better_supabase"."dispatch_route_stops" ("org_id");
+create index "work_order_parts_tenant_idx" on "better_supabase"."work_order_parts" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch

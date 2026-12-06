@@ -1,6 +1,6 @@
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:9b037149f68c7df415f2b5b175aba674b1346b74fbfe6e588d41aed405aa0df9
+-- @bsb-hash sha256:af77ece94a2d2c47c875eb33fb34820fdbb3628902d2a8edad946d0b5636c3a6
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1820,3 +1820,11 @@ create policy bsb_tenant_scope_delete on "centrakit"."notification_preferences" 
     "organization_id" in (select better_supabase.member_organization_ids())
     or ("user_id" = (select auth.uid()))
   );
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "notification_events_tenant_idx" on "centrakit"."notification_events" ("organization_id");
+create index if not exists "notification_recipients_tenant_idx" on "centrakit"."notification_recipients" ("organization_id");
+create index if not exists "notification_deliveries_tenant_idx" on "centrakit"."notification_deliveries" ("organization_id");
+create index "notification_delivery_events_tenant_idx" on "better_supabase"."notification_delivery_events" ("tenant_id");
+create index if not exists "notification_preferences_tenant_idx" on "centrakit"."notification_preferences" ("organization_id");

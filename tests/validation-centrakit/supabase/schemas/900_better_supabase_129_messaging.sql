@@ -1,6 +1,6 @@
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:e35bffbd1189999181dbde3be1400c5552124408497ecd37c38aaf14ef09599e
+-- @bsb-hash sha256:8941ffd0ab8f8c6b2750bbac0abf38de64d5563954d521334537a6224607ec74
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2280,6 +2280,15 @@ create policy bsb_tenant_scope_update on "better_supabase"."thread_summaries" as
 create policy bsb_tenant_scope_delete on "better_supabase"."thread_summaries" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "conversation_members_tenant_idx" on "better_supabase"."conversation_members" ("tenant_id");
+create index "messages_tenant_idx" on "better_supabase"."messages" ("tenant_id");
+create index "message_edits_tenant_idx" on "better_supabase"."message_edits" ("tenant_id");
+create index "thread_reads_tenant_idx" on "better_supabase"."thread_reads" ("tenant_id");
+create index "message_record_mentions_tenant_idx" on "better_supabase"."message_record_mentions" ("tenant_id");
+create index "thread_summaries_tenant_idx" on "better_supabase"."thread_summaries" ("tenant_id");
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.messages deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"message","event_prefix":"message"}');

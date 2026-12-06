@@ -15,6 +15,7 @@ import {
 } from "../over-app-tables.ts";
 import { withoutAppTablePolicies } from "../policy-cover.ts";
 import { renderSeedDefaults, seedFunctionName } from "../seeds.ts";
+import { applyTenantIndexes } from "../tenant-indexes.ts";
 import { applyTenantScope } from "../tenant-scope.ts";
 import { appTableSet } from "./resolve.ts";
 
@@ -60,9 +61,12 @@ export function moduleSql(
   layout: BlockSqlLayout,
 ): string {
   return applyActorWriteGuards(
-    applyTenantScope(
-      rangeChecks(
-        `${module.build(ctx, layout)}${seedDefaultsSql(module, ctx)}`,
+    applyTenantIndexes(
+      applyTenantScope(
+        rangeChecks(
+          `${module.build(ctx, layout)}${seedDefaultsSql(module, ctx)}`,
+        ),
+        ctx,
       ),
       ctx,
     ),

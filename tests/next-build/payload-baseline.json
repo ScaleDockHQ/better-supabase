@@ -1,6 +1,6 @@
 {
   "en/login.html": {
-    "raw": 35101,
+    "raw": 33628,
     "gzip": 8059
   },
   "en/login.rsc": {
@@ -8,11 +8,11 @@
     "gzip": 5336
   },
   "en/customers.html": {
-    "raw": 28262,
+    "raw": 26286,
     "gzip": 5664
   },
   "en/projects.html": {
-    "raw": 28774,
-    "gzip": 5749
+    "raw": 26728,
+    "gzip": 5678
   }
 }

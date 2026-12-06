@@ -23,7 +23,7 @@ Writes the complete Data API privileges of the tables and functions in the `expo
 
 ## mfa
 
-mfa_satisfied() for restrictive policies: true when the caller has no verified factor, or verified one in this session (aal2).
+mfa_satisfied() for restrictive policies: true when the caller has no verified factor, or verified one in this session (aal2). options.policies writes the policy on every table.
 
 - Title: MFA enforcement
 - Docs: https://bettersupabase.com/docs/blocks/mfa

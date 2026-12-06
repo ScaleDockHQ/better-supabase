@@ -61,6 +61,34 @@ export interface Executor {
     ops: readonly Operation[],
     context: ExecuteContext,
   ): Promise<readonly Result<ExecuteResult>[]>;
+  /**
+   * Returns the database's plan for an operation without running it, for
+   * `explainQueries`. Optional; `explainQueries` fails with `unsupported`
+   * without it.
+   */
+  explain?(
+    op: Operation,
+    context: ExecuteContext,
+    options: ExplainOptions,
+  ): Promise<Result<unknown>>;
+}
+
+/**
+ * Postgres `EXPLAIN` options. PostgREST serves plans only when
+ * `db-plan-enabled` is on.
+ */
+export interface ExplainOptions {
+  /**
+   * Runs the query and reports actual times and row counts. Refused for writes,
+   * because it would apply them.
+   */
+  readonly analyze?: boolean;
+  readonly verbose?: boolean;
+  readonly settings?: boolean;
+  readonly buffers?: boolean;
+  readonly wal?: boolean;
+  /** `json` (the default) returns the parsed plan, `text` the plan as text. */
+  readonly format?: "json" | "text";
 }
 
 export interface RpcContext extends ExecuteContext {

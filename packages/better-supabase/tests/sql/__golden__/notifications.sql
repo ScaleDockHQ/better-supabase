@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:f232789551c2646f36674b482ecf23acf55cd680257238e893f306bb7671a9ee
+-- @bsb-hash sha256:12dce5c0e593e7db32f2bde0a5080884a703b6654c09e8323b521e2f44dd233c
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1745,6 +1745,14 @@ create policy bsb_tenant_scope_delete on "better_supabase"."notification_prefere
     or ("user_id" = (select auth.uid()))
   );
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "notification_events_tenant_idx" on "better_supabase"."notification_events" ("tenant_id");
+create index "notification_recipients_tenant_idx" on "better_supabase"."notification_recipients" ("tenant_id");
+create index "notification_deliveries_tenant_idx" on "better_supabase"."notification_deliveries" ("tenant_id");
+create index "notification_delivery_events_tenant_idx" on "better_supabase"."notification_delivery_events" ("tenant_id");
+create index "notification_preferences_tenant_idx" on "better_supabase"."notification_preferences" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block-data notifications
@@ -1762,7 +1770,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:f600fd01fd856a307915d57912b39799d3467947893077525701d381d009efe5
+-- @bsb-hash sha256:22d162a7cccee6807aa44e6b5ebfe51acc01e726df6e77a31481da8c7de2500e
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3584,6 +3592,14 @@ create policy bsb_tenant_scope_delete on "better_supabase"."notification_prefere
     or ("user_id" = (select auth.uid()))
   );
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "notification_events_tenant_idx" on "better_supabase"."notification_events" ("tenant_id");
+create index "notification_recipients_tenant_idx" on "better_supabase"."notification_recipients" ("tenant_id");
+create index "notification_deliveries_tenant_idx" on "better_supabase"."notification_deliveries" ("tenant_id");
+create index "notification_delivery_events_tenant_idx" on "better_supabase"."notification_delivery_events" ("tenant_id");
+create index "notification_preferences_tenant_idx" on "better_supabase"."notification_preferences" ("tenant_id");
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block-data notifications
@@ -3601,7 +3617,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:9253dd9f37bdbd4de98e489df724b961bd792f623eeb566f63c3219d9be2414f
+-- @bsb-hash sha256:872920ab23f93336be1841cffbcdbd45df866cb74207c2485aa614db631ca38f
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5350,6 +5366,14 @@ create policy bsb_tenant_scope_delete on "app_private"."notification_preferences
     or ("user_id" = (select auth.uid()))
   );
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "notification_events_tenant_idx" on "app_private"."notification_events" ("tenant_id");
+create index "notification_recipients_tenant_idx" on "app_private"."notification_recipients" ("tenant_id");
+create index "notification_deliveries_tenant_idx" on "app_private"."notification_deliveries" ("tenant_id");
+create index "notification_delivery_events_tenant_idx" on "app_private"."notification_delivery_events" ("tenant_id");
+create index "notification_preferences_tenant_idx" on "app_private"."notification_preferences" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block-data notifications
@@ -5367,7 +5391,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:40d8231b6b0ed51d173aca0c8c977d98b7968bb6dec1a323884fe17064a0c8f2
+-- @bsb-hash sha256:0f19788099d5b04edab4cb06d28d6f0449ad20d7de7b4de65ce7fed872ecc0ad
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7124,6 +7148,14 @@ create policy bsb_tenant_scope_delete on "better_supabase"."notification_prefere
     or ("user_id" = (select auth.uid()))
   );
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "notification_events_tenant_idx" on "better_supabase"."notification_events" ("tenant_id");
+create index "notification_recipients_tenant_idx" on "better_supabase"."notification_recipients" ("tenant_id");
+create index "notification_deliveries_tenant_idx" on "better_supabase"."notification_deliveries" ("tenant_id");
+create index "notification_delivery_events_tenant_idx" on "better_supabase"."notification_delivery_events" ("tenant_id");
+create index "notification_preferences_tenant_idx" on "better_supabase"."notification_preferences" ("tenant_id");
+
 -- blocks.notifications.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -7425,7 +7457,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:6eadd265bf62b072df4d398085c725feea40f61a82f5fc6c1fb3afe95662de5b
+-- @bsb-hash sha256:938fff7ad55215dda52bc864474dd539cd503a7d397ecab53e928cca614a727f
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9155,6 +9187,14 @@ create policy bsb_tenant_scope_delete on "better_supabase"."notification_prefere
     or ("user_id" = (select auth.uid()))
   );
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "notification_events_tenant_idx" on "better_supabase"."notification_events" ("tenant_id");
+create index if not exists "notification_recipients_tenant_idx" on "better_supabase"."notification_recipients" ("tenant_id");
+create index if not exists "notification_deliveries_tenant_idx" on "better_supabase"."notification_deliveries" ("tenant_id");
+create index "notification_delivery_events_tenant_idx" on "better_supabase"."notification_delivery_events" ("tenant_id");
+create index if not exists "notification_preferences_tenant_idx" on "better_supabase"."notification_preferences" ("tenant_id");
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block-data notifications
@@ -9172,7 +9212,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:6545294c8afb8cd62dab0e00b660a2832e45aa5e333545352a5df312a535d9a0
+-- @bsb-hash sha256:715a48b9f76251e68737d0c66933938703710c9fc524e6bc003b424fca0deeec
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10915,6 +10955,14 @@ create policy bsb_tenant_scope_delete on "better_supabase"."notification_prefere
     "org_id" in (select better_supabase.member_organization_ids())
     or ("user_id" = (select auth.uid()))
   );
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "notification_events_tenant_idx" on "better_supabase"."notification_events" ("org_id");
+create index "notification_recipients_tenant_idx" on "better_supabase"."notification_recipients" ("org_id");
+create index "notification_deliveries_tenant_idx" on "better_supabase"."notification_deliveries" ("org_id");
+create index "notification_delivery_events_tenant_idx" on "better_supabase"."notification_delivery_events" ("org_id");
+create index "notification_preferences_tenant_idx" on "better_supabase"."notification_preferences" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications

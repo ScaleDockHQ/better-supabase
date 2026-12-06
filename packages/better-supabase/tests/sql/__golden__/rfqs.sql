@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:4a7dc5d18c984ac2a8dcb5711330a834e9fc55ac2b9d81de6d9767485e0b8f4d
+-- @bsb-hash sha256:150f230861b5a35e74913e4b9b2ac442cd5cf00b481b3c1acab183d5790deb44
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1093,6 +1093,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."rfq_quote_lines" as 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "rfq_lines_tenant_idx" on "better_supabase"."rfq_lines" ("tenant_id");
+create index "rfq_suppliers_tenant_idx" on "better_supabase"."rfq_suppliers" ("tenant_id");
+create index "rfq_quotes_tenant_idx" on "better_supabase"."rfq_quotes" ("tenant_id");
+create index "rfq_quote_lines_tenant_idx" on "better_supabase"."rfq_quote_lines" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block-data rfqs
@@ -1110,7 +1117,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:12e2b508e79f74be72a89eead9c959903b042aa682f2fd711fa0eed6d61b69cd
+-- @bsb-hash sha256:2953f96aac248c647aa6bef8732491295b8de9b52760827f773a478c0f5de977
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2286,6 +2293,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."rfq_quote_lines" as 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "rfq_lines_tenant_idx" on "better_supabase"."rfq_lines" ("tenant_id");
+create index "rfq_suppliers_tenant_idx" on "better_supabase"."rfq_suppliers" ("tenant_id");
+create index "rfq_quotes_tenant_idx" on "better_supabase"."rfq_quotes" ("tenant_id");
+create index "rfq_quote_lines_tenant_idx" on "better_supabase"."rfq_quote_lines" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.rfqs deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rfq","event_prefix":"rfq"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.rfq_lines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rfq_line","event_prefix":"rfq_line"}');
@@ -2310,7 +2324,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:f79963c28f52073eaa7a2dcb4338a5c5299c326db97339fa0d66614a820e5c6d
+-- @bsb-hash sha256:32e4bb50c1b268abb6661116ad9329c18ae1e06b50281665d4f2017070da7249
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3407,6 +3421,13 @@ create policy bsb_tenant_scope_delete on "app_private"."rfq_quote_lines" as rest
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "rfq_lines_tenant_idx" on "app_private"."rfq_lines" ("tenant_id");
+create index "rfq_suppliers_tenant_idx" on "app_private"."rfq_suppliers" ("tenant_id");
+create index "rfq_quotes_tenant_idx" on "app_private"."rfq_quotes" ("tenant_id");
+create index "rfq_quote_lines_tenant_idx" on "app_private"."rfq_quote_lines" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block-data rfqs
@@ -3424,7 +3445,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:28d83800b14ad7bdd5347c39138abe56e6f99644da3234a21a22d7570c3a0f5d
+-- @bsb-hash sha256:06dc417787b028bdaa21451d19030ee3f9d316b57e7b0666e5f57076455df70b
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4515,6 +4536,13 @@ create policy bsb_tenant_scope_update on "better_supabase"."rfq_quote_lines" as 
 create policy bsb_tenant_scope_delete on "better_supabase"."rfq_quote_lines" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "rfq_lines_tenant_idx" on "better_supabase"."rfq_lines" ("tenant_id");
+create index "rfq_suppliers_tenant_idx" on "better_supabase"."rfq_suppliers" ("tenant_id");
+create index "rfq_quotes_tenant_idx" on "better_supabase"."rfq_quotes" ("tenant_id");
+create index "rfq_quote_lines_tenant_idx" on "better_supabase"."rfq_quote_lines" ("tenant_id");
 
 -- blocks.rfqs.api: entry points for the Data API.
 create schema if not exists "api";
@@ -5756,7 +5784,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:a2a27b5cac82adad6aaacf9154d3a56c6a405fa4b8e6d65751038a4ea6021062
+-- @bsb-hash sha256:94e9980429508b3860cb51b3758442522c15ca91f205c5b3924c5dff731956fd
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6847,6 +6875,13 @@ create policy bsb_tenant_scope_update on "better_supabase"."rfq_quote_lines" as 
 create policy bsb_tenant_scope_delete on "better_supabase"."rfq_quote_lines" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "rfq_lines_tenant_idx" on "better_supabase"."rfq_lines" ("org_id");
+create index "rfq_suppliers_tenant_idx" on "better_supabase"."rfq_suppliers" ("org_id");
+create index "rfq_quotes_tenant_idx" on "better_supabase"."rfq_quotes" ("org_id");
+create index "rfq_quote_lines_tenant_idx" on "better_supabase"."rfq_quote_lines" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs

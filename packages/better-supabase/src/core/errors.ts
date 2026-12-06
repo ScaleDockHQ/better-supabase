@@ -620,6 +620,12 @@ function mapBuiltin(raw: RawDbError): DbError {
     return dbError("aborted", message, base);
   }
 
+  // Postgrest-js reports a fetch that `AbortSignal.timeout()` or its own
+  // `timeout` option ended as `TimeoutError: ...` with an empty code.
+  if (raw.name === "TimeoutError" || message.startsWith("TimeoutError:")) {
+    return dbError("timeout", message, base);
+  }
+
   switch (code) {
     case "23505": {
       const extra: DbErrorKinds["conflict"] = {};
@@ -761,6 +767,18 @@ function mapBuiltin(raw: RawDbError): DbError {
       return /multiple|more than one/i.test(raw.details ?? message)
         ? dbError("multiple_rows", message, base)
         : dbError("not_found", message, base);
+    }
+
+    // PostgREST can't reach the database (PGRST000 to PGRST002) or waited too
+    // long for a pool connection (PGRST003).
+    case "PGRST000":
+    case "PGRST001":
+    case "PGRST002": {
+      return dbError("network", message, base);
+    }
+
+    case "PGRST003": {
+      return dbError("timeout", message, base);
     }
 
     case "PGRST301":

@@ -1,6 +1,6 @@
 -- better-supabase module: facilities
 -- @bsb-block facilities@10 managed tasks
--- @bsb-hash sha256:e777cc24a5bcee0b359b7c22a8a23bd6ed69cc9935584294c95406f1a636749a
+-- @bsb-hash sha256:b53a211aeec8d189c05c11eaeab7503900796d8bbaf0b13af1ace824ad0238d5
 -- @bsb-names facilities task=maintenance_request/maintenance_requests project=maintenance_project/maintenance_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -2793,6 +2793,13 @@ create policy bsb_tenant_scope_update on "better_supabase"."maintenance_request_
 create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_request_assignees" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "maintenance_request_specification_lines_tenant_idx" on "better_supabase"."maintenance_request_specification_lines" ("tenant_id");
+create index "maintenance_request_material_lines_tenant_idx" on "better_supabase"."maintenance_request_material_lines" ("tenant_id");
+create index "maintenance_request_checklist_items_tenant_idx" on "better_supabase"."maintenance_request_checklist_items" ("tenant_id");
+create index "maintenance_request_assignees_tenant_idx" on "better_supabase"."maintenance_request_assignees" ("tenant_id");
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.maintenance_requests deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"maintenance_request","event_prefix":"maintenance_request","archive_column":"archived_at"}');

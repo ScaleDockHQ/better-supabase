@@ -1,6 +1,6 @@
 -- better-supabase module: bookings
 -- @bsb-block bookings@1 managed
--- @bsb-hash sha256:48acf3f0650027b2431801124733f2cd7017d0b729932a3b909719dbb94bbfa1
+-- @bsb-hash sha256:6dddfd6cd5de1f0a5ca6c715526c37060b45dc5609ad6c8b4cdb11af00b7ba3f
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1891,6 +1891,11 @@ create policy bsb_tenant_scope_update on "better_supabase"."bookings" as restric
 create policy bsb_tenant_scope_delete on "better_supabase"."bookings" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "booking_availability_tenant_idx" on "better_supabase"."booking_availability" ("tenant_id");
+create index "booking_exceptions_tenant_idx" on "better_supabase"."booking_exceptions" ("tenant_id");
 create trigger "bsb_search_booking_index"
   after insert or delete on "better_supabase"."bookings"
   for each row execute function "better_supabase"."search_index_row"('booking', 'id');

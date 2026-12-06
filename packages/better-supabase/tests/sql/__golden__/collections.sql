@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:a3587adf33408f2b7df8837db30ce86fb3649c1b45938578a1dada7ff3a01b16
+-- @bsb-hash sha256:ac4109d61ded7b6f57b74954417a6b396a81689918e61f4f28cfcb2b6e751733
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1380,6 +1380,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."saved_items" as rest
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "subject_collection_entries_tenant_idx" on "better_supabase"."subject_collection_entries" ("tenant_id");
+create index "collection_favorites_tenant_idx" on "better_supabase"."collection_favorites" ("tenant_id");
+create index "saved_items_tenant_idx" on "better_supabase"."saved_items" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block-data collections
@@ -1397,7 +1403,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:999b4c6f889564fdee744b8d17609122c51ae2528f74046be3e6ac0886691a1c
+-- @bsb-hash sha256:208aba5f36b68124e96511e40349bac5d095860a570b88579eb96ea673b2cfa1
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2776,6 +2782,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."saved_items" as rest
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "subject_collection_entries_tenant_idx" on "better_supabase"."subject_collection_entries" ("tenant_id");
+create index "collection_favorites_tenant_idx" on "better_supabase"."collection_favorites" ("tenant_id");
+create index "saved_items_tenant_idx" on "better_supabase"."saved_items" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.subject_collections deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"subject_collection","event_prefix":"subject_collection","archive_column":"archived_at"}');
 
@@ -2796,7 +2808,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:c03a7b75730996d9d6b6e4892ffd9082e305d1e9c7575f02f2723c8b679aca1f
+-- @bsb-hash sha256:20c4dc42b0679c9e5714f38619b05c93abf02a72e7803413588c50ea95c767b1
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4180,6 +4192,12 @@ create policy bsb_tenant_scope_delete on "app_private"."saved_items" as restrict
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "subject_collection_entries_tenant_idx" on "app_private"."subject_collection_entries" ("tenant_id");
+create index "collection_favorites_tenant_idx" on "app_private"."collection_favorites" ("tenant_id");
+create index "saved_items_tenant_idx" on "app_private"."saved_items" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block-data collections
@@ -4197,7 +4215,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:9f5dab28b640dbe7550d24536659e060ce411679c64e97cdf670799ed5dbfc67
+-- @bsb-hash sha256:7b63b51e3083cbfde2efbac4e8adc2e3c3520f1b0e4b09615ef24776146d1a0e
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5576,6 +5594,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."saved_items" as rest
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "subject_collection_entries_tenant_idx" on "better_supabase"."subject_collection_entries" ("tenant_id");
+create index "collection_favorites_tenant_idx" on "better_supabase"."collection_favorites" ("tenant_id");
+create index "saved_items_tenant_idx" on "better_supabase"."saved_items" ("tenant_id");
+
 -- blocks.collections.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5821,7 +5845,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:ec28b3d39cafea1f7bd2a2b78399d744ea7c81f8d5de0e34cdb0f81f8727ded7
+-- @bsb-hash sha256:9788917f3457b44737df0a6ab084f1dd0f98c73b6b91300429aaef055b823904
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7189,6 +7213,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."saved_items" as rest
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "subject_collection_entries_tenant_idx" on "better_supabase"."subject_collection_entries" ("tenant_id");
+create index if not exists "collection_favorites_tenant_idx" on "better_supabase"."collection_favorites" ("tenant_id");
+create index if not exists "saved_items_tenant_idx" on "better_supabase"."saved_items" ("tenant_id");
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block-data collections
@@ -7206,7 +7236,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:ada54a31eeb2bf35eda75158a84a401ab790871b98af90e4e5cc3fad64cda24b
+-- @bsb-hash sha256:cc2241d6007356c2b06b07b6f316e85ed4882751155abf08f6c6921ead45a9bc
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8584,6 +8614,12 @@ create policy bsb_tenant_scope_update on "better_supabase"."saved_items" as rest
 create policy bsb_tenant_scope_delete on "better_supabase"."saved_items" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "subject_collection_entries_tenant_idx" on "better_supabase"."subject_collection_entries" ("org_id");
+create index "collection_favorites_tenant_idx" on "better_supabase"."collection_favorites" ("org_id");
+create index "saved_items_tenant_idx" on "better_supabase"."saved_items" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_103_collections.sql
 -- better-supabase module: collections

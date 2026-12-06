@@ -1,10 +1,11 @@
 /**
  * A copy of `@supabase/postgrest-typegen`'s `GeneratorMetadata` contract
  * (version 1), so the published types don't reference the package: it is an
- * optional peer that only the CLI loads. Workaround for supabase/sdk#384:
- * re-export the types once a release ships its dependency-free types entry.
- * `tests/config/generator-metadata.test-d.ts` checks the copy against the
- * pinned version.
+ * optional peer that only the CLI loads. 0.9.0 ships the dependency-free
+ * `/types` entry (supabase/sdk#384), but a re-export would still make an app
+ * without the peer resolve these types to `any`, so the copy stays.
+ * `tests/config/generator-metadata.test-d.ts` checks it against the pinned
+ * version's `/types` entry.
  */
 
 export interface PostgresColumn {
@@ -38,7 +39,7 @@ export interface PostgresFunctionArg {
    * Set on the `table` arguments: `false` when the column can never be null.
    * Absent before postgrest-typegen 0.8, which reads as `true`.
    */
-  is_nullable?: boolean | undefined;
+  is_nullable?: boolean;
 }
 
 export interface PostgresFunction {
@@ -58,7 +59,7 @@ export interface PostgresFunction {
   prorows: number | null;
   behavior: "IMMUTABLE" | "STABLE" | "VOLATILE";
   security_definer: boolean;
-  config_params: { [x: string]: string } | null;
+  config_params: Record<string, string> | null;
 }
 
 /**
@@ -81,7 +82,7 @@ export interface RpcFunctionArg extends RpcTypeReference {
 export interface RpcReturnColumn extends RpcTypeReference {
   name: string;
   /** Absent before postgrest-typegen 0.8, which reads as `true`. */
-  is_nullable?: boolean | undefined;
+  is_nullable?: boolean;
 }
 
 export interface RpcFunctionReturns extends RpcTypeReference {
@@ -137,9 +138,9 @@ export interface GeneratorMetadata {
   views: {
     comment: string | null;
     id: number;
-    is_insert_enabled?: boolean | undefined;
+    is_insert_enabled?: boolean;
     is_updatable: boolean;
-    is_update_enabled?: boolean | undefined;
+    is_update_enabled?: boolean;
     name: string;
     schema: string;
   }[];
@@ -182,5 +183,5 @@ export interface GeneratorMetadata {
    * Derived from `functions`; generators resolve it themselves when it is
    * absent, which is how better-supabase stores metadata.
    */
-  rpcFunctions?: RpcFunction[] | undefined;
+  rpcFunctions?: RpcFunction[];
 }

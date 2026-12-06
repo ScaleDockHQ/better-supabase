@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:a88f21cdd9f93d153f3d38053421771d093db10485e9a349ce38f281e519b941
+-- @bsb-hash sha256:218f94fdadd42aca6585fc8b101b53e96646b2894cb8ee27eaa50477eb676c09
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5623,6 +5623,18 @@ create policy bsb_tenant_scope_delete on "better_supabase"."stock_count_lines" a
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "stock_reservations_tenant_idx" on "better_supabase"."stock_reservations" ("tenant_id");
+create index "stock_transfers_tenant_idx" on "better_supabase"."stock_transfers" ("tenant_id");
+create index "stock_transfer_lines_tenant_idx" on "better_supabase"."stock_transfer_lines" ("tenant_id");
+create index "purchase_order_lines_tenant_idx" on "better_supabase"."purchase_order_lines" ("tenant_id");
+create index "purchase_order_tax_lines_tenant_idx" on "better_supabase"."purchase_order_tax_lines" ("tenant_id");
+create index "purchase_requisition_lines_tenant_idx" on "better_supabase"."purchase_requisition_lines" ("tenant_id");
+create index "inventory_receipts_tenant_idx" on "better_supabase"."inventory_receipts" ("tenant_id");
+create index "inventory_receipt_lines_tenant_idx" on "better_supabase"."inventory_receipt_lines" ("tenant_id");
+create index "stock_count_lines_tenant_idx" on "better_supabase"."stock_count_lines" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block-data inventory
@@ -5640,7 +5652,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:f147fba42f65a60d83f4fa1e833ee7befb3f79f1922351c6e92c9ae0c47be40b
+-- @bsb-hash sha256:e80196567e50ea400ae9bcdcb3c24ec95a1ab2f4b57c16ddf47fcd2434537902
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11323,6 +11335,18 @@ create policy bsb_tenant_scope_delete on "better_supabase"."stock_count_lines" a
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "stock_reservations_tenant_idx" on "better_supabase"."stock_reservations" ("tenant_id");
+create index "stock_transfers_tenant_idx" on "better_supabase"."stock_transfers" ("tenant_id");
+create index "stock_transfer_lines_tenant_idx" on "better_supabase"."stock_transfer_lines" ("tenant_id");
+create index "purchase_order_lines_tenant_idx" on "better_supabase"."purchase_order_lines" ("tenant_id");
+create index "purchase_order_tax_lines_tenant_idx" on "better_supabase"."purchase_order_tax_lines" ("tenant_id");
+create index "purchase_requisition_lines_tenant_idx" on "better_supabase"."purchase_requisition_lines" ("tenant_id");
+create index "inventory_receipts_tenant_idx" on "better_supabase"."inventory_receipts" ("tenant_id");
+create index "inventory_receipt_lines_tenant_idx" on "better_supabase"."inventory_receipt_lines" ("tenant_id");
+create index "stock_count_lines_tenant_idx" on "better_supabase"."stock_count_lines" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.inventory_locations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inventory_location","event_prefix":"inventory_location"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.purchase_orders deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"purchase_order","event_prefix":"purchase_order"}');
@@ -11346,7 +11370,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:0c20fd056cae4fe585fe51a395e986603d749576f2e8432e86061af8d41bc2cb
+-- @bsb-hash sha256:e14daec987082d84f62cd709dab4f5faa39af0dfc2de2fc9e4202ad9372e0b5b
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16973,6 +16997,18 @@ create policy bsb_tenant_scope_delete on "app_private"."stock_count_lines" as re
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "stock_reservations_tenant_idx" on "app_private"."stock_reservations" ("tenant_id");
+create index "stock_transfers_tenant_idx" on "app_private"."stock_transfers" ("tenant_id");
+create index "stock_transfer_lines_tenant_idx" on "app_private"."stock_transfer_lines" ("tenant_id");
+create index "purchase_order_lines_tenant_idx" on "app_private"."purchase_order_lines" ("tenant_id");
+create index "purchase_order_tax_lines_tenant_idx" on "app_private"."purchase_order_tax_lines" ("tenant_id");
+create index "purchase_requisition_lines_tenant_idx" on "app_private"."purchase_requisition_lines" ("tenant_id");
+create index "inventory_receipts_tenant_idx" on "app_private"."inventory_receipts" ("tenant_id");
+create index "inventory_receipt_lines_tenant_idx" on "app_private"."inventory_receipt_lines" ("tenant_id");
+create index "stock_count_lines_tenant_idx" on "app_private"."stock_count_lines" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block-data inventory
@@ -16990,7 +17026,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:c7be27aa4d3da1cbbe7c18424428c9f1283992a498f4784140dcbd6f54910c05
+-- @bsb-hash sha256:5493ce2713a3ecbc3dca66a2db641013405efa7a3ea55f6d3c5c33096fa2168e
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22612,6 +22648,18 @@ create policy bsb_tenant_scope_delete on "better_supabase"."stock_count_lines" a
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "stock_reservations_tenant_idx" on "better_supabase"."stock_reservations" ("tenant_id");
+create index "stock_transfers_tenant_idx" on "better_supabase"."stock_transfers" ("tenant_id");
+create index "stock_transfer_lines_tenant_idx" on "better_supabase"."stock_transfer_lines" ("tenant_id");
+create index "purchase_order_lines_tenant_idx" on "better_supabase"."purchase_order_lines" ("tenant_id");
+create index "purchase_order_tax_lines_tenant_idx" on "better_supabase"."purchase_order_tax_lines" ("tenant_id");
+create index "purchase_requisition_lines_tenant_idx" on "better_supabase"."purchase_requisition_lines" ("tenant_id");
+create index "inventory_receipts_tenant_idx" on "better_supabase"."inventory_receipts" ("tenant_id");
+create index "inventory_receipt_lines_tenant_idx" on "better_supabase"."inventory_receipt_lines" ("tenant_id");
+create index "stock_count_lines_tenant_idx" on "better_supabase"."stock_count_lines" ("tenant_id");
+
 -- blocks.inventory.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -23231,7 +23279,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:ba8a75c0787db258c08b3e2b163ca3e9d73aca3cc8d53b4c2b982159798d1c2c
+-- @bsb-hash sha256:1b9e0e8d58906edaea721419bd6f38f859e0616a5027ef0c99c52947976e91c9
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -28791,6 +28839,18 @@ create policy bsb_tenant_scope_delete on "better_supabase"."stock_count_lines" a
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "stock_reservations_tenant_idx" on "better_supabase"."stock_reservations" ("tenant_id");
+create index if not exists "stock_transfers_tenant_idx" on "better_supabase"."stock_transfers" ("tenant_id");
+create index if not exists "stock_transfer_lines_tenant_idx" on "better_supabase"."stock_transfer_lines" ("tenant_id");
+create index if not exists "purchase_order_lines_tenant_idx" on "better_supabase"."purchase_order_lines" ("tenant_id");
+create index if not exists "purchase_order_tax_lines_tenant_idx" on "better_supabase"."purchase_order_tax_lines" ("tenant_id");
+create index if not exists "purchase_requisition_lines_tenant_idx" on "better_supabase"."purchase_requisition_lines" ("tenant_id");
+create index if not exists "inventory_receipts_tenant_idx" on "better_supabase"."inventory_receipts" ("tenant_id");
+create index if not exists "inventory_receipt_lines_tenant_idx" on "better_supabase"."inventory_receipt_lines" ("tenant_id");
+create index if not exists "stock_count_lines_tenant_idx" on "better_supabase"."stock_count_lines" ("tenant_id");
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block-data inventory
@@ -28808,7 +28868,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:51658f44d766c5b62ad24f499cca05fafbb98d425e7627a7069e3e5ba3e11b48
+-- @bsb-hash sha256:0561c8862389e312417e3e6839d88e592f0ece10b8c7606fc84fe86e966e24d1
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -34429,6 +34489,18 @@ create policy bsb_tenant_scope_update on "better_supabase"."stock_count_lines" a
 create policy bsb_tenant_scope_delete on "better_supabase"."stock_count_lines" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "stock_reservations_tenant_idx" on "better_supabase"."stock_reservations" ("org_id");
+create index "stock_transfers_tenant_idx" on "better_supabase"."stock_transfers" ("org_id");
+create index "stock_transfer_lines_tenant_idx" on "better_supabase"."stock_transfer_lines" ("org_id");
+create index "purchase_order_lines_tenant_idx" on "better_supabase"."purchase_order_lines" ("org_id");
+create index "purchase_order_tax_lines_tenant_idx" on "better_supabase"."purchase_order_tax_lines" ("org_id");
+create index "purchase_requisition_lines_tenant_idx" on "better_supabase"."purchase_requisition_lines" ("org_id");
+create index "inventory_receipts_tenant_idx" on "better_supabase"."inventory_receipts" ("org_id");
+create index "inventory_receipt_lines_tenant_idx" on "better_supabase"."inventory_receipt_lines" ("org_id");
+create index "stock_count_lines_tenant_idx" on "better_supabase"."stock_count_lines" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory

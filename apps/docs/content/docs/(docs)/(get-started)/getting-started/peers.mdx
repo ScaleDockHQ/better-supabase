@@ -14,8 +14,8 @@ and `db diff` depends on it.
 | --------------------- | ---------------- | -------------------------------- |
 | `oxc-parser`          | `0.160.0`        | Reading TypeScript               |
 | `@supabase/pg-parser` | `0.1.7`          | Reading SQL                      |
-| `@supabase/pg-delta`  | `1.0.0-alpha.61` | `db diff` plans the migration    |
-| `@supabase/pg-topo`   | `1.0.0-alpha.8`  | pg-delta orders the schema files |
+| `@supabase/pg-delta`  | `1.0.0-alpha.62` | `db diff` plans the migration    |
+| `@supabase/pg-topo`   | `1.0.0-alpha.9`  | pg-delta orders the schema files |
 
 Do not add `@supabase/pg-delta` or `@supabase/pg-topo` to your own
 `package.json`: a second entry can install a second copy that plans a
@@ -32,11 +32,11 @@ peer as BS601.
 
 | Peer                                    | Range                | Needed by                                                                                                                        |
 | --------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `@supabase/supabase-js`                 | `^2.119.0`           | Everything (required)                                                                                                            |
-| `@supabase/postgrest-typegen`           | `>=0.8.1`            | The CLI: `gen` and `doctor`                                                                                                      |
+| `@supabase/supabase-js`                 | `^2.120.0`           | Everything (required)                                                                                                            |
+| `@supabase/postgrest-typegen`           | `>=0.9.0`            | The CLI: `gen` and `doctor`                                                                                                      |
 | `pg`                                    | `>=8.23.1 <9`        | The CLI's database commands, `better-supabase/postgres`, `better-supabase/workflow-sdk/world`                                    |
 | `oxfmt`                                 | `>=0.66.0 <1`        | The CLI, to format `database.types.ts`                                                                                           |
-| `@supabase/config`                      | `^1.10.0`            | The CLI, to read `supabase/config.toml` (it falls back to its own parser)                                                        |
+| `@supabase/config`                      | `^1.14.1`            | The CLI, to read `supabase/config.toml` (it falls back to its own parser)                                                        |
 | `@supabase/lite`                        | `>=0.11.0 <0.12`     | `liteStack()` in `better-supabase/testing`, and the CLI's `gen` and `doctor` on a Supabase Lite project                          |
 | `@supabase/mcp-server-supabase`         | `>=0.21.0`           | `supabaseMcp` in `better-supabase/ai-sdk/mcp` and `supabaseMcpHandler` in `better-supabase/mcp/sdk`                              |
 | `undici`                                | `>=8.14.0 <9`        | `keepAliveFetch` in `better-supabase/node` ([Node](/docs/frameworks/node))                                                       |
@@ -113,13 +113,13 @@ Each range starts at the release the conformance tests run on. Most cover one
 major release, or one minor release for a 0.x package. `h3` covers H3 1, the
 `h3/v1` entry that Nitro 2 and Nuxt 4 run, and H3 2, and both are tested.
 `@json-render/core` and `oxfmt` accept any later 0.x release; `oxfmt`
-starts at 0.66.0, the version `@supabase/postgrest-typegen` 0.8.1 requires.
+starts at 0.66.0, the floor of the range `@supabase/postgrest-typegen` 0.9.0 accepts.
 `eve` starts at 1.3.0, the release whose custom-skills context `supabaseSkillScopes` reads.
 `temporal-polyfill`, `@supabase/postgrest-typegen` and
 `@supabase/mcp-server-supabase` have a floor and no upper bound. The CLI is
-tested against postgrest-typegen 0.8.1: `gen` prints a notice for any other
+tested against postgrest-typegen 0.9.0: `gen` prints a notice for any other
 release, because `database.types.ts` can then differ from `supabase gen types`
-output. Pin it with `pnpm add -D @supabase/postgrest-typegen@0.8.1`.
+output. Pin it with `pnpm add -D @supabase/postgrest-typegen@0.9.0`.
 
 better-supabase imports none of the peers from `@ai-sdk/anthropic` on, and
 none of the frameworks from `react-router` to `koa`: it types them

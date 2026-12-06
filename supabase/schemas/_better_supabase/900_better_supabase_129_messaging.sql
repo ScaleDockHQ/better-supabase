@@ -1,6 +1,6 @@
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:2604df655ffcf699be1786fa0a308971206c48d212bf0539a60a8238ef694dfa
+-- @bsb-hash sha256:45f2387c8769065caee847d25f73497ba384002d384e029b81098b0c384cf899
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2405,6 +2405,15 @@ create policy bsb_tenant_scope_update on "better_supabase"."thread_summaries" as
 create policy bsb_tenant_scope_delete on "better_supabase"."thread_summaries" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "conversation_members_tenant_idx" on "better_supabase"."conversation_members" ("tenant_id");
+create index "messages_tenant_idx" on "better_supabase"."messages" ("tenant_id");
+create index "message_edits_tenant_idx" on "better_supabase"."message_edits" ("tenant_id");
+create index "thread_reads_tenant_idx" on "better_supabase"."thread_reads" ("tenant_id");
+create index "message_record_mentions_tenant_idx" on "better_supabase"."message_record_mentions" ("tenant_id");
+create index "thread_summaries_tenant_idx" on "better_supabase"."thread_summaries" ("tenant_id");
 create trigger "bsb_search_message_index"
   after insert or delete on "better_supabase"."messages"
   for each row execute function "better_supabase"."search_index_row"('message', 'id');

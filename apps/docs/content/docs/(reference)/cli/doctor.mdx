@@ -402,6 +402,27 @@ Restrictive policies only narrow access, so doctor skips them. When `anon`
 holds no privilege on the table, a signed-out request fails before the policy
 runs, so the finding is info instead of a warning.
 
+### BS118
+
+**Warning: Data API access through default privileges.** `anon` or
+`authenticated` can reach a table, view or function in an exposed schema
+(`[api] schemas`), but no file in `supabase/schemas` or `supabase/migrations`
+grants it to them. The access comes from Supabase's default privileges, or for
+a function from the `execute` that Postgres gives `public`. Supabase is moving
+new objects in `public` to opt-in Data API exposure
+([Securing your API](https://supabase.com/docs/guides/api/securing-your-api)),
+so on a project or branch created without those defaults the object stops
+answering the API. Grant what the API needs next to the object's definition:
+
+```sql
+grant select on public.notes to authenticated;
+grant execute on function public.archive_note(uuid) to authenticated;
+```
+
+A grant by name, a `grant ... on all tables in schema` and the project's own
+`alter default privileges ... grant` all count. Trigger functions are skipped,
+and so is a project without SQL files.
+
 ## Performance
 
 ### BS204
@@ -2699,6 +2720,22 @@ names each definition with its file and line. Set `enforcement: "rls"` only
 when every write in the definition runs through the caller's `db`, where RLS
 checks it again, and set `"definer"` to record the default.
 
+### BS431
+
+**Warning: the project signs access tokens with HS256.** For every hosted
+project an env file names in `SUPABASE_URL` (plain or with a browser prefix,
+such as `NEXT_PUBLIC_SUPABASE_URL`) or `SUPABASE_JWKS_URL`, doctor fetches the
+project's JWKS and reports one that serves no EC, RSA or OKP key. Such a
+project still signs access tokens with the legacy HS256 secret, which has no
+public half: better-supabase can't verify those tokens against the JWKS, and
+supabase-js `getClaims()` quietly calls Auth's `/user` endpoint for each one
+instead of verifying it locally. Create an ES256 or RS256 key in the dashboard
+under Project Settings, JWT Keys, then rotate to it. With `--vercel`, the files
+`vercel pull` wrote are checked too. Local URLs are skipped (BS403 covers the
+local stack), as is a key set that can't be fetched within 5 seconds, and a
+Supabase Lite project (`[db] driver` in `config.toml`), which signs with HS256
+by design.
+
 ## Env files
 
 ### BS501
@@ -3528,10 +3565,10 @@ pnpm remove @supabase/pg-delta @supabase/pg-topo
 selects stacks with `--stack <id>` (3.3.0 removed `--stack-id`), and expects
 the multi-file migrations 3.3.0 writes. Commands that need it fail with
 [`supabase_cli_too_old`](/docs/cli/errors#supabase_cli_too_old). Update it to
-3.4.0, the release the repository tests:
+3.5.0, the release the repository tests:
 
 ```bash
-pnpm add -D supabase@3.4.0
+pnpm add -D supabase@3.5.0
 ```
 
 ### BS711

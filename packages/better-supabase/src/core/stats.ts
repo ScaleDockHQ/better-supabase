@@ -476,6 +476,8 @@ export function recordStats(
 
   const wrapped: Executor = {
     name: executor.name,
+    // `explainQueries` reads plans and no rows, so it isn't counted.
+    ...(executor.explain ? { explain: executor.explain.bind(executor) } : {}),
     async execute(op, context) {
       const end = await begin(op.table.key);
 

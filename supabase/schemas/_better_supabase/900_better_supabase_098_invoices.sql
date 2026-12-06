@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:bc3dfe9a97a3ece9c51dc73de0784dde2353bd7abb299bffd850a6f4883c6572
+-- @bsb-hash sha256:287bb017e3c092d991c3f7384d21b40ce177c8395ed371b9a00ac3fac50b6599
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6092,6 +6092,13 @@ create policy bsb_tenant_scope_update on "better_supabase"."e_invoice_deliveries
 create policy bsb_tenant_scope_delete on "better_supabase"."e_invoice_deliveries" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "invoice_lines_tenant_idx" on "better_supabase"."invoice_lines" ("tenant_id");
+create index "invoice_charges_tenant_idx" on "better_supabase"."invoice_charges" ("tenant_id");
+create index "invoice_dunning_run_items_tenant_idx" on "better_supabase"."invoice_dunning_run_items" ("tenant_id");
+create index "invoice_dunning_history_tenant_idx" on "better_supabase"."invoice_dunning_history" ("tenant_id");
 create trigger "bsb_search_invoice_index"
   after insert or delete on "better_supabase"."invoices"
   for each row execute function "better_supabase"."search_index_row"('invoice', 'id');

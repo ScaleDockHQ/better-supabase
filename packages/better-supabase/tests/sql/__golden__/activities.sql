@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block activities@4 managed
--- @bsb-hash sha256:32ddacbcdfa9572082d7958a072fafc32af36818d1a9f59b807f1c0b8d30a4a9
+-- @bsb-hash sha256:6421f143ef23e6cccaa73e09288a958fd07a140529c9a4479b522f3f2ef02cd0
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -627,6 +627,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."activity_subjects" a
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "activity_subjects_tenant_idx" on "better_supabase"."activity_subjects" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block-data activities
@@ -644,7 +648,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block activities@4 managed
--- @bsb-hash sha256:db66c157273556bd98417ce5d5738796f16c9ae45db1e23364d2df2ad0a53f0f
+-- @bsb-hash sha256:f71409cf12ae84aef5d7d2ec1c07e1604a8f5af2738e478ef2d496cf3cb3ae96
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1327,6 +1331,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."activity_subjects" a
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "activity_subjects_tenant_idx" on "better_supabase"."activity_subjects" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.activities deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"activity","event_prefix":"activity","archive_column":"archived_at"}');
 
@@ -1347,7 +1355,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block activities@4 managed
--- @bsb-hash sha256:27eae06aaf7fe99be9fa0ff6ada37800eb55ad9309583c3b9846e20c844ef007
+-- @bsb-hash sha256:89daa179b351cfa08b45f956bc3e18d18f33b1c6a11d18c57725b489e09e9f62
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1978,6 +1986,10 @@ create policy bsb_tenant_scope_delete on "app_private"."activity_subjects" as re
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "activity_subjects_tenant_idx" on "app_private"."activity_subjects" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block-data activities
@@ -1995,7 +2007,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block activities@4 managed
--- @bsb-hash sha256:3065e40060d9e7a720f7db2f6876e33cf9dc7c51389adc71420327f31eb1eec2
+-- @bsb-hash sha256:7b4ca468ed15482952cde8a259e2b6dae726626968230ba409e6c979289d5606
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2621,6 +2633,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."activity_subjects" a
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "activity_subjects_tenant_idx" on "better_supabase"."activity_subjects" ("tenant_id");
+
 -- blocks.activities.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2744,7 +2760,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block activities@4 managed
--- @bsb-hash sha256:ba09d6ae06bb640c3e9b6af152d8519c891547823206455edc6ab9ca6b0b702f
+-- @bsb-hash sha256:f629afc3caaa872c0eca6f5b5620200cb8d51d2f6043a1c8cf1025058e935a73
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3366,6 +3382,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."activity_subjects" a
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "activity_subjects_tenant_idx" on "better_supabase"."activity_subjects" ("tenant_id");
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block-data activities
@@ -3383,7 +3403,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block activities@4 managed
--- @bsb-hash sha256:1725a31a91ea735536c0998829a5ee1af9825ab7b1cb117d64d0af826e319f3e
+-- @bsb-hash sha256:0751e03acfcf877d2ddae62bf5b6dc2f35cda6c404482aa4660f85f5c2e96e96
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4008,6 +4028,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."activity_subjects" a
 create policy bsb_tenant_scope_delete on "better_supabase"."activity_subjects" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "activity_subjects_tenant_idx" on "better_supabase"."activity_subjects" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_094_activities.sql
 -- better-supabase module: activities

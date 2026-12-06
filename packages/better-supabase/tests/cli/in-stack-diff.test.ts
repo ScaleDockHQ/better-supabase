@@ -140,15 +140,12 @@ describe("inStackDiff", () => {
 
     const delta = {
       supabaseProfile: { id: "supabase" },
-      hasBlockingDiagnostics: (
-        items: { code: string; severity: string }[],
+      isBlockingDiagnostic: (
+        item: { code: string; severity: string },
         flags: { strictCoverage?: boolean },
       ) =>
-        items.some(
-          (item) =>
-            item.severity === "error" ||
-            (flags.strictCoverage === true && item.code === "unmodeled_kind"),
-        ),
+        item.severity === "error" ||
+        (flags.strictCoverage === true && item.code === "unmodeled_kind"),
       provePlan: () => {
         events.push("prove");
 

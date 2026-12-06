@@ -66,6 +66,13 @@ never repeat a write. Set both for a whole connection with
 `betterSupabase.connect(client, context, { timeout, retry })`; a call's own
 values win.
 
+Errors map by their SQLSTATE or PostgREST code, never by the HTTP status. A
+signal from `AbortSignal.timeout()` fails the call with `timeout`, as does
+`PGRST003` (PostgREST waited too long for a pool connection); any other abort
+is `aborted`. `PGRST000` to `PGRST002` (PostgREST can't reach the database)
+are `network`. `better-supabase` passes `retry` to reads only, so a write is
+sent once on any client.
+
 On the [Postgres executor](/docs/auth/postgres), `timeout` only stops a call
 that has not started its statement yet, so use `statement_timeout` for long
 queries, and `retry` does nothing.
@@ -130,6 +137,45 @@ out of the bundle. The server, the adapters, `createNativeClient` and the testin
 helpers have all of them.
 
 - `explainPostgrest(op)` shows the compiled request for debugging.
+
+## Query plans
+
+`explainQueries(db, run, options)` returns the Postgres plan of every request
+`run` sends, in order, without reading or writing rows. The requests pass
+through the db's plugins, so a tenant filter or a soft-delete filter shows up
+in the plan the same way it does in the real call:
+
+```ts
+import { explainQueries } from "better-supabase";
+
+const plans = await explainQueries(
+  db,
+  (db) => db.customers.list({ where: { status: "lead" } }),
+  { analyze: true },
+).orThrow();
+
+console.log(plans[0]?.plan); // EXPLAIN (FORMAT JSON) output
+```
+
+Each entry has `table`, `kind` and `plan`. The options are Postgres's
+`EXPLAIN` options: `analyze`, `verbose`, `settings`, `buffers`, `wal` and
+`format` (`json`, the default, or `text`). `analyze` runs the statement, so it
+is refused for writes with `invalid_request`; a write without it is planned
+and not run. The repository methods inside `run` see empty results, so a
+method that throws on one (`orThrow()`) still has its plan recorded.
+
+PostgREST serves plans only with `db-plan-enabled` on, and Supabase leaves it
+off. Turn it on for a development database only, because a plan shows table
+sizes and indexes to any caller:
+
+```sql
+alter role authenticator set pgrst.db_plan_enabled to 'true';
+notify pgrst, 'reload config';
+```
+
+Without it the call fails with `invalid_request` and a hint with these
+statements. An executor without plans, such as the
+[Postgres executor](/docs/auth/postgres), fails with `unsupported`.
 
 ## How queries compile
 

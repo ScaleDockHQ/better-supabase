@@ -1,6 +1,6 @@
 -- better-supabase module: calendar
 -- @bsb-block calendar@1 managed
--- @bsb-hash sha256:cb105664e6541e347f44091c42b435be488677bf0d5b0ad2f06ec4b07b9aeede
+-- @bsb-hash sha256:f428c567eea83f573334ab440d2370191977363f892added036680ed6674e26a
 -- Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence overrides) and attendees, working hours, out-of-office and focus-time blocks, and a free/busy query that counts approved leave. Series expand in TypeScript with the reminders block's expandRule and in SQL for free/busy; a share link serves an iCal feed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2412,6 +2412,12 @@ create policy bsb_tenant_scope_update on "better_supabase"."calendar_working_hou
 create policy bsb_tenant_scope_delete on "better_supabase"."calendar_working_hours" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "calendar_events_tenant_idx" on "better_supabase"."calendar_events" ("tenant_id");
+create index "calendar_attendees_tenant_idx" on "better_supabase"."calendar_attendees" ("tenant_id");
+create index "calendar_event_alarms_tenant_idx" on "better_supabase"."calendar_event_alarms" ("tenant_id");
 create trigger "bsb_search_calendar_event_index"
   after insert or delete on "better_supabase"."calendar_events"
   for each row execute function "better_supabase"."search_index_row"('calendar_event', 'id');

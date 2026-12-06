@@ -1,6 +1,6 @@
 -- better-supabase module: forms
 -- @bsb-block forms@2 managed
--- @bsb-hash sha256:838ed2c90cee3ee010982bc5c9e2ff4247bc110308ff6fda1b8e32890d5174cd
+-- @bsb-hash sha256:ef25d9e10a567c4d16179c37b77603c39f810264539358964a72cf129cccb2bb
 -- Forms with numbered versions (steps and show or skip logic), a JSON Schema 2020-12 per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1815,6 +1815,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."form_submissions" as
 create policy bsb_tenant_scope_delete on "better_supabase"."form_submissions" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "form_versions_tenant_idx" on "better_supabase"."form_versions" ("tenant_id");
 create trigger "bsb_search_form_index"
   after insert or delete on "better_supabase"."forms"
   for each row execute function "better_supabase"."search_index_row"('form', 'id');
