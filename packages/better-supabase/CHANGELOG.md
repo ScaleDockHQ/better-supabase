@@ -1,5 +1,51 @@
 # better-supabase
 
+## 0.98.0
+
+### Minor Changes
+
+- [#1235](https://github.com/ScaleDockHQ/better-supabase/pull/1235) [`bdf5d19`](https://github.com/ScaleDockHQ/better-supabase/commit/bdf5d193b2c3f84c4c4963ee80b434ff3bfc5362) Thanks [@martijn00](https://github.com/martijn00)! - `useAction`, `useOptimisticAction` and `useActionForm` take `idempotent: true` and then send a new `$idempotencyKey` with each run or submit, so an action with `idempotent` runs its body once for a submit that Next.js `useOffline` replays. `useAction` in the Vue, Svelte and Solid bindings takes the same option. Without the option nothing changes.
+
+- [#1245](https://github.com/ScaleDockHQ/better-supabase/pull/1245) [`5ad3089`](https://github.com/ScaleDockHQ/better-supabase/commit/5ad30892ab027364373e549e2b2757490f20a9de) Thanks [@martijn00](https://github.com/martijn00)! - Breaking: an API key carries only scopes its creator holds. `create_api_key` and `rotate_api_key` (the api-keys block, version 5) refuse a scope the caller does not hold in the key's tenant with `API_KEY_SCOPE_NOT_HELD` (SQLSTATE `42501`), for a signed-in user as well as for a token. Before, only a caller whose token came from an API key, an OAuth client or an agent was limited, so a member with only `api_keys.manage` could create a tenant key with `members.update_role`, which a server route that trusts tenant-key scopes (`serviceRoles`, a provider claim) would honor.
+  
+  - A scope must be a permission key the caller holds, checked with `can()`. A name that is no permission key, such as `deals:read`, is held by nobody: only the service role can give a key one.
+  - `*` and `prefix.*` need every permission key they stand for, the interactive-only ones aside. A caller who lacks one gets the error; the key is never narrowed. Under the provider access model without a permission catalog, a pattern is refused.
+  - A personal key without a tenant needs each scope in every tenant of its user.
+  - Rotating copies the old key's scopes, so the caller who rotates must hold them too.
+  - The service role is not checked. A server route that creates keys from the service role for a caller checks that caller's permissions first.
+  
+  Run `better-supabase upgrade`, generate a migration and run `better-supabase add --adopt`. A route or form that creates keys with free-form scopes moves to permission keys the user holds, or to the service role.
+  
+  Stored keys keep their scopes: the upgrade can't tell which keys are still meant to have them, since a creator's permissions today can differ from when the key was made. The api-keys docs page, under "Keys created before this check", has the query that lists active tenant keys with a scope their creator (or, for a personal key, its user) does not hold. Revoke each key it lists, or rotate it from the service role with the scopes it should have.
+
+- [#1237](https://github.com/ScaleDockHQ/better-supabase/pull/1237) [`85bab78`](https://github.com/ScaleDockHQ/better-supabase/commit/85bab78abeb0ea09e223c0aebce1c9f3c2353e2f) Thanks [@martijn00](https://github.com/martijn00)! - `better-supabase doctor` warns with BS431 when a hosted project named in your env files still signs access tokens with the legacy HS256 secret. Such tokens can't be verified against the project's JWKS, and supabase-js `getClaims()` then calls Auth's `/user` endpoint for every token. Create an asymmetric signing key in the dashboard and rotate to it to clear the warning. Supabase Lite projects are skipped. The MCP guide now explains that Supabase Auth limits OAuth client tokens to its OAuth endpoints and `GET /user`, and how `offline_access` works.
+
+- [#1237](https://github.com/ScaleDockHQ/better-supabase/pull/1237) [`85bab78`](https://github.com/ScaleDockHQ/better-supabase/commit/85bab78abeb0ea09e223c0aebce1c9f3c2353e2f) Thanks [@martijn00](https://github.com/martijn00)! - `explainQueries(db, run, options)` returns the Postgres plan of every request a callback sends, through the db's plugins and without reading or writing rows. It takes the `EXPLAIN` options (`analyze`, `verbose`, `settings`, `buffers`, `wal`, `format`), refuses `analyze` on writes, and hints at `db-plan-enabled` when PostgREST serves no plans.
+  
+  A call whose signal comes from `AbortSignal.timeout()` now fails with `timeout` instead of `aborted`. PostgREST's `PGRST000` to `PGRST002` (the database is unreachable) map to `network`, and `PGRST003` (no pool connection in time) maps to `timeout`.
+  
+  The PostgREST executor passes `retry` to reads only, so a write is sent once on any client.
+
+- [#1237](https://github.com/ScaleDockHQ/better-supabase/pull/1237) [`a43d68e`](https://github.com/ScaleDockHQ/better-supabase/commit/a43d68e2c8b27613530efaba1059e9a843210530) Thanks [@martijn00](https://github.com/martijn00)! - The `mfa` block takes `options.policies` and `options.exclude`, like `sessions`: with `policies: true` it writes a restrictive `bsb_mfa_satisfied` policy on every table in your schema files, so a user with a verified second factor reaches those tables only from an `aal2` session, whatever client sends the request. Sealed block tables add the same check to their reveal and find functions. Without the option nothing changes.
+
+- [#1233](https://github.com/ScaleDockHQ/better-supabase/pull/1233) [`dcad455`](https://github.com/ScaleDockHQ/better-supabase/commit/dcad45569bdb71b2c0f2d6cf114a92af74abace0) Thanks [@martijn00](https://github.com/martijn00)! - The data-lifecycle block reads the pending deletions of up to 1000 organizations in one call with `organizationDeletions(organizationIds)`, backed by the new `organization_deletions_of(tenants)` function, so a list of the caller's organizations needs one round trip instead of one per organization.
+
+- [#1237](https://github.com/ScaleDockHQ/better-supabase/pull/1237) [`6d51496`](https://github.com/ScaleDockHQ/better-supabase/commit/6d51496da91b7fb55624f1f95fddde277c844684) Thanks [@martijn00](https://github.com/martijn00)! - Blocks now add a `<table>_tenant_idx` index on the tenant column of every tenant table whose policies filter on it and whose keys don't start with it, so a row policy no longer scans the table (132 tables with every block installed). Run `better-supabase upgrade`, then generate a migration (`supabase db schema declarative sync` or your diff command); `blocks.<name>.indexes.skip` leaves out one you don't want.
+  
+  Doctor reports BS118 when `anon` or `authenticated` reach a table, view or function in an exposed schema only through default privileges, with no grant in `supabase/schemas` or `supabase/migrations`. Supabase is moving new objects in `public` to opt-in Data API exposure, so such objects stop answering on a project created without those defaults.
+  
+  The CLI is now tested against `@supabase/postgrest-typegen` 0.9.0, and the peer floor moves to 0.9.0: `gen` prints a notice for 0.8.x. Typegen 0.9.0 orders function arguments itself, so `gen` no longer reads `pg_proc` for them. `db diff` runs on `@supabase/pg-delta` 1.0.0-alpha.62 and `@supabase/pg-topo` 1.0.0-alpha.9. The `@supabase/supabase-js` peer floor is 2.120.0, `@supabase/server` 1.10.0 and `@supabase/config` 1.14.1, and doctor suggests Supabase CLI 3.5.0. The exported `GeneratorMetadata` types now match typegen 0.9.0 exactly: optional fields no longer accept an explicit `undefined`.
+
+### Patch Changes
+
+- [#1235](https://github.com/ScaleDockHQ/better-supabase/pull/1235) [`fc15b1e`](https://github.com/ScaleDockHQ/better-supabase/commit/fc15b1eb91a55ee64794108fae90549cd931542a) Thanks [@martijn00](https://github.com/martijn00)! - `useAction`, `useImage`, `useUpload` and the sign-in hooks now compile under the React Compiler, which skipped them before, so apps with `reactCompiler: true` memoize them. The hooks that read their latest options from an effect use `useEffectEvent`.
+
+- [#1235](https://github.com/ScaleDockHQ/better-supabase/pull/1235) [`79bf9b4`](https://github.com/ScaleDockHQ/better-supabase/commit/79bf9b47cfa8f71028f9dfa8f5686822aa483435) Thanks [@martijn00](https://github.com/martijn00)! - `better-supabase/next` is built and tested on Next.js 16.5.0; the `next` peer range stays `>=16.4.6 <17`. On 16.5 a `"use cache: remote"` function that calls `bsb.public()` or `bsb.remote()` is keyed on the build, so its entries end with each deploy, and `bsb.durableCached()` is the way to keep a read across deploys. The Cache Components page describes the `prefetch="navigation"` link stage and what `refresh()` clears in the browser.
+
+- [#1233](https://github.com/ScaleDockHQ/better-supabase/pull/1233) [`dbdc230`](https://github.com/ScaleDockHQ/better-supabase/commit/dbdc230404e82308aa26519e43d56fd07ad703c2) Thanks [@martijn00](https://github.com/martijn00)! - `db.$search()` loads a lazy table and the tables its `select`, `include` and `where` reach before it searches, so a schema with `lazyTables` no longer answers `unknown table` for a table nothing has read yet.
+
+- [#1235](https://github.com/ScaleDockHQ/better-supabase/pull/1235) [`4162e64`](https://github.com/ScaleDockHQ/better-supabase/commit/4162e64b290afa3faffea20defabb3ca662db5bc) Thanks [@martijn00](https://github.com/martijn00)! - `useUpload` no longer aborts an upload when Next.js hides its route in an `<Activity>`. Before, the upload stopped and the hook stayed on `uploading` after the route was shown again. The upload now keeps running while hidden, `onSuccess` or `onError` still runs, and the status, progress and result are current when the route returns. Unmounting still aborts it.
+
 ## 0.97.0
 
 ### Minor Changes
