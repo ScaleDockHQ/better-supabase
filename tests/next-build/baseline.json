@@ -1151,7 +1151,7 @@
   },
   "/[locale]/(app)/settings/webhooks/incoming/page": {
     "raw": 1646378,
-    "gzip": 527694,
+    "gzip": 529016,
     "brotli": 461455
   },
   "/[locale]/(app)/settings/webhooks/page": {
