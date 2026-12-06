@@ -208,8 +208,7 @@ export interface Collections<F extends object = Record<never, never>> {
   /**
    * The collections the caller sees, by name.
    *
-   * @deprecated Use `collectionPage`, which pages by keyset and takes `q`,
-   * sorts, array filters and a count (ADR 1077).
+   * A capped convenience; `collectionPage` pages by keyset (ADR 1077).
    */
   list(
     input: { organizationId: string } & CollectionListOptions,
@@ -592,7 +591,6 @@ export function createCollections<
         { collection: id, archived: false },
         (value) => value === true,
       ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: ({ organizationId, ...listOptions }) =>
       call(
         "list_collections",

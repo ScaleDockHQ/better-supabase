@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 4 findings. */
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -142,7 +141,7 @@ describe.skipIf(!live)("segments and assignment", () => {
 
       await s.as(stranger);
       expect((await segments.list({ organizationId: org })).ok).toBe(false);
-      expect(await segments.get(customers.id).orThrow()).toBeUndefined();
+      expect(await segments.getSegment(customers.id).orNull()).toBeNull();
       expect(await segments.list({ organizationId: other }).orThrow()).toEqual(
         [],
       );

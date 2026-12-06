@@ -86,9 +86,8 @@ replace yet; doctor checks its signature against the contract (BS307), and
 [Block SQL page](/docs/blocks/sql#existing-tables-managed-and-custom) shows
 which blocks support `custom`.
 
-An `ownership: "adopt"` from before 0.15 is rejected when the config loads.
-Run `better-supabase codemod 0.15` to remove it (it keeps `tables` and
-`columns`), then `better-supabase upgrade`.
+`ownership` takes `managed` or `custom`; any other value is rejected when the
+config loads.
 
 ## Map your names
 
@@ -203,10 +202,11 @@ Webhooks later, per destination.
   and `upgrade --check` fails CI when a module is behind. A renamed
   function or claim keeps a wrapper under the old name for at least one minor
   release, and doctor reports code that still uses it (BS309).
-- **TypeScript.** `better-supabase codemod <version>` rewrites renamed imports
-  and members; run it with `--dry-run` first. The
-  [stability page](/docs/extending/stability) lists what a minor release may
-  change.
+- **TypeScript.** The
+  [changelog](https://github.com/ScaleDockHQ/better-supabase/blob/main/packages/better-supabase/CHANGELOG.md)
+  lists each renamed import and member, and your type checker finds the
+  places that use one. The [stability page](/docs/extending/stability) lists
+  what a minor release may change.
 - **Triggers.** `track_updated_at()` and `audit()` warn when a table already
   has a trigger doing the same work; pass `replace_trigger => true` to swap it
   in the same call.

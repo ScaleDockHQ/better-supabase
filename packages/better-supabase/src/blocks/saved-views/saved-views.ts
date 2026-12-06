@@ -122,8 +122,8 @@ export interface SavedViews<F extends object = Record<never, never>> {
   /**
    * The views the caller sees for a list, in rank order.
    *
-   * @deprecated Use `page` with `filters: { list: [...] }`, which pages by
-   * keyset and takes sorts, `q` and a count (ADR 1077).
+   * A capped convenience; `page` with `filters: { list: [...] }` pages by
+   * keyset (ADR 1077).
    */
   list(input: {
     organizationId: string;
@@ -431,7 +431,6 @@ export function createSavedViews<
       )
         .andThen((view) => foundOrNotFound("saved view", view, viewId))
         .andThen((view) => getFields(fields, view)),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: ({ organizationId, list, limit }) =>
       call("list_views", { tenant: organizationId, list }, (value) => {
         const rows = recordsOf(value, "list_views").map(viewOf);
@@ -439,7 +438,6 @@ export function createSavedViews<
         return limit === undefined ? rows : rows.slice(0, limit);
       }).andThen((views) => getAllFields(fields, views)),
     move: ({ id, organizationId, list, toIndex }) =>
-      // oxlint-disable-next-line typescript/no-deprecated -- move reads the whole list in rank order
       hooked.list({ organizationId, list }).andThen((views) => {
         const neighbors = neighborsForIndex(views, id, toIndex);
 

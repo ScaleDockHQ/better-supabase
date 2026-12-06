@@ -41,7 +41,6 @@ export {
 
 export type {
   DriveDocument,
-  DriveDocumentFilters,
   DriveDocumentInput,
   DriveDocuments,
   DriveDocumentStatus,

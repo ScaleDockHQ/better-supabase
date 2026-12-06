@@ -9,18 +9,15 @@ import type { BlockContributes } from "../contributions.ts";
 import type {
   BlockSqlDeprecation,
   BlockSqlDefinition,
-  BlockSqlUpgrade,
 } from "../module-types.ts";
 
-import { sqlIdent, sqlString } from "../../core/template.ts";
+import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { entityType } from "../resolved-names.ts";
 import { extraFieldsArg, lockTable, schemaPreamble } from "../shared.ts";
-import { acknowledgementTables } from "./acknowledgements.ts";
 import { complianceFunctions } from "./compliance-functions.ts";
 import { OSCAL_CONTRACT, oscalFunctions } from "./compliance-oscal.ts";
 import {
-  POLICY_ROLE,
   policyFunctions,
   widenPolicyAssignments,
 } from "./compliance-policies.ts";
@@ -478,72 +475,6 @@ const CONTRIBUTES: BlockContributes = {
   },
 };
 
-const TO_ACKNOWLEDGEMENTS: BlockSqlUpgrade = {
-  from: 1,
-  description:
-    "Policy acknowledgements move onto the acknowledgements block: each policy_acknowledgements row becomes an acknowledgement of the policy's version, every live policy that requires acknowledgement is assigned to every member, and policy_acknowledgements, acknowledge_compliance_policy and compliance_policy_acknowledgements go.",
-  sql: (ctx) => {
-    const acknowledgements = ctx.of("acknowledgements");
-
-    if (ctx.mode === "custom" || acknowledgements.mode === "custom") {
-      return "";
-    }
-
-    const acks = acknowledgements.table("acknowledgements");
-    const assignments = acknowledgements.table("assignments");
-
-    const a = (column: string): string =>
-      acknowledgements.col("acknowledgements", column);
-
-    const g = (column: string): string =>
-      acknowledgements.col("assignments", column);
-
-    const p = (column: string): string => ctx.col("policies", column);
-    const old = `${ctx.schema}.policy_acknowledgements`;
-    const type = sqlString(entityType(ctx.resolved, "compliance_policy"));
-
-    return `-- The acknowledgements tables, so the policy acknowledgements can move before the module files run.
-${acknowledgementTables(acknowledgements)}
-
-do $$
-begin
-  if to_regclass(${sqlString(ctx.table("policies"))}) is null then
-    return;
-  end if;
-  insert into ${assignments} (${g("tenant")}, ${g("subjectType")}, ${g("subjectId")}, ${g("principalType")}, ${g("principalId")})
-  select x.${p("tenant")}, ${type}, x.${p("id")}::text, 'role', ${sqlString(POLICY_ROLE)}
-  from ${ctx.table("policies")} x
-  where x.${p("requiresAck")} and x.${p("archivedAt")} is null
-  on conflict (${g("tenant")}, ${g("subjectType")}, ${g("subjectId")}, ${g("principalType")}, ${g("principalId")}) do nothing;
-end;
-$$;
-
-do $$
-begin
-  if to_regclass(${sqlString(old)}) is null then
-    return;
-  end if;
-  insert into ${acks} (${a("tenant")}, ${a("subjectType")}, ${a("subjectId")}, ${a("version")}, ${a("user")}, ${a("acknowledgedAt")})
-  select x.tenant_id, ${type}, x.policy_id::text, x.version_id, x.user_id, x.acknowledged_at
-  from ${old} x
-  on conflict (${a("subjectType")}, ${a("subjectId")}, ${a("version")}, ${a("user")}) do nothing;
-  drop table ${old} cascade;
-end;
-$$;
-
-drop function if exists ${ctx.fn("acknowledge_compliance_policy")}(uuid);
-drop function if exists ${ctx.fn("compliance_policy_acknowledgements")}(uuid);
-drop function if exists ${ctx.fn("list_compliance_policies")}(${ctx.idType}, boolean, boolean);`;
-  },
-};
-
-const TO_OSCAL: BlockSqlUpgrade = {
-  from: 3,
-  description:
-    "OSCAL: import_oscal_catalog turns a catalog into a framework with its controls, apply_oscal_profile marks the controls a profile includes as applicable, and export_oscal_assessment_results returns an assessment-results document with the evidence.",
-  sql: () => "",
-};
-
 const DEPRECATED: readonly BlockSqlDeprecation[] = [
   {
     kind: "table",
@@ -579,7 +510,6 @@ export const COMPLIANCE: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 4,
-  upgrades: [TO_ACKNOWLEDGEMENTS, TO_OSCAL],
   deprecated: DEPRECATED,
   names: NAMES,
   contract,

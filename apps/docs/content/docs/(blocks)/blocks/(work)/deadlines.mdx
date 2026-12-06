@@ -341,16 +341,15 @@ A cursor belongs to the sort it came from.
 
 ## Searching deadlines
 
-`list` is deprecated in favor of `page`. `page` now takes `q`, which searches the kind, jurisdiction, subject id and group key (ADR 1077), next to the sorts, filters and facets it already had.
+`list` stays as the capped convenience, and `page` pages by keyset. `page` now takes `q`, which searches the kind, jurisdiction, subject id and group key (ADR 1077), next to the sorts, filters and facets it already had.
 
 ## Upgrading from version 1
 
-`better-supabase upgrade` converts version 1 rules (`anchor`, `offset`,
-`requires`): each rule becomes a rule of its own group, a negative offset
-becomes a count `before` the anchor, and each required fact must be `present`.
-An approved version keeps its old hash in `meta.previous_content_hash`.
-`compute_deadline` and `evaluate_deadline_rule` remain as deprecated SQL
-wrappers until 0.58.
+Version 1 rules (`anchor`, `offset`, `requires`) are converted by the
+`upgrade` of better-supabase 0.95. Upgrades start at 0.95, so a database with
+version 1 rules runs `npx better-supabase@0.95 upgrade` first (see
+[Upgrading modules](/docs/blocks/sql#upgrading-modules)). An approved version
+keeps its old hash in `meta.previous_content_hash`.
 
 ## Events
 

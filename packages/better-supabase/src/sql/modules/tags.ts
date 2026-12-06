@@ -19,7 +19,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
-import { RANK_KEY_PATTERN, rankAfter, rankBackfill } from "../rank-sql.ts";
+import { RANK_KEY_PATTERN, rankAfter } from "../rank-sql.ts";
 import { declareRead } from "../reads.ts";
 import {
   extraFieldsArg,
@@ -929,32 +929,6 @@ export const TAGS: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 2,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Tags order by a fractional rank key instead of an integer position; rank_tag sets it.",
-      sql: (ctx) => {
-        if (!ctx.owns("tags")) {
-          return "";
-        }
-
-        const tags = ctx.table("tags");
-        const rank = ctx.col("tags", "rank");
-
-        return `alter table ${tags} add column if not exists ${rank} text collate "C";
-${rankBackfill({
-  table: tags,
-  id: ctx.col("tags", "id"),
-  rank,
-  partition: [ctx.col("tags", "tenant"), ctx.col("tags", "kind")],
-  orderBy: `position, ${ctx.col("tags", "name")}, ${ctx.col("tags", "id")}`,
-})}
-alter table ${tags} alter column ${rank} set default 'V', alter column ${rank} set not null;
-alter table ${tags} drop column if exists position;`;
-      },
-    },
-  ],
   names: NAMES,
   contract,
   build,

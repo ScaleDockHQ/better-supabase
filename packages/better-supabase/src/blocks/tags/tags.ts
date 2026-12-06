@@ -150,9 +150,8 @@ export interface Tags<F extends object = Record<never, never>> {
    * The tenant's tags in rank order: every kind, the tags of `kind`, or the
    * tags on the record `on` names.
    *
-   * @deprecated Use `page`, which pages by keyset and takes sorts, array
-   * filters, `q` and a count (ADR 1077). The tags on one record stay on `list`
-   * through `on`.
+   * A capped convenience; `page` pages by keyset (ADR 1077). The tags on one
+   * record stay on `list` through `on`.
    */
   list(params?: ListTagsParams): AsyncResult<readonly Tag<F>[]>;
   /**
@@ -287,7 +286,6 @@ export function createTags<S extends StandardSchemaV1 | undefined = undefined>(
       return call("rank_tag", { tag_id: id, rank: key.data }, () => key.data);
     },
     move: ({ id, toIndex, kind }) =>
-      // oxlint-disable-next-line typescript/no-deprecated -- move reads the tenant's tags in rank order
       hooked.list(kind === undefined ? {} : { kind }).andThen((tags) => {
         const neighbors = neighborsForIndex(tags, id, toIndex);
 
@@ -337,7 +335,6 @@ export function createTags<S extends StandardSchemaV1 | undefined = undefined>(
       )
         .andThen((tag) => foundOrNotFound("tag", tag, tagId))
         .andThen(fields.row),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: (params = {}) =>
       tenant().andThen((organizationId) => {
         const { kind, on } = params;
@@ -378,7 +375,6 @@ export function createTags<S extends StandardSchemaV1 | undefined = undefined>(
       ),
     replace: ({ record, tagIds }) =>
       AsyncResult.from(async () => {
-        // oxlint-disable-next-line typescript/no-deprecated -- `on` stays on list (ADR 1077)
         const current = await hooked.list({ on: record });
 
         if (!current.ok) {

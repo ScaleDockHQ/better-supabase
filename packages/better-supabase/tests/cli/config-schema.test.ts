@@ -275,19 +275,19 @@ describe("configIssues", () => {
     ).toEqual([expect.stringMatching(/^blocks\.0\.model: Invalid key/)]);
   });
 
-  it("refuses the object keyed by block name and names the codemod", () => {
+  it("refuses the object keyed by block name", () => {
     expect(configIssues({ blocks: { organizations: {} } })).toEqual([
-      expect.stringContaining("codemod blocks-list"),
+      "blocks: blocks is a list of names and { block, name?, ... } objects.",
     ]);
   });
 
-  it("refuses the removed ownership adopt", () => {
+  it("refuses an ownership other than managed or custom", () => {
     expect(
       configIssues({
         blocks: [{ block: "organizations", ownership: "adopt" }],
       }),
     ).toEqual([
-      'blocks.0.ownership: ownership "adopt" was removed: a block now leaves alone every table your schema already has. Delete the key, or run `better-supabase codemod`.',
+      'blocks.0.ownership: Invalid type: Expected ("managed" | "custom") but received "adopt"',
     ]);
     expect(
       configIssues({
@@ -320,17 +320,24 @@ describe("configIssues for authorization", () => {
   const issues = (over: Record<string, unknown>) =>
     configIssues({ auth: { authorization: { ...stubProvider, ...over } } });
 
-  it("accepts the removed apiVersion 1 names and ignores them", () => {
+  it("accepts a suspension check", () => {
+    expect(
+      issues({
+        suspension: { user: "public.profiles.banned_at", userKey: "user_id" },
+      }),
+    ).toEqual([]);
+  });
+
+  it("rejects the removed canApprove template and approvals key", () => {
     expect(
       issues({
         functions: {
           ...stubProvider.functions,
           canApprove: "authz.can_approve({tool}, {tenant})",
         },
-        approvals: { distinctApprover: true },
-        suspension: { user: "public.profiles.banned_at", userKey: "user_id" },
       }),
-    ).toEqual([]);
+    ).not.toEqual([]);
+    expect(issues({ approvals: { distinctApprover: true } })).not.toEqual([]);
   });
 
   it("accepts the stub provider with the optional hooks", () => {
@@ -431,40 +438,13 @@ describe("configIssues for authorization", () => {
   });
 });
 
-describe("configIssues for a config written before 0.15", () => {
-  it("names the group each moved key belongs to and the codemod", () => {
-    expect(
-      configIssues({
-        casing: "camel",
-        integrations: [],
-        $production: { doctor: {} },
-      }),
-    ).toEqual([
-      "casing: moved to `gen.casing` in 0.15; upgrade to 0.53 with that release first",
-      "$production.doctor: moved to `tooling.doctor` in 0.15; upgrade to 0.53 with that release first",
-      "integrations: renamed to `adapters` in 0.58; rename the key, or run `better-supabase codemod naming`",
-    ]);
-  });
-
-  it("says where the removed tables and records keys went", () => {
-    const issues = configIssues({ tables: {}, records: {} });
-
-    expect(issues).toHaveLength(2);
-    expect(issues[0]).toContain("migrate schema-first");
-    expect(issues[1]).toBe(
-      "records: renamed to `recordTypes` (it was `subjects` before 0.54); rename the key. A table's subject now comes from `@bsb subject` in its comment",
-    );
-  });
-
-  it("names gen.records for a top-level generateFeatures", () => {
-    expect(configIssues({ generateFeatures: false })).toContain(
-      "generateFeatures: renamed to `gen.records`; rename the key (it was `gen.recordTypes` from 0.15 to 0.53)",
-    );
-  });
-
-  it("names gen.records for generateFeatures", () => {
-    expect(configIssues({ gen: { generateFeatures: false } })).toContain(
-      "gen.generateFeatures: renamed to `gen.records`; rename the key (it was `gen.recordTypes` from 0.15 to 0.53)",
-    );
-  });
+describe("configIssues for a key an older release had", () => {
+  it.each(["casing", "integrations", "tables", "plugins"])(
+    "refuses %s as an unknown key",
+    (key) => {
+      expect(configIssues({ [key]: {} })).toEqual([
+        expect.stringMatching(new RegExp(`^${key}: Invalid key`, "u")),
+      ]);
+    },
+  );
 });

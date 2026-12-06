@@ -94,12 +94,6 @@ export interface TimeRateInput {
   readonly effectiveFrom?: Temporal.PlainDate;
 }
 
-export interface TimeRateListOptions {
-  readonly userId?: string;
-  readonly subject?: RecordRef;
-  readonly pageSize?: number;
-}
-
 export interface TimeRateLookup {
   readonly userId?: string;
   readonly subject?: RecordRef;
@@ -201,13 +195,6 @@ export interface BillableTime {
   setRate(input: TimeRateInput): AsyncResult<TimeRate>;
   /** Needs `billable_time.manage`. */
   deleteRate(rateId: string): AsyncResult<TimeRate>;
-  /**
-   * The rate card.
-   *
-   * @deprecated Use `ratePage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
-   */
-  listRates(options?: TimeRateListOptions): AsyncResult<readonly TimeRate[]>;
   /**
    * One keyset page of the rate card, newest effective date first. Needs
    * `billable_time.read`. `filters` takes `userId`, `subjectType`, `subjectId`
@@ -397,24 +384,6 @@ export function createBillableTime(options: BillableTimeOptions): BillableTime {
     deleteRate: (rateId) =>
       call("delete_time_rate", { rate_id: rateId }, (value) =>
         rateOf(value, "delete_time_rate"),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    listRates: (list = {}) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "list_time_rates",
-          {
-            tenant: organizationId,
-            user_id: list.userId ?? null,
-            subject_type: list.subject?.type ?? null,
-            subject_id: list.subject?.id ?? null,
-            page_size: list.pageSize ?? null,
-          },
-          (value) =>
-            recordsOf(value, "list_time_rates").map((row) =>
-              rateOf(row, "list_time_rates"),
-            ),
-        ),
       ),
     rateFor: (lookup = {}) =>
       tenant().andThen((organizationId) =>

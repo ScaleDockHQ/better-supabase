@@ -293,12 +293,8 @@ describe("authorization library contract", () => {
         bootstrapPermissions: "a.p({tenant})",
         approverFor: "a.approvers()",
         managedUsers: "a.managed()",
-        // oxlint-disable-next-line typescript/no-deprecated -- an API 1 provider may still set it
-        canApprove: "a.can({tool}, {tenant})",
         canIn: "a.can_in({permission}, {tenant})",
       },
-      // oxlint-disable-next-line typescript/no-deprecated -- an API 1 provider may still set it
-      approvals: { distinctApprover: true },
       permissions: [{ key: "file.read", levels: ["own", "team"] }],
       doctor: { command: ["provider", "doctor", "--json"] },
       actionKeys: {

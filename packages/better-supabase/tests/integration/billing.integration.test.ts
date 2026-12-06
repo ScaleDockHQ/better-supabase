@@ -26,16 +26,7 @@ describe.skipIf(!live)("billing", () => {
       const organization = await s.organization(owner, { member });
       await s.service();
 
-      // The Stripe Sync Engine's tables, when the local stack has none.
-      if (
-        !(await s.value<boolean>(
-          "to_regclass('stripe.subscription_items') is not null",
-        ))
-      ) {
-        await s.rows(`create schema if not exists stripe;
-          create table stripe.subscriptions (id text primary key, customer text, status text, created bigint);
-          create table stripe.subscription_items (id text primary key, subscription text, price text, quantity integer, created bigint)`);
-      }
+      await syncEngineSchema(s);
 
       const calls: [string, unknown][] = [];
 
@@ -116,8 +107,18 @@ describe.skipIf(!live)("billing", () => {
         ),
       ).toBe("cus_test1");
 
-      await s.rows(`insert into stripe.subscriptions (id, customer, status, created) values ('sub_1', 'cus_test1', 'active', 1);
-        insert into stripe.subscription_items (id, subscription, price, quantity, created) values ('si_1', 'sub_1', 'price_seat', 1, 1)`);
+      await stripeRows(s, "subscriptions", [
+        { id: "sub_1", customer: "cus_test1", status: "active", created: 1 },
+      ]);
+      await stripeRows(s, "subscription_items", [
+        {
+          id: "si_1",
+          subscription: "sub_1",
+          price: "price_seat",
+          quantity: 1,
+          created: 1,
+        },
+      ]);
       expect(
         await billing
           .syncSeats({ organizationId: organization, key: "evt" })
@@ -245,22 +246,40 @@ describe.skipIf(!live)("billing", () => {
       const organization = await s.organization(owner, { member });
       await s.service();
 
-      if (
-        !(await s.value<boolean>("to_regclass('stripe.invoices') is not null"))
-      ) {
-        await s.rows(`create schema if not exists stripe;
-          create table stripe.invoices (id text primary key, customer text, status text, total bigint, created bigint);
-          create table stripe.payment_methods (id text primary key, customer text, type text, created bigint);
-          create table if not exists stripe.customers (id text primary key, email text, name text, created bigint)`);
-      }
+      await syncEngineSchema(s);
 
       await s.rows(
         `select better_supabase.link_billing_customer($1, 'cus_bs_plans')`,
         [organization],
       );
-      await s.rows(`insert into stripe.invoices (id, customer, status, total, created) values
-          ('in_bs_1', 'cus_bs_plans', 'paid', 1000, 1), ('in_bs_2', 'cus_bs_plans', 'open', 500, 2),
-          ('in_bs_x', 'cus_someone_else', 'open', 1, 3)`);
+      await stripeRows(s, "invoices", [
+        {
+          id: "in_bs_1",
+          customer: "cus_bs_plans",
+          status: "paid",
+          total: 1000,
+          created: 1,
+          amount_remaining: 0,
+          hosted_invoice_url: "https://invoice.stripe.com/i/in_bs_1",
+          invoice_pdf: "https://pay.stripe.com/invoice/in_bs_1/pdf",
+          customer_email: "billing@example.com",
+          status_transitions: { finalized_at: 6, paid_at: 7 },
+        },
+        {
+          id: "in_bs_2",
+          customer: "cus_bs_plans",
+          status: "open",
+          total: 500,
+          created: 2,
+        },
+        {
+          id: "in_bs_x",
+          customer: "cus_someone_else",
+          status: "open",
+          total: 1,
+          created: 3,
+        },
+      ]);
 
       const price = (
         plan: string,
@@ -320,13 +339,35 @@ describe.skipIf(!live)("billing", () => {
       ).toContain("in_bs_1");
 
       await s.service();
-      await s.rows(`create table if not exists stripe.tax_ids (
-          id text primary key, customer text, type text, value text, country text,
-          verification jsonb, created bigint);
-        insert into stripe.tax_ids (id, customer, type, value, country, verification, created) values
-          ('txi_bs_1', 'cus_bs_plans', 'eu_vat', 'DE123456789', 'DE', '{"status": "verified"}', 1),
-          ('txi_bs_2', 'cus_bs_plans', 'gb_vat', 'GB123456789', 'GB', null, 2),
-          ('txi_bs_x', 'cus_someone_else', 'eu_vat', 'NL1', 'NL', null, 3)`);
+      await stripeRows(s, "tax_ids", [
+        {
+          id: "txi_bs_1",
+          customer: "cus_bs_plans",
+          type: "eu_vat",
+          value: "DE123456789",
+          country: "DE",
+          verification: { status: "verified" },
+          created: 1,
+        },
+        {
+          id: "txi_bs_2",
+          customer: "cus_bs_plans",
+          type: "gb_vat",
+          value: "GB123456789",
+          country: "GB",
+          verification: null,
+          created: 2,
+        },
+        {
+          id: "txi_bs_x",
+          customer: "cus_someone_else",
+          type: "eu_vat",
+          value: "NL1",
+          country: "NL",
+          verification: null,
+          created: 3,
+        },
+      ]);
       await s.asRole(owner);
       expect(
         await billing
@@ -360,51 +401,50 @@ describe.skipIf(!live)("billing", () => {
 
       await s.service();
 
-      for (const [table, columns] of [
-        [
-          "subscriptions",
-          "id text primary key, customer text, status text, created bigint",
-        ],
-        [
-          "subscription_items",
-          "id text primary key, subscription text, price text, quantity integer, created bigint",
-        ],
-        ["prices", "id text primary key, unit_amount bigint, currency text"],
-      ] as const) {
-        if (
-          !(await s.value<boolean>(
-            `to_regclass('stripe.${table}') is not null`,
-          ))
-        ) {
-          await s.rows(`create table stripe.${table} (${columns})`);
-        }
-      }
-
-      await s.rows(`insert into stripe.subscriptions (id, customer, status, created) values
-          ('sub_bs_old', 'cus_bs_plans', 'canceled', 1), ('sub_bs_new', 'cus_bs_plans', 'active', 5);
-        insert into stripe.subscription_items (id, subscription, price, quantity, created) values
-          ('si_bs_new', 'sub_bs_new', 'price_pro_y', 3, 5);
-        insert into stripe.prices (id, unit_amount, currency) values ('price_pro_y', 1200, 'eur')`);
-      await s.rows(`alter table stripe.subscriptions add column if not exists current_period_start bigint;
-        alter table stripe.prices add column if not exists recurring jsonb;
-        alter table stripe.invoices add column if not exists amount_remaining bigint;
-        alter table stripe.invoices add column if not exists hosted_invoice_url text;
-        alter table stripe.invoices add column if not exists invoice_pdf text;
-        alter table stripe.invoices add column if not exists customer_email text;
-        alter table stripe.invoices add column if not exists status_transitions jsonb;
-        alter table stripe.invoices add column if not exists customer_name text;
-        alter table stripe.invoices add column if not exists updated_at timestamptz;
-        alter table stripe.prices add column if not exists metadata jsonb;
-        insert into stripe.customers (id, email, name, created)
-          values ('cus_bs_plans', 'owner@example.com', 'Example Ltd', 1)
-          on conflict (id) do update set email = excluded.email, name = excluded.name;
-        update stripe.prices set metadata = '{"plan": "pro"}' where id = 'price_pro_y';
-        update stripe.subscriptions set current_period_start = 4 where id = 'sub_bs_new';
-        update stripe.prices set recurring = '{"interval": "year", "interval_count": 1}' where id = 'price_pro_y';
-        update stripe.invoices set amount_remaining = 0, hosted_invoice_url = 'https://invoice.stripe.com/i/in_bs_1',
-          invoice_pdf = 'https://pay.stripe.com/invoice/in_bs_1/pdf', customer_email = 'billing@example.com',
-          status_transitions = '{"finalized_at": 6, "paid_at": 7}', updated_at = to_timestamp(8)
-          where id = 'in_bs_1'`);
+      await stripeRows(s, "subscriptions", [
+        {
+          id: "sub_bs_old",
+          customer: "cus_bs_plans",
+          status: "canceled",
+          created: 1,
+        },
+        {
+          id: "sub_bs_new",
+          customer: "cus_bs_plans",
+          status: "active",
+          created: 5,
+          current_period_start: 4,
+        },
+      ]);
+      await stripeRows(s, "subscription_items", [
+        {
+          id: "si_bs_new",
+          subscription: "sub_bs_new",
+          price: "price_pro_y",
+          quantity: 3,
+          created: 5,
+        },
+      ]);
+      await stripeRows(s, "prices", [
+        {
+          id: "price_pro_y",
+          unit_amount: 1200,
+          currency: "eur",
+          recurring: { interval: "year", interval_count: 1 },
+          metadata: { plan: "pro" },
+        },
+      ]);
+      await stripeRows(s, "customers", [
+        {
+          id: "cus_bs_plans",
+          email: "owner@example.com",
+          name: "Example Ltd",
+          created: 1,
+        },
+      ]);
+      await s.rows(
+        "update stripe.invoices set _updated_at = to_timestamp(8) where id = 'in_bs_1'",
+      );
       await s.asRole(staff, { platform_permissions: ["billing.read"] });
       expect(
         await s.rows(
@@ -473,7 +513,7 @@ describe.skipIf(!live)("billing", () => {
           invoice_pdf: null,
           customer_email: "owner@example.com",
           customer_name: "Example Ltd",
-          updated: null,
+          updated: false,
         },
       ]);
       expect(
@@ -509,22 +549,29 @@ describe.skipIf(!live)("billing", () => {
       const organization = await s.organization(owner, { member });
       await s.service();
 
-      if (
-        !(await s.value<boolean>(
-          "to_regclass('stripe.subscription_items') is not null",
-        ))
-      ) {
-        await s.rows(`create schema if not exists stripe;
-          create table stripe.subscriptions (id text primary key, customer text, status text, created bigint);
-          create table stripe.subscription_items (id text primary key, subscription text, price text, quantity integer, created bigint)`);
-      }
+      await syncEngineSchema(s);
 
       await s.rows(
         "select better_supabase.link_billing_customer($1, 'cus_bs_internal')",
         [organization],
       );
-      await s.rows(`insert into stripe.subscriptions (id, customer, status, created) values ('sub_bs_internal', 'cus_bs_internal', 'active', 1);
-        insert into stripe.subscription_items (id, subscription, price, quantity, created) values ('si_bs_internal', 'sub_bs_internal', 'price_team', 1, 1)`);
+      await stripeRows(s, "subscriptions", [
+        {
+          id: "sub_bs_internal",
+          customer: "cus_bs_internal",
+          status: "active",
+          created: 1,
+        },
+      ]);
+      await stripeRows(s, "subscription_items", [
+        {
+          id: "si_bs_internal",
+          subscription: "sub_bs_internal",
+          price: "price_team",
+          quantity: 1,
+          created: 1,
+        },
+      ]);
       await s.client.query(`
         create function ${fn}(tenant uuid) returns text
         language sql stable security definer set search_path = '' as $$
@@ -572,14 +619,8 @@ describe.skipIf(!live)("billing", () => {
       const organization = await s.organization(owner, { member });
       await s.service();
 
-      // The shape @stripe/sync-engine 1.0.32 creates for Stripe API 2026-11-01:
-      // the object in _raw_data and a generated column per field. The
-      // rollback in close() restores the local stack's 0.48 stubs.
-      await s.rows(`drop table if exists stripe.customers, stripe.subscriptions,
-        stripe.subscription_items, stripe.prices, stripe.invoices,
-        stripe.payment_methods, stripe.tax_ids cascade;
-        create schema if not exists stripe;
-        ${syncEngineTables}`);
+      // The shape @stripe/sync-engine 1.0.32 creates for Stripe API 2026-11-01.
+      await syncEngineSchema(s);
       await s.rows(
         "select better_supabase.link_billing_customer($1, 'cus_1x')",
         [organization],
@@ -690,10 +731,7 @@ describe.skipIf(!live)("billing", () => {
       ];
 
       for (const [table, row] of rows) {
-        await s.rows(
-          `insert into stripe.${table} (_raw_data, _account_id) values ($1, 'acct_test')`,
-          [JSON.stringify(row)],
-        );
+        await stripeRows(s, table, [row]);
       }
 
       const calls: unknown[] = [];
@@ -815,20 +853,20 @@ describe.skipIf(!live)("billing", () => {
       const second = await s.organization(owner);
       await s.service();
 
-      if (
-        !(await s.value<boolean>("to_regclass('stripe.customers') is not null"))
-      ) {
-        await s.rows(`create schema if not exists stripe;
-          create table stripe.customers (id text primary key, email text, name text, created bigint)`);
-      }
+      await syncEngineSchema(s);
 
       await s.rows(
         `select better_supabase.link_billing_customer($1, 'cus_bs_list_1'), better_supabase.link_billing_customer($2, 'cus_bs_list_2')`,
         [first, second],
       );
-      await s.rows(
-        "insert into stripe.customers (id, email, name, created) values ('cus_bs_list_1', 'billing@first.test', 'First', 1767225600)",
-      );
+      await stripeRows(s, "customers", [
+        {
+          id: "cus_bs_list_1",
+          email: "billing@first.test",
+          name: "First",
+          created: 1_767_225_600,
+        },
+      ]);
 
       const billing = createBilling({
         stripe: { secretKey: "sk_test_unused" },
@@ -1144,3 +1182,27 @@ const syncEngineTables = [
     created: "bigint",
   }),
 ].join("\n");
+
+// Replaces the local stack's `stripe` tables with the 1.x ones above. The
+// rollback in close() restores the stack's own.
+const syncEngineSchema = async (s: BlockSession): Promise<void> => {
+  await s.rows(`drop table if exists stripe.customers, stripe.subscriptions,
+    stripe.subscription_items, stripe.prices, stripe.invoices,
+    stripe.payment_methods, stripe.tax_ids cascade;
+    create schema if not exists stripe;
+    ${syncEngineTables}`);
+};
+
+// Stores Stripe objects as the engine does: the object in `_raw_data`.
+const stripeRows = async (
+  s: BlockSession,
+  table: string,
+  objects: readonly object[],
+): Promise<void> => {
+  for (const object of objects) {
+    await s.rows(
+      `insert into stripe.${table} (_raw_data, _account_id) values ($1, 'acct_test')`,
+      [JSON.stringify(object)],
+    );
+  }
+};

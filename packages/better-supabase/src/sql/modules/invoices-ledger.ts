@@ -1,6 +1,5 @@
 import type { BlockSqlContext } from "../context.ts";
 
-import { ledgerRebalance, ledgerTables } from "./ledger.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 /** The code of an invoice's receivable account. */
@@ -120,59 +119,4 @@ export function invoiceLedger(ctx: BlockSqlContext): InvoiceLedger {
       join ${transactions} y on y.${tx("id")} = e.${le("transaction")}
       where a.${la("tenant")} = ${tenant} and a.${la("managedBy")} = 'invoices' and a.${la("code")} = ${cashCode(currency)} and ${window(`y.${tx("effectiveAt")}`)})`,
   };
-}
-
-/**
- * Moves the rows of `invoice_payments` (invoices version 1) onto the ledger,
- * keeping each payment's id as its transaction id, then drops the table.
- */
-export function invoicePaymentsUpgrade(ctx: BlockSqlContext): string {
-  if (ctx.mode === "custom") {
-    return "";
-  }
-
-  const ledger = ctx.of("ledger");
-  const accounts = ledger.table("accounts");
-  const la = (column: string): string => ledger.col("accounts", column);
-  const tx = (column: string): string => ledger.col("transactions", column);
-  const le = (column: string): string => ledger.col("entries", column);
-  const read = ctx.permission("read", moduleOperations("invoices").read);
-  const invoices = ctx.table("invoices");
-  const i = (column: string): string => ctx.col("invoices", column);
-  const old = `${ctx.schema}.invoice_payments`;
-  // The old table took the tenant column the block names on its other tables.
-  const mt = ctx.col("invoices", "tenant");
-  const columns = `${la("tenant")}, ${la("kind")}, ${la("code")}, ${la("name")}, ${la("unit")}, ${la("scale")}, ${la("holderType")}, ${la("holderId")}, ${la("allowNegative")}, ${la("readPermission")}, ${la("managedBy")}`;
-
-  return `${ledgerTables(ledger)}
-do $upgrade$
-begin
-  if to_regclass('${ctx.schemaName}.invoice_payments') is null then
-    return;
-  end if;
-  insert into ${accounts} (${columns})
-  select distinct v.${i("tenant")}, 'receivable', ${receivableCode(`v.${i("id")}`)}, 'Receivable ' || coalesce(v.${i("identifier")}, v.${i("id")}::text), v.${i("currency")}::text, 0, 'invoices', v.${i("id")}::text, true, ${read}, 'invoices'
-  from ${old} m join ${invoices} v on v.${i("id")} = m.invoice_id
-  on conflict do nothing;
-  insert into ${accounts} (${columns})
-  select distinct v.${i("tenant")}, 'cash', ${cashCode(`v.${i("currency")}`)}, 'Invoice payments ' || v.${i("currency")}, v.${i("currency")}::text, 0, null, null, true, ${read}, 'invoices'
-  from ${old} m join ${invoices} v on v.${i("id")} = m.invoice_id
-  on conflict do nothing;
-  insert into ${ledger.table("transactions")} (${tx("id")}, ${tx("tenant")}, ${tx("kind")}, ${tx("referenceType")}, ${tx("referenceId")}, ${tx("key")}, ${tx("metadata")}, ${tx("effectiveAt")}, ${tx("actor")}, ${tx("createdAt")})
-  select m.id, m.${mt}, case when m.amount < 0 then 'invoice.refund' else 'invoice.payment' end, 'invoices', m.invoice_id::text,
-    case when m.reference is not null then ${paymentKey("m.reference")} end,
-    jsonb_strip_nulls(jsonb_build_object('invoiceId', m.invoice_id, 'method', m.method, 'reference', m.reference)), m.paid_at, m.recorded_by, m.created_at
-  from ${old} m
-  on conflict do nothing;
-  insert into ${ledger.table("entries")} (${le("tenant")}, ${le("transaction")}, ${le("account")}, ${le("amount")}, ${le("unit")}, ${le("createdAt")})
-  select m.${mt}, m.id, x.${la("id")}, -m.amount, x.${la("unit")}, m.created_at
-  from ${old} m join ${accounts} x on x.${la("tenant")} = m.${mt} and x.${la("code")} = ${receivableCode("m.invoice_id")}
-  union all
-  select m.${mt}, m.id, x.${la("id")}, m.amount, x.${la("unit")}, m.created_at
-  from ${old} m join ${invoices} v on v.${i("id")} = m.invoice_id
-  join ${accounts} x on x.${la("tenant")} = m.${mt} and x.${la("code")} = ${cashCode(`v.${i("currency")}`)};
-  ${ledgerRebalance(ledger)}
-  drop table ${old};
-end;
-$upgrade$;`;
 }

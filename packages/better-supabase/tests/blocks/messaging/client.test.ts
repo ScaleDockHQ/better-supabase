@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated methods until 0.70 (ADR 1077). 2 findings. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -9,6 +8,7 @@ import type {
   ConversationSummary,
   Message,
 } from "../../../src/blocks/messaging/index.ts";
+import type { ListPage } from "../../../src/core/block-helpers.ts";
 
 import {
   createConversationsController,
@@ -250,11 +250,14 @@ describe("createConversationsController", () => {
   it("lists conversations and follows them for new messages", async () => {
     const topic = fakeTopic();
     let rows = [summary("c1"), summary("c2")];
-    const conversations = vi.fn(() => resolved(rows));
+
+    const conversationPage = vi.fn(() =>
+      resolved({ items: rows, hasMore: false, nextCursor: null }),
+    );
 
     const { view, unmount } = mount(
       createConversationsController({
-        client: { conversations },
+        client: { conversationPage },
         auth: fakeAuth(),
         ports: { topic: topic.port },
         enabled: true,
@@ -266,8 +269,8 @@ describe("createConversationsController", () => {
 
     await flush();
     expect(view().conversations?.map((each) => each.id)).toEqual(["c1", "c2"]);
-    expect(conversations).toHaveBeenCalledWith({
-      kinds: ["channel"],
+    expect(conversationPage).toHaveBeenCalledWith({
+      filters: { kind: ["channel"] },
       limit: 10,
     });
     expect(topic.open()).toEqual(["messages:c1"]);
@@ -283,10 +286,12 @@ describe("createConversationsController", () => {
   });
 
   it("waits until enabled and keeps errors", async () => {
-    const conversations = vi.fn(() => failed<ConversationSummary[]>("nope"));
+    const conversationPage = vi.fn(() =>
+      failed<ListPage<ConversationSummary>>("nope"),
+    );
 
     const client = {
-      conversations,
+      conversationPage,
     } as ConversationsControllerOptions["client"];
 
     const idle = mount(
@@ -299,7 +304,7 @@ describe("createConversationsController", () => {
     );
 
     await idle.view().refresh();
-    expect(conversations).not.toHaveBeenCalled();
+    expect(conversationPage).not.toHaveBeenCalled();
     idle.unmount();
 
     const { view, unmount } = mount(

@@ -138,7 +138,6 @@ const POSITIONAL = new Set<string>([
   "donations/record-binding.ts:get",
   "drive/changes.ts:nodeOf",
   "drive/documents.ts:nodeOf",
-  "drive/documents.ts:nodesOf",
   "drive/extract.ts:extract",
   "deals/record-binding.ts:get",
   "bookings/record-binding.ts:get",

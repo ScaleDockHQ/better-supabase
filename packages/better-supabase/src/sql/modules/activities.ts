@@ -26,7 +26,6 @@ import {
 } from "../shared.ts";
 import { subjectInTenant } from "../subject-check-sql.ts";
 import { bookingActivitiesSql, logsBookings } from "./activities-bookings.ts";
-import { NOTE_ACTION_ITEMS_TO_TASKS } from "./activities-data.ts";
 import {
   NOTE_COLUMNS,
   NOTE_OPTIONS,
@@ -87,27 +86,6 @@ const EVENTS: BlockSqlEvents<ActivitiesEvents> = {
 };
 
 const NAMES: BlockSqlNames = {
-  migrations: [
-    {
-      from: 2,
-      description:
-        "The links' activity column is activity_id, after the activity entity (ADR 0152).",
-      table: "links",
-      columns: { activity: "activity_id" },
-    },
-    {
-      from: 2,
-      description: "The recordings' activity column is activity_id (ADR 0152).",
-      table: "recordings",
-      columns: { activity: "activity_id" },
-    },
-    {
-      from: 2,
-      description: "The notes' activity column is activity_id (ADR 0152).",
-      table: "notes",
-      columns: { activity: "activity_id" },
-    },
-  ],
   entities: {
     activity: {
       table: "activities",
@@ -856,7 +834,6 @@ export const ACTIVITIES: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 4,
-  upgrades: [NOTE_ACTION_ITEMS_TO_TASKS],
   names: NAMES,
   contract,
   build,

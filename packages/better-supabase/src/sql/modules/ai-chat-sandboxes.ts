@@ -1,7 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { AiChatNames } from "./ai-chat.ts";
 
-import { sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   notDistinct,
@@ -357,57 +356,4 @@ as $$
   where ${notDistinct(`x.${s.tenant}`, "list_ai_sandboxes.tenant")} and (list_ai_sandboxes.chat_id is null or x.${s.chat} = list_ai_sandboxes.chat_id)
 $$;
 ${userGrant(`${fn("list_ai_sandboxes")}(${id}, uuid)`)}`;
-}
-
-/**
- * Upgrade step from ai-chat 1: harness sessions keep their sandbox in
- * `ai_sandboxes` (created here when ai-keys had not), so the column on
- * `ai_harness_sessions` goes.
- */
-export function upgradeSandboxes(
-  ctx: BlockSqlContext,
-  names: AiChatNames,
-): string {
-  const s = names.c.sandboxes;
-  const h = names.c.harness;
-  const ch = names.c.chats;
-  const harness = names.t.harness;
-  // The ai-chat 1 column, which the current layout no longer names.
-  const sandbox = "sandbox_id";
-
-  const table = sandboxTable(
-    ctx,
-    names,
-    `
-alter table ${names.t.sandboxes} add column if not exists ${s.harness} text check (length(${s.harness}) between 1 and 200);`,
-  );
-
-  // An app's harness table never had the ai-chat 1 column.
-  if (!ctx.owns("harness")) {
-    return table;
-  }
-
-  return `${table}
-do $$
-begin
-  if exists (
-    select 1 from pg_catalog.pg_attribute
-    where attrelid = ${sqlString(harness)}::regclass and attname = '${sandbox}' and not attisdropped
-  ) then
-    execute $sql$
-      insert into ${names.t.sandboxes} (${s.tenant}, ${s.user}, ${s.chat}, ${s.harness}, ${s.provider}, ${s.sandbox}, ${s.status}, ${s.lastUsedAt}, ${s.stoppedAt}, ${s.createdAt})
-      select c.${ch.tenant}, x.${h.owner}, x.${h.chat}, x.${h.harness}, '${HARNESS_SANDBOX_PROVIDER}', x.${sandbox},
-        ${ctx.cast("sandboxes", "status", `case when x.${h.status} = 'stopped' then 'stopped' else 'running' end`)},
-        x.${h.lastActiveAt},
-        case when x.${h.status} = 'stopped' then x.${h.updatedAt} end,
-        x.${h.createdAt}
-      from ${harness} x
-      join ${names.t.chats} c on c.${ch.id} = x.${h.chat}
-      where x.${sandbox} is not null and length(x.${sandbox}) between 1 and 200
-      on conflict (${s.provider}, ${s.sandbox}) do nothing
-    $sql$;
-    alter table ${harness} drop column ${sandbox};
-  end if;
-end;
-$$;`;
 }

@@ -43,6 +43,7 @@ import {
   attachmentsOf,
   bodyOf,
   cardOf,
+  chatErrorOf,
   converter,
   decodeCursor,
   emojiOf,
@@ -244,6 +245,12 @@ export function inboxAdapter(options: InboxAdapterOptions): InboxAdapter {
   const tickets = new Map<string, string>();
   const threads = new Map<string, string>();
 
+  /** `null` when the conversation is gone or hidden from the bot. */
+  const conversationOf = (
+    conversationId: string,
+  ): Promise<Conversation | null> =>
+    inbox.conversations.getConversation(conversationId).orNull(chatErrorOf);
+
   const remember = (threadId: string): InboxThread => {
     const thread = decodeInboxThreadId(threadId);
     threads.delete(thread.conversationId);
@@ -439,9 +446,7 @@ export function inboxAdapter(options: InboxAdapterOptions): InboxAdapter {
       return known;
     }
 
-    const owner =
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias stays in use until 0.70 (ADR 1077)
-      inboxId ?? (await must(inbox.conversations.get(conversationId)))?.inboxId;
+    const owner = inboxId ?? (await conversationOf(conversationId))?.inboxId;
 
     return owner === undefined
       ? undefined
@@ -509,8 +514,7 @@ export function inboxAdapter(options: InboxAdapterOptions): InboxAdapter {
     const conversation =
       job.inbox_id !== undefined && ticketJobs === undefined
         ? undefined
-        : // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias stays in use until 0.70 (ADR 1077)
-          await must(inbox.conversations.get(message.conversationId));
+        : await conversationOf(message.conversationId);
 
     const inboxId = job.inbox_id ?? conversation?.inboxId;
 
@@ -842,7 +846,6 @@ export function inboxAdapter(options: InboxAdapterOptions): InboxAdapter {
       const limit = listOptions.limit ?? 50;
 
       const page = await must(
-        // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias stays in use until 0.70 (ADR 1077)
         inbox.conversations.list({
           tenant: null,
           filter: {
@@ -868,8 +871,7 @@ export function inboxAdapter(options: InboxAdapterOptions): InboxAdapter {
     },
     fetchThread: async (threadId): Promise<ThreadInfo> => {
       const { inboxId, conversationId } = remember(threadId);
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias stays in use until 0.70 (ADR 1077)
-      const conversation = await must(inbox.conversations.get(conversationId));
+      const conversation = await conversationOf(conversationId);
 
       return {
         id: threadId,

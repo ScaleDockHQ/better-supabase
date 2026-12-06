@@ -6,7 +6,8 @@ const PERMISSION_KEY = /^blocks\.([^.]+)\.permissions\.([^.]+)$/;
  * The keys under `blocks.<name>.permissions` that ADR 0130 renamed when the
  * action verbs became `read`, `write` and `manage`, as `<block>.<old action>`
  * and the new action. They are the `configKey` rows of `api/naming.json` for
- * those paths, so `codemod naming` renames what this check refuses.
+ * those paths. The old keys stay refused so a config never sets one that
+ * nothing reads.
  */
 const FORMER_PERMISSION_KEYS: ReadonlyMap<string, string> = new Map(
   naming.renames.flatMap((rename) => {
@@ -33,9 +34,7 @@ export class FormerPermissionKeyError extends TypeError {
   constructor(where: string, key: string, renamed: string) {
     const path = `${where}.permissions.${key}`;
 
-    super(
-      `${path}: renamed to "${renamed}" with ADR 0130. Run \`better-supabase codemod naming\` to rename the key.`,
-    );
+    super(`${path}: renamed to "${renamed}" with ADR 0130; use that key.`);
     this.name = "FormerPermissionKeyError";
     this.code = "former_permission_key";
     this.path = path;

@@ -12,7 +12,6 @@ export {
   type ContractSignatureInput,
   type ContractStatus,
   type ObligationInput,
-  type ObligationListOptions,
   type ObligationStatus,
 } from "./contracts.ts";
 

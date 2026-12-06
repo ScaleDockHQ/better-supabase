@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated methods until 0.70 (ADR 1077). 5 findings. */
 import { describe, expect, expectTypeOf, it } from "vitest";
 
 import type { Queue } from "../../../src/blocks/queue/types.ts";
@@ -138,27 +137,30 @@ describe("createReminders: list and remove", () => {
 
   it("lists the caller's reminders on every subject", async () => {
     const { transport, calls } = fake({
-      list_my_reminders: () => [
-        {
-          id: "r-1",
-          subjectType: "task",
-          subjectId: "t-1",
-          method: "notification",
-          offsetMinutes: 60,
-          remindAt: "2026-10-14T09:00:00Z",
-        },
-        {
-          id: "r-2",
-          subjectType: "invoice",
-          subjectId: "7",
-          method: "notification",
-          offsetMinutes: 0,
-        },
-      ],
+      page_my_reminders: () => ({
+        items: [
+          {
+            id: "r-1",
+            subjectType: "task",
+            subjectId: "t-1",
+            method: "notification",
+            offsetMinutes: 60,
+            remindAt: "2026-10-14T09:00:00Z",
+          },
+          {
+            id: "r-2",
+            subjectType: "invoice",
+            subjectId: "7",
+            method: "notification",
+            offsetMinutes: 0,
+          },
+        ],
+        hasMore: false,
+      }),
     });
 
     const reminders = createReminders({ transport, tenant: "org-1" });
-    const all = await reminders.listForCaller().orThrow();
+    const { items: all } = await reminders.page().orThrow();
 
     expect(all.map((reminder) => reminder.subject)).toEqual([
       { type: "task", id: "t-1" },
@@ -166,12 +168,7 @@ describe("createReminders: list and remove", () => {
     ]);
     expect(all[0]?.remindAt?.toString()).toBe("2026-10-14T09:00:00Z");
     expect(all[1]).not.toHaveProperty("remindAt");
-    expect(calls).toEqual([
-      { fn: "list_my_reminders", args: { tenant: "org-1" } },
-    ]);
-    expect(await reminders.listForCaller({ limit: 1 }).orThrow()).toHaveLength(
-      1,
-    );
+    expect(calls.map(({ fn }) => fn)).toEqual(["page_my_reminders"]);
   });
 
   it("fails without a tenant", async () => {

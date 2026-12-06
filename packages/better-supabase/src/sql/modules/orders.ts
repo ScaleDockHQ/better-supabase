@@ -927,26 +927,6 @@ export const ORDERS: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 5,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "With invoices, record_payment creates an issued, paid invoice for a newly paid order and stores its identifier as the order's invoice number.",
-      sql: () => "",
-    },
-    {
-      from: 2,
-      description:
-        "Orders made from lines or an accepted quote start confirmed and hold their stock through inventory allocations with backorders; orders gain origin columns and fulfillment lines a detail column for lots and serial numbers.",
-      sql: () => "",
-    },
-    {
-      from: 4,
-      description:
-        "Line quantities become numeric with options.quantityScale decimals (0 by default), lines gain unit, description, line type and extra columns, orders gain channel, source and external id, invoicing policy, delivery method, quote, order discount, promotion, payment required, deposit and a customer party, and page_orders lists them (ADR 1224).",
-      sql: () => "",
-    },
-  ],
   names: NAMES,
   contract,
   build,

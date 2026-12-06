@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list method until 0.70 (ADR 1077). 5 findings. */
 import { describe, expect, it, vi } from "vitest";
 
 import { createForms, formSchema } from "../../../src/blocks/forms/index.ts";
@@ -119,29 +118,17 @@ describe("forms client", () => {
     ]);
   });
 
-  it("reads a form without a version and lists every status by default", async () => {
+  it("reads a form without a version and lists forms without filters", async () => {
     const fake = transport({
       get_form: () => ({ ...FORM, version: null }),
       list_forms: () => [],
-      list_form_submissions: () => [],
     });
 
     const forms = createForms({ transport: fake, schema: "app" });
     expect((await forms.get("f1").orThrow()).version).toBeUndefined();
     await forms.list({ organizationId: "o" }).orThrow();
-    await forms.listSubmissions({ formId: "f1" }).orThrow();
     expect(fake.calls.slice(1)).toEqual([
       ["list_forms", { tenant: "o", filters: {} }],
-      [
-        "list_form_submissions",
-        {
-          form_id: "f1",
-          status: null,
-          page_size: null,
-          before: null,
-          include_archived: null,
-        },
-      ],
     ]);
   });
 
@@ -153,10 +140,13 @@ describe("forms client", () => {
         maxScore: 4,
         passed: true,
       }),
-      list_form_submissions: () => [
-        { ...SUBMISSION, score: 1, maxScore: 4, passed: null },
-        { ...SUBMISSION, score: null, maxScore: null, passed: null },
-      ],
+      page_form_submissions: () => ({
+        items: [
+          { ...SUBMISSION, score: 1, maxScore: 4, passed: null },
+          { ...SUBMISSION, score: null, maxScore: null, passed: null },
+        ],
+        hasMore: false,
+      }),
       form_nps: () => ({
         field: "nps",
         responses: 3,
@@ -184,9 +174,9 @@ describe("forms client", () => {
       passed: true,
     });
 
-    const [unmarked, draft] = await forms
-      .listSubmissions({ formId: "f1" })
-      .orThrow();
+    const {
+      items: [unmarked, draft],
+    } = await forms.submissionPage({ organizationId: "o" }).orThrow();
 
     expect(unmarked?.score).toEqual({ score: 1, maxScore: 4 });
     expect(draft?.score).toBeUndefined();
@@ -234,7 +224,6 @@ describe("forms client", () => {
     const fake = transport({
       submit_form: () => SUBMISSION,
       get_form_submission: () => SUBMISSION,
-      list_form_submissions: () => [SUBMISSION],
       review_form_submission: () => ({
         ...SUBMISSION,
         status: "accepted",
@@ -273,18 +262,6 @@ describe("forms client", () => {
     await forms.submit({ formId: "f1", answers: {} }).orThrow();
     expect((await forms.getSubmission("s1").orThrow()).id).toBe("s1");
 
-    const page = await forms
-      .listSubmissions({
-        formId: "f1",
-        status: "submitted",
-        pageSize: 10,
-        before: Temporal.Instant.from(AT),
-        includeArchived: true,
-      })
-      .orThrow();
-
-    expect(page).toHaveLength(1);
-
     const reviewed = await forms
       .review({ id: "s1", status: "accepted" })
       .orThrow();
@@ -322,16 +299,6 @@ describe("forms client", () => {
         },
       ],
       ["get_form_submission", { submission_id: "s1" }],
-      [
-        "list_form_submissions",
-        {
-          form_id: "f1",
-          status: "submitted",
-          page_size: 10,
-          before: AT,
-          include_archived: true,
-        },
-      ],
       ["review_form_submission", { submission_id: "s1", status: "accepted" }],
       ["archive_form_submission", { submission_id: "s1" }],
       ["restore_form_submission", { submission_id: "s1" }],

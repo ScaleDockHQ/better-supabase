@@ -90,7 +90,7 @@ const managed = (
 };
 
 /** The enrollments block a sequence runs on, checked for the run columns. */
-export function sequenceEnrollments(ctx: BlockSqlContext): BlockSqlContext {
+function sequenceEnrollments(ctx: BlockSqlContext): BlockSqlContext {
   const enrolled = ctx.of("enrollments");
 
   if (!enrolled.manages) {

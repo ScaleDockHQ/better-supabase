@@ -99,9 +99,11 @@ for (const entry of ROUTES.filter((route) => route.url === null)) {
     }
 
     forgetUrl(entry.route);
+
     test
       .info()
       .annotations.push({ type: "unresolved", description: entry.route });
+
     expect(true).toBe(true);
   });
 }

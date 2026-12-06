@@ -5,7 +5,6 @@ import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   raise,
-  replaceColumnCheck,
   schemaPreamble,
   SERVICE_CALLER,
   serviceGrant,
@@ -14,13 +13,7 @@ import {
 } from "../shared.ts";
 import { embeddingColumn, textSearchConfig } from "./knowledge.ts";
 import { DOCUMENTS, memoryDocumentsSql } from "./memory-documents.ts";
-import {
-  capSql,
-  memoryLimits,
-  purgeSql,
-  SHARED,
-  upgradeOwners,
-} from "./memory-limits.ts";
+import { capSql, memoryLimits, purgeSql, SHARED } from "./memory-limits.ts";
 import { memoryPagesSql } from "./memory-pages.ts";
 import { asText } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -905,95 +898,6 @@ ${userGrant(signature("recall_ai_messages", `${id}, ${embedding.type}, integer, 
 ${memoryDocumentsSql(ctx, maxContent)}`;
 }
 
-function upgradeProjectScope(ctx: BlockSqlContext): string {
-  if (!ctx.owns("memories")) {
-    return "";
-  }
-
-  const memories = ctx.table("memories");
-  const chat = ctx.installed("ai-chat") ? ctx.of("ai-chat") : undefined;
-
-  const reference = chat
-    ? ` references ${chat.table("projects")} (${chat.col("projects", "id")}) on delete cascade`
-    : "";
-
-  return `alter table ${memories} add column if not exists ${ctx.col("memories", "project")} uuid${reference};
-${replaceColumnCheck({
-  table: memories,
-  column: ctx.col("memories", "scope"),
-  name: "memories_scope_check",
-  expression: `${ctx.col("memories", "scope")} in (${SCOPES})`,
-})}
--- The module file creates the path index again with the project column.
-${dropPathIndex(memories)}`;
-}
-
-/** Drops the path index so the module file creates it with its new columns. */
-function dropPathIndex(memories: string): string {
-  return `do $$
-declare
-  v_index regclass;
-begin
-  select i.indexrelid::regclass into v_index
-  from pg_catalog.pg_index i
-  join pg_catalog.pg_class c on c.oid = i.indexrelid
-  where i.indrelid = ${sqlString(memories)}::regclass and c.relname = 'memories_path_idx';
-  if v_index is not null then
-    execute format('drop index %s', v_index);
-  end if;
-end;
-$$;`;
-}
-
-/**
- * Version 3: memories gain a record scope, a category, a confidence, an expiry,
- * soft deletes and use counts. The module file creates the path index again
- * with the subject columns and without deleted rows.
- */
-function upgradeRecordScope(ctx: BlockSqlContext): string {
-  if (!ctx.owns("memories")) {
-    return "";
-  }
-
-  const memories = ctx.table("memories");
-  const col = (key: keyof typeof MEMORIES): string => ctx.col("memories", key);
-
-  return `alter table ${memories}
-  add column if not exists ${col("subjectType")} text,
-  add column if not exists ${col("subjectId")} text,
-  add column if not exists ${col("category")} text check (${col("category")} ~ ${sqlString(CATEGORY_PATTERN)}),
-  add column if not exists ${col("confidence")} real check (${col("confidence")} between 0 and 1),
-  add column if not exists ${col("expiresAt")} timestamptz,
-  add column if not exists ${col("deletedAt")} timestamptz,
-  add column if not exists ${col("useCount")} integer not null default 0,
-  add column if not exists ${col("lastUsedAt")} timestamptz;
-${replaceColumnCheck({
-  table: memories,
-  column: col("scope"),
-  name: "memories_scope_check",
-  expression: `${col("scope")} in (${SCOPES})`,
-})}
-do $$
-declare
-  v_name text;
-begin
-  for v_name in
-    select c.conname from pg_catalog.pg_constraint c
-    where c.conrelid = ${sqlString(memories)}::regclass and c.contype = 'c'
-      and pg_catalog.pg_get_constraintdef(c.oid) like '%''organization''%IS NULL%'
-      and pg_catalog.pg_get_constraintdef(c.oid) not like '%ANY%'
-  loop
-    execute format('alter table ${memories} drop constraint %I', v_name);
-  end loop;
-end;
-$$;
-alter table ${memories} drop constraint if exists ${ctx.naming.rename("memories_owner_check")};
-alter table ${memories} add constraint ${ctx.naming.rename("memories_owner_check")} check ((${col("scope")} in (${SHARED})) = (${col("owner")} is null));
-alter table ${memories} drop constraint if exists ${ctx.naming.rename("memories_subject_check")};
-alter table ${memories} add constraint ${ctx.naming.rename("memories_subject_check")} check ((${col("scope")} = 'record') = (${col("subjectId")} is not null) and (${col("subjectId")} is null) = (${col("subjectType")} is null));
-${dropPathIndex(memories)}`;
-}
-
 export const MEMORY: BlockSqlDefinition = {
   name: "memory",
   scopes: ["tenant"],
@@ -1005,25 +909,5 @@ export const MEMORY: BlockSqlDefinition = {
   target: "schema",
   version: 5,
   names: NAMES,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Memories gain a project scope: a project_id column, the scope check allows 'project', and the path index covers the project.",
-      sql: upgradeProjectScope,
-    },
-    {
-      from: 2,
-      description:
-        "Memories gain a record scope, a category, a confidence, an expiry, soft deletes with restore and purge, and use counts. The path index covers the subject and skips deleted rows.",
-      sql: upgradeRecordScope,
-    },
-    {
-      from: 3,
-      description:
-        "Organization and record memory may have an owner (ns.private), options.tenant: false lets personal memory have no tenant, options.maxItems caps archival facts, and purge_memories takes a tenant.",
-      sql: upgradeOwners,
-    },
-  ],
   build,
 };

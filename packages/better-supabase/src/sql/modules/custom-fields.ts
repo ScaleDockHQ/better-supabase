@@ -17,7 +17,7 @@ import {
   customFieldValueCheck,
   formatValidatorSql,
 } from "../format-checks.ts";
-import { RANK_KEY_PATTERN, rankAfter, rankBackfill } from "../rank-sql.ts";
+import { RANK_KEY_PATTERN, rankAfter } from "../rank-sql.ts";
 import {
   ensureCheck,
   fail,
@@ -105,14 +105,7 @@ const NAMES: BlockSqlNames = {
     },
   },
   events: EVENTS,
-  options: [
-    "layout",
-    "auditReads",
-    "rankType",
-    "readAccess",
-    "packs",
-    "entityMap",
-  ],
+  options: ["layout", "auditReads", "rankType", "readAccess", "packs"],
   tables: {
     definitions: {
       name: "field_definitions",
@@ -683,28 +676,6 @@ ${inline ? "" : listDefinitions(ctx, definitions, rank, read)}${ranked ? rankDef
   }`;
 }
 
-/** `options.entityMap`: stored entity to the registered subject type. */
-function entityMapOf(ctx: BlockSqlContext): Readonly<Record<string, string>> {
-  const raw = ctx.option("entityMap");
-
-  if (raw === undefined) {
-    return {};
-  }
-
-  if (
-    typeof raw !== "object" ||
-    raw === null ||
-    Array.isArray(raw) ||
-    !Object.values(raw).every((to) => typeof to === "string")
-  ) {
-    throw new Error(
-      "custom-fields: options.entityMap maps stored entity names to subject types, such as { invoice: 'sales_invoice' }.",
-    );
-  }
-
-  return Object.fromEntries(Object.entries(raw));
-}
-
 /**
  * The pack columns of a definitions table the module doesn't create, added when
  * the table has them mapped.
@@ -806,16 +777,15 @@ ${userGrant(`${ctx.fn("encrypt_field_definition")}(uuid)`)}
 `;
 }
 
-/**
- * The type check, named so a later release can widen it: dropping the inline
- * check an older install created, then adding the named one.
- */
+/** The type check, named so a later release can widen it. */
 function typeCheck(ctx: BlockSqlContext, definitions: string): string {
   const column = ctx.colName("definitions", "type");
-  const legacy = `${ctx.tableName("definitions").name}_${column}_check`;
 
-  return `alter table ${definitions} drop constraint if exists ${sqlIdent(legacy)};
-${ensureCheck(definitions, ctx.naming.rename("bsb_field_definitions_type"), `${sqlIdent(column)} in (${CUSTOM_FIELD_TYPES.map(sqlString).join(", ")})`)}`;
+  return ensureCheck(
+    definitions,
+    ctx.naming.rename("bsb_field_definitions_type"),
+    `${sqlIdent(column)} in (${CUSTOM_FIELD_TYPES.map(sqlString).join(", ")})`,
+  );
 }
 
 function rankDefinition(
@@ -969,80 +939,6 @@ export const CUSTOM_FIELDS: BlockSqlDefinition = {
     imports: fieldValueImportTargets,
     "field-encryption": encryptedValues,
   },
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Field definitions order by a fractional rank key instead of an integer position; rank_field_definition sets it.",
-      sql: (ctx) => {
-        if (
-          !ctx.owns("definitions") ||
-          ctx.text("layout", "normalized") === "inline"
-        ) {
-          return "";
-        }
-
-        const definitions = ctx.table("definitions");
-        const rank = ctx.col("definitions", "rank");
-
-        return `alter table ${definitions} add column if not exists ${rank} text collate "C";
-${rankBackfill({
-  table: definitions,
-  id: ctx.col("definitions", "id"),
-  rank,
-  partition: [
-    ctx.col("definitions", "tenant"),
-    ctx.col("definitions", "entity"),
-  ],
-  orderBy: `position, ${ctx.col("definitions", "key")}, ${ctx.col("definitions", "id")}`,
-})}
-alter table ${definitions} alter column ${rank} set default 'V', alter column ${rank} set not null;
-alter table ${definitions} drop column if exists position;`;
-      },
-    },
-    {
-      from: 2,
-      description:
-        "Field definitions gain an encrypted flag; encrypt_field_definition encrypts a text field's values with the tenant's data key.",
-      sql: (ctx) =>
-        !ctx.owns("definitions") ||
-        ctx.text("layout", "normalized") === "inline" ||
-        !ctx.has("definitions", "encrypted")
-          ? ""
-          : `alter table ${ctx.table("definitions")} add column if not exists ${ctx.col("definitions", "encrypted")} boolean not null default false;`,
-    },
-    {
-      from: 3,
-      description:
-        "Field definitions name a registered subject type (CUSTOM_FIELD_ENTITY_UNKNOWN), carry the field pack they came from, and install_field_pack installs a pack idempotently; blocks.custom-fields.options.entityMap renames stored entities, and with the legal-entities block field_values gain a nullable legal_entity_id.",
-      sql: (ctx) => {
-        if (
-          !ctx.owns("definitions") ||
-          ctx.text("layout", "normalized") === "inline"
-        ) {
-          return "";
-        }
-
-        const definitions = ctx.table("definitions");
-        const entity = ctx.col("definitions", "entity");
-        const key = ctx.col("definitions", "key");
-        const tenant = ctx.col("definitions", "tenant");
-        const values = ctx.table("values");
-
-        const renames = Object.entries(entityMapOf(ctx)).map(
-          ([
-            from,
-            to,
-          ]) => `update ${definitions} d set ${entity} = ${sqlString(to)}
-where d.${entity} = ${sqlString(from)}
-  and not exists (select 1 from ${definitions} e where e.${tenant} = d.${tenant} and e.${entity} = ${sqlString(to)} and e.${key} = d.${key});
-update ${values} set ${ctx.col("values", "subjectType")} = ${sqlString(to)} where ${ctx.col("values", "subjectType")} = ${sqlString(from)};`,
-        );
-
-        return `${packColumns(ctx, definitions)}${renames.join("\n")}`;
-      },
-    },
-  ],
   names: NAMES,
   contract,
   build,

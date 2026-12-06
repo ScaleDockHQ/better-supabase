@@ -16,6 +16,7 @@ import type {
   TenantOption,
 } from "../../core/entity-list.ts";
 import type { Logger } from "../../core/logger.ts";
+import type { AsyncResult } from "../../core/result.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { BlockOptions } from "../shared.ts";
 
@@ -27,7 +28,6 @@ import {
   foundOrNotFound,
   tenantOrOption,
 } from "../../core/entity-list.ts";
-import { AsyncResult } from "../../core/result.ts";
 import {
   applyTemporal,
   blockCall,
@@ -162,13 +162,6 @@ export interface PostsFilter {
 export interface Posts<F extends object = Record<never, never>> {
   /** Creates or changes a board; needs `posts.manage`. */
   saveBoard(input: PostBoardInput): AsyncResult<PostBoard>;
-  /**
-   * @deprecated Use `boardPage`, which pages by keyset and takes `q`, sorts, a
-   * kind filter and a count (ADR 1077).
-   */
-  boards(filter?: {
-    readonly archived?: boolean;
-  }): AsyncResult<readonly PostBoard[]>;
   /** One keyset page of the tenant's boards by name. */
   boardPage(
     options?: PageOptions & TenantOption,
@@ -201,17 +194,9 @@ export interface Posts<F extends object = Record<never, never>> {
    * set; otherwise its author or a moderator. Records `post.purged`.
    */
   purge(postId: string): AsyncResult<Post<F>>;
-  /**
-   * @deprecated Use `getPost`, which returns a `not_found` error for an
-   * unknown id (ADR 1077).
-   */
-  get(postId: string): AsyncResult<Post<F> | null>;
   /** One post by id, or a `not_found` error. */
   getPost(postId: string): AsyncResult<Post<F>>;
-  /**
-   * @deprecated Use `page`, which pages by keyset and takes `q`, array filters
-   * and a count (ADR 1077).
-   */
+  /** A capped convenience; `page` pages by keyset (ADR 1077). */
   list(filter?: PostsFilter): AsyncResult<readonly Post<F>[]>;
   /**
    * One keyset page of the tenant's posts. `sort` is `active` (default), `new`
@@ -390,18 +375,6 @@ export function createPosts<S extends StandardSchemaV1 | undefined = undefined>(
           (value) => boardOf(value, "upsert_post_board"),
         ),
       ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    boards: (filter = {}) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "list_post_boards",
-          { tenant: organizationId, archived: filter.archived ?? false },
-          (value) =>
-            recordsOf(value, "list_post_boards").map((row) =>
-              boardOf(row, "list_post_boards"),
-            ),
-        ),
-      ),
     create: ({ boardId, input }) =>
       write(input).andThen((attrs) =>
         call(
@@ -430,16 +403,6 @@ export function createPosts<S extends StandardSchemaV1 | undefined = undefined>(
       call("purge_post", { post_id: postId }, post("purge_post")).andThen(
         fields.row,
       ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    get: (postId) =>
-      call("get_post", { post_id: postId }, (value) =>
-        value === null || value === undefined
-          ? null
-          : postOf(value, "get_post"),
-      ).andThen((row) =>
-        row === null ? AsyncResult.ok(null) : fields.row(row),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: (filter = {}) =>
       tenant().andThen((organizationId) =>
         call(

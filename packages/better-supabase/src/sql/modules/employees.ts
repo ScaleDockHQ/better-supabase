@@ -9,7 +9,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import type { EmployeeNames } from "./employees-functions.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { employeeKeyBackfillSql, employeeKeySql } from "../employee-key-sql.ts";
+import { employeeKeySql } from "../employee-key-sql.ts";
 import { link } from "../links.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
@@ -754,23 +754,6 @@ export const EMPLOYEES: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 2,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "With time-entries, time entries gain employee_id, backfilled and kept current by triggers.",
-      sql: (ctx) =>
-        ctx.installed("time-entries") && !timeByEmployee(ctx)
-          ? employeeKeyBackfillSql(ctx, {
-              owner: ctx.of("time-entries"),
-              table: "entries",
-              quiet: [
-                ctx.of("time-entries").naming.rename("bsb_time_entry_guard"),
-              ],
-            })
-          : "",
-    },
-  ],
   names: NAMES,
   contract,
   build,

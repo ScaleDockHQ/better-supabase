@@ -183,8 +183,7 @@ WWW-Authenticate: Bearer error="insufficient_scope", error_description="...", sc
 between the client and the authorization server. `advertisedScopes` does not
 refuse calls by itself. `requiredScopes` refuses a delegated token (an OAuth
 client or an `act` chain) that lacks one of them, and `authorize` refuses a
-single call. 0.6 removes the older `scopes` alias; `better-supabase codemod
-0.5` renames it to `advertisedScopes`.
+single call.
 
 A session below `aal` gets a plain 403 without a scope challenge, since more
 scopes would not help. When the server can't verify the token (the JWKS is

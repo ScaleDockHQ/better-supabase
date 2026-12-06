@@ -248,7 +248,7 @@ const addressOf = (
   ];
 };
 
-/** A person from `contacts.getPerson` or a list, as a `VCardContact`. */
+/** A person from `contacts.personById` or a list, as a `VCardContact`. */
 export function personVCard(person: Person): VCardContact {
   const [givenName, ...rest] = person.name.split(" ");
 

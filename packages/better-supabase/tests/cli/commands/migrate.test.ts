@@ -217,7 +217,6 @@ describe("migrate schema-first", () => {
     const refused = await run(["doctor", "--cwd", dir]);
 
     expect(refused.code).not.toBe(0);
-    expect(refused.stderr).toContain("migrate schema-first");
-    expect(refused.stderr).toContain("renamed to `recordTypes`");
+    expect(refused.stderr).toContain("records: Invalid key");
   });
 });

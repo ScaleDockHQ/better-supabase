@@ -122,25 +122,3 @@ $$;
 ${serviceGrant(`${fn}(integer, integer, ${id})`)}
 `;
 }
-
-/**
- * Version 4: organization and record memory may have an owner, and with
- * `options.tenant: false` the tenant column takes nulls.
- */
-export function upgradeOwners(ctx: BlockSqlContext): string {
-  if (!ctx.owns("memories")) {
-    return "";
-  }
-
-  const memories = ctx.table("memories");
-  const scope = ctx.col("memories", "scope");
-  const owner = ctx.col("memories", "owner");
-  const check = ctx.naming.rename("memories_owner_check");
-
-  const tenant = memoryLimits(ctx).tenantless
-    ? `\nalter table ${memories} alter column ${ctx.col("memories", "tenant")} drop not null;`
-    : "";
-
-  return `alter table ${memories} drop constraint if exists ${check};
-alter table ${memories} add constraint ${check} check (${scope} in (${SHARED}) or ${owner} is not null);${tenant}`;
-}

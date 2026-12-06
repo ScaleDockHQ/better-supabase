@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- the tests cover the deprecated array aliases until 0.70 (ADR 1077). 1 finding. */
 import { describe, expect, it } from "vitest";
 
 import {
@@ -75,7 +74,9 @@ describe("createConsents", () => {
   it("saves purposes for the organization or the whole system", async () => {
     const { transport, call } = fakeTransport({
       upsert_consent_purpose: PURPOSE,
-      list_consent_purposes: [PURPOSE, { ...PURPOSE, organizationId: null }],
+      page_consent_purposes: {
+        items: [PURPOSE, { ...PURPOSE, organizationId: null }],
+      },
       archive_consent_purpose: { ...PURPOSE, archivedAt: AT },
     });
 
@@ -103,8 +104,8 @@ describe("createConsents", () => {
       expect.objectContaining({ tenant: null, key: "terms" }),
     );
 
-    const listed = await consents.purposes().orThrow();
-    expect(listed.map((purpose) => purpose.organizationId)).toEqual([
+    const listed = await consents.purposePage().orThrow();
+    expect(listed.items.map((purpose) => purpose.organizationId)).toEqual([
       "org",
       null,
     ]);

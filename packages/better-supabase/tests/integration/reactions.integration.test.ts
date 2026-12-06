@@ -10,7 +10,6 @@ import {
   sqlTransport,
 } from "../../src/blocks/reactions/index.ts";
 import { withBlockSubjects } from "../../src/config/block-subjects.ts";
-import { upgradePlan } from "../../src/sql/upgrade.ts";
 import { BlockSession, dbUrl, reachable } from "./block-session.ts";
 
 const live = await reachable();
@@ -323,56 +322,6 @@ describe.skipIf(!live)("reactions", () => {
           "reaction.added:emoji",
         ]),
       );
-    } finally {
-      await s.close();
-    }
-  });
-
-  it("upgrades version 1 reactions to emoji rows with a kind in the key", async () => {
-    const s = await BlockSession.open(pool);
-
-    try {
-      await s.client.query(`create schema reactions_up;
-create table reactions_up.reactions (
-  id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
-  subject_type text not null,
-  subject_id text not null,
-  actor text not null,
-  user_id uuid,
-  emoji text not null check (length(emoji) between 1 and 64),
-  created_at timestamptz not null default now(),
-  unique (subject_type, subject_id, actor, emoji)
-);
-insert into reactions_up.reactions (tenant_id, subject_type, subject_id, actor, emoji)
-values (gen_random_uuid(), 'doc', 'd1', 'u1', '👍');`);
-
-      const [plan] = upgradePlan([{ module: "reactions", version: 1 }], {
-        modules: { reactions: { schema: "reactions_up" } },
-      });
-
-      for (const step of plan!.steps) {
-        await s.client.query(step.sql);
-      }
-
-      expect(
-        await s.rows<{ kind: string; value: number }>(
-          "select kind, value from reactions_up.reactions",
-        ),
-      ).toEqual([{ kind: "emoji", value: 1 }]);
-      expect(
-        await s.rows<{ conname: string }>(
-          "select conname from pg_constraint where conrelid = 'reactions_up.reactions'::regclass and contype = 'u'",
-        ),
-      ).toEqual([]);
-      await s.client.query(
-        "insert into reactions_up.reactions (tenant_id, subject_type, subject_id, actor, kind, emoji, value) values (gen_random_uuid(), 'doc', 'd1', 'u1', 'vote', 'vote', -1)",
-      );
-      await expect(
-        s.client.query(
-          "insert into reactions_up.reactions (tenant_id, subject_type, subject_id, actor, emoji, value) values (gen_random_uuid(), 'doc', 'd1', 'u2', '👍', -1)",
-        ),
-      ).rejects.toThrow(/reactions_check/);
     } finally {
       await s.close();
     }

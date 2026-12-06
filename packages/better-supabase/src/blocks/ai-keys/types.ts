@@ -167,8 +167,7 @@ export interface AiKeys {
     /**
      * By provider and name.
      *
-     * @deprecated Use `page`, which pages by keyset and takes `q`, sorts, array
-     * filters and a count (ADR 1077).
+     * A capped convenience; `page` pages by keyset (ADR 1077).
      */
     list(
       organizationId: string,
@@ -224,20 +223,12 @@ export interface AiKeys {
       organizationId: string;
       batch: NewAiBatch;
     }): AsyncResult<AiBatch>;
-    /**
-     * One batch, or undefined when there is none.
-     *
-     * @deprecated Use `getBatch`, which returns a `not_found` error for an
-     * unknown id (ADR 1077).
-     */
-    get(batchId: string): AsyncResult<AiBatch | undefined>;
     /** One batch by id, or a `not_found` error. */
     getBatch(batchId: string): AsyncResult<AiBatch>;
     /**
      * Newest first.
      *
-     * @deprecated Use `page`, which pages by keyset and takes sorts, array
-     * filters and a count (ADR 1077).
+     * A capped convenience; `page` pages by keyset (ADR 1077).
      */
     list(
       input: { organizationId: string } & {

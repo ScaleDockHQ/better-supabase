@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated array method until 0.70 (ADR 1077). 1 finding. */
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -6,8 +5,6 @@ import {
   createEnrollments,
   sqlTransport,
 } from "../../src/blocks/enrollments/index.ts";
-import { defineChecklist } from "../../src/blocks/onboarding/index.ts";
-import { upgradePlan } from "../../src/sql/upgrade.ts";
 import { BlockSession, dbUrl, reachable } from "./block-session.ts";
 
 const live = await reachable();
@@ -190,89 +187,6 @@ describe.skipIf(!live)("enrollments", () => {
       expect(early.error?.code).toBe("55000");
       await enrollments.archiveProgram(program.id).orThrow();
       expect(await enrollments.purgeProgram(program.id).orThrow()).toBe(true);
-    } finally {
-      await s.close();
-    }
-  });
-
-  it("upgrades version 1 onboarding progress onto enrollments", async () => {
-    const s = await BlockSession.open(pool);
-
-    try {
-      const tenant = crypto.randomUUID();
-      const user = await s.user("user");
-
-      const team = defineChecklist({
-        id: "team",
-        scope: "organization",
-        steps: [{ id: "invite" }, { id: "billing" }],
-      });
-
-      await s.client.query(
-        `create schema onboarding_up;
-create table onboarding_up.onboarding_progress (
-  id uuid primary key default gen_random_uuid(),
-  checklist text not null,
-  step text not null,
-  user_id uuid,
-  organization_id uuid,
-  completed_by uuid,
-  completed_at timestamptz not null default now()
-);
-insert into onboarding_up.onboarding_progress (checklist, step, organization_id, completed_by)
-values ('team', 'invite', $1, $2), ('team', 'billing', $1, null);
-insert into onboarding_up.onboarding_progress (checklist, step, user_id)
-values ('profile', 'avatar', $2);`
-          .replaceAll("$1", `'${tenant}'`)
-          .replaceAll("$2", `'${user.id}'`),
-      );
-
-      const [plan] = upgradePlan([{ module: "onboarding", version: 1 }], {
-        modules: {
-          onboarding: {
-            schema: "onboarding_up",
-            options: { checklists: [team] },
-          },
-          enrollments: { schema: "onboarding_up" },
-        },
-      });
-
-      for (const step of plan!.steps) {
-        await s.client.query(step.sql);
-      }
-
-      expect(
-        await s.rows<{
-          program: string;
-          subject_type: string;
-          status: string;
-          completed_steps: number;
-          steps: string[];
-        }>(
-          `select program, subject_type, status, completed_steps, steps
-           from onboarding_up.enrollments order by program`,
-        ),
-      ).toEqual([
-        {
-          program: "onboarding:profile",
-          subject_type: "user",
-          status: "completed",
-          completed_steps: 1,
-          steps: ["avatar"],
-        },
-        {
-          program: "onboarding:team",
-          subject_type: "organization",
-          status: "completed",
-          completed_steps: 2,
-          steps: ["invite", "billing"],
-        },
-      ]);
-      expect(
-        await s.value<string | null>(
-          "to_regclass('onboarding_up.onboarding_progress')::text",
-        ),
-      ).toBeNull();
     } finally {
       await s.close();
     }

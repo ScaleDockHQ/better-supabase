@@ -871,7 +871,7 @@
   },
   "/[locale]/(app)/projects/page": {
     "raw": 3940066,
-    "gzip": 623120,
+    "gzip": 625119,
     "brotli": 541746
   },
   "/[locale]/(app)/projects/portfolio/page": {
@@ -1366,18 +1366,18 @@
   },
   "/[locale]/(auth)/book/[token]/page": {
     "raw": 3131171,
-    "gzip": 290432,
-    "brotli": 254050
+    "gzip": 291160,
+    "brotli": 254701
   },
   "/[locale]/(auth)/forgot-password/page": {
-    "raw": 670819,
+    "raw": 671581,
     "gzip": 217173,
     "brotli": 188733
   },
   "/[locale]/(auth)/invite/[token]/page": {
     "raw": 1632255,
-    "gzip": 287846,
-    "brotli": 251833
+    "gzip": 288835,
+    "brotli": 252722
   },
   "/[locale]/(auth)/login/page": {
     "raw": 1616248,
@@ -1421,8 +1421,8 @@
   },
   "/[locale]/(auth)/waitlist/page": {
     "raw": 3115271,
-    "gzip": 292091,
-    "brotli": 255442
+    "gzip": 293016,
+    "brotli": 256330
   },
   "/[locale]/(public)/portal/page": {
     "raw": 3128389,
@@ -1467,7 +1467,7 @@
   "/[locale]/islands/page": {
     "raw": 3135351,
     "gzip": 354713,
-    "brotli": 307586
+    "brotli": 308436
   },
   "/_global-error/page": {
     "raw": 451440,

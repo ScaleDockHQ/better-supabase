@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated methods until 0.70 (ADR 1077). 1 findings. */
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 
@@ -197,24 +196,28 @@ describe("calendar writes", () => {
 
   it("lists calendars with every optional column", async () => {
     const { calendar } = recorder({
-      list_calendars: [
-        {
-          id: "c1",
-          name: "Team",
-          color: "#fff",
-          ownerType: "user",
-          ownerId: "u1",
-          description: "d",
-          rank: "a",
-          visibility: "private",
-          isDefault: true,
-          fields: { k: 1 },
-        },
-        { id: "c2", name: "Bare", visibility: "odd" },
-      ],
+      page_calendars: {
+        items: [
+          {
+            id: "c1",
+            name: "Team",
+            color: "#fff",
+            ownerType: "user",
+            ownerId: "u1",
+            description: "d",
+            rank: "a",
+            visibility: "private",
+            isDefault: true,
+            fields: { k: 1 },
+          },
+          { id: "c2", name: "Bare", visibility: "odd" },
+        ],
+      },
     });
 
-    expect(await calendar.listCalendars("o").orThrow()).toEqual([
+    expect(
+      (await calendar.pageCalendars({ organizationId: "o" }).orThrow()).items,
+    ).toEqual([
       {
         id: "c1",
         name: "Team",

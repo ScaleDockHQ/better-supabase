@@ -262,13 +262,6 @@ export interface Maintenance {
     readAt?: Temporal.Instant | undefined;
   }): AsyncResult<MaintenanceMeter>;
   /**
-   * Meters by name.
-   *
-   * @deprecated Use `meterPage`, which pages by keyset and takes `q`, `sort`
-   * and array filters. The alias stays until 0.70 (ADR 1077).
-   */
-  listMeters(): AsyncResult<readonly MaintenanceMeter[]>;
-  /**
    * One keyset page of meters, by name unless `sort` says otherwise, with
    * `hasMore` and a `nextCursor` to pass as `after`.
    */
@@ -589,15 +582,6 @@ export function createMaintenance(options: MaintenanceOptions): Maintenance {
         call("get_maintenance_meter", { meter_id: meterId }, (value) => value),
         "meter not found",
         (row) => meterOf(row, "get_maintenance_meter"),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    listMeters: () =>
-      tenant().andThen((organizationId) =>
-        call("list_maintenance_meters", { tenant: organizationId }, (value) =>
-          recordsOf(value, "list_maintenance_meters").map((row) =>
-            meterOf(row, "list_maintenance_meters"),
-          ),
-        ),
       ),
     recordCalibration: (input) =>
       tenant().andThen((organizationId) =>

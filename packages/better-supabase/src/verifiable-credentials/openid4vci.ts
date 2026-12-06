@@ -333,9 +333,10 @@ export function createCredentialIssuer(
 
     const audience = payload["aud"];
 
-    if (
-      !(audience === issuer || (isList(audience) && audience.includes(issuer)))
-    ) {
+    if (!(
+      audience === issuer ||
+      (isList(audience) && audience.includes(issuer))
+    )) {
       return failure(400, "invalid_proof", "The proof aud is not the issuer");
     }
 

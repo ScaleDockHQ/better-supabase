@@ -47,41 +47,6 @@ function digesting(ctx: BlockSqlContext, n: NotifyNames): boolean {
   );
 }
 
-/**
- * The cadence column on the preferences, for a managed table created before it
- * existed, and the delivery statuses a held and a folded delivery use.
- */
-export function digestUpgrade(ctx: BlockSqlContext): string {
-  if (
-    !ctx.manages ||
-    !ctx.hasTable("preferences") ||
-    !ctx.hasTable("deliveries")
-  ) {
-    return "";
-  }
-
-  const preferences = ctx.table("preferences");
-  const deliveries = ctx.table("deliveries");
-  const status = ctx.col("deliveries", "status");
-
-  return `alter table ${preferences} add column if not exists ${ctx.col("preferences", "cadence")} text not null default 'immediate' check (${ctx.col("preferences", "cadence")} in ('immediate', 'daily', 'weekly', 'off'));
-do $digest$
-declare c record;
-begin
-  for c in
-    select conname from pg_constraint
-    where conrelid = '${deliveries}'::regclass and contype = 'c'
-      and pg_get_constraintdef(oid) like '%''skipped''%' and pg_get_constraintdef(oid) not like '%''held''%'
-  loop
-    execute format('alter table ${deliveries} drop constraint %I', c.conname);
-  end loop;
-  alter table ${deliveries} add constraint notification_deliveries_status_held_check
-    check (${status} in ('pending', 'sent', 'failed', 'skipped', 'held', 'digested'));
-exception when duplicate_object then null;
-end
-$digest$;`;
-}
-
 /** The digests table: service-only writes, and each user reads their own. */
 export function digestTable(ctx: BlockSqlContext, n: NotifyNames): string {
   if (!digesting(ctx, n)) {

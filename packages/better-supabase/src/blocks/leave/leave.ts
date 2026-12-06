@@ -430,8 +430,7 @@ export interface Leave<F extends object = Record<never, never>> {
   /**
    * Earliest first.
    *
-   * @deprecated Use `requestPage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
+   * A capped convenience; `requestPage` pages by keyset (ADR 1077).
    */
   list(
     input: { organizationId: string } & LeaveRequestListOptions,
@@ -885,7 +884,6 @@ export function createLeave<S extends StandardSchemaV1 | undefined = undefined>(
           })),
         };
       }),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: ({ organizationId, ...list }) =>
       call(
         "list_leave_requests",
@@ -921,7 +919,6 @@ export function createLeave<S extends StandardSchemaV1 | undefined = undefined>(
       ),
     forOwner: ({ subject, limit }) =>
       requireTenant(options.tenant).andThen((organizationId) =>
-        // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
         client.list({
           organizationId,
           ...(subject.type === "employee"
@@ -1012,7 +1009,6 @@ export function createLeave<S extends StandardSchemaV1 | undefined = undefined>(
           ...(decidedBy === undefined ? {} : { decidedBy }),
         },
       }),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     pending: (input) => hooked.list({ ...input, status: "pending" }),
   };
 

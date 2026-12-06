@@ -429,7 +429,7 @@ describe("rls-guard", () => {
 });
 
 describe("sameBlockFile", () => {
-  it("ignores a version in the header only", () => {
+  it("ignores line endings only", () => {
     const [file] = renderBlocks(["updated-at"]);
 
     const older = file!.contents.replace(
@@ -437,8 +437,10 @@ describe("sameBlockFile", () => {
       "-- better-supabase module: updated-at (0.12.0)\n",
     );
 
-    expect(older).not.toBe(file!.contents);
-    expect(sameBlockFile(older, file!.contents)).toBe(true);
+    expect(sameBlockFile(older, file!.contents)).toBe(false);
+    expect(
+      sameBlockFile(file!.contents.replaceAll("\n", "\r\n"), file!.contents),
+    ).toBe(true);
     expect(sameBlockFile(`${file!.contents}-- edited\n`, file!.contents)).toBe(
       false,
     );

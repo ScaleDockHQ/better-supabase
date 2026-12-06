@@ -52,22 +52,6 @@ const EVENTS: BlockSqlEvents<BillingEvents> = {
 };
 
 const NAMES: BlockSqlNames = {
-  // Timestamp columns end in _at.
-  migrations: [
-    {
-      from: 4,
-      description:
-        "Native subscription periods are period_starts_at and period_ends_at.",
-      table: "native",
-      columns: { periodStart: "period_start", periodEnd: "period_end" },
-    },
-    {
-      from: 4,
-      description: "The Stripe subscription's period end is period_ends_at.",
-      table: "subscriptions",
-      columns: { periodEnd: "period_end" },
-    },
-  ],
   events: EVENTS,
   reads: BILLING_READS,
   options: ["seatRoles", "plans", "tenantKey", "subscriptions"],
@@ -696,7 +680,7 @@ begin
           ${stripeRow("s")} || jsonb_build_object('items', ${subscriptionItems}) as subscription
         from ${t} b
         join stripe.subscriptions s on s.customer = b.${c("customer")}
-        where ($1::text is null or s.status::text = $1)
+        where ($1::text is null or s.status = $1)
           and ($3::bigint is null or s.created < $3)
         order by b.${c("tenant")}, s.created desc nulls last
       ) r
@@ -732,7 +716,7 @@ begin
       select b.${c("tenant")}::text as tenant, b.${c("customer")} as customer, x.created, ${stripeRow("x")} as invoice
       from ${t} b
       join stripe.invoices x on x.customer = b.${c("customer")}
-      where ($1::text is null or x.status::text = $1)
+      where ($1::text is null or x.status = $1)
         and ($3::bigint is null or x.created < $3)
       order by x.created desc nulls last
       limit greatest(1, least(coalesce($2, 100), 500))
@@ -876,33 +860,6 @@ export const BILLING: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 6,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "billing_plan_price takes a variant, for plans with several prices.",
-      sql: (ctx) =>
-        `drop function if exists ${ctx.fn("billing_plan_price")}(text, text);`,
-    },
-    {
-      from: 2,
-      description:
-        "billing_customers takes a Stripe Accounts v2 account (stripe_customer_account_id), and stripe_customer_id is null until Stripe creates the account's customer.",
-      sql: () => "",
-    },
-    {
-      from: 3,
-      description:
-        "billing_native_subscriptions keeps subscriptions in Postgres, with prorate_change posting to the ledger.",
-      sql: () => "",
-    },
-    {
-      from: 5,
-      description:
-        "The Stripe Sync Engine reads take the 1.x tables (each object in _raw_data, a jsonb price on subscription items) as well as 0.48's, and skip subscription items the engine marked deleted.",
-      sql: () => "",
-    },
-  ],
   names: NAMES,
   contract,
   build,

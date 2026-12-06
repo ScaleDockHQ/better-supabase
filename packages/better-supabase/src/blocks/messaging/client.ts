@@ -435,7 +435,7 @@ export function createMessagesController(
 }
 
 export interface ConversationsControllerOptions {
-  readonly client: Pick<Messaging, "conversations">;
+  readonly client: Pick<Messaging, "conversationPage">;
   readonly auth: AuthPort;
   readonly ports: { readonly topic: TopicPort };
   /** Whether the caller acts in a tenant; the list waits without one. */
@@ -520,9 +520,10 @@ export function createConversationsController(
         ticket += 1;
         const request = ticket;
 
-        // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias stays in use until 0.70 (ADR 1077)
-        const result = await options.client.conversations({
-          ...(options.kinds === undefined ? {} : { kinds: options.kinds }),
+        const result = await options.client.conversationPage({
+          ...(options.kinds === undefined
+            ? {}
+            : { filters: { kind: [...options.kinds] } }),
           ...(options.limit === undefined ? {} : { limit: options.limit }),
         });
 
@@ -531,8 +532,9 @@ export function createConversationsController(
         }
 
         if (result.ok) {
-          state.set({ conversations: result.data, error: undefined });
-          follow(result.data.map((conversation) => conversation.id));
+          const { items } = result.data;
+          state.set({ conversations: items, error: undefined });
+          follow(items.map((conversation) => conversation.id));
         } else {
           state.set({ error: result.error });
         }

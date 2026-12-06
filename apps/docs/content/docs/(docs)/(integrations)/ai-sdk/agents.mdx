@@ -328,10 +328,10 @@ The `agents` SQL module moves to version 2, so run `better-supabase upgrade`.
 
 `harnessRoute` runs a `HarnessAgent` (`@ai-sdk/harness/agent`) as a chat turn that survives between
 requests. It authorizes the caller, locks the chat (a second turn answers 409), resumes the
-session from the stored state, streams the turn, then detaches the session and stores the resume
-state sealed with `harnessStateCipher`. The cipher uses AES-GCM with the chat and harness ids as
-associated data, so a value moved to another chat does not open, and a key list lets you rotate
-keys.
+session from the stored state in the chat's sandbox, streams the turn, then detaches the session
+and stores the resume state sealed with `harnessStateCipher`. The cipher uses AES-GCM with the
+chat and harness ids as associated data, so a value moved to another chat does not open, and a
+key list lets you rotate keys.
 
 ```ts title="app/api/harness/route.ts"
 import {
@@ -341,12 +341,18 @@ import {
 
 const route = harnessRoute({
   agent,
+  sandbox: (context, chatId) => chatSandbox(context, chatId),
   sessions,
   cipher: harnessStateCipher([{ id: "2026-11", key: process.env.HARNESS_KEY }]),
   authorize: ({ userId }, chatId) => canUseChat(userId, chatId),
   steering: chatSteering(chat),
 });
 ```
+
+`sandbox` returns the sandbox for the chat's turn, which the route passes to the agent's
+`createSession` as `sandboxSession`: a sandbox session, such as the tracked one from
+[`vercel.forChat`](/docs/vercel-sandbox), or a `HarnessAgentSandboxCreator` that creates one on
+first use. The route never stops the sandbox; the idle job does.
 
 A message sent while a turn runs goes through `steerRoute`. It is saved as a chat message, and the
 running turn reads new messages and passes them to `session.experimental_steerTurn`. This reuses

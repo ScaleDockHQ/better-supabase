@@ -281,31 +281,18 @@ describe("createDispatch", () => {
     ]);
   });
 
-  it("returns null for a work order it can't read", async () => {
-    const fake = fakeTransport({ get_work_order: null });
-    const dispatch = createDispatch({ transport: fake.transport });
-
-    expect(await dispatch.get("w9").orThrow()).toBeNull();
-
+  it("get returns the work order or a not_found error", async () => {
     const found = createDispatch({
       transport: fakeTransport({ get_work_order: ORDER }).transport,
     });
 
-    expect((await found.get("w1").orThrow())?.id).toBe("w1");
-  });
-
-  it("getOrNotFound returns the work order or a not_found error", async () => {
-    const found = createDispatch({
-      transport: fakeTransport({ get_work_order: ORDER }).transport,
-    });
-
-    expect((await found.getOrNotFound("w1").orThrow()).id).toBe("w1");
+    expect((await found.get("w1").orThrow()).id).toBe("w1");
 
     const missing = createDispatch({
       transport: fakeTransport({ get_work_order: null }).transport,
     });
 
-    const result = await missing.getOrNotFound("w9");
+    const result = await missing.get("w9");
 
     expect(result.ok).toBe(false);
     expect(!result.ok && result.error.kind).toBe("not_found");

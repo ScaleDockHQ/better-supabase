@@ -5,7 +5,6 @@ import type { AsyncResult } from "../../core/result.ts";
 import type { BlockContext } from "../create-blocks.ts";
 import type { CompositeOptions } from "../define-block.ts";
 import type {
-  DriveGrant,
   DriveNode,
   DrivePrincipal,
   DriveUpload,
@@ -55,18 +54,6 @@ export interface Filespace {
     },
     options?: BulkCallOptions,
   ): AsyncResult<BulkReport>;
-  /**
-   * Shares one node with each principal. A grant is idempotent, so a retry
-   * finishes the rest.
-   *
-   * @deprecated Use `bulkShare`, which reports per principal and does not stop
-   * at the first failure. Removed in 0.70.
-   */
-  shareMany(input: {
-    id: string;
-    principals: readonly { principal: DrivePrincipal; role: string }[];
-    expiresAt?: Temporal.Instant | undefined;
-  }): AsyncResult<readonly DriveGrant[]>;
   /**
    * A link anyone with the token can open, with optional expiry, password and
    * use limit.
@@ -126,29 +113,6 @@ export function createFilespace(options: FilespaceOptions): Filespace {
           }),
         options,
       ),
-
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1075)
-    shareMany: ({ id, principals, expiresAt }) =>
-      Async.from(async () => {
-        const grants: DriveGrant[] = [];
-
-        for (const { principal, role } of principals) {
-          const result = await drive.share({
-            id,
-            principal,
-            role,
-            ...(expiresAt === undefined ? {} : { expiresAt }),
-          });
-
-          if (!result.ok) {
-            return result;
-          }
-
-          grants.push(result.data);
-        }
-
-        return { ok: true as const, data: grants, error: null };
-      }),
 
     publicLink: ({ id, role, expiresAt, password, maxUses }) =>
       shareLinks.create({

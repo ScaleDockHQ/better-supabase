@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated aliases until 0.70 (ADR 1077). 8 findings. */
 import { describe, expect, it } from "vitest";
 
 import type { BlockTransport } from "../../src/core/block-transport.ts";
@@ -243,7 +242,7 @@ describe("the F11 and F12 list reads", () => {
     ).toBe(false);
   });
 
-  it("keeps the deprecated list and get aliases behind the same access check", async () => {
+  it("keeps the capped list behind the same access check", async () => {
     const transport: BlockTransport = { call: () => Promise.resolve([]) };
 
     const evals = createAiEvals({ transport, access: allowed });
@@ -252,8 +251,6 @@ describe("the F11 and F12 list reads", () => {
     expect(
       (await evals.datasets.list({ organizationId: OTHER })).error?.kind,
     ).toBe("forbidden");
-    expect((await evals.datasets.get("d1")).ok).toBe(false);
-    expect((await evals.runs.get("r1")).ok).toBe(false);
     expect((await evals.runs.list({ datasetId: "d1" })).ok).toBe(false);
     expect(
       (await guardrails.policies.list({ organizationId: OTHER })).error?.kind,
@@ -342,11 +339,9 @@ describe("the F11 and F12 list reads", () => {
       () => createMemory({ transport }).archival.get("x"),
       () => evals.datasets.page(tenant),
       () => evals.datasets.getDataset("x"),
-      () => evals.datasets.get("x"),
       () => evals.datasets.list(tenant),
       () => evals.runs.page(tenant),
       () => evals.runs.getRun("x"),
-      () => evals.runs.get("x"),
       () => evals.runs.list({ datasetId: "d1" }),
       () => evals.items.list({ datasetId: "d1" }),
       () => guardrails.policies.page(tenant),

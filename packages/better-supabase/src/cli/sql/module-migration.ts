@@ -132,7 +132,7 @@ export async function latestMigration(
 }
 
 const MODULE_MARKERS =
-  /^-- @(?:bsb-block|bs-module) ([a-zA-Z0-9-]+)@(\d+)(?: [a-z]+(?: ([a-z0-9-]+))?)?$/gm;
+  /^-- @bsb-block ([a-zA-Z0-9-]+)@(\d+)(?: [a-z]+(?: ([a-z0-9-]+))?)?$/gm;
 
 /**
  * The modules and versions a module migration installs, from its `@bsb-block`

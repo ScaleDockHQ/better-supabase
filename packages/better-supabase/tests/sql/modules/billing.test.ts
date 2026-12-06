@@ -103,7 +103,7 @@ describe("billing module", () => {
     );
     expect(unnamedChecks(sql)).toContain("'created', t -> 'created'");
     expect(unnamedChecks(sql)).toContain(
-      "select (coalesce(to_jsonb(x.*) -> ''_raw_data'', ''{}''::jsonb) || (to_jsonb(x.*) - ''_raw_data'')) as row from stripe.%I x",
+      "select (x._raw_data || (to_jsonb(x.*) - ''_raw_data'')) as row from stripe.%I x",
     );
     expect(unnamedChecks(sql)).toContain(
       `grant execute on function "better_supabase"."billing_tax_ids"(uuid) to authenticated, service_role;`,
@@ -114,14 +114,14 @@ describe("billing module", () => {
     expect(unnamedChecks(sql)).toContain("BILLING_FORBIDDEN");
   });
 
-  it("reads Sync Engine 1.x and 0.48 subscription items alike", () => {
+  it("reads Sync Engine 1.x subscription items", () => {
     const sql = unnamedChecks(billing());
     const start = sql.indexOf('"billing_subscription_item"(tenant');
     const item = sql.slice(start, sql.indexOf("$$;", start));
     const price = "coalesce(r.item -> 'price' ->> 'id', r.item ->> 'price')";
 
     expect(item).toContain(
-      "cross join lateral (select (coalesce(to_jsonb(i.*) -> '_raw_data', '{}'::jsonb) || (to_jsonb(i.*) - '_raw_data')) as item) r",
+      "cross join lateral (select (i._raw_data || (to_jsonb(i.*) - '_raw_data')) as item) r",
     );
     expect(item).toContain(`'price', ${price}`);
     expect(item).toContain(`($2::text is null or ${price} = $2)`);
@@ -132,19 +132,13 @@ describe("billing module", () => {
     expect(sql).toContain(
       "where i.subscription = s.id and not coalesce((r.item ->> 'deleted')::boolean, false)",
     );
-    expect(sql).toContain("($1::text is null or s.status::text = $1)");
-    expect(sql).toContain("($1::text is null or x.status::text = $1)");
+    expect(sql).toContain("($1::text is null or s.status = $1)");
+    expect(sql).toContain("($1::text is null or x.status = $1)");
     expect(sql).toContain(
       "x.row -> 'parent' -> 'subscription_details' ->> 'subscription'",
     );
-  });
-
-  it("compares the Sync Engine's enum statuses as text in the platform lists", () => {
-    const sql = billing();
-
-    expect(sql).toContain("($1::text is null or s.status::text = $1)");
-    expect(sql).toContain("($1::text is null or x.status::text = $1)");
-    expect(sql).not.toMatch(/\b[sx]\.status = \$1/u);
+    expect(sql).not.toContain("coalesce(to_jsonb(");
+    expect(sql).not.toContain("status::text");
   });
 
   it("composes the billing page from the status, invoice and usage reads", () => {

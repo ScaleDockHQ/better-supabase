@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 7 findings. */
 import { describe, expect, it } from "vitest";
 
 import { createContacts } from "../../../src/blocks/contacts/index.ts";
@@ -142,7 +141,11 @@ describe("parties block", () => {
 
   it("pages people by name and reads a company's people", async () => {
     const t = transport({
-      list_people: () => [PERSON, { ...PERSON, id: "p2", name: "Bob" }],
+      page_people: () => ({
+        items: [PERSON, { ...PERSON, id: "p2", name: "Bob" }],
+        hasMore: true,
+        nextCursor: ["Bob", "p2"],
+      }),
       company_people_of: () => [
         { ...PERSON, role: "Champion", is_primary: true },
       ],
@@ -151,20 +154,13 @@ describe("parties block", () => {
     const parties = createContacts({ transport: t });
 
     const page = await parties
-      .listPeople({ organizationId: "o", search: "acme", limit: 2 })
+      .personPage({ organizationId: "o", q: "acme", limit: 2 })
       .orThrow();
 
-    expect(page.next).toEqual({ name: "Bob", id: "p2" });
+    expect(page.nextCursor).toEqual(["Bob", "p2"]);
     expect(t.calls[0]?.[1]).toEqual({
       tenant: "o",
-      search: "acme",
-      lifecycle: null,
-      owner: null,
-      after_name: null,
-      after_id: null,
-      page_size: 2,
-      role: null,
-      supplier_status: null,
+      filters: { search: "acme", limit: 2, paged: true },
     });
     const [person] = await parties.peopleOf("c1").orThrow();
     expect(person).toMatchObject({
@@ -175,7 +171,7 @@ describe("parties block", () => {
     });
   });
 
-  it("reads one company or person by id, and null when it is gone", async () => {
+  it("reads one company or person by id, or a not_found error", async () => {
     const t = transport({
       get_company: (args) => (args["id"] === "c1" ? COMPANY : null),
       get_person: () => PERSON,
@@ -183,22 +179,11 @@ describe("parties block", () => {
 
     const parties = createContacts({ transport: t });
 
-    expect((await parties.getCompany("c1").orThrow())?.name).toBe("Acme");
-    expect(await parties.getCompany("gone").orThrow()).toBeNull();
-    expect((await parties.getPerson("p1").orThrow())?.name).toBe("Ada");
+    expect((await parties.companyById("c1").orThrow()).name).toBe("Acme");
+    expect((await parties.companyById("gone")).error?.kind).toBe("not_found");
+    expect((await parties.personById("p1").orThrow()).name).toBe("Ada");
     expect(t.calls[0]?.[0]).toBe("get_company");
     expect(t.calls[0]?.[1]).toEqual({ id: "c1" });
-  });
-
-  it("returns the last page without a cursor", async () => {
-    const t = transport({ list_companies: () => [COMPANY] });
-
-    const page = await createContacts({ transport: t })
-      .listCompanies({ organizationId: "o" })
-      .orThrow();
-
-    expect(page.next).toBeUndefined();
-    expect(page.items[0]?.name).toBe("Acme");
   });
 
   it("links, unlinks, archives and merges", async () => {
@@ -240,19 +225,17 @@ describe("parties block, roles and suppliers", () => {
   };
 
   it("reads the roles, terms, credit limit and supplier status", async () => {
-    const t = transport({ list_companies: () => [SUPPLIER] });
+    const t = transport({ page_companies: () => ({ items: [SUPPLIER] }) });
 
     const page = await createContacts({ transport: t })
-      .listCompanies({
+      .companyPage({
         organizationId: "o",
-        role: "supplier",
-        supplierStatus: "approved",
+        filters: { role: ["supplier"], supplierStatus: ["approved"] },
       })
       .orThrow();
 
     expect(t.calls[0]?.[1]).toMatchObject({
-      role: "supplier",
-      supplier_status: "approved",
+      filters: { role: ["supplier"], supplierStatus: ["approved"] },
     });
     expect(page.items[0]).toMatchObject({
       roles: ["customer", "supplier"],
@@ -429,25 +412,25 @@ describe("parties block, optional fields", () => {
 
   it("passes list filters and restores an archived company", async () => {
     const t = transport({
-      list_companies: () => [],
+      page_companies: () => ({ items: [] }),
       archive_company: () => true,
     });
 
     const parties = createContacts({ transport: t });
     await parties
-      .listCompanies({
+      .companyPage({
         organizationId: "o",
-        lifecycle: "customer",
-        ownerId: "u1",
-        cursor: { name: "Acme", id: "c1" },
+        filters: { lifecycle: ["customer"], ownerId: ["u1"] },
+        after: ["Acme", "c1"],
       })
       .orThrow();
     await parties.archiveCompany({ id: "c1", archived: false }).orThrow();
     expect(t.calls[0]?.[1]).toMatchObject({
-      lifecycle: "customer",
-      owner: "u1",
-      after_name: "Acme",
-      after_id: "c1",
+      filters: {
+        lifecycle: ["customer"],
+        ownerId: ["u1"],
+        after: ["Acme", "c1"],
+      },
     });
     expect(t.calls[1]?.[1]).toEqual({ id: "c1", archived: false });
   });

@@ -695,66 +695,6 @@ export const WORKFLOW_SDK_WORLD: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 10,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "The run trigger fills subject, principal, mode and trigger node from the bsb.subject, bsb.principal_kind, bsb.principal, bsb.mode and bsb.trigger_node attributes, and a runAs start keeps bsb.actor as the user who triggered it.",
-      sql: () => "",
-    },
-    {
-      from: 2,
-      description:
-        "workflow.workflow_run_keys holds start idempotency keys (workflow_claim_run_key, workflow_set_run_key, workflow_release_run_key); workflow_open_hooks lists the hooks open runs wait on; workflow_purge_runs deletes ended runs, hourly when the retention option is set.",
-      sql: () => "",
-    },
-    {
-      from: 3,
-      description:
-        "The World tables follow @workflow/world-postgres 5.1: timestamps become timestamptz (read as UTC), hooks gain claims_token, runs gain start_hook_cbor and job_prefix, and workflow_start_hook_admissions is new. workflow_open_hooks returns metadata_cbor, which the World decodes.",
-      sql: () => "",
-    },
-    {
-      from: 4,
-      description:
-        "The World tables follow @workflow/world-postgres 5.2: workflow_job_lock_holders is new (migration 0030), closed to the API roles like the other World tables.",
-      sql: () => "",
-    },
-    {
-      from: 5,
-      description:
-        "The World tables follow @workflow/world-postgres 5.4: workflow_run_delivery_leases is new (migration 0031) and workflow_runs gains wake_pending (migration 0032). Runs that exist before the upgrade start with wake_pending set, so startup recovery lets their next completed delivery decide, and new runs start clear.",
-      // Upstream adds the column with a default of true so existing rows are
-      // set, then changes the default; the module's file adds it with the
-      // final default, which would clear existing rows.
-      sql: () => `alter table workflow.workflow_runs add column if not exists "wake_pending" boolean not null default true;
-alter table workflow.workflow_runs alter column "wake_pending" set default false;`,
-    },
-    {
-      from: 6,
-      description:
-        "The eve projection: workflow.eve_sessions and workflow.eve_session_runs, triggers that wake a debounced eve_session_sync job when an eve run or one of its events changes, the eve_session_* functions syncSession uses, and workflow_purge_runs takes skip_unprojected.",
-      sql: () => "",
-    },
-    {
-      from: 7,
-      description:
-        'dispatch_workflow_deliveries adds the headers in the Vault secret workflow_delivery_headers (a JSON object) to each delivery, and the delivery option accepts "vercel-queue", which sends messages through Vercel Queues and creates no cron job.',
-      sql: () => "",
-    },
-    {
-      from: 8,
-      description:
-        "Follows @workflow/world-postgres 5.4.1, whose terminal write of a zero-retention run adds a purge backstop through Graphile Worker's add_job: workflow.add_job records it in workflow.workflow_purge_backstops, workflow_purge_backstops deletes the data of due runs whose purge did not complete (the World runs it while it polls; the pg_net and vercel-queue modes schedule it every minute under pg_cron), and workflow_purge_runs deletes a purged run's backstop.",
-      sql: () => "",
-    },
-    {
-      from: 9,
-      description:
-        "Follows @workflow/world-postgres 5.5: workflow.workflow_rate_limits is new (migration 0033), closed to the API roles like the other World tables. The World does not reserve rate limit slots (it mints spec 8 runs), so the table stays empty until it does.",
-      sql: () => "",
-    },
-  ],
   names: {
     tables: {},
     options: ["delivery", "queue", "batch", "timeout", "schedule", "retention"],

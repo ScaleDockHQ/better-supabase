@@ -3,7 +3,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
-import { employeeKeyBackfillSql, employeeKeySql } from "../employee-key-sql.ts";
+import { employeeKeySql } from "../employee-key-sql.ts";
 import {
   filterAny,
   filterFirst,
@@ -50,14 +50,13 @@ import {
   leaveStartPart,
   leaveTypeKey,
 } from "./leave-feed.ts";
-import { leaveLedgerFunctions, leaveLedgerUpgrade } from "./leave-ledger.ts";
+import { leaveLedgerFunctions } from "./leave-ledger.ts";
 import { LEAVE_NAMES } from "./leave-names.ts";
 import {
   dropSignatures,
   halfDays,
   leaveAutoApprove,
   leaveBalancesTable,
-  leaveByEmployee,
   leaveConfidential,
   leaveConfidentialFilter,
   leaveConfidentialKey,
@@ -1418,26 +1417,6 @@ export const LEAVE: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 3,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Leave balances move onto the ledger block: each member gets an account per type and year, every leave_ledger row becomes a ledger transaction, and leave_ledger is dropped.",
-      sql: (ctx) => (leaveBalancesTable(ctx) ? "" : leaveLedgerUpgrade(ctx)),
-    },
-    {
-      from: 2,
-      description:
-        "With employees, leave requests gain employee_id, backfilled and kept current by triggers.",
-      sql: (ctx) =>
-        ctx.installed("employees") && !leaveByEmployee(ctx)
-          ? employeeKeyBackfillSql(ctx.of("employees"), {
-              owner: ctx,
-              table: "requests",
-            })
-          : "",
-    },
-  ],
   names: LEAVE_NAMES,
   contract: leaveContract,
   build,

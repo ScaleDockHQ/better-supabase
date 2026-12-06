@@ -18,7 +18,7 @@ import { moduleOperations } from "./permissions-model.ts";
  * The role principal a policy that requires acknowledgement is assigned to in
  * the acknowledgements block: every member, owners and admins included.
  */
-export const POLICY_ROLE: string = ALL_MEMBERS;
+const POLICY_ROLE: string = ALL_MEMBERS;
 
 /**
  * The role a policy was assigned to before every member was covered. The data

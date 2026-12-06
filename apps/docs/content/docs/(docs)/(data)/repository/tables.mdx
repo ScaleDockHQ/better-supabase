@@ -75,9 +75,8 @@ may be null holds shared rows and passes them. On a composite foreign key, the
 tagged column leads and the other columns are checked as `match` pairs.
 A tag replaces every entry for its column, derived or listed in
 `blocks.memberships.options.sameTenant`. A config entry for the same table wins
-over a `data-lifecycle` or `grant` tag, and
-[`codemod table-tags`](/docs/cli/codemod) moves the config entries into
-comments.
+over a `data-lifecycle` or `grant` tag, and doctor BS702 lists the config
+entries a tag can hold.
 
 ### The subject tag
 

@@ -101,7 +101,9 @@ throw: input that isn't a valid resource gives a `validation` error that
 lists every problem in `issues`.
 
 ```ts
-const definitions = await db.observations.definitions(organizationId).orThrow();
+const { items: definitions } = await db.observations
+  .pageDefinitions({ organizationId, limit: 200 })
+  .orThrow();
 const item = fromFhirObservation(body, { subjectType: "client", definitions });
 
 if (item.ok) {

@@ -5,6 +5,10 @@ import type { BlockSql } from "../../src/sql/module-types.ts";
 import { createModuleContext } from "../../src/sql/context.ts";
 import { SQL_MODULES } from "../../src/sql/registry.ts";
 import {
+  UpgradeFloorError,
+  upgradeFloor,
+} from "../../src/sql/upgrade-floor.ts";
+import {
   deprecationWrappers,
   moduleDeprecations,
   upgradePlan,
@@ -140,36 +144,25 @@ describe("upgradePlan", () => {
     ).toEqual([]);
   });
 
-  it("plans the tenant module's upgrade from version 1", () => {
-    expect(upgradePlan([{ module: "memberships", version: 1 }])).toMatchObject([
-      {
-        module: "memberships",
-        from: 1,
-        to: 3,
-        steps: [
-          {
-            from: 1,
-            sql: expect.stringContaining(
-              'alter table "better_supabase"."memberships" rename column "org_id" to "organization_id";',
-            ),
-          },
-          { from: 2, sql: "" },
-        ],
-      },
-    ]);
+  it("refuses a module below its version in the floor release", () => {
+    expect(() => upgradePlan([{ module: "memberships", version: 1 }])).toThrow(
+      UpgradeFloorError,
+    );
   });
 });
 
 describe("NAMES.migrations", () => {
   const comments = SQL_MODULES["comments"]!;
 
+  // A later release that moves a table: one version past the floor.
   const moved: BlockSql = {
     ...comments,
+    version: comments.version! + 1,
     names: {
       ...comments.names!,
       migrations: [
         {
-          from: comments.version! - 1,
+          from: comments.version!,
           description:
             "Renames comment_links to comment_tasks and work_item_id to task_id.",
           table: "tasks",
@@ -181,11 +174,10 @@ describe("NAMES.migrations", () => {
   };
 
   const steps = (layout: object): string[] =>
-    upgradePlan(
-      [{ module: "comments", version: comments.version! - 1 }],
-      layout,
-      { ...SQL_MODULES, comments: moved },
-    )[0]!.steps.map((step) => step.sql);
+    upgradePlan([{ module: "comments", version: comments.version! }], layout, {
+      ...SQL_MODULES,
+      comments: moved,
+    })[0]!.steps.map((step) => step.sql);
 
   it("renames the declared table and columns before the module's own steps", () => {
     const [first] = steps({});
@@ -209,7 +201,7 @@ describe("NAMES.migrations", () => {
   it("skips installs at or past the move", () => {
     expect(
       upgradePlan(
-        [{ module: "comments", version: comments.version! }],
+        [{ module: "comments", version: comments.version! + 1 }],
         {},
         { ...SQL_MODULES, comments: moved },
       ),
@@ -250,21 +242,37 @@ describe("deprecations", () => {
 });
 
 describe("module upgrade steps", () => {
-  it.each(
-    Object.values(SQL_MODULES).filter((module) => (module.version ?? 1) > 1),
-  )("lists a described step for each version $name moved past", (module) => {
-    const to = module.version ?? 1;
+  it.each(Object.values(SQL_MODULES))(
+    "keeps no step or table move of $name below the floor",
+    (module) => {
+      const floor = upgradeFloor(module.name);
 
-    const [plan] = upgradePlan([{ module: module.name, version: 1 }], {
-      modules: {},
-    });
+      const starts = [
+        ...(module.upgrades ?? []),
+        ...(module.names?.migrations ?? []),
+      ].map((step) => step.from);
 
-    expect(plan).toMatchObject({ from: 1, to });
+      expect(starts.filter((from) => from < floor)).toEqual([]);
+    },
+  );
 
-    for (const step of plan!.steps) {
-      expect(step.from).toBeLessThan(to);
-      expect(step.description).not.toBe("");
-      expect(typeof step.sql).toBe("string");
-    }
-  });
+  it.each(Object.values(SQL_MODULES))(
+    "plans every version of $name from its floor",
+    (module) => {
+      const to = module.version ?? 1;
+      const floor = upgradeFloor(module.name);
+
+      const plan = upgradePlan([{ module: module.name, version: floor }], {
+        modules: {},
+      });
+
+      expect(plan.map((entry) => [entry.from, entry.to])).toEqual(
+        floor === to ? [] : [[floor, to]],
+      );
+
+      expect(
+        (plan[0]?.steps ?? []).filter((step) => step.description === ""),
+      ).toEqual([]);
+    },
+  );
 });

@@ -1,10 +1,8 @@
 import type { BlockSqlFile, BlockSqlLayout } from "../../src/sql/index.ts";
 
 import { resolveBlocks } from "../../src/sql/index.ts";
-import {
-  LEGACY_OPTION,
-  legacyOptionTarget,
-} from "../../src/sql/legacy-options.ts";
+import { LEGACY_OPTION } from "../../src/sql/legacy-option-key.ts";
+import { legacyOptionTarget } from "../../src/sql/legacy-options.ts";
 import { moduleContext } from "../../src/sql/module-context.ts";
 import {
   moduleBody as body,

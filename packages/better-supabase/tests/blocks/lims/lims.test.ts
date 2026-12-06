@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated array methods until 0.70 (ADR 1077). 2 findings. */
 import { describe, expect, it } from "vitest";
 
 import {
@@ -65,11 +64,10 @@ describe("createLims", () => {
     expect(t.calls).toEqual([["restore_lims_method", { method_id: "m1" }]]);
   });
 
-  it("saves, archives and lists methods", async () => {
+  it("saves and archives methods", async () => {
     const t = fieldsTransport({
       upsert_lims_method: () => METHOD,
       archive_lims_method: () => ({ ...METHOD, archivedAt: AT }),
-      list_lims_methods: () => [METHOD],
     });
 
     const lims = createLims({ transport: t, tenant: "org-1" });
@@ -81,7 +79,6 @@ describe("createLims", () => {
       .orThrow();
 
     const archived = await lims.archiveMethod("m1").orThrow();
-    const listed = await lims.listMethods({ includeArchived: true }).orThrow();
 
     expect(saved).toMatchObject({
       key: "ph",
@@ -89,17 +86,12 @@ describe("createLims", () => {
       upperLimit: 8.5,
     });
     expect(archived.archivedAt).toBeDefined();
-    expect(listed).toHaveLength(1);
     expect(t.calls[0]).toEqual([
       "upsert_lims_method",
       {
         tenant: "org-1",
         input: { key: "ph", name: "pH", lowerLimit: 6.5, upperLimit: 8.5 },
       },
-    ]);
-    expect(t.calls[2]).toEqual([
-      "list_lims_methods",
-      { tenant: "org-1", include_archived: true },
     ]);
   });
 
@@ -282,14 +274,13 @@ describe("createLims", () => {
     expect(seen).toEqual(["before", "after"]);
   });
 
-  it("passes a method id and defaults the list and date arguments", async () => {
+  it("passes a method id and defaults the date arguments", async () => {
     const t = fieldsTransport({
       upsert_lims_method: () => ({
         ...METHOD,
         lowerLimit: "x",
         upperLimit: null,
       }),
-      list_lims_methods: () => [METHOD],
       instrument_status: () => ({
         instrumentId: "a1",
         required: false,
@@ -307,16 +298,11 @@ describe("createLims", () => {
       .saveMethod({ input: { key: "ph", name: "pH" }, methodId: "m1" })
       .orThrow();
 
-    await lims.listMethods().orThrow();
     await lims.instrumentStatus({ assetId: "a1" }).orThrow();
 
     expect(saved.lowerLimit).toBeUndefined();
     expect(t.calls[0]?.[1]).toMatchObject({ method_id: "m1" });
     expect(t.calls[1]).toEqual([
-      "list_lims_methods",
-      { tenant: "org-1", include_archived: false },
-    ]);
-    expect(t.calls[2]).toEqual([
       "instrument_status",
       { tenant: "org-1", asset_id: "a1" },
     ]);

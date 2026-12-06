@@ -22,7 +22,6 @@ type StubProvider = AuthorizationProvider & {
       | "approverFor"
       | "bootstrapPermissions"
       | "managedUsers"
-      | "canApprove"
       | "canIn"
       | "roleIn"
     >

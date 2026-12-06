@@ -4,7 +4,6 @@ import type { BlockConfig } from "../../../src/config/blocks.ts";
 
 import { resolveBlocks } from "../../../src/sql/registry.ts";
 import { moduleBody, renderBlocks } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 import { ownTablesOf } from "../../fixtures/own-tables.ts";
 
 const audit = (config: BlockConfig = {}) =>
@@ -289,14 +288,6 @@ describe("audit module", () => {
     );
   });
 
-  it("upgrades from versions 5 to 8 without SQL of their own", () => {
-    const [plan] = upgradePlan([{ module: "audit", version: 5 }]);
-    const sql = plan!.steps.map((step) => step.sql);
-
-    expect(sql.slice(0, 4)).toEqual(["", "", "", ""]);
-    expect(sql[4]).toContain("regprocedure, boolean);");
-  });
-
   it("chains entries through the shared chain tag only with options.chain", () => {
     const sql = audit({ options: { chain: true } });
     expect(sql).toContain(
@@ -357,13 +348,6 @@ describe("audit module", () => {
     );
     expect(sql).toContain(
       `"better_supabase"."retention_for_memo"('audit', (l."tenant_id")::text), older_than)`,
-    );
-  });
-
-  it("drops the old signatures when upgrading from version 1", () => {
-    const [plan] = upgradePlan([{ module: "audit", version: 1 }]);
-    expect(plan!.steps[0]!.sql).toContain(
-      "drop function if exists better_supabase.audit(regclass, text[], boolean);",
     );
   });
 });

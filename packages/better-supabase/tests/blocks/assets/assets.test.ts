@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated array method until 0.70 (ADR 1077). 3 findings. */
 import { describe, expect, it } from "vitest";
 
 import type { AssetLocationPatch } from "../../../src/blocks/assets/index.ts";
@@ -294,7 +293,7 @@ describe("createAssets", () => {
     const fake = fakeTransport({
       create_asset: ASSET,
       update_asset: BARE_ASSET,
-      list_assets: [ASSET, BARE_ASSET],
+      page_assets: { items: [ASSET, BARE_ASSET], hasMore: false },
       get_asset: {
         ...ASSET,
         locationPath: [{ id: "l1", kind: "building", name: "B1" }],
@@ -338,17 +337,12 @@ describe("createAssets", () => {
     expect(retired.locationId).toBeUndefined();
     expect(retired.retiredAt?.toString()).toBe(AT);
 
-    expect(await assets.assets().orThrow()).toHaveLength(2);
+    expect((await assets.page().orThrow()).items).toHaveLength(2);
     await assets
-      .assets({
-        locationId: "l1",
-        includeSublocations: true,
-        kind: "laptop",
-        status: "active",
-        assignee: { type: "member", id: "u2" },
-        query: "mbp",
-        before: Temporal.Instant.from(AT),
-        pageSize: 20,
+      .page({
+        q: "mbp",
+        filters: { kind: ["laptop"], status: ["active"] },
+        limit: 20,
       })
       .orThrow();
 
@@ -391,34 +385,18 @@ describe("createAssets", () => {
         },
       ],
       ["update_asset", { asset_id: "a2", patch: { status: "retired" } }],
+      ["page_assets", { tenant: "org-1", filters: { paged: true } }],
       [
-        "list_assets",
+        "page_assets",
         {
           tenant: "org-1",
-          location_id: null,
-          include_sublocations: false,
-          kind: null,
-          status: null,
-          assignee_type: null,
-          assignee_id: null,
-          query: null,
-          before: null,
-          page_size: null,
-        },
-      ],
-      [
-        "list_assets",
-        {
-          tenant: "org-1",
-          location_id: "l1",
-          include_sublocations: true,
-          kind: "laptop",
-          status: "active",
-          assignee_type: "member",
-          assignee_id: "u2",
-          query: "mbp",
-          before: AT,
-          page_size: 20,
+          filters: {
+            kind: ["laptop"],
+            status: ["active"],
+            search: "mbp",
+            limit: 20,
+            paged: true,
+          },
         },
       ],
       ["get_asset", { asset_id: "a1" }],
@@ -612,7 +590,7 @@ describe("createAssets", () => {
     const fake = fakeTransport({});
     const assets = createAssets({ transport: fake.transport });
 
-    expect((await assets.assets()).ok).toBe(false);
+    expect((await assets.page()).ok).toBe(false);
     expect((await assets.locations()).ok).toBe(false);
     expect(
       (await assets.near({ latitude: 0, longitude: 0, radiusMeters: 1 })).ok,

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { moduleBody } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 
 const jobs = (options?: Readonly<Record<string, unknown>>) =>
   moduleBody("queue", options ? { modules: { queue: { options } } } : {})!;
@@ -52,30 +51,6 @@ describe("queue block", () => {
   it("rejects unknown options", () => {
     expect(() => jobs({ backend: "redis" })).toThrow(/backend/);
     expect(() => jobs({ scheduler: "cron" })).toThrow(/scheduler/);
-  });
-
-  it("drops the old schedule_job signature when upgrading from version 1", () => {
-    const [plan] = upgradePlan([{ module: "queue", version: 1 }]);
-    expect(plan).toMatchObject({ module: "queue", from: 1, to: 16 });
-    expect(plan!.steps[0]!.sql).toContain(
-      "drop function if exists better_supabase.schedule_job(text, text, text, jsonb);",
-    );
-    expect(plan!.steps[1]!.sql).toContain(
-      "drop function if exists better_supabase.purge_job_archive(text, interval, integer);",
-    );
-    expect(plan!.steps[2]!.sql).toContain(
-      "drop function if exists better_supabase.schedule_job(text, text, text, jsonb, text, timestamptz);",
-    );
-    expect(plan!.steps[3]!.sql).toContain(
-      "drop function if exists better_supabase.claim_due_schedules(integer, integer);",
-    );
-    expect(plan!.steps.at(-5)!.sql).toContain(
-      "drop function if exists better_supabase.list_schedules(text, text);",
-    );
-    expect(plan!.steps.at(-4)!.sql).toBe("");
-    expect(plan!.steps.at(-3)!.sql).toBe("");
-    expect(plan!.steps.at(-2)!.sql).toBe("");
-    expect(plan!.steps.at(-1)!.sql).toBe("");
   });
 
   it("notifies better_supabase_work once per queue an insert statement touched", () => {

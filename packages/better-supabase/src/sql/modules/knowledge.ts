@@ -21,7 +21,6 @@ import {
   collectionReadable,
   collectionSearched,
   knowledgeCollectionsSql,
-  upgradeCollectionGrants,
 } from "./knowledge-collections.ts";
 import { knowledgeDocumentPage } from "./knowledge-pages.ts";
 import { asText } from "./over-app.ts";
@@ -1042,47 +1041,6 @@ export const KNOWLEDGE: BlockSqlDefinition = {
   integrates: ["ai-chat", "ai-files", "queue", "subjects", "teams"],
   target: "schema",
   version: 7,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "With ai-files and jobs, queue_knowledge_file creates a pending document for a file and enqueues its ingestion on options.ingestQueue (default knowledge_ingest).",
-      sql: () => "",
-    },
-    {
-      from: 2,
-      description:
-        "Knowledge collections with a visibility, a priority and grants to users or teams; documents join a collection, and system documents without a tenant are shared with every tenant.",
-      sql: (ctx) =>
-        ctx.owns("documents")
-          ? `alter table ${ctx.table("documents")} alter column ${ctx.col("documents", "tenant")} drop not null;`
-          : "",
-    },
-    {
-      from: 3,
-      description:
-        "Subject knowledge: scope 'subject' with subject_type and subject_id names a record, and only those who can read the record (can_subject) read the document, with the subjects block.",
-      sql: () => "",
-    },
-    {
-      from: 4,
-      description:
-        "Collection grants gain the collection's tenant (organization_id, filled from the collection), and team_id takes the teams id type when teams is installed.",
-      sql: upgradeCollectionGrants,
-    },
-    {
-      from: 5,
-      description:
-        "knowledge_search takes priority_order (default true; false ranks by score alone) and returns chunk_id and organization_id in each hit; the earlier signature is dropped.",
-      sql: () => "",
-    },
-    {
-      from: 6,
-      description:
-        "options.autoEmbed adds process_knowledge_embeddings and a pg_cron job that sends pending chunks to an embedding worker through pg_net.",
-      sql: autoEmbedSql,
-    },
-  ],
   names: NAMES,
   build,
 };

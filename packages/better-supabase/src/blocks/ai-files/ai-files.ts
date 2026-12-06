@@ -271,7 +271,6 @@ export function createAiFiles<
       },
       get,
       resolve,
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
       list: (chatId) =>
         call("list_ai_files", { chat_id: chatId }, (value) =>
           recordsOf(value, "list_ai_files").map(

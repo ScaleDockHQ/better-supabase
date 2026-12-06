@@ -1,4 +1,3 @@
-/* oxlint-disable eslint/max-lines -- the run record (get_job, queue.get and the job source) adds lines past the limit. 1 finding. */
 import type { BlockSqlContext, BlockSqlNames } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
@@ -40,24 +39,6 @@ function jobsScheduler(ctx: BlockSqlContext): JobsScheduler {
 
   return scheduler;
 }
-
-const LEGACY = `-- Functions of the earlier table-based queue (better_supabase.jobs is left in place).
-drop function if exists better_supabase.enqueue_job(text, jsonb, timestamptz, integer, text, integer);
--- enqueue_job before dedupe_running.
-drop function if exists better_supabase.enqueue_job(text, jsonb, integer, integer, text);
-drop function if exists better_supabase.claim_jobs(text, text, integer, interval);
-drop function if exists better_supabase.complete_job(bigint, text);
-drop function if exists better_supabase.fail_job(bigint, text, text, interval);
-drop function if exists better_supabase.extend_job_lease(bigint, text, interval);
--- schedule_job before time zones.
-drop function if exists better_supabase.schedule_job(text, text, text, jsonb);
--- purge_job_archive before dead letters had their own retention.
-drop function if exists better_supabase.purge_job_archive(text, interval, integer);
--- schedule_job before schedules had a tenant.
-drop function if exists better_supabase.schedule_job(text, text, text, jsonb, text, timestamptz);
--- claim_due_schedules returns first_after now; create or replace can't change a return type.
-drop function if exists better_supabase.claim_due_schedules(integer, integer);
-drop function if exists better_supabase.schedule_job(text, text, text, jsonb, text, timestamptz, text);`;
 
 /**
  * Opens purge_job_archive: nothing goes while a legal hold covers the archive,
@@ -756,11 +737,6 @@ function drain(ctx: BlockSqlContext): string {
   const { name } = ctx.tableName("schedules");
   const index = (what: string): string => sqlIdent(`${name}_${what}`);
 
-  // Before first_after, every schedule had a next run.
-  const legacy = ctx.owns("schedules")
-    ? `\nalter table ${schedules} alter column ${c("nextRun")} drop not null;`
-    : "";
-
   const jobNameKey = ctx.owns("schedules")
     ? ""
     : `\ncreate unique index if not exists ${sqlIdent(`bsb_${name}_job_name_key`)} on ${schedules} (${c("jobName")});`;
@@ -776,7 +752,7 @@ create table if not exists ${schedules} (
   ${c("timezone")} text not null default 'UTC',
   ${c("queue")} text not null,
   ${c("payload")} jsonb not null default '{}',
-  ${c("nextRun")} timestamptz not null,
+  ${c("nextRun")} timestamptz,
   ${c("lastRun")} timestamptz,
   ${c("lockedUntil")} timestamptz,
   ${c("createdAt")} timestamptz not null default now()
@@ -785,7 +761,7 @@ create table if not exists ${schedules} (
 -- removed together (unschedule_tenant).
 alter table ${schedules} add column if not exists ${c("tenant")} text;
 alter table ${schedules} add column if not exists ${c("firstAfter")} timestamptz;
-alter table ${schedules} add column if not exists ${c("probe")} text;${legacy}${jobNameKey}
+alter table ${schedules} add column if not exists ${c("probe")} text;${jobNameKey}
 create index if not exists ${index("due_idx")} on ${schedules} (${c("nextRun")});
 create index if not exists ${index("tenant_idx")} on ${schedules} (${c("tenant")}) where ${c("tenant")} is not null;
 alter table ${schedules} enable row level security;
@@ -1005,7 +981,6 @@ function jobsSql(ctx: BlockSqlContext): string {
 
   return [
     schemaPreamble(ctx),
-    LEGACY,
     backend === "pgmq"
       ? pgmq(archiveGuard(ctx))
       : table(ctx, archiveGuard(ctx)),
@@ -1038,106 +1013,5 @@ export const JOBS: BlockSqlDefinition = {
     ]
       .filter((part) => part !== "")
       .join("\n\n"),
-  upgrades: [
-    {
-      from: 14,
-      description:
-        "get_job(queue, job_id) reads one message's state (waiting, running, done or dead) without its payload, the run record behind queue.get and the queue job source.",
-      sql: () => "",
-    },
-    {
-      from: 15,
-      description:
-        "get_job builds the record in one statement per table, so plpgsql_check sees no record that is not assigned yet.",
-      sql: () => "",
-    },
-    {
-      from: 13,
-      description:
-        "http_tick posts to the drain or schedules route with the URL and token in Vault, and blocks.queue.options.httpTick has pg_cron call it every minute, so Supabase Cron can be the clock of a queue. unschedule_job answers false for a pg_cron job that doesn't exist instead of raising.",
-      sql: () => "",
-    },
-    {
-      from: 12,
-      description:
-        "A statement trigger on each queue table notifies better_supabase_work with the queue's name on each insert, so listenForWork drains a job enqueued from SQL without waiting for the schedule. On pgmq, the data file adds it to existing queues.",
-      sql: () => "",
-    },
-    {
-      from: 11,
-      description:
-        "A schedule can name a probe, a function without arguments that returns whether there is work; a due schedule whose probe returns false stays due and enqueues nothing until it does. list_schedules returns the probe.",
-      sql: () =>
-        [
-          "drop function if exists better_supabase.schedule_job(text, text, text, jsonb, text, timestamptz, text);",
-          "drop function if exists better_supabase.list_schedules(text, text);",
-        ].join("\n"),
-    },
-    {
-      from: 10,
-      description:
-        "ready_job_queues answers which queues have a claimable message, and list_schedules returns each schedule's payload.",
-      sql: () =>
-        "drop function if exists better_supabase.list_schedules(text, text);",
-    },
-    {
-      from: 9,
-      description:
-        "claim_lease, extend_lease_claim, complete_lease and release_lease_claim keep leases on any scope and key in job_leases.",
-      sql: () => "",
-    },
-    {
-      from: 8,
-      description:
-        "enqueue_job moves a waiting message with the same dedupe key earlier when the new delay is shorter.",
-      sql: () => "",
-    },
-    {
-      from: 1,
-      description:
-        "schedule_job takes a time zone and next run; the drain scheduler and the table backend are options.",
-      sql: () =>
-        "drop function if exists better_supabase.schedule_job(text, text, text, jsonb);",
-    },
-    {
-      from: 2,
-      description:
-        "Dead letters get their own retention in purge_job_archive and replay_dead_job; claims archive a message whose last attempt lost its worker.",
-      sql: () =>
-        "drop function if exists better_supabase.purge_job_archive(text, interval, integer);",
-    },
-    {
-      from: 3,
-      description:
-        "Schedules record a tenant (job_schedules.tenant); list_schedules and unschedule_tenant list and remove them.",
-      sql: () =>
-        "drop function if exists better_supabase.schedule_job(text, text, text, jsonb, text, timestamptz);",
-    },
-    {
-      from: 4,
-      description:
-        "A schedule written in SQL without a next run gets its first run from the drain; claim_due_schedules returns first_after.",
-      sql: () =>
-        "drop function if exists better_supabase.claim_due_schedules(integer, integer);",
-    },
-    {
-      from: 5,
-      description:
-        "The table backend stores max_attempts as a generated column with an index for lost leases, and claims compare visible_at with one timestamp.",
-      sql: () => "",
-    },
-    {
-      from: 6,
-      description:
-        "enqueue_job_once enqueues once per dedupe key, including archived messages, and reports a duplicate.",
-      sql: () => "",
-    },
-    {
-      from: 7,
-      description:
-        "purge_job_archive keeps the archive for the data-lifecycle retention policy and purges nothing under a legal hold.",
-      sql: () => "",
-    },
-  ],
   build: jobsSql,
 };

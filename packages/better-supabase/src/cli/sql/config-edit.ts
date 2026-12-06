@@ -188,14 +188,6 @@ export function setBlockInJson(
 
   const blocks: unknown = config["blocks"] ?? [];
 
-  if (isRecord(blocks)) {
-    return {
-      ok: false,
-      reason:
-        "its blocks key is the object form. Run `better-supabase codemod blocks-list`",
-    };
-  }
-
   if (!Array.isArray(blocks)) {
     return { ok: false, reason: "its blocks key isn't a list" };
   }

@@ -16,6 +16,7 @@ import {
   checkModules,
 } from "./registry.ts";
 import { nameMigrationSql } from "./rename-sql.ts";
+import { UpgradeFloorError, upgradeFloor } from "./upgrade-floor.ts";
 
 /**
  * The compatibility wrappers of a module's deprecated symbols that are not
@@ -65,7 +66,9 @@ export interface BlockSqlUpgradePlan {
  * The upgrade steps for modules installed at an older version. A version
  * without a step needs none: the module file upgrades in place. Modules in
  * custom mode belong to the app and are skipped. A module whose table move
- * frees a name another module's move takes comes first.
+ * frees a name another module's move takes comes first. Throws an
+ * `UpgradeFloorError` when a module is older than `UPGRADE_FLOOR_RELEASE`,
+ * whose steps this release no longer has.
  */
 export function upgradePlan(
   installed: readonly InstalledBlock[],
@@ -79,7 +82,9 @@ export function upgradePlan(
     ...new Set(installed.map((entry) => entry.block ?? entry.module)),
   ];
 
-  return installed.flatMap((entry): BlockSqlUpgradePlan[] => {
+  const below: { module: string; version: number; floor: number }[] = [];
+
+  const plans = installed.flatMap((entry): BlockSqlUpgradePlan[] => {
     const block = entry.block ?? entry.module;
     const module = modules[block];
 
@@ -106,6 +111,14 @@ export function upgradePlan(
     const ctx = createModuleContext(block, namesOf, options);
 
     if (ctx.mode === "custom") {
+      return [];
+    }
+
+    const floor = upgradeFloor(block);
+
+    if (entry.version < floor) {
+      below.push({ module: entry.module, version: entry.version, floor });
+
       return [];
     }
 
@@ -159,6 +172,12 @@ export function upgradePlan(
 
     return [{ module: entry.module, from: entry.version, to, steps }];
   });
+
+  if (below.length > 0) {
+    throw new UpgradeFloorError(below);
+  }
+
+  return plans;
 }
 
 /** Every deprecated or removed module symbol, with its module. */

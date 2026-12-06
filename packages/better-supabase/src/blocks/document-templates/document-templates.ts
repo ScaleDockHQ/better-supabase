@@ -181,15 +181,6 @@ export interface DocumentTemplates {
   }): AsyncResult<DocumentTemplate>;
   getTemplate(id: string): AsyncResult<DocumentTemplate>;
   /**
-   * @deprecated Use `templatePage`, which pages, searches, sorts and counts
-   *   (ADR 1077).
-   */
-  listTemplates(filter?: {
-    readonly documentType?: DocumentTypeName;
-    readonly legalEntityId?: string;
-    readonly activeOnly?: boolean;
-  }): AsyncResult<readonly DocumentTemplate[]>;
-  /**
    * One keyset page of templates by name, with `q` over the name, type and
    * body, array filters (`documentType`, `legalEntityId`, `language`, `active`)
    * and `sort` (`name`, `updatedAt`). `getTemplate` reads one.
@@ -451,23 +442,6 @@ export function createDocumentTemplates(
         "get_document_template",
         { template_id: id },
         one("get_document_template"),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    listTemplates: (filter = {}) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "list_document_templates",
-          {
-            tenant: organizationId,
-            document_type: filter.documentType ?? null,
-            legal_entity_id: filter.legalEntityId ?? null,
-            active_only: filter.activeOnly ?? false,
-          },
-          (value) =>
-            recordsOf(value, "list_document_templates").map((row) =>
-              templateOf(row, "list_document_templates"),
-            ),
-        ),
       ),
     templatePage: templates.page,
     templateFacets: templates.facets,

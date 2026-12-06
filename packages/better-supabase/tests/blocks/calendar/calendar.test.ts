@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated methods until 0.70 (ADR 1077). 3 findings. */
 import { describe, expect, it } from "vitest";
 
 import { createCalendar } from "../../../src/blocks/calendar/calendar.ts";
@@ -61,9 +60,11 @@ describe("calendar client", () => {
   it("creates and lists calendars", async () => {
     const { calls, calendar } = recorder({
       create_calendar: { id: "c1" },
-      list_calendars: [
-        { id: "c1", name: "Team", tz: "Europe/Amsterdam", color: null },
-      ],
+      page_calendars: {
+        items: [
+          { id: "c1", name: "Team", tz: "Europe/Amsterdam", color: null },
+        ],
+      },
     });
 
     expect(
@@ -82,9 +83,9 @@ describe("calendar client", () => {
       owner_type: null,
       owner_id: null,
     });
-    expect(await calendar.listCalendars("org").orThrow()).toEqual([
-      { id: "c1", name: "Team", tz: "Europe/Amsterdam" },
-    ]);
+    expect(
+      (await calendar.pageCalendars({ organizationId: "org" }).orThrow()).items,
+    ).toEqual([{ id: "c1", name: "Team", tz: "Europe/Amsterdam" }]);
   });
 
   it("expands occurrences from the listed rows", async () => {
@@ -385,22 +386,26 @@ describe("calendar client", () => {
       delete_calendar: true,
       purge_calendar_event: true,
       list_calendar_events: [SERIES],
-      list_calendars: [
-        {
-          id: "c1",
-          name: "Rooms",
-          tz: null,
-          color: "#f00",
-          ownerType: "team",
-          ownerId: "t1",
-        },
-      ],
+      page_calendars: {
+        items: [
+          {
+            id: "c1",
+            name: "Rooms",
+            tz: null,
+            color: "#f00",
+            ownerType: "team",
+            ownerId: "t1",
+          },
+        ],
+      },
       upsert_calendar_event: { id: "e1", uid: "e1", created: false },
     });
 
     expect(await calendar.deleteCalendar("c1").orThrow()).toBe(true);
     expect(await calendar.purge("e1").orThrow()).toBe(true);
-    expect(await calendar.listCalendars("org").orThrow()).toEqual([
+    expect(
+      (await calendar.pageCalendars({ organizationId: "org" }).orThrow()).items,
+    ).toEqual([
       {
         id: "c1",
         name: "Rooms",
@@ -596,17 +601,19 @@ describe("calendar adoption options", () => {
     const { calls, calendar } = recorder({
       create_calendar: { id: "c2" },
       update_calendar: true,
-      list_calendars: [
-        {
-          id: "c2",
-          name: "Mine",
-          tz: "UTC",
-          visibility: "private",
-          description: "Personal",
-          rank: "a0",
-          isDefault: true,
-        },
-      ],
+      page_calendars: {
+        items: [
+          {
+            id: "c2",
+            name: "Mine",
+            tz: "UTC",
+            visibility: "private",
+            description: "Personal",
+            rank: "a0",
+            isDefault: true,
+          },
+        ],
+      },
     });
 
     await calendar
@@ -637,7 +644,9 @@ describe("calendar adoption options", () => {
       fn: "update_calendar",
       args: { calendar_id: "c2", attrs: { rank: null, name: "Mine (old)" } },
     });
-    expect(await calendar.listCalendars("org").orThrow()).toEqual([
+    expect(
+      (await calendar.pageCalendars({ organizationId: "org" }).orThrow()).items,
+    ).toEqual([
       {
         id: "c2",
         name: "Mine",

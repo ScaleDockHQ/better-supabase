@@ -106,7 +106,7 @@ A floor can be an `approval_floor` row in `supabase/rows/approvals.sql`. The sub
 snapshots (`steps`, `selfApproval`, `expiresIn`, `run`, `mode`, `effects`). The most specific
 declared row wins (the exact pair, then `<subjectType>:*`, then `*:<action>`, then `*:*`), and a
 declared row beats the same floor in `options.policies`. `better-supabase db rows` writes the data
-migration, and `better-supabase codemod declared-rows` moves the floors you already have.
+migration.
 
 ## Confirm or authorize
 

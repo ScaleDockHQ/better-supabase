@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 5 findings. */
 import { Temporal } from "temporal-polyfill";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
@@ -129,7 +128,9 @@ describe("createBanking", () => {
         ...ACCOUNT,
         fields: { ledger_code: "1100" },
       }),
-      list_bank_accounts: () => [{ ...ACCOUNT, fields: { ledger_code: "x" } }],
+      page_bank_accounts: () => ({
+        items: [{ ...ACCOUNT, fields: { ledger_code: "x" } }],
+      }),
     });
 
     const banking = createBanking({
@@ -153,7 +154,7 @@ describe("createBanking", () => {
         .ok,
     ).toBe(false);
     expect(t.calls).toHaveLength(1);
-    expect((await banking.accounts()).ok).toBe(false);
+    expect((await banking.accountPage()).ok).toBe(false);
   });
 
   it("sends the holder and primary flag and reads them back", async () => {
@@ -163,7 +164,7 @@ describe("createBanking", () => {
         holder: "Acme BV",
         primary: true,
       }),
-      list_bank_accounts: () => [ACCOUNT],
+      page_bank_accounts: () => ({ items: [ACCOUNT] }),
     });
 
     const banking = createBanking({ transport: t, tenant: "org-1" });
@@ -177,7 +178,7 @@ describe("createBanking", () => {
       input: { holder: "Acme BV", primary: true },
     });
 
-    const [plain] = await banking.accounts().orThrow();
+    const [plain] = (await banking.accountPage().orThrow()).items;
 
     expect(plain).toMatchObject({ primary: false });
     expect(plain).not.toHaveProperty("holder");
@@ -186,9 +187,9 @@ describe("createBanking", () => {
   it("saves and lists bank accounts", async () => {
     const t = fieldsTransport({
       upsert_bank_account: () => ACCOUNT,
-      list_bank_accounts: () => [
-        { ...ACCOUNT, archivedAt: AT, bic: "ABNANL2A" },
-      ],
+      page_bank_accounts: () => ({
+        items: [{ ...ACCOUNT, archivedAt: AT, bic: "ABNANL2A" }],
+      }),
     });
 
     const banking = createBanking({ transport: t, tenant: "org-1" });
@@ -210,9 +211,9 @@ describe("createBanking", () => {
     });
     expect(saved).not.toHaveProperty("bic");
 
-    const [archived] = await banking
-      .accounts({ includeArchived: true })
-      .orThrow();
+    const [archived] = (
+      await banking.accountPage({ filters: { archived: ["true"] } }).orThrow()
+    ).items;
 
     expect(archived?.bic).toBe("ABNANL2A");
     expect(archived?.archivedAt?.toString()).toBe(AT);
@@ -229,7 +230,10 @@ describe("createBanking", () => {
           account_id: null,
         },
       ],
-      ["list_bank_accounts", { tenant: "org-1", include_archived: true }],
+      [
+        "page_bank_accounts",
+        { tenant: "org-1", filters: { archived: ["true"], paged: true } },
+      ],
     ]);
   });
 
@@ -676,7 +680,7 @@ describe("payment batches", () => {
   it("lists, posts and cancels batches and passes every option", async () => {
     const t = fieldsTransport({
       create_payment_batch: () => BATCH,
-      list_payment_batches: () => [BATCH],
+      page_payment_batches: () => ({ items: [BATCH] }),
       post_payment_batch: () => ({ ...BATCH, status: "posted" }),
       cancel_payment_batch: () => ({ ...BATCH, status: "cancelled" }),
     });
@@ -700,9 +704,13 @@ describe("payment batches", () => {
         invoiceIds: ["i1"],
       },
     });
-    expect(await banking.paymentBatches().orThrow()).toHaveLength(1);
+    expect((await banking.batchPage().orThrow()).items).toHaveLength(1);
     expect(
-      await banking.paymentBatches({ status: "posted", limit: 5 }).orThrow(),
+      (
+        await banking
+          .batchPage({ filters: { status: ["posted"] }, limit: 5 })
+          .orThrow()
+      ).items,
     ).toHaveLength(1);
     expect((await banking.postPaymentBatch("b1").orThrow()).status).toBe(
       "posted",

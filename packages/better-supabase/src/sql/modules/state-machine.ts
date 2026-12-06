@@ -1113,20 +1113,6 @@ function contract(): readonly BlockSqlContractFunction[] {
   ];
 }
 
-function upgradeActorColumns(ctx: BlockSqlContext): string {
-  const columns = ctx.owns("history")
-    ? ACTOR_FIELDS.filter(([key]) => ctx.has("history", key)).map(
-        ([key]) =>
-          `alter table ${ctx.table("history")} add column if not exists ${ctx.col("history", key)} ${ACTOR_TYPES[key]};`,
-      )
-    : [];
-
-  return [
-    ...columns,
-    `drop function if exists ${ctx.fn("transition")}(text, text, text, text);`,
-  ].join("\n");
-}
-
 const CONTRIBUTES: BlockContributes = {
   "bulk-actions": (own) => [
     {
@@ -1149,20 +1135,6 @@ export const STATE_MACHINE: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 3,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "transition() runs as the caller, so the subject table's update policy applies, and raises STATE_SUBJECT_NOT_FOUND when no row changed; subject_lifecycles and the pause, resume, flag and reader functions are new.",
-      sql: () => "",
-    },
-    {
-      from: 2,
-      description:
-        'status_history keeps the actor name, email, IP address and user agent that transition() takes as actor; history: "app" leaves the history to the app, and history.write: false only reads the app table.',
-      sql: upgradeActorColumns,
-    },
-  ],
   names: NAMES,
   contract,
   build,

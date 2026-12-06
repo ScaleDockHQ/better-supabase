@@ -19,38 +19,6 @@ export function rankAfter(last: string): string {
   end`;
 }
 
-/**
- * An UPDATE that gives every row of `table` a rank key in `orderBy` order, per
- * `partition`: four base-62 digits of the row number then "V", so up to 14
- * million rows per partition keep their order and room between keys.
- */
-export function rankBackfill(options: {
-  readonly table: string;
-  readonly id: string;
-  readonly rank: string;
-  readonly partition: readonly string[];
-  readonly orderBy: string;
-}): string {
-  const alphabet = sqlString(RANK_ALPHABET);
-
-  const digit = (divisor: number): string =>
-    `substr(${alphabet}, ((o.nth / ${divisor}) % 62)::integer + 1, 1)`;
-
-  const partition =
-    options.partition.length === 0
-      ? ""
-      : `partition by ${options.partition.join(", ")} `;
-
-  return `with ordered as (
-  select ${options.id} as row_id, row_number() over (${partition}order by ${options.orderBy}) as nth
-  from ${options.table}
-)
-update ${options.table} t
-set ${options.rank} = ${digit(238_328)} || ${digit(3844)} || ${digit(62)} || ${digit(1)} || 'V'
-from ordered o
-where t.${options.id} = o.row_id;`;
-}
-
 /** How a module writes and orders a rank column of one type. */
 export interface RankSql {
   /** The column type, for a table the module creates. */

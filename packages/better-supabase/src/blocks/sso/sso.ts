@@ -31,7 +31,6 @@ import {
   optionalInstant,
   optionalText,
   recordOf,
-  recordsOf,
   stringsOf,
   textOf,
   toInstant,
@@ -104,11 +103,6 @@ export interface Sso {
     domain: string;
   }): AsyncResult<OrganizationDomain>;
   /**
-   * @deprecated Use `domainPage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
-   */
-  domains(organizationId: string): AsyncResult<readonly OrganizationDomain[]>;
-  /**
    * One keyset page of the organization's domains, with the record to publish.
    * `filters` takes `verified`, `enforceSso` and `autoJoinRole` as lists.
    */
@@ -135,11 +129,6 @@ export interface Sso {
     };
   }): AsyncResult<OrganizationDomain>;
   removeDomain(domainId: string): AsyncResult<boolean>;
-  /**
-   * @deprecated Use `providerPage`, which pages by keyset and takes sorts,
-   * array filters and a count (ADR 1077).
-   */
-  providers(organizationId: string): AsyncResult<readonly SsoProvider[]>;
   /** One keyset page of the organization's SSO providers, oldest first. */
   providerPage(
     options: PageOptions & RequiredTenantOption,
@@ -251,11 +240,6 @@ export function createSso(options: SsoOptions): Sso {
         { tenant: organizationId, domain },
         domainOf,
       ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    domains: (organizationId) =>
-      call("list_organization_domains", { tenant: organizationId }, (value) =>
-        recordsOf(value, "list_organization_domains").map(domainOf),
-      ),
     updateDomain: ({ domainId, settings }) =>
       call("organization_domain", { id: domainId }, (value) =>
         isRecord(value) ? domainOf(value) : undefined,
@@ -284,11 +268,6 @@ export function createSso(options: SsoOptions): Sso {
         "delete_organization_domain",
         { id: domainId },
         (value) => value === true,
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    providers: (organizationId) =>
-      call("list_sso_providers", { tenant: organizationId }, (value) =>
-        recordsOf(value, "list_sso_providers").map(providerOf),
       ),
     domainFor: (email) => call("sso_domain_for", { email }, ssoDomainOf),
   };

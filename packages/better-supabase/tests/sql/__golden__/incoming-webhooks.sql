@@ -468,18 +468,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."incoming_webhooks" a
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_027_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block-data incoming-webhooks
--- @bsb-hash sha256:a48c9aadbe0fe57ea99872bf5ebb0df44d21670b48728e6f704aea6cf432c462
+-- @bsb-hash sha256:c9b3c997e5987123b01f7ba985aa2e025f5096cbfa0f56da084694c8049e5804
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
-delete from better_supabase.blocks
-  where name = 'webhooks-in'
-    and exists (select 1 from better_supabase.blocks where name = 'incoming-webhooks');
-update better_supabase.blocks set name = 'incoming-webhooks'
-  where name = 'webhooks-in'
-    and not exists (select 1 from better_supabase.blocks where name = 'incoming-webhooks');
 insert into better_supabase.blocks (name, version, mode)
 values ('incoming-webhooks', 5, 'managed')
 on conflict (name) do update
@@ -1003,18 +997,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."incoming_webhooks" a
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_027_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block-data incoming-webhooks
--- @bsb-hash sha256:a48c9aadbe0fe57ea99872bf5ebb0df44d21670b48728e6f704aea6cf432c462
+-- @bsb-hash sha256:c9b3c997e5987123b01f7ba985aa2e025f5096cbfa0f56da084694c8049e5804
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
-delete from better_supabase.blocks
-  where name = 'webhooks-in'
-    and exists (select 1 from better_supabase.blocks where name = 'incoming-webhooks');
-update better_supabase.blocks set name = 'incoming-webhooks'
-  where name = 'webhooks-in'
-    and not exists (select 1 from better_supabase.blocks where name = 'incoming-webhooks');
 insert into better_supabase.blocks (name, version, mode)
 values ('incoming-webhooks', 5, 'managed')
 on conflict (name) do update
@@ -1495,18 +1483,12 @@ create policy bsb_tenant_scope_delete on "app_private"."incoming_webhooks" as re
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_027_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block-data incoming-webhooks
--- @bsb-hash sha256:a48c9aadbe0fe57ea99872bf5ebb0df44d21670b48728e6f704aea6cf432c462
+-- @bsb-hash sha256:c9b3c997e5987123b01f7ba985aa2e025f5096cbfa0f56da084694c8049e5804
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
-delete from better_supabase.blocks
-  where name = 'webhooks-in'
-    and exists (select 1 from better_supabase.blocks where name = 'incoming-webhooks');
-update better_supabase.blocks set name = 'incoming-webhooks'
-  where name = 'webhooks-in'
-    and not exists (select 1 from better_supabase.blocks where name = 'incoming-webhooks');
 insert into better_supabase.blocks (name, version, mode)
 values ('incoming-webhooks', 5, 'managed')
 on conflict (name) do update
@@ -2072,18 +2054,12 @@ grant execute on function "api"."record_incoming_webhook"(uuid, integer) to serv
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_027_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block-data incoming-webhooks
--- @bsb-hash sha256:a48c9aadbe0fe57ea99872bf5ebb0df44d21670b48728e6f704aea6cf432c462
+-- @bsb-hash sha256:c9b3c997e5987123b01f7ba985aa2e025f5096cbfa0f56da084694c8049e5804
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
-delete from better_supabase.blocks
-  where name = 'webhooks-in'
-    and exists (select 1 from better_supabase.blocks where name = 'incoming-webhooks');
-update better_supabase.blocks set name = 'incoming-webhooks'
-  where name = 'webhooks-in'
-    and not exists (select 1 from better_supabase.blocks where name = 'incoming-webhooks');
 insert into better_supabase.blocks (name, version, mode)
 values ('incoming-webhooks', 5, 'managed')
 on conflict (name) do update
@@ -2496,18 +2472,12 @@ grant execute on function "better_supabase"."record_incoming_webhook"(uuid, inte
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_027_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block-data incoming-webhooks
--- @bsb-hash sha256:a48c9aadbe0fe57ea99872bf5ebb0df44d21670b48728e6f704aea6cf432c462
+-- @bsb-hash sha256:c9b3c997e5987123b01f7ba985aa2e025f5096cbfa0f56da084694c8049e5804
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
-delete from better_supabase.blocks
-  where name = 'webhooks-in'
-    and exists (select 1 from better_supabase.blocks where name = 'incoming-webhooks');
-update better_supabase.blocks set name = 'incoming-webhooks'
-  where name = 'webhooks-in'
-    and not exists (select 1 from better_supabase.blocks where name = 'incoming-webhooks');
 insert into better_supabase.blocks (name, version, mode)
 values ('incoming-webhooks', 5, 'managed')
 on conflict (name) do update

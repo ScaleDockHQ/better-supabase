@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list method until 0.70 (ADR 1077). 2 findings. */
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 
@@ -106,7 +105,10 @@ describe("createQualifications", () => {
   it("saves, lists and archives qualification types", async () => {
     const t = fieldsTransport({
       upsert_qualification_type: () => TYPE,
-      list_qualification_types: () => [TYPE, BARE_TYPE],
+      page_qualification_types: () => ({
+        items: [TYPE, BARE_TYPE],
+        hasMore: false,
+      }),
       archive_qualification_type: () => ({ ...TYPE, archivedAt: AT }),
       restore_qualification_type: () => TYPE,
     });
@@ -140,9 +142,9 @@ describe("createQualifications", () => {
       })
       .orThrow();
 
-    const [, bare] = await qualifications
-      .types({ organizationId: "org-1", includeArchived: true })
-      .orThrow();
+    const {
+      items: [, bare],
+    } = await qualifications.typePage({ organizationId: "org-1" }).orThrow();
 
     const archived = await qualifications.archiveType("t1").orThrow();
     const restored = await qualifications.restoreType("t1").orThrow();
@@ -164,39 +166,40 @@ describe("createQualifications", () => {
       "organizationId",
     ]);
     expect(archived.archivedAt?.toString()).toBe(AT);
-    expect(t.calls).toEqual([
+    expect(t.calls.filter(([fn]) => fn !== "page_qualification_types")).toEqual(
       [
-        "upsert_qualification_type",
-        {
-          tenant: "org-1",
-          key: "forklift",
-          name: "Forklift licence",
-          holder_types: ["member"],
-          valid_for_months: 12,
-          evidence_required: true,
-          course_id: "c1",
-          description: "Counterbalance trucks",
-          type_id: "t1",
-        },
+        [
+          "upsert_qualification_type",
+          {
+            tenant: "org-1",
+            key: "forklift",
+            name: "Forklift licence",
+            holder_types: ["member"],
+            valid_for_months: 12,
+            evidence_required: true,
+            course_id: "c1",
+            description: "Counterbalance trucks",
+            type_id: "t1",
+          },
+        ],
+        [
+          "upsert_qualification_type",
+          {
+            tenant: "org-1",
+            key: "insurance",
+            name: "Liability insurance",
+            holder_types: ["company"],
+            valid_for_months: null,
+            evidence_required: false,
+            course_id: null,
+            description: null,
+            type_id: null,
+          },
+        ],
+        ["archive_qualification_type", { type_id: "t1" }],
+        ["restore_qualification_type", { type_id: "t1" }],
       ],
-      [
-        "upsert_qualification_type",
-        {
-          tenant: "org-1",
-          key: "insurance",
-          name: "Liability insurance",
-          holder_types: ["company"],
-          valid_for_months: null,
-          evidence_required: false,
-          course_id: null,
-          description: null,
-          type_id: null,
-        },
-      ],
-      ["list_qualification_types", { tenant: "org-1", include_archived: true }],
-      ["archive_qualification_type", { type_id: "t1" }],
-      ["restore_qualification_type", { type_id: "t1" }],
-    ]);
+    );
   });
 
   it("adds, lists and removes requirements", async () => {
@@ -406,11 +409,56 @@ describe("createQualifications", () => {
     ]);
   });
 
+  it("builds the matrix from every active type, page by page", async () => {
+    const t = fieldsTransport({
+      page_qualification_types: (args) =>
+        (args["filters"] as { after?: unknown }).after === undefined
+          ? { items: [TYPE], hasMore: true, nextCursor: ["forklift"] }
+          : { items: [BARE_TYPE], hasMore: false, nextCursor: null },
+      qualification_gaps: () => [GAP],
+      qualified_holders: (args) =>
+        args["type_key"] === "forklift" ? ["u2"] : [],
+    });
+
+    const qualifications = createQualifications({ transport: t });
+
+    const matrix = await qualifications
+      .matrix({ organizationId: "org-1" })
+      .orThrow();
+
+    expect(matrix.types.map((type) => type.key)).toEqual([
+      "forklift",
+      "insurance",
+    ]);
+    expect(matrix.rows).toEqual([
+      {
+        holderId: "u1",
+        holderTitle: "Ada Lovelace",
+        cells: { forklift: "expiring", insurance: "none" },
+      },
+      {
+        holderId: "u2",
+        holderTitle: "u2",
+        cells: { forklift: "valid", insurance: "none" },
+      },
+    ]);
+    expect(
+      (
+        await createQualifications({ transport: fieldsTransport({}) }).matrix({
+          organizationId: "org-1",
+        })
+      ).ok,
+    ).toBe(false);
+  });
+
   it("rejects malformed rows and stored fields the schema refuses", async () => {
     const t = fieldsTransport({
       qualifications_of: () => [{ ...HOLDING, status: "green" }],
       qualification_gaps: () => [{ ...GAP, status: "valid" }],
-      list_qualification_types: () => [{ ...TYPE, holderTypes: ["robot"] }],
+      page_qualification_types: () => ({
+        items: [{ ...TYPE, holderTypes: ["robot"] }],
+        hasMore: false,
+      }),
       revoke_qualification: () => ({ ...HOLDING, fields: { licence: 1 } }),
     });
 
@@ -425,9 +473,9 @@ describe("createQualifications", () => {
     expect((await qualifications.gaps({ organizationId: "org-1" })).ok).toBe(
       false,
     );
-    expect((await qualifications.types({ organizationId: "org-1" })).ok).toBe(
-      false,
-    );
+    expect(
+      (await qualifications.typePage({ organizationId: "org-1" })).ok,
+    ).toBe(false);
     expect((await qualifications.revoke({ qualificationId: "q1" })).ok).toBe(
       false,
     );

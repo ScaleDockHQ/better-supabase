@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list method until 0.70 (ADR 1077). 2 findings. */
 import { describe, expect, it } from "vitest";
 
 import { createAttachments } from "../../../src/blocks/attachments/attachments.ts";
@@ -104,7 +103,6 @@ describe("drive documents", () => {
         document: { ...DOCUMENT, status: "obsolete" },
       }),
       drive_document_review: () => NODE,
-      drive_documents: () => [NODE, { ...NODE, id: "n2", document: null }],
       notify_due_drive_reviews: () => 2,
     });
 
@@ -151,19 +149,6 @@ describe("drive documents", () => {
       .orThrow();
     await drive.reviewDocument({ id: "n1", outcome: "revise" }).orThrow();
 
-    const register = await drive
-      .documents({
-        organizationId: "o",
-        filters: { status: "effective", reviewDue: true },
-      })
-      .orThrow();
-
-    expect(register.map((node) => node.document?.number)).toEqual([
-      "DOC-00001",
-      undefined,
-    ]);
-
-    await drive.documents({ organizationId: "o" }).orThrow();
     expect(await drive.notifyDueReviews().orThrow()).toBe(2);
 
     expect(fake.calls).toEqual([
@@ -197,11 +182,6 @@ describe("drive documents", () => {
         { node: "n1", outcome: "unchanged", note: "Still right" },
       ],
       ["drive_document_review", { node: "n1", outcome: "revise", note: null }],
-      [
-        "drive_documents",
-        { tenant: "o", filters: { status: "effective", reviewDue: true } },
-      ],
-      ["drive_documents", { tenant: "o", filters: {} }],
       ["notify_due_drive_reviews", {}],
     ]);
   });

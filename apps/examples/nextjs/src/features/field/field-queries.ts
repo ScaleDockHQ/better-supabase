@@ -279,7 +279,7 @@ export async function getWorkOrder(
     return null;
   }
 
-  const order = await db.dispatch.get(id).orThrow();
+  const order = await db.dispatch.get(id).orNull();
 
   if (!order) {
     return undefined;
@@ -350,7 +350,7 @@ export async function getShipment(
     return null;
   }
 
-  const shipment = await db.shipments.get(id).orThrow();
+  const shipment = await db.shipments.get(id).orNull();
 
   if (!shipment) {
     return undefined;

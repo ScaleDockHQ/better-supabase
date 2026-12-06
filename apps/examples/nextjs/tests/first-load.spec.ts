@@ -31,6 +31,7 @@ async function scriptBytes(page: Page, path: string): Promise<number> {
   test
     .info()
     .annotations.push({ type: "script bytes", description: `${total}` });
+
   console.log(`script bytes ${path}: ${total}`);
 
   return total;

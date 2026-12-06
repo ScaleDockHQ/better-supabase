@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated methods until 0.70 (ADR 1077). 3 findings. */
 import { describe, expect, it } from "vitest";
 
 import type { BlockTransport } from "../../../src/core/block-transport.ts";
@@ -431,8 +430,8 @@ describe("createAiEvals reads and writes", () => {
     ]);
     expect(created.finishedAt).toBeDefined();
 
-    await expect(evals.runs.get("none").orThrow()).resolves.toBeUndefined();
-    await expect(evals.runs.get("r1").orThrow()).resolves.toMatchObject({
+    expect((await evals.runs.getRun("none")).error?.kind).toBe("not_found");
+    await expect(evals.runs.getRun("r1").orThrow()).resolves.toMatchObject({
       id: "r1",
     });
 

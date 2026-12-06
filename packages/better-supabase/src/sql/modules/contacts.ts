@@ -14,11 +14,7 @@ import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { searchColumnSql } from "../search-column.ts";
 import { schemaPreamble, tenantIdKey } from "../shared.ts";
 import { partyFunctions, partyJson } from "./contacts-functions.ts";
-import {
-  identitiesTable,
-  identityFunctions,
-  peopleInboxColumns,
-} from "./contacts-identities.ts";
+import { identitiesTable, identityFunctions } from "./contacts-identities.ts";
 import { personReferences } from "./contacts-inbox.ts";
 import {
   partyImportSql,
@@ -353,17 +349,6 @@ function partyRoles(ctx: BlockSqlContext): readonly string[] {
   return list;
 }
 
-/** A new person's lifecycle stage: the first configured one. */
-export function personStage(ctx: BlockSqlContext): string {
-  const [first = "lead"] = lifecycles(
-    ctx,
-    "personLifecycles",
-    PERSON_LIFECYCLES,
-  );
-
-  return first;
-}
-
 const textArray = (items: readonly string[]): string =>
   `${sqlString(`{${items.join(",")}}`)}::text[]`;
 
@@ -477,22 +462,6 @@ function partyNames(ctx: BlockSqlContext): PartyNames {
     roles: textArray(partyRoles(ctx)),
     approveSupplier: ctx.permission("approveSupplier", keys.approveSupplier),
   };
-}
-
-/**
- * The people and identity tables as an upgrade of another block creates them
- * before the module file runs: the inbox moves its contacts onto them.
- */
-export function contactsUpgradeTables(ctx: BlockSqlContext): string {
-  if (ctx.mode === "custom") {
-    return "";
-  }
-
-  const names = partyNames(ctx);
-
-  return `${schemaPreamble(ctx)}
-${tables(ctx, names)}${deliveryTable(ctx, names)}${peopleInboxColumns(ctx)}
-${identitiesTable(ctx, names)}`;
 }
 
 function build(ctx: BlockSqlContext): string {
@@ -646,17 +615,6 @@ export const PARTIES: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 3,
-  upgrades: [
-    {
-      from: 2,
-      description:
-        "resolve_person is granted to service_role, so record_inbound resolves senders when the service role calls it.",
-      sql: (ctx) =>
-        ctx.mode === "custom"
-          ? ""
-          : `grant execute on function ${partyNames(ctx).fn("resolve_person")}(${ctx.idType}, jsonb) to service_role;`,
-    },
-  ],
   internal: [
     "resolve_person",
     "payment_term_write",

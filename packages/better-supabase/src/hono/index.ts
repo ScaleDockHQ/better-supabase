@@ -328,6 +328,7 @@ export function createHono<
           app.use("*", corsMiddleware);
         }
 
+        // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- `onError` returns the instance `new Hono()` built.
         return app;
       },
 

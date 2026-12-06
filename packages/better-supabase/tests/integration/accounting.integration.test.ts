@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 2 findings. */
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -45,7 +44,10 @@ describe.skipIf(!live)("accounting", () => {
         fiscalYearStartMonth: 1,
       });
 
-      const accounts = await books.accounts({ organizationId: org }).orThrow();
+      const accounts = (
+        await books.accountPage({ organizationId: org, limit: 200 }).orThrow()
+      ).items;
+
       const byCode = new Map(accounts.map((item) => [item.code, item]));
 
       expect(byCode.get("1200")?.roles).toEqual(["receivable"]);
@@ -259,9 +261,10 @@ describe.skipIf(!live)("accounting", () => {
       expect(ledger.closing).toBe(12_100n);
 
       await s.asRole(clerk);
-      expect(await books.accounts({ organizationId: org }).orThrow()).toEqual(
-        [],
-      );
+      expect(
+        (await books.accountPage({ organizationId: org, limit: 200 }).orThrow())
+          .items,
+      ).toEqual([]);
       expect(
         await books
           .saveAccount({

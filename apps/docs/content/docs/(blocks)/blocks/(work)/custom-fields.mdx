@@ -41,7 +41,7 @@ import { useCustomFields } from "@/lib/supabase/hooks";
 const rows = useCustomFields({ limit: 50 });
 ```
 
-Definitions belong to an entity (`listDefinitions(entity)`,
+Definitions belong to an entity (`page({ filters: { entity: [entity] } })`,
 `saveDefinition(entity, key, label, type, sensitive?)`), and values to a
 subject, a `RecordRef` (`{ type, id }`): `readValues(subject)` and
 `setValue(subject, definitionId, value)`. Every call acts in the block's
@@ -64,11 +64,11 @@ await db.customFields.archiveDefinition(definition.id).orThrow();
 await db.customFields.restoreDefinition(definition.id).orThrow();
 ```
 
-An archived field leaves `listDefinitions(entity)`, and `saveDefinition` and
+An archived field leaves `page`, and `saveDefinition` and
 `setValue` refuse it with `CUSTOM_FIELD_ARCHIVED` until you restore it. Its
 values stay and `readValues` still returns them.
-`listDefinitions({ entity, includeArchived: true })` lists archived fields too
-and reports `archivedAt`. `purgeDefinition(id)` deletes a field for good with
+`page({ filters: { entity: [entity], archived: ["true"] } })` lists archived
+fields too and reports `archivedAt`. `purgeDefinition(id)` deletes a field for good with
 every value stored under it; it needs `permissions.purge`, which falls back to
 `custom_fields.manage`. The SQL functions are `archive_field_definition`,
 `restore_field_definition` and `purge_field_definition`, and
@@ -104,7 +104,7 @@ fails with `CUSTOM_FIELD_VALUE_INVALID` (SQLSTATE `22023`) when it doesn't pass:
 Store the value in that form: strip the spaces from an IBAN and uppercase it
 before you call `setValue`.
 
-A [form](/docs/blocks/forms) field that names a `customField` answers with the forms field type in the last column, and a form field's own `min`, `max` or `options` win over the definition's. The check on `type` is named `bsb_field_definitions_type`; `upgrade` drops the inline check an older install created and adds the named one.
+A [form](/docs/blocks/forms) field that names a `customField` answers with the forms field type in the last column, and a form field's own `min`, `max` or `options` win over the definition's. The check on `type` is named `bsb_field_definitions_type`, so a later release can widen it.
 
 A sensitive value is returned only when `can` passes for the field's `permission`, or `custom_fields.read_sensitive` when the field names none. A provider implements field-level grants behind that key.
 
@@ -114,7 +114,7 @@ With the [`field-encryption`](/docs/blocks/field-encryption) block
 installed, `encryptDefinition(id)` stores a `text`, `email`, `url`, `bsn`,
 `iban` or `phone_e164` field's values as ciphertext under the tenant's data key, and encrypts the values it
 already has. It needs `custom_fields.manage`, and there is no way back.
-`listDefinitions` reports `encrypted` on each definition. `setValue` and
+`page` reports `encrypted` on each definition. `setValue` and
 `readValues` work as before: the definer functions encrypt on write and
 decrypt for callers that pass `custom_fields.read` (and the sensitive
 permission for a sensitive field).
@@ -139,16 +139,7 @@ In the normalized layout, `entity` names a subject type that the app registers: 
 
 The list of registered types is one function, `better_supabase.subject_types()`, which returns `text[]`. Code that needs to ask the database which types exist calls it instead of keeping its own list.
 
-Definitions that were saved with a free-text entity need a registered name before the block upgrades. `blocks.custom-fields.options.entityMap` maps each stored value to its replacement, and the upgrade renames the definitions and the value rows that point at them:
-
-```ts title="better-supabase.config.ts"
-recordTypes: { sales_invoice: { table: "public.invoices", idType: "uuid" } },
-blocks: {
-  "custom-fields": { options: { entityMap: { invoice: "sales_invoice" } } },
-},
-```
-
-The upgrade leaves a definition alone when its new name already has the same key in the organization. Run `better-supabase doctor` afterwards to list the entities that still aren't registered.
+Run `better-supabase doctor` to list the entities that still aren't registered.
 
 ## Field packs
 
@@ -183,7 +174,7 @@ blocks: {
 - A key the pack owns changes only when the label, type, `required`, `sensitive`, `permission` or the pack version differ, so installing the same version twice reports `unchanged` for every field.
 - A key that a definition outside the pack already uses fails with `CUSTOM_FIELD_PACK_CONFLICT`, and a malformed pack fails with `CUSTOM_FIELD_PACK_INVALID`.
 
-The result is `{ pack, version, created, updated, unchanged }`. `listDefinitions` reports the `pack` and `packVersion` of each definition. Raise `version` when the fields change and install again. A pack never deletes a definition, because the values behind it belong to the organization.
+The result is `{ pack, version, created, updated, unchanged }`. `page` reports the `pack` and `packVersion` of each definition. Raise `version` when the fields change and install again. A pack never deletes a definition, because the values behind it belong to the organization.
 
 Packs are a versioned extension interface (`apiVersion: 1`). `testFieldPack(pack, { subjects })` from `better-supabase/testing` checks one against the contract.
 
@@ -329,7 +320,7 @@ To run over tables you already have, map `tables.definitions`, `tables.options` 
 
 ## Order
 
-Field definitions of an entity are ordered by `rank`, a fractional key (see [Rank](/docs/blocks/rank)). A new definition goes after the last one, and `reorderDefinition(id, { previous, next })` moves it between the definitions with those keys. `listDefinitions(entity)` returns an entity's definitions in that order, each with its `rank` key, for callers with `custom_fields.read`. Version 2 of the module replaced the integer `position` column with `rank`: the upgrade backfills keys in the old order and drops `position`. `moveDefinition({ id, entity, toIndex })` puts a definition at a position (0 is first) and returns its new key. The inline layout has no rank column.
+Field definitions of an entity are ordered by `rank`, a fractional key (see [Rank](/docs/blocks/rank)). A new definition goes after the last one, and `reorderDefinition(id, { previous, next })` moves it between the definitions with those keys. `page({ filters: { entity: [entity] } })` returns an entity's definitions in that order by default, each with its `rank` key, for callers with `custom_fields.read`. Version 2 of the module replaced the integer `position` column with `rank`. `moveDefinition({ id, entity, toIndex })` puts a definition at a position (0 is first) and returns its new key. The inline layout has no rank column.
 
 ## Without the client
 
@@ -367,11 +358,9 @@ const report = await customFields
   .orThrow();
 ```
 
-`setMany` does the same and stops at the first failure. It is deprecated and removed in 0.70.
-
 ## Paging field definitions
 
-`page` pages the definitions of the tenant in display order. Sorts are `key`, `label`, `type` and `rank`. Filters are `entity`, `type`, `sensitive` and `archived`, facets are `entity` and `type`, and `q` searches the key and the label. `getDefinition(id)` returns one definition or a `not_found` error. The page needs the normalized layout. `listDefinitions` is deprecated. The SQL functions are `page_field_definitions` and `get_field_definition`; they check the scope read permission.
+`page` pages the definitions of the tenant in display order. Sorts are `key`, `label`, `type` and `rank`. Filters are `entity`, `type`, `sensitive` and `archived`, facets are `entity` and `type`, and `q` searches the key and the label. `getDefinition(id)` returns one definition or a `not_found` error. The page needs the normalized layout. The SQL functions are `page_field_definitions` and `get_field_definition`; they check the scope read permission.
 
 ```ts
 const page = await customFields

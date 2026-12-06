@@ -85,8 +85,7 @@ export interface KnowledgeCollections {
   /**
    * The collections the caller reads, system ones included.
    *
-   * @deprecated Use `page`, which pages by keyset and takes `q`, sorts, array
-   * filters and a count (ADR 1077).
+   * A capped convenience; `page` pages by keyset (ADR 1077).
    */
   list(organizationId: string): AsyncResult<readonly KnowledgeCollection[]>;
   /**
@@ -207,7 +206,6 @@ export function knowledgeCollections(call: BlockCall): KnowledgeCollections {
         { collection_id: collectionId },
         (value) => value === true,
       ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: (organizationId) =>
       call("list_knowledge_collections", { tenant: organizationId }, (value) =>
         recordsOf(value, "knowledge_collections").map(collectionOf),

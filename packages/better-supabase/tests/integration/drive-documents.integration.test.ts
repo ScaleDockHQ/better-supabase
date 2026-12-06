@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list method until 0.70 (ADR 1077). 3 findings. */
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -292,17 +291,23 @@ describe.skipIf(!live)("drive controlled documents", () => {
       expect(
         (
           await drive
-            .documents({ organizationId: tenant, filters: { reviewDue: true } })
+            .documentPage({
+              organizationId: tenant,
+              filters: { reviewDue: ["true"] },
+            })
             .orThrow()
-        ).map((node) => node.id),
+        ).items.map((node) => node.id),
       ).toEqual([file]);
       expect(
-        await drive
-          .documents({
-            organizationId: tenant,
-            filters: { search: "doc-0000", type: "sop" },
-          })
-          .orThrow(),
+        (
+          await drive
+            .documentPage({
+              organizationId: tenant,
+              q: "doc-0000",
+              filters: { type: ["sop"] },
+            })
+            .orThrow()
+        ).items,
       ).toHaveLength(1);
       expect(
         await s.hint("select better_supabase.drive_documents($1, '[]')", [
@@ -364,12 +369,14 @@ describe.skipIf(!live)("drive controlled documents", () => {
           .error?.hint,
       ).toBe("DRIVE_DOCUMENT_STATUS_INVALID");
       expect(
-        await drive
-          .documents({
-            organizationId: tenant,
-            filters: { status: "obsolete" },
-          })
-          .orThrow(),
+        (
+          await drive
+            .documentPage({
+              organizationId: tenant,
+              filters: { status: ["obsolete"] },
+            })
+            .orThrow()
+        ).items,
       ).toHaveLength(1);
     } finally {
       await s.close();

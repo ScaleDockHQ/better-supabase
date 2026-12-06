@@ -8,7 +8,7 @@ import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { ensureCheck, extraFieldsJson, lockTable } from "../shared.ts";
 
 /** Every status an `ai_runs` row can have, as a SQL list. */
-export const AI_RUN_STATES: string = [
+const AI_RUN_STATES: string = [
   "queued",
   "running",
   "cancel_requested",

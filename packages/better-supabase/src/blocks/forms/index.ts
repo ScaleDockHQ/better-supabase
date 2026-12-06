@@ -19,7 +19,6 @@ export {
   type PublicForm,
   type PublicSubmission,
   type PublicSubmitOptions,
-  type SubmissionListOptions,
   type SubmitOptions,
 } from "./forms.ts";
 

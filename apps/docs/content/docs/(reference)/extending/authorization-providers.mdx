@@ -167,8 +167,6 @@ interface AuthorizationProvider {
   delegation?: { scopes?: Record<string, string[]> };
   wildcards?: "all" | "prefix" | "none";
   operations?: Record<string, AuthorizationOperation>;
-  /** @deprecated Ignored. `isApprover` decides. */
-  approvals?: { distinctApprover?: boolean };
   problems?: string[];
 }
 ```
@@ -250,7 +248,6 @@ puts the result into a policy or a module function:
 | `bootstrapPermissions` | `{tenant}`, `{scope}`                                                      | `jsonb` in the `CurrentUserPermissionsWire` shape; a null `{tenant}` means every tenant the caller belongs to                                                            |
 | `approverFor`          | none                                                                       | `{kind}`, `{id}`, `{requester}`, `{tenant}`                                                                                                                              | a set of user ids that may decide the request `{id}` of `{kind}` (`'leave'`, `'expense'`, `'time-entry'`). `{requester}` is the requester's user id and `{tenant}` the request's tenant, so a provider can answer from the manager chain without looking the request up. Leave, expenses and time entries read it when the block sets no `decider`; a template that names none of the four placeholders is not read |
 | `managedUsers`         | `{tenant}` (optional)                                                      | the user ids the caller manages in `{tenant}`. Leave, expenses and time entries count them as the caller's reports when they read or list requests                       |
-| `canApprove`           | `{tool}`, `{tenant}`, `{scope}`                                            | ignored. Kept so an API 1 provider still loads; `isApprover` decides                                                                                                     |
 | `canIn`                | `{permission}`, `{tenant}`, `{scope}`                                      | `boolean`: the caller holds `{permission}` in `{tenant}`; the `@bsb access` tag puts it into its policies                                                                |
 
 `rowsWith` answers a `config.recordTypes.<type>.permissions.<action>` entry with
@@ -1060,7 +1057,6 @@ over the provider's.
 | `doctor.command`                                                                                     | a command doctor runs in the project root, whose JSON findings join the report as BS705 and the baseline                                                | 0.82    |
 | `doctor.timeoutMs`                                                                                   | the milliseconds the command may run before it is stopped and reported, 60000 by default                                                                | 0.83    |
 | `operations[name].approval`                                                                          | the approval floor of an operation named `<subjectType>:<action>`                                                                                       | 0.82    |
-| `functions.canApprove`, `approvals.distinctApprover`                                                 | ignored. An API 1 provider that still sets them loads                                                                                                   | 0.58    |
 | `suspension.user` as a column name                                                                   | `userKey` matches that column when the provider's user is the one in use                                                                                | 0.58    |
 | `functions.canIn`                                                                                    | the permission check the `@bsb access` tag renders into its policies; the tag falls back to `tenant_ids_with`                                           | 0.58    |
 | `seed.tenant` (`AuthzSubjectSeed`)                                                                   | the tenant a seeded subject belongs to, so `accessOf` and `testAuthorizer` keep it out of other tenants                                                 | 0.58    |

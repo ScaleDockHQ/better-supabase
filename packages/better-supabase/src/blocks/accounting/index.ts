@@ -10,7 +10,6 @@ export {
   type AccountingDimensionValueInput,
   type AccountingEntry,
   type AccountingEntryInput,
-  type AccountingEntryListOptions,
   type AccountingEntryStatus,
   type AccountingFxRateInput,
   type AccountingJournal,

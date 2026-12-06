@@ -18,7 +18,7 @@ export const PLATFORM_COLUMNS = {
   revokedAt: "revoked_at",
 } as const;
 
-export const INVITATION_ERRORS = {
+const INVITATION_ERRORS = {
   INVITATION_FORBIDDEN: "42501",
   INVITATION_ROLE_FORBIDDEN: "42501",
   INVITATION_ROLE_UNKNOWN: "23514",

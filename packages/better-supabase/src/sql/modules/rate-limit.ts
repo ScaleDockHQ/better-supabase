@@ -264,9 +264,6 @@ grant execute on function better_supabase.check_request() to anon, authenticated
 -- Data API writes: allowed, the hits left in the window and, when refused,
 -- the seconds until it ends. The limit is scope's rule in rate_limit_rules,
 -- or max_requests per period when given.
--- The signatures before organization_id.
-drop function if exists better_supabase.check_rate_limit(text, text, integer, interval);
-drop function if exists better_supabase.hit_rate_limit(text, text, integer, interval);
 
 create or replace function better_supabase.hit_rate_limit(
   scope text,
@@ -516,17 +513,5 @@ export const RATE_LIMIT: BlockSqlDefinition = {
   requires: ["housekeeping"],
   target: "schema",
   version: 2,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "rate_limit_rules gets organization_id: a scope has one global rule and one rule per organization, set with set_organization_rate_limit. hit_rate_limit and check_rate_limit take organization_id, and check_rate_limits reads it from each hit.",
-      sql: (ctx) =>
-        [
-          `alter table ${ctx.table("rules")} add column if not exists ${ctx.col("rules", "organization")} uuid;`,
-          `alter table ${ctx.table("rules")} drop constraint if exists ${sqlIdent(`${ctx.tableName("rules").name}_pkey`)};`,
-        ].join("\n"),
-    },
-  ],
   build,
 };

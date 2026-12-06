@@ -1087,10 +1087,9 @@ skips it.
 
 ### BS260
 
-**Warning: code uses a name that `api/naming.json` renamed.** Doctor reads the
-app sources in `doctor.sources` for an export, type, subpath
-or environment variable named in the rename table, which the
-[Naming page](/docs/concepts/naming) lists. The old names have no alias. Run `better-supabase codemod naming` to rename them.
+**Retired in 0.98.** The code stays reserved and doctor no longer reports it.
+It found names an older release renamed; upgrades start at 0.95, and the type
+checker finds a renamed import.
 
 ### BS301
 
@@ -1198,7 +1197,10 @@ older trigger, or call `track_updated_at()` or `audit()` with
 `@bsb-block` line, or its row in `better_supabase.blocks` on a live database,
 records an older version than this release ships. Run `better-supabase sql
 upgrade`, which writes the forward steps into a migration and rewrites the
-files, then create the schema migration. BS304 skips files this check reports.
+files, then create the schema migration. When the version is older than the
+one better-supabase 0.95 shipped, the message asks you to run
+`npx better-supabase@0.95 upgrade` first, since upgrades start at 0.95. BS304
+skips files this check reports.
 
 ### BS312
 
@@ -1462,8 +1464,7 @@ every column the module's SQL names: the ones in `blocks.<name>.columns`
 and the defaults for the unmapped ones, leaving out the columns mapped to
 `null` and the optional columns the config doesn't name. A table without an
 optional column keeps that feature off (ADR 0580). Blocks don't add columns to
-your tables, so add the column to your schema (`codemod owned-columns`
-declares the block's columns) or map it. Tables that a block uses only when `blocks.<name>.tables` maps them
+your tables, so add the column to your schema or map it. Tables that a block uses only when `blocks.<name>.tables` maps them
 (the notifications `deliveryEvents` and `suppressions`, the audit
 `restricted` table and the invitations `platformInvitations`) are checked
 once they are mapped, and skipped otherwise, as the generated SQL skips them.
@@ -2117,7 +2118,7 @@ use an `instead of` trigger that writes it. Reads every schema file.
 is `null` for an optional column the view the block runs over lacks anyway, or
 `columns.<table>.tenant` repeats `sql.tenantColumn`. The block already leaves out
 a column its view lacks, and `sql.tenantColumn` fills every tenant column, so the
-entry says nothing. Run `better-supabase codemod config` to remove the entries.
+entry says nothing. Remove the entries.
 A `null` for a column the view has, or for a table you own, is fine.
 
 `better-supabase upgrade --check` runs the checks of BS369 to BS375 that apply to
@@ -2394,10 +2395,8 @@ config default is `"resolver"`, so a provider that states `"resolver"` needs no
 config entry. It notes when `auth.claims.scope` is neither
 `tenant` nor the provider's `tenantScope`, notes when the provider sets
 `suspension` or `roleSources` while `blocks.permissions.model` is not
-`provider` (only that model reads them), notes when `functions.canApprove`
-or `approvals.distinctApprover` is set (both are ignored; `isApprover`
-decides), warns when a function template uses a placeholder it does not
-take, and reports every entry of the provider's `problems`, such as a file
+`provider` (only that model reads them), warns when a function template
+uses a placeholder it does not take, and reports every entry of the provider's `problems`, such as a file
 version it can't read.
 
 Under the `provider` model it also warns when `blocks.permissions.disabled.user`
@@ -2607,8 +2606,6 @@ the tenant or user only in the second form.
 The provider kinds are reported under the provider access model only, and
 `disabled.userKey` only when `disabled.user` is unset or equal to the
 provider's, because the provider's key applies only then.
-`better-supabase codemod config --prune` removes each entry when the render
-stays the same.
 
 ### BS428
 
@@ -3133,9 +3130,8 @@ mapper mode.
 
 **Warning: a block adds a required column to a table your files create.** A
 block runs over a table you create and needs a required column that your schema
-files don't declare, so it adds the column with `add column if not exists`. Run
-`better-supabase codemod owned-columns` to declare the column in your schema
-files. A block never adds an optional column to such a table: the feature that
+files don't declare, so it adds the column with `add column if not exists`.
+Declare the column in your schema files. A block never adds an optional column to such a table: the feature that
 needs one stays off until the table declares the column, and no finding says so.
 
 ### BS623
@@ -3159,21 +3155,14 @@ that keeps `updated_at` current on a table where your files already call
 
 ### BS625
 
-**Warning: a block-columns file adds a column you pinned to an old name.** A
-`*.block-columns.sql` file adds a column under its 0.58 name, and
-`blocks.<name>.columns` pins that column to the name your table already has.
-Applying the file adds a second column. Delete the `add column` line, or drop
-the pin after you rename the column.
+**Retired in 0.98.** The code stays reserved and doctor no longer reports it.
+It read the `*.block-columns.sql` files that the removed `owned-columns`
+codemod wrote.
 
 ### BS626
 
-**Warning: SQL still names a column 0.58 renamed.** An `audit` `ignore` or
-`redact` list (a `better_supabase.audit()` call or the JSON argument of an
-`audit_row_change()` trigger), or a `->> '...'` key in your own SQL, still
-uses a column name this release renamed. `codemod naming` rewrites the
-`audit()` lists; edit a trigger's JSON by hand. Update a JSON
-key a block function used to return. `organization_id` in your own JSON is
-left alone, and files `upgrade` rewrites are skipped.
+**Retired in 0.98.** The code stays reserved and doctor no longer reports it.
+It found column names that 0.58 renamed, older than the 0.95 upgrade floor.
 
 ### BS636
 
@@ -3477,9 +3466,8 @@ the stack's Postgres settings.
 a `data-lifecycle` table entry or an `expose` entry for a table whose comment
 does not carry it. A `comment on table` with `@bsb audit-exempt reason="..."`,
 `@bsb data-lifecycle user=owner_id` or `@bsb grant authenticated=select` sits
-next to the table, so a review of the schema shows the fact. Run
-[`codemod table-tags`](/docs/cli/codemod) to move the entries. The config entry
-keeps working.
+next to the table, so a review of the schema shows the fact. Add the tag and
+remove the config entry; until then the config entry keeps working.
 
 ### BS703
 

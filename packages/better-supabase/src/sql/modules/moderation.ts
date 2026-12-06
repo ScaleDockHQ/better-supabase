@@ -287,7 +287,7 @@ const actionList = MODERATION_ACTIONS.map((action) => sqlString(action)).join(
  * The moderation tables, for this module and for the upgrades that move other
  * modules' moderation onto them.
  */
-export function moderationTables(ctx: BlockSqlContext): string {
+function moderationTables(ctx: BlockSqlContext): string {
   if (!ctx.manages) {
     return "";
   }
@@ -497,13 +497,5 @@ export const MODERATION: BlockSqlDefinition = {
   version: 2,
   names: NAMES,
   contract,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "DSA workflow: statements of reasons, notices with trusted flaggers, appeals and a transparency report export. New tables only; the module file creates them.",
-      sql: () => "",
-    },
-  ],
   build,
 };

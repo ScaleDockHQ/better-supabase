@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 2 findings. */
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -121,17 +120,17 @@ describe.skipIf(!live)("parties", () => {
       expect(updated).toMatchObject({ name: "Acme", lifecycle: "customer" });
 
       const page = await parties
-        .listPeople({ organizationId: org, search: "acme", limit: 1 })
+        .personPage({ organizationId: org, q: "acme", limit: 1 })
         .orThrow();
 
       expect(page.items.map((person) => person.name)).toEqual(["Ada"]);
 
       const next = await parties
-        .listPeople({
+        .personPage({
           organizationId: org,
-          search: "acme",
+          q: "acme",
           limit: 1,
-          ...(page.next ? { cursor: page.next } : {}),
+          ...(page.nextCursor ? { after: page.nextCursor } : {}),
         })
         .orThrow();
 

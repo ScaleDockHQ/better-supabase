@@ -13,14 +13,9 @@ import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { schemaPreamble } from "../shared.ts";
 import { aiChatDurable } from "./ai-chat-durable.ts";
-import { aiChatFunctions, upgradeRunStates } from "./ai-chat-functions.ts";
-import {
-  sandboxFunctions,
-  sandboxTable,
-  upgradeSandboxes,
-} from "./ai-chat-sandboxes.ts";
+import { aiChatFunctions } from "./ai-chat-functions.ts";
+import { sandboxFunctions, sandboxTable } from "./ai-chat-sandboxes.ts";
 import { AI_CHAT_CONTRIBUTES } from "./ai-chat-shares.ts";
-import { upgradeSharing } from "./ai-chat-sharing.ts";
 import {
   AI_CHAT_EXTRA_OPTIONS,
   aiChatTables,
@@ -984,39 +979,6 @@ export const AI_CHAT: BlockSqlDefinition = {
   modes: ["managed", "custom"],
   version: 6,
   names: NAMES,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Runs end completed, failed or cancelled instead of done, error or stopped, and harness sessions keep their sandbox in ai_sandboxes, which ai-chat now owns, so one idle-stop claim covers every sandbox.",
-      sql: (ctx) =>
-        `${upgradeRunStates(ctx)}\n${upgradeSandboxes(ctx, namesOf(ctx))}\ndrop function if exists ${ctx.fn("idle_ai_harness_sessions")}(integer, integer);`,
-    },
-    {
-      from: 2,
-      description:
-        "purge_ai_chats skips temporary chats under a data-lifecycle legal hold.",
-      sql: () => "",
-    },
-    {
-      from: 3,
-      description:
-        "With usage, release_ai_chat_stream records each run's input and output tokens on the ai.input_tokens and ai.output_tokens meters (options.meterUsage, inputMeter, outputMeter).",
-      sql: () => "",
-    },
-    {
-      from: 4,
-      description:
-        "Adds ai_chat_participants (viewers and editors besides the owner), an author_id on messages, options.tenant: false for chats outside a tenant, options.messages (uuid keys, a linear list, the SDK's own parts) and extra columns on every table. The message key and shape can't change on an existing install.",
-      sql: () => "",
-    },
-    {
-      from: 5,
-      description:
-        "Chats are private (owner only), organization or shared (owner, participants, teams and the live link). A private chat that has participants becomes shared. Participants have a surrogate id and a kind (user, team, customer or external), the live link is rotatable (ai_chat_links) and chats take an optional mode column. options.teamMembership names the function that tells whether a user belongs to a team.",
-      sql: (ctx) => upgradeSharing(ctx, namesOf(ctx)),
-    },
-  ],
   contract,
   build,
   topics: (ctx) => [

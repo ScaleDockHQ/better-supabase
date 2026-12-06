@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { driveSubject } from "../../../src/blocks/drive/subject.ts";
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 import { ownTablesOf } from "../../fixtures/own-tables.ts";
 
 const sqlOf = (
@@ -72,43 +71,6 @@ describe("custom-fields module", () => {
 
     expect(sql).not.toContain("rank_field_definition");
     expect(sql).not.toContain(`"rank"`);
-  });
-
-  it("backfills rank keys in position order when upgrading from version 1", () => {
-    const [plan] = upgradePlan([{ module: "custom-fields", version: 1 }]);
-    expect(plan).toMatchObject({ module: "custom-fields", from: 1, to: 4 });
-    const sql = plan!.steps[0]!.sql;
-    expect(sql).toContain(
-      `row_number() over (partition by "tenant_id", "entity" order by position, "key", "id") as nth`,
-    );
-    expect(sql).toContain(
-      `alter table "better_supabase"."field_definitions" drop column if exists position;`,
-    );
-  });
-
-  it("skips the upgrade for the inline layout", () => {
-    const [plan] = upgradePlan([{ module: "custom-fields", version: 1 }], {
-      modules: { "custom-fields": { options: { layout: "inline" } } },
-    });
-
-    expect(plan!.steps[0]!.sql).toBe("");
-  });
-
-  it("adds the encrypted flag when upgrading from version 2", () => {
-    const [plan] = upgradePlan([{ module: "custom-fields", version: 2 }]);
-
-    expect(plan).toMatchObject({ module: "custom-fields", from: 2, to: 4 });
-    expect(plan!.steps[0]!.sql).toBe(
-      `alter table "better_supabase"."field_definitions" add column if not exists "encrypted" boolean not null default false;`,
-    );
-  });
-
-  it("skips the encrypted flag for the inline layout", () => {
-    const [plan] = upgradePlan([{ module: "custom-fields", version: 2 }], {
-      modules: { "custom-fields": { options: { layout: "inline" } } },
-    });
-
-    expect(plan!.steps[0]!.sql).toBe("");
   });
 
   it("encrypts and decrypts text values with the field-encryption block", () => {
@@ -385,22 +347,6 @@ describe("custom-fields module", () => {
       );
       expect(sql).toContain("x.legal_entity_id nulls last");
       expect(sql).toContain("legal_entity uuid default null)");
-    });
-
-    it("maps stored entities when upgrading from version 3", () => {
-      const [plan] = upgradePlan([{ module: "custom-fields", version: 3 }], {
-        modules: {
-          "custom-fields": {
-            options: { entityMap: { invoice: "sales_invoice" } },
-          },
-        },
-      });
-
-      expect(plan).toMatchObject({ module: "custom-fields", from: 3, to: 4 });
-      expect(plan!.steps[0]!.sql).toContain(`set "entity" = 'sales_invoice'`);
-      expect(plan!.steps[0]!.sql).toContain(
-        `add column if not exists "pack" text`,
-      );
     });
   });
 });

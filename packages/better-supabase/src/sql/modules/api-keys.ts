@@ -730,24 +730,6 @@ export const API_KEYS: BlockSqlDefinition = {
   contract,
   upgrades: [
     {
-      from: 1,
-      description:
-        "verify_api_key counts a hit and touches last_used_at in one update; the table uses fillfactor 80; list_api_keys reads through the tenant or user index.",
-      sql: () => "",
-    },
-    {
-      from: 2,
-      description:
-        "A personal key without a tenant needs the own permission in every tenant the caller belongs to, since it acts in all of them.",
-      sql: () => "",
-    },
-    {
-      from: 3,
-      description:
-        "Keys have a kind (blocks.api-keys.options.kinds), and create_api_key takes it as its last argument.",
-      sql: () => "",
-    },
-    {
       from: 4,
       description:
         "create_api_key and rotate_api_key refuse a scope the caller does not hold in the key's tenant (API_KEY_SCOPE_NOT_HELD), for signed-in users too; * and prefix.* need every key they stand for. Stored keys are not re-checked: the api-keys docs page has the query that finds keys whose scopes exceed their creator's.",

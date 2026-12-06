@@ -3,7 +3,6 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { sqlTransport } from "../../src/blocks/queue/index.ts";
 import { createSupabaseState } from "../../src/chat-sdk/index.ts";
-import { upgradePlan } from "../../src/sql/upgrade.ts";
 import { BlockSession, dbUrl, reachable } from "./block-session.ts";
 
 const live = await reachable();
@@ -17,48 +16,6 @@ describe.skipIf(!live)("chat-sdk state version 2", () => {
   const pool = new Pool({ connectionString: dbUrl, max: 2 });
 
   afterAll(() => pool.end());
-
-  it("drops the version 1 integer overloads and keeps the bigint ones", async () => {
-    const s = await BlockSession.open(pool);
-
-    try {
-      await s.install(["chat-sdk-state"]);
-
-      // A version 1 install had these overloads next to nothing else.
-      await s.client.query(`
-        create function better_supabase.chat_state_acquire_lock(prefix text, thread_id text, token text, ttl_ms integer) returns jsonb language sql as 'select null::jsonb';
-        create function better_supabase.chat_state_extend_lock(prefix text, thread_id text, token text, ttl_ms integer) returns jsonb language sql as 'select null::jsonb';
-        create function better_supabase.chat_state_set(prefix text, key text, value jsonb, ttl_ms integer default null) returns void language sql as 'select';
-        create function better_supabase.chat_state_set_if_not_exists(prefix text, key text, value jsonb, ttl_ms integer default null) returns boolean language sql as 'select false';
-        create function better_supabase.chat_state_append_to_list(prefix text, key text, value jsonb, max_length integer default null, ttl_ms integer default null) returns void language sql as 'select';`);
-
-      const signatures = () =>
-        s.rows<{ name: string; args: string }>(
-          `select p.proname as name, pg_get_function_identity_arguments(p.oid) as args
-           from pg_proc p
-           where p.pronamespace = 'better_supabase'::regnamespace
-             and p.proname in ('chat_state_acquire_lock', 'chat_state_extend_lock', 'chat_state_set', 'chat_state_set_if_not_exists', 'chat_state_append_to_list')
-           order by 1, 2`,
-        );
-
-      expect(await signatures()).toHaveLength(10);
-
-      const [plan] = upgradePlan([{ module: "chat-sdk-state", version: 1 }]);
-
-      expect(plan?.steps.length).toBeGreaterThan(0);
-
-      for (const step of plan!.steps) {
-        await s.client.query(step.sql);
-      }
-
-      const remaining = await signatures();
-
-      expect(remaining).toHaveLength(5);
-      expect(remaining.every((row) => row.args.includes("bigint"))).toBe(true);
-    } finally {
-      await s.close();
-    }
-  });
 
   it("holds a lock and a cache entry for longer than 2^31 milliseconds", async () => {
     const s = await BlockSession.open(pool);

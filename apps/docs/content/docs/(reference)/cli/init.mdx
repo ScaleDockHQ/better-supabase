@@ -407,7 +407,10 @@ the current library and config. When an installed block's version in the
 database files is older, it first writes the upgrade steps between the two
 versions into a migration stamped before the next schema migration, then
 the files. Run it after you bump `better-supabase` or change a block's
-options. `--check` exits 1 when a file differs and is the CI check,
+options. Upgrades start at better-supabase 0.95: when an installed module is
+older than its 0.95 version, `upgrade` exits 1 with `config_invalid` and asks
+you to run `npx better-supabase@0.95 upgrade` first (see
+[Upgrading modules](/docs/blocks/sql#upgrading-modules)). `--check` exits 1 when a file differs and is the CI check,
 `--dry-run` prints the diff, and `--tests-dir <dir>` writes the pgTAP files
 somewhere other than `database.sql.testsDir`. Rendered modules are cached in
 `node_modules/.cache/better-supabase/render-blocks.json`, keyed on the block
@@ -420,10 +423,8 @@ the SQL no longer matches the hash, the file was edited by hand: `upgrade`
 leaves it alone and exits 1 naming it. Move the change into your own schema
 file or a SQL hook, or pass `--force` to overwrite it. `--preserve <file>`
 leaves one hand-edited block file in place and writes the new render beside it
-as `.new`. `upgrade` also renames
-files from earlier releases (2-digit positions such as
-`900_better_supabase_04_memberships.sql` become `..._004_...`) and removes
-block files that no installed block writes, unless they were edited by hand.
+as `.new`. `upgrade` also removes block files that no installed block
+writes, unless they were edited by hand.
 Over a table your own schema already creates, a block adds only the columns it
 lacks; see [Your own schemas](/docs/blocks/own-schemas).
 

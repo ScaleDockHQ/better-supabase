@@ -1,12 +1,16 @@
 create table stripe.invoices (
-  id text primary key,
-  customer text,
-  number text,
-  status text,
-  currency text,
-  total integer,
-  created integer,
-  hosted_invoice_url text
+  _raw_data jsonb not null,
+  _last_synced_at timestamptz,
+  _updated_at timestamptz not null default now(),
+  _account_id text not null,
+  id text generated always as (_raw_data ->> 'id') stored primary key,
+  customer text generated always as (case when jsonb_typeof(_raw_data -> 'customer') = 'object' then _raw_data -> 'customer' ->> 'id' else _raw_data ->> 'customer' end) stored,
+  number text generated always as (_raw_data ->> 'number') stored,
+  status text generated always as (_raw_data ->> 'status') stored,
+  currency text generated always as (_raw_data ->> 'currency') stored,
+  total bigint generated always as ((_raw_data ->> 'total')::bigint) stored,
+  created bigint generated always as ((_raw_data ->> 'created')::bigint) stored,
+  hosted_invoice_url text generated always as (_raw_data ->> 'hosted_invoice_url') stored
 );
 
 alter table stripe.invoices enable row level security;

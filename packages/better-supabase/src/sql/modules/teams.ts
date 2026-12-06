@@ -888,67 +888,6 @@ function inboxTeamKey(ctx: BlockSqlContext, teams: string, id: string): string {
   foreign key (${inbox.col("conversations", "team")}) references ${teams} (${id}) on delete set null;`;
 }
 
-/**
- * Moves the inbox's own team rows into the shared tables and drops the old
- * tables. Rows only an installed database holds, so it runs as an upgrade step
- * before the module file adds the new foreign key.
- */
-function inboxMove(ctx: BlockSqlContext): string {
-  if (!ctx.installed("inbox") || !ctx.owns("teams")) {
-    return "";
-  }
-
-  const inbox = ctx.of("inbox");
-  const teams = ctx.table("teams");
-  const members = ctx.table("members");
-  const id = ctx.col("teams", "id");
-  const tenant = ctx.col("teams", "tenant");
-  const name = ctx.col("teams", "name");
-  const slug = ctx.col("teams", "slug");
-  const oldTeams = inbox.table("teams");
-  const oldMembers = inbox.table("teamMembers");
-  const conversations = inbox.table("conversations");
-  const oldId = inbox.col("teams", "id");
-  const oldTenant = inbox.col("teams", "tenant");
-  const oldName = inbox.col("teams", "name");
-  const oldTeam = inbox.col("teamMembers", "team");
-  const oldUser = inbox.col("teamMembers", "user");
-  const memberTeam = ctx.col("members", "team");
-  const memberUser = ctx.col("members", "user");
-  const memberTenant = ctx.col("members", "tenant");
-
-  return `do $shared_teams$
-declare
-  legacy record;
-begin
-  if to_regclass(${sqlString(oldTeams.replaceAll('"', ""))}) is null then
-    return;
-  end if;
-  insert into ${teams} (${id}, ${tenant}, ${name}, ${slug})
-  select ${oldId}, ${oldTenant}, ${oldName},
-    trim(both '-' from regexp_replace(lower(${oldName}), '[^a-z0-9]+', '-', 'g'))
-  from ${oldTeams}
-  on conflict do nothing;
-  insert into ${members} (${memberTeam}, ${memberUser}, ${memberTenant})
-  select m.${oldTeam}, m.${oldUser}, t.${oldTenant}
-  from ${oldMembers} m
-  join ${oldTeams} t on t.${oldId} = m.${oldTeam}
-  on conflict do nothing;
-  for legacy in
-    select con.conname as name, con.conrelid::regclass as rel
-    from pg_catalog.pg_constraint con
-    where con.confrelid = ${sqlString(oldTeams.replaceAll('"', ""))}::regclass
-  loop
-    execute format('alter table %s drop constraint %I', legacy.rel, legacy.name);
-  end loop;
-  drop table ${oldMembers};
-  drop table ${oldTeams};
-end
-$shared_teams$;
-alter table ${conversations}
-  drop constraint if exists conversations_team_fkey;`;
-}
-
 function record(
   ctx: BlockSqlContext,
   type: keyof typeof EVENTS,
@@ -1034,20 +973,6 @@ export const TEAMS: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 3,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "team_ids_of(member) refuses a signed-in caller that names another user; the service role and direct database sessions still read anyone's teams.",
-      sql: () => "",
-    },
-    {
-      from: 2,
-      description:
-        "The inbox's own team tables move into teams and team_members, and inbox conversations point at teams.",
-      sql: inboxMove,
-    },
-  ],
   names: NAMES,
   contract,
   build,

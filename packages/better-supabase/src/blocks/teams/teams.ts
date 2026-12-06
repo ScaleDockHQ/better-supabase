@@ -136,8 +136,7 @@ export interface Teams<F extends object = Record<never, never>> {
   /**
    * The organization's teams by name, at most 200.
    *
-   * @deprecated Use `teamPage`, which pages by keyset and takes `q`, `sort`
-   * and array filters. The alias stays until 0.70 (ADR 1077).
+   * A capped convenience; `teamPage` pages by keyset (ADR 1077).
    */
   list(
     organizationId: string,
@@ -297,7 +296,6 @@ export function createTeams<S extends StandardSchemaV1 | undefined = undefined>(
       call("create_team_member", memberArgs(input), (value) => value === true),
     removeMember: (input) =>
       call("delete_team_member", memberArgs(input), (value) => value === true),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: (organizationId, options) =>
       call(
         "list_teams",
@@ -327,7 +325,6 @@ export function createTeams<S extends StandardSchemaV1 | undefined = undefined>(
     setMembers: ({ organizationId, teamId, userIds, employeeIds }) =>
       AsyncResult.from(async () => {
         const current = async (key: "memberIds" | "memberEmployeeIds") => {
-          // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
           const teams = await hooked.list(organizationId);
 
           if (!teams.ok) {

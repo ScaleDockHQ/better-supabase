@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list and get methods until 0.70 (ADR 1077). 2 findings. */
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -182,7 +181,8 @@ describe.skipIf(!live)("messaging", () => {
 
       await s.asRole(owner);
 
-      const summaries = await messaging.conversations().orThrow();
+      const { items: summaries } = await messaging.conversationPage().orThrow();
+
       const summary = summaries.find((entry) => entry.id === channel.id);
 
       // The member's top-level messages count; the owner's own don't.
@@ -320,7 +320,9 @@ describe.skipIf(!live)("messaging", () => {
         .send({ conversationId: general.id, message: { body: "Hello" } })
         .orThrow();
       expect(
-        (await messaging.conversations().orThrow()).map((entry) => entry.id),
+        (await messaging.conversationPage().orThrow()).items.map(
+          (entry) => entry.id,
+        ),
       ).toContain(general.id);
 
       const later = await messaging

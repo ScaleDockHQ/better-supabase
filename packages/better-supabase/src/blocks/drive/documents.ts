@@ -74,17 +74,6 @@ export interface DriveDocumentInput {
   readonly reviewIntervalMonths?: number;
 }
 
-/** Filters for the document register. */
-export interface DriveDocumentFilters {
-  readonly type?: string;
-  readonly status?: DriveDocumentStatus;
-  readonly ownerId?: string;
-  /** Only effective documents whose review date has come. */
-  readonly reviewDue?: boolean;
-  /** Part of the number or the name. */
-  readonly search?: string;
-}
-
 /** The controlled document calls of the drive client. */
 export interface DriveDocuments<N> {
   /**
@@ -121,16 +110,6 @@ export interface DriveDocuments<N> {
     outcome: "unchanged" | "revise";
     note?: string | undefined;
   }): AsyncResult<N>;
-  /**
-   * The organization's document register, by number.
-   *
-   * @deprecated Use `documentPage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
-   */
-  documents(input: {
-    organizationId: string;
-    filters?: DriveDocumentFilters | undefined;
-  }): AsyncResult<readonly N[]>;
   /**
    * One keyset page of the document register, by number. `filters` takes
    * `type`, `status`, `ownerId` and `review` (`due`, `ok`) as lists and
@@ -187,7 +166,6 @@ export function documentOf(value: unknown): DriveDocument {
 export function driveDocuments(
   call: BlockCall,
   nodeOf: (value: unknown, fn: string) => DriveNode,
-  nodesOf: (value: unknown, fn: string) => readonly DriveNode[],
 ): DriveDocuments<DriveNode> {
   const node =
     (fn: string) =>
@@ -242,11 +220,6 @@ export function driveDocuments(
         "drive_document_review",
         { node: id, outcome, note: note ?? null },
         node("drive_document_review"),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    documents: ({ organizationId, filters = {} }) =>
-      call("drive_documents", { tenant: organizationId, filters }, (value) =>
-        nodesOf(value, "drive_documents"),
       ),
     documentPage: register.page,
     documentFacets: register.facets,

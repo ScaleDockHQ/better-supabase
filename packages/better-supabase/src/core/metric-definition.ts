@@ -185,14 +185,12 @@ function assertMetric(
     for (const [name, literal] of Object.entries(filter)) {
       column(`${at}.where`, name);
 
-      if (
-        !(
-          literal === null ||
-          typeof literal === "string" ||
-          typeof literal === "boolean" ||
-          (typeof literal === "number" && Number.isFinite(literal))
-        )
-      ) {
+      if (!(
+        literal === null ||
+        typeof literal === "string" ||
+        typeof literal === "boolean" ||
+        (typeof literal === "number" && Number.isFinite(literal))
+      )) {
         throw new TypeError(
           `${at}.where.${name} must be a string, number, boolean or null`,
         );

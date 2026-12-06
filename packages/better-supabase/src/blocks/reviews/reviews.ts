@@ -163,8 +163,7 @@ export interface Reviews<F extends object = Record<never, never>> {
    * The subject's published reviews, newest first. Anonymous visitors can call
    * it for a public storefront's products.
    *
-   * @deprecated Use `reviewPage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
+   * A capped convenience; `reviewPage` pages by keyset (ADR 1077).
    */
   list(
     input: {
@@ -384,7 +383,6 @@ export function createReviews<
       ).andThen((review) =>
         review === undefined ? AsyncResult.ok(undefined) : fields.row(review),
       ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: ({ organizationId, subjectType, subjectId, ...list }) =>
       call(
         "list_reviews",

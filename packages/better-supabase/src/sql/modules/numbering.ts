@@ -769,7 +769,7 @@ $$;
 }
 
 /** The sequences table, also created by the upgrades that seed it. */
-export function sequencesTable(ctx: BlockSqlContext): string {
+function sequencesTable(ctx: BlockSqlContext): string {
   const table = ctx.table("sequences");
   const tenant = ctx.col("sequences", "tenant");
   const entity = ctx.col("sequences", "entity");

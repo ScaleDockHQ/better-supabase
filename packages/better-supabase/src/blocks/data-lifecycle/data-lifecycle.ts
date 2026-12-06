@@ -200,7 +200,7 @@ export interface DataSubjectRequest {
   /** What was done, or why the request was refused. */
   readonly resolution: string | undefined;
   readonly closedAt: Temporal.Instant | undefined;
-  /** Only on `dataSubjectRequests()`: open and past its due date. */
+  /** Only on `subjectRequestPage` rows: open and past its due date. */
   readonly overdue: boolean | undefined;
 }
 
@@ -341,17 +341,6 @@ export interface DataLifecycle {
   ): AsyncResult<Count>;
   /** One data subject request by id, or a `not_found` error. */
   getSubjectRequest(requestId: string): AsyncResult<DataSubjectRequest>;
-  /**
-   * The organization's requests, the nearest due date first.
-   *
-   * @deprecated Use `subjectRequestPage`, which pages by keyset and takes `q`, sorts, array
-   * filters and a count (ADR 1077).
-   */
-  dataSubjectRequests(input: {
-    readonly organizationId: string;
-    readonly status?: DataSubjectRequestStatus | undefined;
-    readonly openOnly?: boolean | undefined;
-  }): AsyncResult<readonly DataSubjectRequest[]>;
 }
 
 function counts(value: unknown): Readonly<Record<string, number>> {
@@ -745,18 +734,6 @@ export function createDataLifecycle(
       ),
     refuseDataSubjectRequest: ({ requestId, reason }) =>
       call("refuse_data_subject_request", { id: requestId, reason }, requestOf),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    dataSubjectRequests: ({ organizationId, ...filter }) =>
-      call(
-        "list_data_subject_requests",
-        {
-          tenant: organizationId,
-          status: filter.status ?? null,
-          open_only: filter.openOnly ?? false,
-        },
-        (value) =>
-          recordsOf(value, "list_data_subject_requests").map(requestOf),
-      ),
   };
 
   // Helpers call the hooked client, so app hooks see each step.

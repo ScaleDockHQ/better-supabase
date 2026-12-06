@@ -130,8 +130,7 @@ export function subjectExportsOn(ctx: BlockSqlContext): boolean {
 
 /**
  * The record columns of an owned exports table and the one check that ties each
- * subject to its columns, replacing the checks earlier versions created inline
- * with generated names.
+ * subject to its columns.
  */
 export function recordColumnsSql(ctx: BlockSqlContext): string {
   if (!ctx.owns("exports")) {
@@ -141,11 +140,6 @@ export function recordColumnsSql(ctx: BlockSqlContext): string {
   const e = ctx.table("exports");
   const ce = (logical: string): string => ctx.col("exports", logical);
   const name = ctx.tableName("exports").name;
-
-  const legacy = ["subject_check", "check", "check1"].map(
-    (suffix) =>
-      `alter table ${e} drop constraint if exists ${sqlIdent(`${name}_${suffix}`)};`,
-  );
 
   const check = sqlIdent(`bsb_${name}_subject`);
   const records = subjectExportsOn(ctx);
@@ -183,8 +177,7 @@ alter table ${e} add constraint ${sqlIdent(`bsb_${name}_format`)} check (${ce("f
 `
     : "";
 
-  return `${columns}${formatColumn}${legacy.join("\n")}
-alter table ${e} drop constraint if exists ${check};
+  return `${columns}${formatColumn}alter table ${e} drop constraint if exists ${check};
 alter table ${e} add constraint ${check} check (case ${ce("subject")}
   when 'user' then ${ce("user")} is not null and ${ce("tenant")} is null${unset}
   when 'organization' then ${ce("tenant")} is not null and ${ce("user")} is null${unset}${record}

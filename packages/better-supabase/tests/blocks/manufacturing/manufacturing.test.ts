@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated array methods until 0.70 (ADR 1077). 2 findings. */
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 
@@ -142,7 +141,6 @@ describe("createManufacturing", () => {
     const t = fieldsTransport({
       upsert_bom: () => ({ ...BOM, status: "draft", activatedAt: null }),
       activate_bom: () => BOM,
-      list_boms: () => [BOM],
       explode_bom: () => ({
         variantId: "bread",
         quantity: "4",
@@ -195,7 +193,6 @@ describe("createManufacturing", () => {
       .orThrow();
 
     const active = await manufacturing.activateBom("b1").orThrow();
-    const versions = await manufacturing.listBoms("bread").orThrow();
 
     const explosion = await manufacturing
       .explodeBom({ variantId: "bread", quantity: 4 })
@@ -219,7 +216,6 @@ describe("createManufacturing", () => {
       inspectionTemplate: "inspection",
     });
     expect(active.activatedAt?.toString()).toBe(AT);
-    expect(versions[0]?.version).toBe(2);
     expect(explosion.materials).toEqual([
       { variantId: "flour", quantity: 2.04 },
     ]);
@@ -253,7 +249,6 @@ describe("createManufacturing", () => {
     ]);
     expect(t.calls.slice(1).map(([fn, args]) => [fn, args])).toEqual([
       ["activate_bom", { bom_id: "b1" }],
-      ["list_boms", { tenant: "org-1", variant: "bread" }],
       ["explode_bom", { variant_id: "bread", quantity: 4 }],
       ["bom_where_used", { variant_id: "flour" }],
     ]);
@@ -262,7 +257,10 @@ describe("createManufacturing", () => {
   it("saves work centers with a cost rate in money", async () => {
     const t = fieldsTransport({
       upsert_work_center: () => WORK_CENTER,
-      list_work_centers: () => [{ ...WORK_CENTER, currency: null }],
+      page_work_centers: () => ({
+        items: [{ ...WORK_CENTER, currency: null }],
+        hasMore: false,
+      }),
     });
 
     const manufacturing = createManufacturing({
@@ -274,7 +272,7 @@ describe("createManufacturing", () => {
       .saveWorkCenter({ input: { name: "Oven", costRate: money(6000, "EUR") } })
       .orThrow();
 
-    const listed = await manufacturing.workCenters().orThrow();
+    const { items: listed } = await manufacturing.workCenterPage().orThrow();
 
     expect(saved.costRate).toEqual(money(6000, "EUR"));
     expect(saved.hoursPerDay).toBe(8);

@@ -26,7 +26,6 @@ import { frameworkProblem } from "../plugins/index.ts";
 import { CONVENTION_FIELDS } from "../preset/index.ts";
 import { SCOPE_ID_TYPES, scopeProblems } from "../sql/index.ts";
 import * as blockSchemas from "./block-config-schema.ts";
-import { movedKeyIssues } from "./config-moved.ts";
 import { bucketSchema } from "./config-schema-bucket.ts";
 import { entityPageSchema } from "./config-schema-entity-page.ts";
 import { hooksSchema, sourceSchema } from "./config-schema-gen.ts";
@@ -95,9 +94,6 @@ const entityName = v.pipe(
   ),
 );
 
-const ADOPT_REMOVED =
-  'ownership "adopt" was removed: a block now leaves alone every table your schema already has. Delete the key, or run `better-supabase codemod`.';
-
 const instanceKeys = {
   block: v.optional(v.string()),
   on: v.optional(
@@ -109,11 +105,7 @@ const instanceKeys = {
 
 const blockEntries = {
   ...instanceKeys,
-  ownership: v.optional(
-    v.picklist(["managed", "custom"], (issue) =>
-      issue.input === "adopt" ? ADOPT_REMOVED : issue.message,
-    ),
-  ),
+  ownership: v.optional(v.picklist(["managed", "custom"])),
   schema: v.optional(v.string()),
   columns: v.optional(
     v.record(
@@ -289,9 +281,7 @@ const listEntry = v.lazy((input) =>
 const blocksSchema = v.lazy((input) =>
   Array.isArray(input)
     ? v.array(listEntry)
-    : v.never(
-        "blocks is a list of names and { block, name?, ... } objects. Run `better-supabase codemod blocks-list` to convert the object keyed by block name.",
-      ),
+    : v.never("blocks is a list of names and { block, name?, ... } objects."),
 ) as v.GenericSchema<unknown, BlocksList | BlocksInput>;
 
 const SCOPE_NAME = /^[a-z][a-z0-9_]*$/;
@@ -344,12 +334,8 @@ const authorization = v.strictObject({
     bootstrapPermissions: v.optional(v.string()),
     approverFor: v.optional(v.string()),
     managedUsers: v.optional(v.string()),
-    canApprove: v.optional(v.string()),
     canIn: v.optional(v.string()),
   }),
-  approvals: v.optional(
-    v.strictObject({ distinctApprover: v.optional(v.boolean()) }),
-  ),
   requires: v.optional(
     v.array(
       v.strictObject({
@@ -1298,12 +1284,6 @@ const ConfigSchema = v.strictObject({
 
 /** Each issue as `path: message`, the path in config keys. */
 export function configIssues(value: unknown): string[] {
-  const moved = movedKeyIssues(value);
-
-  if (moved.length > 0) {
-    return moved;
-  }
-
   const auth =
     typeof value === "object" && value !== null && "auth" in value
       ? value.auth

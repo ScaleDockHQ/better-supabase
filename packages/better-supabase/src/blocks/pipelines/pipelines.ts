@@ -180,8 +180,7 @@ export interface Pipelines<F extends object = Record<never, never>> {
   /**
    * The organization's active pipelines of a subject type, with their stages.
    *
-   * @deprecated Use `page`, which pages by keyset and takes `q`, sorts, array
-   * filters and a count (ADR 1077).
+   * A capped convenience; `page` pages by keyset (ADR 1077).
    */
   list(input: {
     organizationId: string;
@@ -461,7 +460,6 @@ export function createPipelines<
       call("get_pipeline", { pipeline: pipelineId }, pipelineOf)
         .andThen((row) => getAllFields(fields, [row]))
         .map(([first]) => first as Pipeline<F>),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: ({ organizationId, subjectType, limit }) =>
       call(
         "list_pipelines",
@@ -491,7 +489,6 @@ export function createPipelines<
       ).andThen((pipeline) => getFields(fields, pipeline)),
     default: ({ organizationId, subjectType, scopeId }) =>
       hooked
-        // oxlint-disable-next-line typescript/no-deprecated -- the pipeline lookups read the array method until 0.70 (ADR 1077)
         .list({ organizationId, subjectType })
         .map((pipelines) =>
           pipelines.find(
@@ -500,7 +497,6 @@ export function createPipelines<
         ),
     ensure: ({ organizationId, subjectType, key, name, scopeId, stages }) =>
       AsyncResult.from(async () => {
-        // oxlint-disable-next-line typescript/no-deprecated -- the pipeline lookups read the array method until 0.70 (ADR 1077)
         const existing = await hooked.list({ organizationId, subjectType });
 
         if (!existing.ok) {
@@ -540,7 +536,6 @@ export function createPipelines<
           }
         }
 
-        // oxlint-disable-next-line typescript/no-deprecated -- the pipeline lookups read the array method until 0.70 (ADR 1077)
         const reread = await hooked.list({ organizationId, subjectType });
 
         if (!reread.ok) {

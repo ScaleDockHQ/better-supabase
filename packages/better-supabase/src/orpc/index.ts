@@ -7,7 +7,7 @@ import type {
   Schema,
 } from "@orpc/server";
 
-import { COMMON_ERROR_STATUS_MAP, ORPCError, os } from "@orpc/server";
+import { COMMON_ERROR_STATUSES, ORPCError, os } from "@orpc/server";
 
 import type { AuthState } from "../auth/resolve.ts";
 import type { BetterSupabase } from "../core/define.ts";
@@ -314,10 +314,7 @@ export interface BetterOrpc<
 }
 
 const CODES = /* @__PURE__ */ new Map<number, string>(
-  Object.entries(COMMON_ERROR_STATUS_MAP).map(([code, status]) => [
-    status,
-    code,
-  ]),
+  Object.entries(COMMON_ERROR_STATUSES).map(([code, status]) => [status, code]),
 );
 
 /** ORPC code for a `DbError`, from its HTTP status. */

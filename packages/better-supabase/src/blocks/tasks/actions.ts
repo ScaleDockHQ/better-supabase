@@ -7,8 +7,7 @@ import type {
 import type { Conversation } from "../inbox/types.ts";
 import type { Task, TaskInput } from "./tasks.ts";
 
-import { dbError } from "../../core/errors.ts";
-import { err, ok } from "../../core/result.ts";
+import { ok } from "../../core/result.ts";
 import {
   defineConversionAction,
   narrowClients,
@@ -19,7 +18,9 @@ import { taskInputSchema } from "./schemas.ts";
 export interface TaskFromConversationClients extends ConversionClients {
   readonly inbox: {
     readonly conversations: {
-      get(conversationId: string): PromiseLike<Result<Conversation | null>>;
+      getConversation(
+        conversationId: string,
+      ): PromiseLike<Result<Conversation>>;
     };
   };
   readonly tasks: {
@@ -70,17 +71,8 @@ export function taskFromConversationAction(
     title: "Create a task from the conversation",
     targetType: "task",
     clients: options.clients,
-    load: async ({ clients, source }) => {
-      const found = await clients.inbox.conversations.get(source.id);
-
-      if (!found.ok) {
-        return found;
-      }
-
-      return found.data === null
-        ? err(dbError("not_found", `No conversation ${source.id}`))
-        : ok(found.data);
-    },
+    load: ({ clients, source }) =>
+      clients.inbox.conversations.getConversation(source.id),
     input: taskInputSchema,
     map: (conversation, context) =>
       options.map?.(conversation, context) ?? {

@@ -596,8 +596,8 @@ anonymize functions above. `rectification` is recorded the same way.
 `extendDataSubjectRequest(id, reason)` moves the due date to three months after
 receipt, once (Article 12(3)). A second extension fails with `DSAR_EXTENDED`.
 `refuseDataSubjectRequest(id, reason)` closes a request with its reason.
-`dataSubjectRequests({ organizationId, status, openOnly })` lists them with an
-`overdue` flag. All of these need `data-lifecycle.export`. The error codes are
+`subjectRequestPage({ organizationId, filters })` lists them with an `overdue`
+flag. All of these need `data-lifecycle.export`. The error codes are
 `DSAR_FORBIDDEN`, `DSAR_NOT_FOUND`, `DSAR_INVALID`, `DSAR_CLOSED`,
 `DSAR_UNVERIFIED`, `DSAR_EXTENDED` and `DSAR_HELD`.
 
@@ -728,7 +728,7 @@ Read through a `Db` with the block installed through `.blocks()`,
 
 ## Paging data subject requests
 
-`subjectRequestPage` pages by keyset (ADR 1077) and `getSubjectRequest(id)` returns one request, or a `not_found` error. `dataSubjectRequests` stays as a deprecated alias until 0.70. Filters are `status`, `kind`, `open` (`["true"]` leaves out the closed requests) and `overdue` (`["true"]` keeps the requests past their due date). `q` searches the subject and the requester.
+`subjectRequestPage` pages by keyset (ADR 1077) and `getSubjectRequest(id)` returns one request, or a `not_found` error. Filters are `status`, `kind`, `open` (`["true"]` leaves out the closed requests) and `overdue` (`["true"]` keeps the requests past their due date). `q` searches the subject and the requester.
 
 ```ts
 const due = await dataLifecycle

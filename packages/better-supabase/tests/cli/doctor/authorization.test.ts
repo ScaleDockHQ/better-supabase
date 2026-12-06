@@ -689,32 +689,20 @@ describe("BS409", () => {
     ]);
   });
 
-  it("notes the ignored approval fields and a placeholder a template does not take", async () => {
+  it("warns about a placeholder a template does not take", async () => {
     expect(
       await findings("BS409", {
         auth: {
           authorization: withProvider({
             functions: {
               ...stubProvider.functions,
-              // oxlint-disable-next-line typescript/no-deprecated -- the ignored v1 name still has to load
-              canApprove: "authz.can({tool})",
               approverFor: "authz.approver_for({user})",
               managedUsers: "authz.managed({tenant})",
             },
-            // oxlint-disable-next-line typescript/no-deprecated -- the ignored v1 name still has to load
-            approvals: { distinctApprover: true },
           }),
         },
       }),
     ).toEqual([
-      expect.objectContaining({
-        severity: "info",
-        target: "authorization.functions.canApprove",
-      }),
-      expect.objectContaining({
-        severity: "info",
-        target: "authorization.approvals.distinctApprover",
-      }),
       expect.objectContaining({
         severity: "warning",
         target: "authorization.functions.approverFor",
@@ -748,7 +736,7 @@ describe("BS411", () => {
       expect.objectContaining({
         severity: "error",
         target: "blocks.audit.permissions.view",
-        message: expect.stringContaining("codemod naming"),
+        message: expect.stringContaining('renamed to "read"'),
       }),
     ]);
   });

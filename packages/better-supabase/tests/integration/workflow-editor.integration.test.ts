@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated definitions list and get until 0.70 (ADR 1077). 4 findings. */
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -247,8 +246,8 @@ describe.skipIf(!live)("workflow-editor module", () => {
       expect(await asMember.definitions.list({ tenant }).orThrow()).toEqual([]);
       await s.asRole(outsider);
       expect(
-        await asMember.definitions.get(definition.id).orThrow(),
-      ).toBeUndefined();
+        await asMember.definitions.getDefinition(definition.id).orNull(),
+      ).toBeNull();
       expect(await asMember.versions.list(definition.id).orThrow()).toEqual([]);
     } finally {
       await s.close();

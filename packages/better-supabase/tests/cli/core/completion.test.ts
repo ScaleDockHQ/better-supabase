@@ -48,7 +48,7 @@ describe("__complete", () => {
       "rows",
       "squash",
     ]);
-    expect(await values("codemod", "n")).toEqual(["naming"]);
+    expect(await values("codemod", "r")).toEqual(["read-many"]);
   });
 
   it("describes each candidate after a tab", async () => {

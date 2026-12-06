@@ -313,7 +313,7 @@ export interface TimeEntries<F extends object = Record<never, never>> {
   /**
    * Newest first.
    *
-   * @deprecated Use `page` (ADR 1077).
+   * A capped convenience; `page` pages by keyset (ADR 1077).
    */
   list(options?: TimeEntryListOptions): AsyncResult<readonly TimeEntry<F>[]>;
   /** A member's week (the caller's by default) with its entries and totals. */
@@ -681,7 +681,6 @@ export function createTimeEntries<
       call("purge_time_entry", { entry_id: entryId }, (value) =>
         entryOf(value, "purge_time_entry"),
       ).andThen(fields.row),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: (list = {}) =>
       tenant().andThen((organizationId) =>
         call(

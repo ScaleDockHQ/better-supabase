@@ -62,9 +62,9 @@ export interface PickWave {
   readonly releasedAt?: Temporal.Instant;
   readonly completedAt?: Temporal.Instant;
   readonly createdAt: Temporal.Instant;
-  /** How many lists the wave has; only from `listPickWaves`. */
+  /** How many lists the wave has; from `pickWavePage` and `getPickWave`. */
   readonly lists?: number;
-  /** How many of them are still open; only from `listPickWaves`. */
+  /** How many of them are still open. */
   readonly openLists?: number;
 }
 
@@ -364,13 +364,6 @@ export interface Warehouse {
   /** How many of pick lists match the page's filters. */
   pickListCount(options?: CountOptions): AsyncResult<Count>;
   /**
-   * Pick waves, newest first.
-   *
-   * @deprecated Use `pickWavePage`, which pages by keyset and takes `q`,
-   * `sort` and array filters. The alias stays until 0.70 (ADR 1077).
-   */
-  listPickWaves(): AsyncResult<readonly PickWave[]>;
-  /**
    * One keyset page of pick waves, newest first unless `sort` says otherwise,
    * with `hasMore` and a `nextCursor` to pass as `after`.
    */
@@ -391,16 +384,6 @@ export interface Warehouse {
   savePutawayRule(input: PutawayRuleInput): AsyncResult<PutawayRule>;
   /** `false` when the rule was already gone. */
   deletePutawayRule(ruleId: string): AsyncResult<boolean>;
-  /**
-   * Putaway rules, lowest priority first.
-   *
-   * @deprecated Use `putawayRulePage`, which pages by keyset and takes
-   * `sort` and array filters. The alias stays until 0.70 (ADR 1077).
-   */
-  listPutawayRules(options?: {
-    readonly locationId?: string;
-    readonly variantId?: string;
-  }): AsyncResult<readonly PutawayRule[]>;
   /**
    * One keyset page of putaway rules, lowest priority first unless `sort` says
    * otherwise, with `hasMore` and a `nextCursor` to pass as `after`.
@@ -466,13 +449,6 @@ export interface Warehouse {
   ): AsyncResult<OptimizedPickRoute>;
   /** Creates a cycle count plan; needs `warehouse.manage`. */
   createCountPlan(input: CountPlanInput): AsyncResult<CountPlan>;
-  /**
-   * Count plans by next run.
-   *
-   * @deprecated Use `countPlanPage`, which pages by keyset and takes `q`,
-   * `sort` and array filters. The alias stays until 0.70 (ADR 1077).
-   */
-  listCountPlans(): AsyncResult<readonly CountPlan[]>;
   /**
    * One keyset page of count plans, by next run unless `sort` says otherwise,
    * with `hasMore` and a `nextCursor` to pass as `after`.
@@ -817,15 +793,6 @@ export function createWarehouse(options: WarehouseOptions): Warehouse {
         "pick wave not found",
         (row) => waveOf(row, "get_pick_wave"),
       ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    listPickWaves: () =>
-      tenant().andThen((organizationId) =>
-        call("list_pick_waves", { tenant: organizationId }, (value) =>
-          recordsOf(value, "list_pick_waves").map((row) =>
-            waveOf(row, "list_pick_waves"),
-          ),
-        ),
-      ),
     savePutawayRule: (input) =>
       tenant().andThen((organizationId) =>
         call(
@@ -848,18 +815,6 @@ export function createWarehouse(options: WarehouseOptions): Warehouse {
         call("get_putaway_rule", { rule_id: ruleId }, (value) => value),
         "putaway rule not found",
         (row) => ruleOf(row, "get_putaway_rule"),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    listPutawayRules: (filters = {}) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "list_putaway_rules",
-          { tenant: organizationId, filters: definedOf(filters) },
-          (value) =>
-            recordsOf(value, "list_putaway_rules").map((row) =>
-              ruleOf(row, "list_putaway_rules"),
-            ),
-        ),
       ),
     saveBinSlot: (input) =>
       tenant().andThen((organizationId) =>
@@ -974,15 +929,6 @@ export function createWarehouse(options: WarehouseOptions): Warehouse {
         call("get_count_plan", { plan_id: planId }, (value) => value),
         "count plan not found",
         (row) => planOf(row, "get_count_plan"),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    listCountPlans: () =>
-      tenant().andThen((organizationId) =>
-        call("list_count_plans", { tenant: organizationId }, (value) =>
-          recordsOf(value, "list_count_plans").map((row) =>
-            planOf(row, "list_count_plans"),
-          ),
-        ),
       ),
     runCountPlan: (planId) =>
       call("run_count_plan", { plan_id: planId }, plan("run_count_plan")),

@@ -239,7 +239,6 @@ export function createProjects(options: ProjectsOptions): Projects {
     subjectType?: string;
   }): AsyncResult<ProjectFinancials> =>
     timeEntries
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated method stays an alias until 0.70 (ADR 1077)
       .list({
         everyone: true,
         subject: { type: input.subjectType ?? "project", id: input.projectId },
@@ -281,7 +280,6 @@ export function createProjects(options: ProjectsOptions): Projects {
           .toZonedDateTime(timeZone)
           .toInstant();
 
-        // oxlint-disable-next-line typescript/no-deprecated -- the deprecated method stays an alias until 0.70 (ADR 1077)
         const entries = await timeEntries.list({ everyone: true, from, to });
 
         if (!entries.ok) {
@@ -335,7 +333,6 @@ export function createProjects(options: ProjectsOptions): Projects {
     financials,
     retainerDrawdown: ({ projectId, retainer }) =>
       timeEntries
-        // oxlint-disable-next-line typescript/no-deprecated -- the deprecated method stays an alias until 0.70 (ADR 1077)
         .list({ everyone: true, subject: { type: "project", id: projectId } })
         .map((entries) => {
           const billable = billableOf(entries).billable.find(

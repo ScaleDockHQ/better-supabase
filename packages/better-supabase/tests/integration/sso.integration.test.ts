@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 2 findings. */
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -152,7 +151,11 @@ describe.skipIf(!live)("sso", () => {
 
       await s.as(owner);
       const sso = createSso({ transport: sqlTransport(s.sql) });
-      const [listed] = await sso.domains(tenant).orThrow();
+
+      const {
+        items: [listed],
+      } = await sso.domainPage({ organizationId: tenant }).orThrow();
+
       expect(listed).toMatchObject({ domain: name, enforceSso: false });
 
       const domainPage = await sso
@@ -291,9 +294,11 @@ describe.skipIf(!live)("sso", () => {
         await s.hint("better_supabase.delete_organization_domain($1)", [id]),
       ).toBe("SSO_DOMAIN_IN_USE");
       const sso = createSso({ transport: sqlTransport(s.sql) });
-      expect((await sso.providers(tenant).orThrow()).map((p) => p.id)).toEqual([
-        provider,
-      ]);
+      expect(
+        (
+          await sso.providerPage({ organizationId: tenant }).orThrow()
+        ).items.map((p) => p.id),
+      ).toEqual([provider]);
 
       expect(
         (

@@ -20,7 +20,9 @@ with your shadcn components.
 import { taskInputSchema } from "better-supabase/blocks/tasks";
 import { recordForm } from "better-supabase/records";
 
-const fields = await db.customFields.listDefinitions("task").orThrow();
+const { items: fields } = await db.customFields
+  .page({ filters: { entity: ["task"] } })
+  .orThrow();
 
 const form = recordForm(taskInputSchema, {
   fields: ["title", "priority", "dueAt"],

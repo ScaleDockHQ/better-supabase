@@ -44,7 +44,6 @@ import {
   optionalInstant,
   optionalText,
   recordOf,
-  recordsOf,
   requiredInstant,
   sha256Hex,
   textOf,
@@ -108,14 +107,6 @@ export interface UpdateCheckoutSessionInput {
   readonly expiresAt?: Temporal.Instant | null;
 }
 
-export interface CheckoutSessionListOptions {
-  readonly status?: CheckoutSessionStatus;
-  readonly protocol?: CheckoutProtocol;
-  readonly cartId?: string;
-  readonly limit?: number;
-  readonly offset?: number;
-}
-
 /** A stored AP2 mandate. */
 export interface AgentMandate {
   readonly id: string;
@@ -134,14 +125,6 @@ export interface AgentMandate {
   readonly consumedAt?: Temporal.Instant;
   readonly createdBy?: string;
   readonly createdAt: Temporal.Instant;
-}
-
-export interface AgentMandateListOptions {
-  readonly sessionId?: string;
-  readonly status?: AgentMandateStatus;
-  readonly vct?: AgentMandateType;
-  readonly limit?: number;
-  readonly offset?: number;
 }
 
 /** The claims of a mandate whose signature and shape verified. */
@@ -203,15 +186,6 @@ export interface AgentCheckout {
   ): AsyncResultType<CheckoutSession>;
   getSession(sessionId: string): AsyncResultType<CheckoutSession>;
   /**
-   * Checkout sessions, newest first.
-   *
-   * @deprecated Use `sessionPage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
-   */
-  listSessions(
-    options?: CheckoutSessionListOptions,
-  ): AsyncResultType<readonly CheckoutSession[]>;
-  /**
    * One keyset page of checkout sessions, in the order of `sort` (the default
    * order without it), with `hasMore` and a `nextCursor` to pass as `after`.
    */
@@ -253,15 +227,6 @@ export interface AgentCheckout {
     input: { credential: string } & { readonly sessionId?: string },
   ): AsyncResultType<AgentMandate>;
   getMandate(mandateId: string): AsyncResultType<AgentMandate>;
-  /**
-   * Agent mandates, newest first.
-   *
-   * @deprecated Use `mandatePage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
-   */
-  listMandates(
-    options?: AgentMandateListOptions,
-  ): AsyncResultType<readonly AgentMandate[]>;
   /**
    * One keyset page of agent mandates, in the order of `sort` (the default
    * order without it), with `hasMore` and a `nextCursor` to pass as `after`.
@@ -836,18 +801,6 @@ export function createAgentCheckout(
         (value) => sessionOf(value, "update_checkout_session"),
       ),
     getSession,
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    listSessions: (list = {}) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "list_checkout_sessions",
-          { tenant: organizationId, filters: definedOf(list) },
-          (value) =>
-            recordsOf(value, "list_checkout_sessions").map((row) =>
-              sessionOf(row, "list_checkout_sessions"),
-            ),
-        ),
-      ),
     sessionPage: sessions.page,
     sessionFacets: sessions.facets,
     sessionCount: sessions.count,
@@ -861,18 +814,6 @@ export function createAgentCheckout(
     getMandate: (mandateId) =>
       call("get_agent_mandate", { mandate_id: mandateId }, (value) =>
         mandateOf(value, "get_agent_mandate"),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    listMandates: (list = {}) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "list_agent_mandates",
-          { tenant: organizationId, filters: definedOf(list) },
-          (value) =>
-            recordsOf(value, "list_agent_mandates").map((row) =>
-              mandateOf(row, "list_agent_mandates"),
-            ),
-        ),
       ),
     mandatePage: mandates.page,
     mandateFacets: mandates.facets,

@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated array methods until 0.70 (ADR 1077). 3 findings. */
 import { describe, expect, it } from "vitest";
 
 import type { RouteOptimizer } from "../../../src/core/route-optimizer.ts";
@@ -92,7 +91,10 @@ describe("createWarehouse", () => {
       create_pick_wave: () => ({ ...WAVE, status: "draft" }),
       release_pick_wave: () => WAVE,
       cancel_pick_wave: () => ({ ...WAVE, status: "cancelled" }),
-      list_pick_waves: () => [WAVE, { ...WAVE, releasedAt: undefined }],
+      page_pick_waves: () => ({
+        items: [WAVE, { ...WAVE, releasedAt: undefined }],
+        hasMore: false,
+      }),
     });
 
     const warehouse = createWarehouse({ transport: t, tenant: "org-1" });
@@ -103,7 +105,7 @@ describe("createWarehouse", () => {
 
     const released = await warehouse.releasePickWave("w1").orThrow();
     const cancelled = await warehouse.cancelPickWave("w1").orThrow();
-    const listed = await warehouse.listPickWaves().orThrow();
+    const { items: listed } = await warehouse.pickWavePage().orThrow();
 
     expect(created.status).toBe("draft");
     expect(released.releasedAt?.toString()).toBe(AT);
@@ -194,7 +196,10 @@ describe("createWarehouse", () => {
   it("plans counts, runs them and posts with an approval", async () => {
     const t = fieldsTransport({
       create_count_plan: () => PLAN,
-      list_count_plans: () => [PLAN, { ...PLAN, variantIds: undefined }],
+      page_count_plans: () => ({
+        items: [PLAN, { ...PLAN, variantIds: undefined }],
+        hasMore: false,
+      }),
       run_count_plan: () => PLAN,
       run_due_count_plans: () => [{ planId: "c1", countId: "k2" }],
       get_cycle_count_variance: () => ({
@@ -223,7 +228,7 @@ describe("createWarehouse", () => {
       .createCountPlan({ name: "Aisle 1", locationId: "l1", everyDays: 30 })
       .orThrow();
 
-    const plans = await warehouse.listCountPlans().orThrow();
+    const { items: plans } = await warehouse.countPlanPage().orThrow();
     const run = await warehouse.runCountPlan("c1").orThrow();
     const due = await warehouse.runDueCountPlans().orThrow();
     const variance = await warehouse.cycleCountVariance("k2").orThrow();
@@ -316,10 +321,13 @@ describe("warehouse putaway, slotting and routes", () => {
   it("saves, lists and deletes putaway rules and slots", async () => {
     const t = fieldsTransport({
       upsert_putaway_rule: () => RULE,
-      list_putaway_rules: () => [
-        RULE,
-        { ...RULE, variantId: undefined, maxQuantity: undefined },
-      ],
+      list_putaway_rules: () => ({
+        items: [
+          RULE,
+          { ...RULE, variantId: undefined, maxQuantity: undefined },
+        ],
+        hasMore: false,
+      }),
       delete_putaway_rule: (args) => args["rule_id"] === "r1",
       upsert_bin_slot: () => ({ binId: "b1", walkRank: 3 }),
       upsert_variant_size: () => ({ variantId: "v1", size: "2.000000" }),
@@ -351,8 +359,8 @@ describe("warehouse putaway, slotting and routes", () => {
       .savePutawayRule({ binId: "b1", variantId: "v1", priority: 5 })
       .orThrow();
 
-    const rules = await warehouse
-      .listPutawayRules({ locationId: "l1" })
+    const { items: rules } = await warehouse
+      .putawayRulePage({ filters: { locationId: ["l1"] } })
       .orThrow();
 
     const gone = await warehouse.deletePutawayRule("r1").orThrow();

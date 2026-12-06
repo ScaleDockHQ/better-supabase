@@ -912,42 +912,6 @@ export const INCOMING_WEBHOOKS: BlockSqlDefinition = {
     options: ["maxBodyBytes", "secretStorage"],
   },
   version: 5,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        'Signing secrets move to Vault (secret_id) unless options.secretStorage is "column"; existing plaintext secrets are copied to Vault and cleared.',
-      sql: (ctx) => {
-        if (!secretStorage(ctx)) {
-          return "";
-        }
-
-        const t = ctx.table("endpoints");
-
-        return `alter table ${t} add column if not exists secret_id uuid;
-update ${t} e set secret_id = ${vaultSecret("e.secret", "e.id")}, secret = null
-where e.secret is not null and e.secret_id is null;`;
-      },
-    },
-    {
-      from: 2,
-      description:
-        "rotate_incoming_webhook_secret replaces the signing secret and keeps the old one verifying for a grace period; incoming_webhook_by_token returns it as previous_secret, and update_incoming_webhook is new.",
-      sql: () => "",
-    },
-    {
-      from: 3,
-      description:
-        "Adopt mode over an app's endpoints table; incoming_webhook_by_token returns the endpoint's metadata for destinations.",
-      sql: () => "",
-    },
-    {
-      from: 4,
-      description:
-        "list_incoming_webhooks pages with page_size and skip, and newest_first lists the newest endpoints first.",
-      sql: () => "",
-    },
-  ],
   contract: () => [
     {
       name: "create_incoming_webhook",

@@ -13,7 +13,6 @@ import {
   extraFieldsArg,
   memberAddedRecord,
   organizationMissing,
-  renameSql,
   revokeTable,
   schemaPreamble,
   SERVICE_CALLER,
@@ -476,8 +475,6 @@ begin
 end;
 $$;
 
--- The 0.4 signature: returns the token only.
-drop function if exists ${ctx.fn("create_invitation")}(${id}, text, text, interval);
 create or replace function ${ctx.fn("create_invitation")}(
   organization ${id},
   invitee_email text,
@@ -1013,21 +1010,6 @@ export const INVITATIONS: BlockSqlDefinition = {
         ...(onAcceptParam(ctx).type === "" ? [] : ["jsonb"]),
       ],
       returns: "jsonb",
-    },
-  ],
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Renames invitations.org_id to organization_id, adds updated_at, declined_at and revoked_at (and prefill on request), a platform_invitations table for platform roles, takes roles from blocks.permissions, and adds invite_member, resend, revoke, decline and invitation_preview. create_invitation keeps its 0.4 signature.",
-      sql: (ctx) =>
-        ctx.owns("invitations")
-          ? renameSql({
-              schema: ctx.tableName("invitations").schema,
-              table: ctx.tableName("invitations").name,
-              columns: [["org_id", "organization_id"]],
-            })
-          : "",
     },
   ],
   deprecated: [

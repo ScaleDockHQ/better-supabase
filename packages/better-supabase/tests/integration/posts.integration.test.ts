@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list and get methods until 0.70 (ADR 1077). 10 findings. */
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -74,7 +73,7 @@ describe.skipIf(!live)("posts module in Postgres", () => {
     expect(
       (await posts.saveBoard({ key: "Bad Key", name: "Bad" })).error?.hint,
     ).toBe("POST_INVALID");
-    expect(await posts.boards().orThrow()).toEqual([
+    expect((await posts.boardPage().orThrow()).items).toEqual([
       expect.objectContaining({ id: board }),
     ]);
 
@@ -141,7 +140,7 @@ describe.skipIf(!live)("posts module in Postgres", () => {
         comment: { body: "Agreed" },
       })
       .orThrow();
-    expect((await mine.get(dark).orThrow())?.replyCount).toBe(1);
+    expect((await mine.getPost(dark).orThrow()).replyCount).toBe(1);
     expect(
       (await mine.setState({ postId: dark, input: { pinned: true } })).error
         ?.hint,
@@ -184,7 +183,7 @@ describe.skipIf(!live)("posts module in Postgres", () => {
       .orThrow();
 
     expect(merged.votes.score).toBe(2);
-    expect((await posts.get(night.id).orThrow())?.mergedIntoId).toBe(dark);
+    expect((await posts.getPost(night.id).orThrow()).mergedIntoId).toBe(dark);
     expect(
       (await posts.list({ sort: "top" }).orThrow()).map((post) => post.id),
     ).toEqual([dark]);
@@ -200,7 +199,7 @@ describe.skipIf(!live)("posts module in Postgres", () => {
     await moderation
       .decide({ itemId: item!.id, decision: "hide", reason: "off topic" })
       .orThrow();
-    expect((await posts.get(dark).orThrow())?.moderation).toBe("hidden");
+    expect((await posts.getPost(dark).orThrow()).moderation).toBe("hidden");
 
     await session.as(member);
     expect(
@@ -211,7 +210,7 @@ describe.skipIf(!live)("posts module in Postgres", () => {
   it("keeps other organizations and banned members out", async () => {
     await session.asRole(outsider);
     expect(await postsFor(tenant).list({ merged: true }).orThrow()).toEqual([]);
-    expect(await postsFor(tenant).get(dark).orThrow()).toBeNull();
+    expect(await postsFor(tenant).getPost(dark).orNull()).toBeNull();
 
     await session.as(owner);
     await createModeration({ transport: sqlTransport(session.sql), tenant })

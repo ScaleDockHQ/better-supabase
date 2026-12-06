@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated array methods until 0.70 (ADR 1077). 2 findings. */
 import { describe, expect, it } from "vitest";
 
 import {
@@ -149,7 +148,10 @@ describe("createMaintenance", () => {
       ],
       create_maintenance_meter: () => METER,
       record_meter_reading: () => METER,
-      list_maintenance_meters: () => [{ ...METER, assetId: "a1" }],
+      page_maintenance_meters: () => ({
+        items: [{ ...METER, assetId: "a1" }],
+        hasMore: false,
+      }),
       record_calibration: () => CALIBRATION,
       list_calibrations: () => [CALIBRATION],
     });
@@ -168,7 +170,7 @@ describe("createMaintenance", () => {
     await maintenance
       .recordReading({ meterId: "m1", value: "1300", readAt: instant })
       .orThrow();
-    const meters = await maintenance.listMeters().orThrow();
+    const { items: meters } = await maintenance.meterPage().orThrow();
 
     const recorded = await maintenance
       .recordCalibration({
@@ -206,7 +208,10 @@ describe("createMaintenance", () => {
     const t = fieldsTransport({
       list_maintenance_plans: () => [],
       list_calibrations: () => [],
-      list_maintenance_meters: () => [{ ...METER, readAt: undefined }],
+      page_maintenance_meters: () => ({
+        items: [{ ...METER, readAt: undefined }],
+        hasMore: false,
+      }),
       update_maintenance_plan: () => ({ ...PLAN, kind: "weekly" }),
     });
 
@@ -215,7 +220,7 @@ describe("createMaintenance", () => {
     expect(await maintenance.listPlans().orThrow()).toEqual([]);
     expect(await maintenance.listCalibrations().orThrow()).toEqual([]);
     expect(
-      (await maintenance.listMeters().orThrow())[0]?.readAt,
+      (await maintenance.meterPage().orThrow()).items[0]?.readAt,
     ).toBeUndefined();
     await expect(
       maintenance

@@ -423,18 +423,6 @@ grant select on ${quotas} to authenticated;
 grant all on ${quotas} to service_role;
 ${renderPolicy(makePolicy({ table: quotas, name: "usage_quotas_read", command: "select", roles: ["authenticated"], using: `${qc("tenant")} is null or ${readPolicy(qc("tenant"))}` }), { target: quotas })}
 
--- The bigint signatures and return types before quantities were numeric.
-drop function if exists ${fn("usage_quota")}(${id}, text);
-drop function if exists ${fn("usage_used")}(${id}, text, text);
-drop function if exists ${fn("record_usage")}(${id}, text, bigint, text);
-drop function if exists ${fn("consume_quota")}(${id}, text, bigint, text);
-drop function if exists ${fn("mark_usage_reported")}(${id}, text, date, bigint);
--- The signatures before usage carried a source, metadata and actor.
-drop function if exists ${fn("record_usage")}(${id}, text, numeric, text);
-drop function if exists ${fn("consume_quota")}(${id}, text, numeric, text);
--- The signature before the report could skip meters and tenants.
-drop function if exists ${fn("unreported_usage")}(integer);
-
 -- The quota that applies to each pair of tenants and meters that has one. It
 -- resolves each distinct tenant's plans once, then picks a quota per pair in
 -- the order usage_quota uses: the tenant's own row, then the highest plan
@@ -1254,56 +1242,6 @@ export const USAGE: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 9,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Quantities, counters and limits are numeric, so meters count fractions; record_usage and consume_quota take numeric quantities and a source, metadata and actor, and mark_usage_reported takes numeric.",
-      sql: (ctx) =>
-        [
-          `drop function if exists ${ctx.fn("record_usage")}(${ctx.idType}, text, bigint, text);`,
-          `drop function if exists ${ctx.fn("consume_quota")}(${ctx.idType}, text, bigint, text);`,
-          `drop function if exists ${ctx.fn("mark_usage_reported")}(${ctx.idType}, text, date, bigint);`,
-        ].join("\n"),
-    },
-    {
-      from: 2,
-      description:
-        "unreported_usage takes skip_meters and skip_tenants, so reportUsageToStripe passes over counters it can't send instead of stopping at them.",
-      sql: (ctx) =>
-        `drop function if exists ${ctx.fn("unreported_usage")}(integer);`,
-    },
-    {
-      from: 3,
-      description:
-        "Recording usage needs usage.record (or the service role) instead of any membership, record_usage returns used for the quota's period and today for the UTC day, and purge_usage_events deletes old idempotency keys.",
-      sql: () => "",
-    },
-    {
-      from: 4,
-      description:
-        "purge_usage_history keeps history for the data-lifecycle retention policy and skips rows under a legal hold.",
-      sql: () => "",
-    },
-    {
-      from: 5,
-      description:
-        "options.partitioned partitions a new usage_history table by month on recorded_at, and purge_usage_history drops whole months past retention. It applies to new tables only.",
-      sql: () => "",
-    },
-    {
-      from: 6,
-      description:
-        "With options.history and the invoices block, usage_meter_prices and usage_billed_periods hold the meter prices and the billed periods, and bill_usage_period rates a period's history into a draft invoice.",
-      sql: () => "",
-    },
-    {
-      from: 7,
-      description:
-        "set_usage_quota and delete_usage_quota let the service role set and remove the quota of a tenant or a plan.",
-      sql: () => "",
-    },
-  ],
   names: NAMES,
   contract,
   build,

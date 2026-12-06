@@ -160,15 +160,6 @@ export interface Lims {
   /** Brings an archived method back; needs `lims.manage`. */
   restoreMethod(methodId: string): AsyncResultType<LimsMethod>;
   /**
-   * Test methods by key.
-   *
-   * @deprecated Use `methodPage`, which pages by keyset and takes `q`, `sort`
-   * and array filters. The alias stays until 0.70 (ADR 1077).
-   */
-  listMethods(options?: {
-    readonly includeArchived?: boolean;
-  }): AsyncResultType<readonly LimsMethod[]>;
-  /**
    * One keyset page of test methods, by key unless `sort` says otherwise, with
    * `hasMore` and a `nextCursor` to pass as `after`.
    */
@@ -389,21 +380,6 @@ export function createLims(options: LimsOptions): Lims {
         call("get_lims_method", { method_id: methodId }, (value) => value),
         "test method not found",
         (row) => methodOf(row, "get_lims_method"),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    listMethods: (list = {}) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "list_lims_methods",
-          {
-            tenant: organizationId,
-            include_archived: list.includeArchived ?? false,
-          },
-          (value) =>
-            recordsOf(value, "list_lims_methods").map((row) =>
-              methodOf(row, "list_lims_methods"),
-            ),
-        ),
       ),
     registerSample: (input) =>
       tenant().andThen((organizationId) =>

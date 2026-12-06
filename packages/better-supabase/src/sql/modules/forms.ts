@@ -1056,14 +1056,6 @@ export const FORMS: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 2,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Scored forms: a field's correct answer and points, a pass mark, a score on each submission, the nps field type and form_nps.",
-      sql: () => "",
-    },
-  ],
   names: NAMES,
   contract,
   build,

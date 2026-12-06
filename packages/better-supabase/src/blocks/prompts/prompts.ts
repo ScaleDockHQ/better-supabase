@@ -125,8 +125,7 @@ export interface Prompts {
    * Templates are not read: use `get` or `versions` for one name. `limit`
    * defaults to 50 and is capped at 200; pass `nextCursor` as `after`.
    *
-   * @deprecated Use `page`, which also takes sorts, array filters, `q` and a
-   * count (ADR 1077).
+   * A capped convenience; `page` pages by keyset (ADR 1077).
    */
   list(options?: {
     readonly organizationId?: string;
@@ -322,7 +321,6 @@ export function createPrompts(options: PromptOptions): Prompts {
       client
         .get(input)
         .andThen((prompt) => foundOrNotFound("prompt", prompt, input.name)),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: (listOptions = {}) =>
       call(
         "list_prompts",
@@ -364,11 +362,9 @@ export function createPrompts(options: PromptOptions): Prompts {
 
       return denied ? AsyncResult.err(denied) : client.get(input);
     },
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: (listOptions) => {
       const denied = accessDenied(access, [listOptions?.organizationId]);
 
-      // oxlint-disable-next-line typescript/no-deprecated -- same alias
       return denied ? AsyncResult.err(denied) : client.list(listOptions);
     },
     page: (pageOptions) => {
