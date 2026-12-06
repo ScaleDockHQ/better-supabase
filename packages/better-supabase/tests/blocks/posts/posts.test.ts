@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated methods until 0.70 (ADR 1077). 7 findings. */
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 
@@ -67,9 +66,17 @@ describe("createPosts", () => {
   it("manages boards", async () => {
     const { transport, call } = fakeTransport({
       upsert_post_board: BOARD,
-      list_post_boards: [
-        { ...BOARD, description: "All ideas", archivedAt: AT, createdBy: null },
-      ],
+      page_post_boards: {
+        items: [
+          {
+            ...BOARD,
+            description: "All ideas",
+            archivedAt: AT,
+            createdBy: null,
+          },
+        ],
+        hasMore: false,
+      },
     });
 
     const posts = createPosts({ transport, tenant: "org" });
@@ -100,17 +107,13 @@ describe("createPosts", () => {
       },
     );
 
-    const [archived] = await posts.boards({ archived: true }).orThrow();
+    const {
+      items: [archived],
+    } = await posts.boardPage().orThrow();
 
     expect(archived?.description).toBe("All ideas");
     expect(archived?.archivedAt?.toString()).toBe(AT);
     expect(archived?.createdBy).toBeUndefined();
-    await posts.boards().orThrow();
-    expect(call).toHaveBeenLastCalledWith(
-      "better_supabase",
-      "list_post_boards",
-      { tenant: "org", archived: false },
-    );
   });
 
   it("writes, reads, votes on and moderates posts", async () => {
@@ -161,7 +164,7 @@ describe("createPosts", () => {
       attrs: { title: "Dark theme" },
     });
 
-    const merged = await posts.get("p2").orThrow();
+    const merged = await posts.getPost("p2").orThrow();
 
     expect(merged).toMatchObject({
       mine: false,
@@ -171,9 +174,9 @@ describe("createPosts", () => {
       replyCount: 0,
       votes: { score: 0, up: 0, down: 0, vote: 0 },
     });
-    expect(merged?.authorId).toBeUndefined();
-    expect(merged?.pinnedAt?.toString()).toBe(AT);
-    expect(merged?.lockedAt?.toString()).toBe(AT);
+    expect(merged.authorId).toBeUndefined();
+    expect(merged.pinnedAt?.toString()).toBe(AT);
+    expect(merged.lockedAt?.toString()).toBe(AT);
 
     expect(
       await posts.list({ sort: "top", boardId: "b1" }).orThrow(),
@@ -217,10 +220,12 @@ describe("createPosts", () => {
     });
   });
 
-  it("returns null for a post the caller can't see", async () => {
+  it("returns not_found for a post the caller can't see", async () => {
     const { transport } = fakeTransport({ get_post: null });
 
-    expect(await createPosts({ transport }).get("p9").orThrow()).toBeNull();
+    expect((await createPosts({ transport }).getPost("p9")).error?.kind).toBe(
+      "not_found",
+    );
     expect(
       await createPosts({
         transport: fakeTransport({ vote_on_post: null }).transport,

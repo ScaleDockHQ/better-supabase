@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated methods until 0.70 (ADR 1077). 4 findings. */
 import { describe, expect, it } from "vitest";
 
 import type { BlockTransport } from "../../src/core/block-transport.ts";
@@ -237,7 +236,7 @@ describe("ai-evals with access", () => {
     const got = await createAiEvals({
       transport,
       access: { organizationId: MINE, allowed: false },
-    }).runs.get("r1");
+    }).runs.getRun("r1");
 
     expect(got.error?.kind).toBe("forbidden");
     expect(calls).toHaveLength(0);
@@ -259,7 +258,6 @@ describe("ai-evals with access refused", () => {
       await evals.datasets.facets({ organizationId: MINE, facets: [] }),
       await evals.datasets.count({ organizationId: MINE }),
       await evals.datasets.getDataset("d1"),
-      await evals.datasets.get("d1"),
       await evals.datasets.list({ organizationId: MINE }),
       await evals.items.addFromFeedback({ datasetId: "d1" }),
       await evals.items.list({ datasetId: "d1", pendingRun: "r1" }),
@@ -316,7 +314,6 @@ describe("ai-evals with access granted", () => {
 
     const results = [
       await evals.datasets.getDataset("d1"),
-      await evals.datasets.get("d1"),
       await evals.items.addFromFeedback({ datasetId: "d1" }),
       await evals.items.list({ datasetId: "d1", pendingRun: "r1" }),
       await evals.runs.create({
@@ -326,7 +323,6 @@ describe("ai-evals with access granted", () => {
         model: "m",
       }),
       await evals.runs.getRun("r1"),
-      await evals.runs.get("r1"),
       await evals.runs.record({
         runId: "r1",
         itemId: "i1",
@@ -346,11 +342,9 @@ describe("ai-evals with access granted", () => {
       results.map((result) => (result.ok ? result.data : null)),
     ).toMatchObject([
       { id: "d1" },
-      { id: "d1" },
       2,
       [],
       { id: "r1", status: "running" },
-      { id: "r1" },
       { id: "r1" },
       { runId: "r1", itemId: "i1", passed: true },
       { id: "r1" },

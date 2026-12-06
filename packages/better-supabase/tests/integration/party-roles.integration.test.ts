@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 3 findings. */
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -101,14 +100,20 @@ describe.skipIf(!live)("party roles and suppliers", () => {
       expect(
         (
           await parties
-            .listCompanies({ organizationId: org, role: "supplier" })
+            .companyPage({
+              organizationId: org,
+              filters: { role: ["supplier"] },
+            })
             .orThrow()
         ).items.map((company) => company.name),
       ).toEqual(["Acme"]);
       expect(
         (
           await parties
-            .listPeople({ organizationId: org, role: "supplier" })
+            .personPage({
+              organizationId: org,
+              filters: { role: ["supplier"] },
+            })
             .orThrow()
         ).items,
       ).toEqual([]);
@@ -177,10 +182,9 @@ describe.skipIf(!live)("party roles and suppliers", () => {
       expect(
         (
           await parties
-            .listCompanies({
+            .companyPage({
               organizationId: org,
-              role: "supplier",
-              supplierStatus: "approved",
+              filters: { role: ["supplier"], supplierStatus: ["approved"] },
             })
             .orThrow()
         ).items.map((company) => company.supplierStatus),

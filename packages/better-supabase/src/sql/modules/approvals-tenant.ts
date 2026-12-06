@@ -1097,31 +1097,6 @@ export function consumedCheck(ctx: BlockSqlContext): string {
 }
 
 /**
- * Version 5 to 6: a used request moves from approved to consumed. The status
- * check takes the new value first, then the backfill runs, then the check that
- * ties consumed_at to the status. The backfill fires the deferred audit
- * triggers at once, since Postgres refuses to alter a table with pending ones.
- */
-export function consumedUpgrade(ctx: BlockSqlContext): string {
-  if (!ctx.owns("requests") || !ctx.has("requests", "consumedAt")) {
-    return "";
-  }
-
-  const requests = ctx.table("requests");
-  const c = (column: string): string => ctx.col("requests", column);
-  const { name } = ctx.tableName("requests");
-
-  const status = `${name}_${ctx.colName("requests", "status")}_check`;
-  const statusCheck = sqlIdent(`bsb_${status}`);
-
-  return `alter table ${requests} drop constraint if exists ${sqlIdent(status)};
-alter table ${requests} add constraint ${statusCheck} check (${c("status")} in (${REQUEST_STATUSES}));
-update ${requests} set ${c("status")} = 'consumed' where ${c("consumedAt")} is not null and ${c("status")} = 'approved';
-set constraints all immediate;
-alter table ${requests} add ${consumedCheck(ctx)};`;
-}
-
-/**
  * The effective policy, the requirement check, request_approval,
  * consume_approval and, with `options.tenantPolicies`, the tenant policies.
  */

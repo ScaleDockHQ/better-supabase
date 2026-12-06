@@ -10,7 +10,6 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { extraFieldsArg, lockTable, schemaPreamble } from "../shared.ts";
-import { ACTION_ITEMS_TO_TASKS } from "./incidents-data.ts";
 import { incidentsFunctions } from "./incidents-functions.ts";
 import {
   incidentsRegulatoryFunctions,
@@ -612,16 +611,6 @@ export const INCIDENTS: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 4,
-  upgrades: [
-    ACTION_ITEMS_TO_TASKS,
-    {
-      from: 3,
-      description:
-        "Regulatory reporting profile and filings for NIS2, DORA and CRA deadlines",
-      // The module creates its tables and functions idempotently.
-      sql: () => "",
-    },
-  ],
   names: NAMES,
   contract,
   build,

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:ac9dbfb642f728c0cac99f63449138d40047b4881e2d61852e1afdff598fd4d9
+-- @bsb-hash sha256:6623d5a207be37b0b544a2c43bc51c0b855a477edf30467391ab16a3b426b1a5
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. unreported_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -67,13 +67,6 @@ grant all on "better_supabase"."usage_quotas" to service_role;
 create policy bsb_usage_quotas_read on "better_supabase"."usage_quotas"
   for select to authenticated
   using ("tenant_id" is null or "tenant_id" in (select better_supabase.tenant_ids_with('usage.read')));
-
--- The bigint signatures and return types before quantities were numeric.
-
--- The signatures before usage carried a source, metadata and actor.
-
--- The signature before the report could skip meters and tenants.
-
 
 -- The quota that applies to each pair of tenants and meters that has one. It
 -- resolves each distinct tenant's plans once, then picks a quota per pair in
@@ -879,7 +872,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:a01ed8080d545b35cf35fc3aeefc80d1f7cae3b93c78c40e1c9de330667a0554
+-- @bsb-hash sha256:168f8258180cc871c71d1755d906cc148095ae4d51282f5751c33722282a1434
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. unreported_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -966,13 +959,6 @@ grant all on "better_supabase"."usage_quotas" to service_role;
 create policy bsb_usage_quotas_read on "better_supabase"."usage_quotas"
   for select to authenticated
   using ("tenant_id" is null or "tenant_id" in (select better_supabase.tenant_ids_with('usage.read')));
-
--- The bigint signatures and return types before quantities were numeric.
-
--- The signatures before usage carried a source, metadata and actor.
-
--- The signature before the report could skip meters and tenants.
-
 
 -- The quota that applies to each pair of tenants and meters that has one. It
 -- resolves each distinct tenant's plans once, then picks a quota per pair in
@@ -1954,7 +1940,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:53fde02c27c6eb47d7afa419df16be07be6f3ee7f1de5c761346b811bf2bb4b8
+-- @bsb-hash sha256:4d4e73b695d63ad268d7a6d7e57811dbdb44e0846559377378ab15983746e40c
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. unreported_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2025,13 +2011,6 @@ grant all on "app_private"."usage_quotas" to service_role;
 create policy bsb_usage_quotas_read on "app_private"."usage_quotas"
   for select to authenticated
   using ("tenant_id" is null or "tenant_id" in (select better_supabase.tenant_ids_with('usage.read')));
-
--- The bigint signatures and return types before quantities were numeric.
-
--- The signatures before usage carried a source, metadata and actor.
-
--- The signature before the report could skip meters and tenants.
-
 
 -- The quota that applies to each pair of tenants and meters that has one. It
 -- resolves each distinct tenant's plans once, then picks a quota per pair in
@@ -2837,7 +2816,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:655be38561bf033bee81749581b9b415ccb8cfe3cb93631124800d02fce72f3f
+-- @bsb-hash sha256:f73991905eb0fff78bd3bb3e61d1d14e3f6ae95bcb559c88207bb80e96c905f6
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. unreported_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2903,13 +2882,6 @@ grant all on "better_supabase"."usage_quotas" to service_role;
 create policy bsb_usage_quotas_read on "better_supabase"."usage_quotas"
   for select to authenticated
   using ("tenant_id" is null or "tenant_id" in (select better_supabase.tenant_ids_with('usage.read')));
-
--- The bigint signatures and return types before quantities were numeric.
-
--- The signatures before usage carried a source, metadata and actor.
-
--- The signature before the report could skip meters and tenants.
-
 
 -- The quota that applies to each pair of tenants and meters that has one. It
 -- resolves each distinct tenant's plans once, then picks a quota per pair in
@@ -3921,7 +3893,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:44346545e7ece3a2b5d624e8e332a5c87a60d2d3c8cefd9b9c46e4ec95c22c2c
+-- @bsb-hash sha256:00e393008b792eda84c190250c09cc86354bc8103823e41bb872d1afe6acfd3c
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. unreported_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3973,13 +3945,6 @@ grant all on "better_supabase"."usage_quotas" to service_role;
 create policy bsb_usage_quotas_select on "better_supabase"."usage_quotas"
   for select to authenticated
   using ("tenant_id" is null or "tenant_id" in (select better_supabase.tenant_ids_with('usage.read')));
-
--- The bigint signatures and return types before quantities were numeric.
-
--- The signatures before usage carried a source, metadata and actor.
-
--- The signature before the report could skip meters and tenants.
-
 
 -- The quota that applies to each pair of tenants and meters that has one. It
 -- resolves each distinct tenant's plans once, then picks a quota per pair in
@@ -4788,7 +4753,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:b9f4d8731a228bca7ca5b7ebce53c03b2a61764f905fde60b49fac6615d1a49c
+-- @bsb-hash sha256:1dd60a2c4607df919a4e27050d2d40a7f0dc04a2d304ea428ef175927c269559
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. unreported_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4854,13 +4819,6 @@ grant all on "better_supabase"."usage_quotas" to service_role;
 create policy bsb_usage_quotas_read on "better_supabase"."usage_quotas"
   for select to authenticated
   using ("org_id" is null or "org_id" in (select better_supabase.tenant_ids_with('usage.read')));
-
--- The bigint signatures and return types before quantities were numeric.
-
--- The signatures before usage carried a source, metadata and actor.
-
--- The signature before the report could skip meters and tenants.
-
 
 -- The quota that applies to each pair of tenants and meters that has one. It
 -- resolves each distinct tenant's plans once, then picks a quota per pair in

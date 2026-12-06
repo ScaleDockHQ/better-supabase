@@ -1,6 +1,6 @@
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:5369e02fee7793f631cf89026feb5fa7f0935cd9db7d8c8f0d96d16ccadc0b50
+-- @bsb-hash sha256:1583c2987c13a945b52367fe61dce88df1eb81e78508e462834a9a70f0e1bdac
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -252,8 +252,6 @@ begin
   ) || "better_supabase"."invitation_extra"(created."id"));
 end;
 $$;
-
--- The 0.4 signature: returns the token only.
 
 create or replace function "better_supabase"."create_invitation"(
   organization uuid,

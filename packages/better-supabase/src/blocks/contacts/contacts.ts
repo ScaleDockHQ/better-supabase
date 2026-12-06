@@ -55,7 +55,6 @@ import {
   isRecord,
   optionalInstant,
   optionalText,
-  pageOf,
   recordOf,
   recordsOf,
   textOf,
@@ -72,12 +71,6 @@ import { deliveryPreferenceOf, paymentTermOf } from "./terms.ts";
 export interface PartyCursor {
   readonly name: string;
   readonly id: string;
-}
-
-export interface PartyPage<T> {
-  readonly items: readonly T[];
-  /** Pass as `cursor` for the next page; `undefined` on the last page. */
-  readonly next?: PartyCursor;
 }
 
 interface PartyRecord {
@@ -348,23 +341,6 @@ export interface Contacts<F extends object = Record<never, never>> {
   /** One active person by id, or a `not_found` error. */
   personById(id: string): AsyncResult<Person>;
   /**
-   * A page of active companies by name (50 by default, at most 200).
-   *
-   * @deprecated Use `companyPage`, which takes `q`, sorts, array filters and a
-   * count (ADR 1077).
-   */
-  listCompanies(
-    input: { organizationId: string } & PartyListOptions,
-  ): AsyncResult<PartyPage<Company<F>>>;
-  /**
-   * A page of active people by name.
-   *
-   * @deprecated Use `personPage` (ADR 1077).
-   */
-  listPeople(
-    input: { organizationId: string } & PartyListOptions,
-  ): AsyncResult<PartyPage<Person>>;
-  /**
    * Sets a company's or person's roles from `options.roles`, sorted and without
    * duplicates. Needs `contacts.write`.
    */
@@ -391,21 +367,6 @@ export interface Contacts<F extends object = Record<never, never>> {
   supplierStatusFromQualifications(
     companyId: string,
   ): AsyncResult<SupplierStatus>;
-  /**
-   * One active company by id, or `null` when it is archived, missing or hidden
-   * by row level security. One read, where paging `listCompanies` takes one
-   * request per 200 companies.
-   *
-   * @deprecated Use `companyById`, which returns a `not_found` error (ADR
-   * 1077).
-   */
-  getCompany(id: string): AsyncResult<Company<F> | null>;
-  /**
-   * One active person by id, or `null`; see `getCompany`.
-   *
-   * @deprecated Use `personById`, which returns a `not_found` error (ADR 1077).
-   */
-  getPerson(id: string): AsyncResult<Person | null>;
   /** A company's people with their role, primary contact first. */
   peopleOf(companyId: string): AsyncResult<CompanyPerson[]>;
   /** A person's addresses on channels, by channel and address. */
@@ -738,17 +699,6 @@ function partyOf(value: unknown): Party {
     : { type: "company", company: companyOf(row["party"]) };
 }
 
-function pageFrom<T extends { readonly id: string; readonly name: string }>(
-  rows: readonly T[],
-  limit: number | undefined,
-): PartyPage<T> {
-  const last = rows.at(-1);
-
-  return rows.length === (limit ?? 50) && last !== undefined
-    ? { items: rows, next: { name: last.name, id: last.id } }
-    : { items: rows };
-}
-
 /**
  * The parties block: companies and people an organization works with. Register
  * them in `config.recordTypes` with `partiesSubjects()` so comments, tags,
@@ -776,31 +726,6 @@ export function createContacts<
             company: read,
           })),
     );
-
-  const list = <T extends { readonly id: string; readonly name: string }>(
-    fn: string,
-    organizationId: string,
-    listOptions: PartyListOptions,
-    map: (value: unknown) => T,
-  ) => {
-    const { limit, cursor } = pageOf(listOptions);
-
-    return call(
-      fn,
-      {
-        tenant: organizationId,
-        search: listOptions.search ?? null,
-        lifecycle: listOptions.lifecycle ?? null,
-        owner: listOptions.ownerId ?? null,
-        after_name: cursor?.name ?? null,
-        after_id: cursor?.id ?? null,
-        page_size: limit ?? null,
-        role: listOptions.role ?? null,
-        supplier_status: listOptions.supplierStatus ?? null,
-      },
-      (value) => pageFrom(recordsOf(value, fn).map(map), limit),
-    );
-  };
 
   const companies = entityList<Company, RequiredTenantOption>({
     entity: "company",
@@ -906,15 +831,6 @@ export function createContacts<
       company(call("merge_companies", { keep, drop }, companyOf)),
     mergePeople: ({ keep, drop }) =>
       call("merge_people", { keep, drop }, personOf),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    listCompanies: ({ organizationId, ...listOptions }) =>
-      list("list_companies", organizationId, listOptions, companyOf).andThen(
-        (page) =>
-          getAllFields(fields, page.items).map((items) => ({ ...page, items })),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    listPeople: ({ organizationId, ...listOptions }) =>
-      list("list_people", organizationId, listOptions, personOf),
     identities: (personId) =>
       call("list_person_identities", { person: personId }, (value) =>
         recordsOf(value, "list_person_identities").map(identityOf),
@@ -984,18 +900,6 @@ export function createContacts<
         "supplier_status_from_qualifications",
         { party: companyId },
         (value) => enumOrThrow(value, SUPPLIER_STATUSES, "supplier status"),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    getCompany: (id) =>
-      call("get_company", { id }, (value) =>
-        value === null ? null : companyOf(value),
-      ).andThen((row) =>
-        row === null ? AsyncResult.ok(null) : getFields(fields, row),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    getPerson: (id) =>
-      call("get_person", { id }, (value) =>
-        value === null ? null : personOf(value),
       ),
     peopleOf: (companyId) =>
       call("company_people_of", { company: companyId }, (value) =>

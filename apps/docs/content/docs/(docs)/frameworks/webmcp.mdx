@@ -43,7 +43,7 @@ Annotations come from the action: `readOnly`, `consequential` and
 repository's own checks still run. A repository `Result` that is not `ok` rejects
 with the error's message.
 
-Without `document.modelContext` (or the legacy `navigator.modelContext`) nothing
+Without `document.modelContext` nothing
 registers and every action is reported as skipped. Pass `modelContext` to use
 another implementation, such as a test double.
 

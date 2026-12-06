@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { ownedColumnFiles } from "../../src/cli/codemod-owned-columns.ts";
 import { ownedColumnsOf } from "../helpers/facts.ts";
 
 const APP = [
@@ -39,37 +38,5 @@ describe("ownedColumns", () => {
     ).toBe(
       `alter table "public"."notes" add column if not exists "color" text default 'x';`,
     );
-  });
-
-  it("finds nothing once the files declare the columns", async () => {
-    const files = ownedColumnFiles(
-      await ownedColumnsOf(RENDERED, APP, ["public"]),
-      "supabase/schemas",
-    );
-
-    expect(files.map((file) => file.path)).toEqual([
-      "supabase/schemas/tasks.block-columns.sql",
-      "supabase/schemas/notes.block-columns.sql",
-    ]);
-    expect(files[0]?.contents).toContain(
-      `add column if not exists "archived_at" timestamptz;`,
-    );
-    expect(
-      await ownedColumnsOf(
-        RENDERED,
-        [...APP, ...files.map((file) => ({ text: file.contents }))],
-        ["public"],
-      ),
-    ).toEqual([]);
-  });
-
-  it("leaves a declaration that is already on disk", async () => {
-    expect(
-      ownedColumnFiles(
-        await ownedColumnsOf(RENDERED, APP, ["public"]),
-        "supabase/schemas",
-        () => true,
-      ),
-    ).toEqual([]);
   });
 });

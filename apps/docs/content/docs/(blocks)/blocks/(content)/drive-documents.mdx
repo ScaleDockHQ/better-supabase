@@ -54,7 +54,7 @@ const due = await db.drive
   .orThrow();
 ```
 
-`documents` keeps working and is deprecated. A cursor belongs to the sort it came from, so start again from the first page when `sort` changes. A sort, filter, facet or text the entity does not declare returns an `invalid_input` error. [Block lists](/docs/extending/block-lists) describes the options every block list shares.
+A cursor belongs to the sort it came from, so start again from the first page when `sort` changes. A sort, filter, facet or text the entity does not declare returns an `invalid_input` error. [Block lists](/docs/extending/block-lists) describes the options every block list shares.
 
 ## The lifecycle
 
@@ -82,11 +82,11 @@ Every node the client returns carries `document` when the file is under control:
 
 ## The register
 
-`documents(organizationId, filters?)` lists the controlled documents the caller may read, by number. Filter on `type`, `status`, `ownerId`, `reviewDue` (effective documents whose review date has come) and `search` (part of the number or the name). Unknown keys are ignored.
+`documentPage({ organizationId, filters, q })` pages the controlled documents the caller may read, by number. `filters` takes `type`, `status`, `ownerId` and `review` (`due`, `ok`) as lists, and `reviewDue: ["true"]` keeps the effective documents whose review date has come. `q` searches the number and the name. `documentFacets` and `documentCount` take the same filters.
 
 ```ts
 const due = await db.drive
-  .documents(organizationId, { reviewDue: true })
+  .documentPage({ organizationId, filters: { reviewDue: ["true"] } })
   .orThrow();
 ```
 

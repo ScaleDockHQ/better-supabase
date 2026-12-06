@@ -660,47 +660,6 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
     expect((await sql(["data", "--check"], config)).code).toBe(0);
   });
 
-  it("writes a data statement again when an upgrade step since the adopted version asks", async () => {
-    const config: ResolveInput = {
-      blocks: ["search"],
-      recordTypes: { doc: { table: "app.docs", search: { title: "heading" } } },
-    };
-
-    await sql(["sync"], config);
-    const first = (await sql(["data"], config)).output!.replace("Created ", "");
-    const text = await readFile(join(root, first), "utf-8");
-    expect(text).toContain('search_reindex"()');
-
-    const adoptedAt = (version: number) =>
-      writeFile(
-        join(root, first),
-        text.replace(
-          /values \('search', \d+,/u,
-          `values ('search', ${String(version)},`,
-        ),
-      );
-
-    await adoptedAt(3);
-    const current = await sql(["data"], config);
-
-    const after = await readFile(
-      join(root, current.output!.replace("Created ", "")),
-      "utf-8",
-    );
-
-    expect(after).not.toContain('search_reindex"()');
-    await rm(join(root, current.output!.replace("Created ", "")));
-
-    await adoptedAt(2);
-    const behind = await sql(["data"], config);
-    expect(
-      await readFile(
-        join(root, behind.output!.replace("Created ", "")),
-        "utf-8",
-      ),
-    ).toContain('search_reindex"()');
-  });
-
   it("writes a pgTAP file per audited table and removes the ones it no longer writes", async () => {
     const config: ResolveInput = { blocks: ["audit"] };
     const schemas = join(root, "supabase/schemas");
@@ -1209,7 +1168,7 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
     expect(checked.code).toBe(0);
   });
 
-  it("upgrades modules installed before versioned headers", async () => {
+  it("refuses modules older than the 0.95 floor and writes nothing", async () => {
     const config: ResolveInput = { blocks: ["memberships"] };
     expect(await sql(["upgrade"])).toEqual({
       code: 0,
@@ -1239,71 +1198,28 @@ export const typing = defineTopic("bsb:t:{room}", { send: true });
 
     await writeFile(path, legacy);
 
-    const check = await sql(["upgrade", "--check"], config);
-    expect(check.code).toBe(1);
-    expect(check.error).toContain(
-      "memberships is at version 1; the current version is 3",
-    );
-    expect(check.error).toContain("Run `better-supabase upgrade`.");
+    // A file without the line counts as version 1, below the 0.95 floor.
+    for (const argv of [["upgrade", "--check"], ["upgrade"]]) {
+      const refused = await sql(argv, config);
 
-    const dry = await sql(["upgrade", "--dry-run"], config);
-    expect(dry.output).toContain("memberships: version 1 to 3");
+      expect(refused).toMatchObject({
+        code: 1,
+        errorCode: "config_invalid",
+        data: { belowFloor: [{ module: "memberships", version: 1, floor: 3 }] },
+      });
+      expect(refused.error).toBe(
+        "memberships is at version 1, below version 3 of better-supabase 0.95\nUpgrades start at better-supabase 0.95. Upgrade to 0.95 first with that release's CLI (`npx better-supabase@0.95 upgrade`) and apply its migrations, then run `better-supabase upgrade` with this release.",
+      );
+      expect(refused.output).toBeUndefined();
+    }
+
     expect(await readFile(path, "utf-8")).toBe(legacy);
 
-    const done = await sql(["upgrade"], config);
-    expect(done.output).toContain(
-      "Renames memberships.org_id to organization_id",
-    );
-    expect(done.next?.[0]?.when).toBe(
-      "creates a migration from the module files",
-    );
-    expect(await readFile(path, "utf-8")).toContain(
-      "-- @bsb-block memberships@3",
-    );
-    expect((await sql(["upgrade"], config)).output).toBe(
-      "SQL modules are at their current versions.",
-    );
-  });
-
-  it("moves a module's tables to their current names with renames, not drops", async () => {
-    const config: ResolveInput = { blocks: ["invoices"] };
-    await sql(["sync"], config);
-
-    const file = renderBlocks(
-      ["invoices"],
-      moduleLayout(resolveConfig(config, root)),
-    ).find(
-      (module) => module.module === "invoices" && module.kind === "schema",
+    const written = await readdir(join(root, "supabase/migrations")).catch(
+      () => [],
     );
 
-    const path = join(root, file!.path);
-    const text = await readFile(path, "utf-8");
-    await writeFile(
-      path,
-      text.replace("-- @bsb-block invoices@4", "-- @bsb-block invoices@2"),
-    );
-
-    const done = await sql(["upgrade"], config);
-    expect(done.code).toBe(0);
-    expect(done.output).toContain("invoices: version 2 to 4");
-    expect(done.output).toContain(
-      "The delivery log is e_invoice_deliveries (ADR 0206).",
-    );
-
-    const upgrade = (await readdir(join(root, "supabase/migrations"))).find(
-      (name) =>
-        hasMigrationSuffix(name, "_better_supabase_reviewed_upgrade.sql"),
-    );
-
-    const migration = await readFile(
-      join(root, "supabase/migrations", upgrade!),
-      "utf-8",
-    );
-
-    expect(migration).toContain(
-      'alter table "better_supabase"."invoice_e_deliveries" rename to "e_invoice_deliveries"',
-    );
-    expect(migration).not.toMatch(/\bdrop table\b/i);
+    expect(written.filter((name) => name.includes("_upgrade"))).toEqual([]);
   });
 
   it("renames an installed block's tables when blocks.<name>.entities changes", async () => {
@@ -1651,7 +1567,7 @@ create policy b on public.notes for select to authenticated using (true);
       expect((await sql(["list"], config)).output).toMatch(/^● mfa/m);
     });
 
-    it("reads installed versions from the migration and writes the upgrade steps into the next one", async () => {
+    it("refuses installed versions from the migration that are below the floor", async () => {
       const config = migrations(["memberships"]);
       await sql(["sync"], config);
       const [name] = await moduleMigrations();
@@ -1663,37 +1579,16 @@ create policy b on public.notes for select to authenticated using (true);
           "-- @bsb-block memberships@1",
         ),
       );
-      const check = await sql(["upgrade", "--check"], config);
-      expect(check.code).toBe(1);
-      expect(check.error).toContain(
-        "memberships is at version 1; the current version is 3",
-      );
-      const done = await sql(["upgrade"], config);
-      expect(done.output).toContain(
-        "Renames memberships.org_id to organization_id",
-      );
-      expect(done.next).toEqual([
-        { command: "supabase migration up", when: "applies the migration" },
-      ]);
-      expect(done.output).not.toContain(
-        "_better_supabase_reviewed_upgrade.sql",
-      );
-      const all = await moduleMigrations();
-      expect(all).toHaveLength(2);
 
-      const upgraded = await readFile(
-        join(root, "supabase/migrations", all[1]!),
-        "utf-8",
-      );
+      for (const argv of [["upgrade", "--check"], ["upgrade"]]) {
+        const refused = await sql(argv, config);
 
-      expect(upgraded).toContain("-- @bsb-upgrade-start");
-      expect(upgraded.indexOf("-- @bsb-upgrade-end")).toBeLessThan(
-        upgraded.indexOf("-- @bsb-block memberships@3"),
-      );
-      expect((await sql(["upgrade"], config)).output).toBe(
-        "SQL modules are at their current versions.",
-      );
-      expect((await sql(["sync"], config)).output).toContain("Unchanged ");
+        expect(refused.code).toBe(1);
+        expect(refused.errorCode).toBe("config_invalid");
+        expect(refused.error).toContain("npx better-supabase@0.95 upgrade");
+      }
+
+      expect(await moduleMigrations()).toHaveLength(1);
     });
   });
 

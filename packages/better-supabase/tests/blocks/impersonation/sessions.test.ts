@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list alias (ADR 1077) while it ships. 2 findings. */
 import { describe, expect, it } from "vitest";
 
 import { createImpersonation } from "../../../src/blocks/impersonation/index.ts";

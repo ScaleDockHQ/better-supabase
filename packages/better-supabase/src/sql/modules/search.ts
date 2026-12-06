@@ -1005,39 +1005,6 @@ export const SEARCH: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 6,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "search_set_embeddings stores many embeddings in one update, and embedPending calls it once per run.",
-      sql: () => "",
-    },
-    {
-      from: 2,
-      description:
-        "search_documents gets facets and sort_key columns, their indexes and search_page. The module's data file indexes every record again to fill them.",
-      sql: () => "",
-      data: true,
-    },
-    {
-      from: 3,
-      description:
-        "search.statement indexes a record type through statement triggers (search_index_stmt) instead of a row trigger, and import_search_dirty holds the records an import run changed until finish_import_run indexes each once (search_refresh_run).",
-      sql: () => "",
-    },
-    {
-      from: 4,
-      description:
-        "search_page, recents and favorites check readability once per record type through can_subjects instead of once per row through can_subject.",
-      sql: () => "",
-    },
-    {
-      from: 5,
-      description:
-        "The row trigger splits into an insert and delete trigger and an update trigger that fires only when an indexed column changes. A record type with search.from needs search.columns.",
-      sql: () => "",
-    },
-  ],
   names: NAMES,
   contract,
   build,

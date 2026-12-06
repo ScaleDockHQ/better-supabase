@@ -24,13 +24,7 @@ import { appendOnly } from "./audit-append-only.ts";
 import { chainSql, partitionedOn } from "./audit-chain.ts";
 import { hasColumn, impersonators } from "./audit-columns.ts";
 import { castId, entrySql, tenantFallbackSql } from "./audit-entry.ts";
-import {
-  AUDIT_CONTRACT,
-  EVENT_ARGS,
-  EVENT_KEYS,
-  PREVIOUS_EVENT_ARGS,
-  PREVIOUS_TRUSTED_ARGS,
-} from "./audit-event-args.ts";
+import { AUDIT_CONTRACT, EVENT_ARGS, EVENT_KEYS } from "./audit-event-args.ts";
 import {
   eventInsert,
   metadataColumns,
@@ -61,7 +55,6 @@ import {
 } from "./audit-subjects.ts";
 import { tagSql } from "./audit-tags.ts";
 import { auditTests } from "./audit-tests.ts";
-import { AUDIT_UPGRADES } from "./audit-upgrades.ts";
 import {
   auditWrite,
   memoizedTenantLabel,
@@ -883,11 +876,6 @@ $$;
 -- restricted table, with no row when every restricted value is empty; without
 -- that table, passing it fails instead of dropping the details.
 drop function if exists better_supabase.audit_event(text, text, text, text, text, text, ${id}, jsonb, text, jsonb, uuid);
-${PREVIOUS_EVENT_ARGS(id)
-  .map(
-    (args) => `drop function if exists better_supabase.audit_event(${args});`,
-  )
-  .join("\n")}
 drop function if exists better_supabase.audit_event(${EVENT_ARGS(id)});
 ${create("audit_event", false)}revoke execute on function better_supabase.audit_event(${EVENT_ARGS(id)}) from public, anon, authenticated;
 grant execute on function better_supabase.audit_event(${EVENT_ARGS(id)}) to ${roles.map(sqlIdent).join(", ")};
@@ -911,12 +899,6 @@ grant execute on function better_supabase.audit_event_many(jsonb) to ${roles.map
 -- caller, so only the owner, the service role and
 -- blocks.audit.options.trustedRoles may execute it. A function owned by
 -- postgres calls it on behalf of a client with the real actor context.
-${PREVIOUS_TRUSTED_ARGS(id)
-  .map(
-    (args) =>
-      `drop function if exists better_supabase.audit_event_trusted(${args});`,
-  )
-  .join("\n")}
 drop function if exists better_supabase.audit_event_trusted(${EVENT_ARGS(id)});
 ${create("audit_event_trusted", true)}revoke execute on function better_supabase.audit_event_trusted(${EVENT_ARGS(id)}) from public, anon, authenticated;
 grant execute on function better_supabase.audit_event_trusted(${EVENT_ARGS(id)}) to ${["service_role", ...ctx.list("trustedRoles", [])].map(sqlIdent).join(", ")};`;
@@ -1053,7 +1035,6 @@ export const AUDIT: BlockSqlDefinition = {
   version: 16,
   names: NAMES,
   contract: () => AUDIT_CONTRACT,
-  upgrades: AUDIT_UPGRADES,
   contributes: { housekeeping: retentionHousekeeping },
   deprecated: [
     {

@@ -2,7 +2,6 @@ export {
   createExpenses,
   type Expense,
   type ExpenseInput,
-  type ExpenseListOptions,
   type ExpenseStatus,
   type ExpenseUpdate,
   type ExpenseCategory,

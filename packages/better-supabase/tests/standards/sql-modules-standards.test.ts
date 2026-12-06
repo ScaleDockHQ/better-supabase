@@ -161,9 +161,7 @@ describe(`Stripe Sync Engine schema (${SPEC_PINS.stripeSyncEngine})`, () => {
 
     const billing = contents("billing").contents;
 
-    expect(billing).toContain(
-      "(coalesce(to_jsonb(s.*) -> '_raw_data', '{}'::jsonb) || (to_jsonb(s.*) - '_raw_data'))",
-    );
+    expect(billing).toContain("(s._raw_data || (to_jsonb(s.*) - '_raw_data'))");
   });
 
   it("returns no entitlements until the engine's table exists", () => {

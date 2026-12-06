@@ -428,7 +428,7 @@ async function restatedDefaults(
     }),
     probed,
   ).map((entry) => ({
-    message: `${entry.path} ${entry.reason}. Remove it: the default is the same (\`better-supabase codemod config --prune\` removes it).`,
+    message: `${entry.path} ${entry.reason}. Remove it: the default is the same.`,
     target: entry.path,
   }));
 }
@@ -504,7 +504,7 @@ export const AUTHORIZATION_RULES: readonly Rule[] = [
     severity: "warning",
     title: "Config restates its default",
     description:
-      "A config entry equals the value the render uses without it, so it is a second copy that goes stale and hides the entries that matter. Doctor reports an identity mapping for an optional column (`columns.<table>.<column>` set to the column's default name, which only a `{ column, required: true }` entry still enforces) when a render without it gives the same files, a `null` for a column the view lacks anyway, an empty `columns`, `values` or `tables` map, `columns.<table>.tenant` equal to `sql.tenantColumn`, and a value equal to the authorization provider's (`platformRoles`, a role source's `through`, a membership's `disabledAt`, `suspension`, `tokenHook.function` for `impersonation.options.claimsHook`). The provider kinds are reported under the provider access model only, and `disabled.userKey` only when `disabled.user` is unset or equal to the provider's. Doctor also renders without each `permissions` key and each `options` entry (and each `sameTenant` element) of an installed block, and reports the ones whose removal leaves every file unchanged: a permission key the block would pick anyway, an option equal to its default, a `sameTenant` entry the schema already derives. `better-supabase codemod config --prune` removes each one when the render stays the same. It replaces BS426, whose code stays reserved.",
+      "A config entry equals the value the render uses without it, so it is a second copy that goes stale and hides the entries that matter. Doctor reports an identity mapping for an optional column (`columns.<table>.<column>` set to the column's default name, which only a `{ column, required: true }` entry still enforces) when a render without it gives the same files, a `null` for a column the view lacks anyway, an empty `columns`, `values` or `tables` map, `columns.<table>.tenant` equal to `sql.tenantColumn`, and a value equal to the authorization provider's (`platformRoles`, a role source's `through`, a membership's `disabledAt`, `suspension`, `tokenHook.function` for `impersonation.options.claimsHook`). The provider kinds are reported under the provider access model only, and `disabled.userKey` only when `disabled.user` is unset or equal to the provider's. Doctor also renders without each `permissions` key and each `options` entry (and each `sameTenant` element) of an installed block, and reports the ones whose removal leaves every file unchanged: a permission key the block would pick anyway, an option equal to its default, a `sameTenant` entry the schema already derives. It replaces BS426, whose code stays reserved.",
     check: restatedDefaults,
   },
   {
@@ -711,7 +711,7 @@ export const AUTHORIZATION_RULES: readonly Rule[] = [
     severity: "warning",
     title: "The authorization provider and the better-supabase config disagree",
     description:
-      "The provider's hook writes the active tenant to `tokenHook.tenantClaim`, and its tenant scope is `tenantScope`. Doctor warns when `auth.tenant.claim` names another claim (the tenant plugin, guards and RLS would read a claim the hook never writes), notes when `auth.claims.scope` is neither `tenant` nor the provider's tenant scope, warns when the provider's `tokenHook.activeOrganizationFrom` differs from `blocks.permissions.activeTenant` (where `switch_organization` writes the active organization), notes when the provider sets `suspension` or `roleSources` but `blocks.permissions.model` is not `provider` (only that model reads them), warns under that model when `blocks.permissions.disabled.user` or `.tenant` overrides the provider's `suspension` with the other form (the column form `schema.table.column` lets a user or tenant with no row through, the row form disables it), notes when `functions.canApprove` or `approvals.distinctApprover` is set (both are ignored; `isApprover` decides), warns when a function template uses a placeholder it does not take, and reports the `problems` the provider found while it was built.",
+      "The provider's hook writes the active tenant to `tokenHook.tenantClaim`, and its tenant scope is `tenantScope`. Doctor warns when `auth.tenant.claim` names another claim (the tenant plugin, guards and RLS would read a claim the hook never writes), notes when `auth.claims.scope` is neither `tenant` nor the provider's tenant scope, warns when the provider's `tokenHook.activeOrganizationFrom` differs from `blocks.permissions.activeTenant` (where `switch_organization` writes the active organization), notes when the provider sets `suspension` or `roleSources` but `blocks.permissions.model` is not `provider` (only that model reads them), warns under that model when `blocks.permissions.disabled.user` or `.tenant` overrides the provider's `suspension` with the other form (the column form `schema.table.column` lets a user or tenant with no row through, the row form disables it), warns when a function template uses a placeholder it does not take, and reports the `problems` the provider found while it was built.",
     check: (context) => {
       const provider = context.config.authorization;
 
@@ -803,24 +803,6 @@ export const AUTHORIZATION_RULES: readonly Rule[] = [
             target: `blocks.permissions.disabled.${key}`,
           });
         }
-      }
-
-      // oxlint-disable-next-line typescript/no-deprecated -- reports the ignored v1 field
-      if (provider.functions.canApprove !== undefined) {
-        findings.push({
-          severity: "info",
-          message: `${label} sets functions.canApprove, which is ignored. isApprover decides, and it always refuses the requester.`,
-          target: "authorization.functions.canApprove",
-        });
-      }
-
-      // oxlint-disable-next-line typescript/no-deprecated -- reports the ignored v1 field
-      if (provider.approvals?.distinctApprover !== undefined) {
-        findings.push({
-          severity: "info",
-          message: `${label} sets approvals.distinctApprover, which is ignored. isApprover decides.`,
-          target: "authorization.approvals.distinctApprover",
-        });
       }
 
       for (const [name, template] of Object.entries(provider.functions)) {

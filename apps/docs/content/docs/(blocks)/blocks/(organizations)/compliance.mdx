@@ -181,7 +181,7 @@ await controls
 ```
 
 `publishPolicy` stores the content as a frozen [version](/docs/blocks/versions)
-and makes it current. `policies(organizationId)` lists the policies with how
+and makes it current. `policyPage({ organizationId })` lists the policies with how
 many members acknowledged the current version. An archived policy can't be
 published.
 
@@ -206,24 +206,24 @@ const status = await db.acknowledgements.status(record).orThrow();
 Acknowledging needs `acknowledgements.acknowledge`, which members have. The
 policy's current version is the one members acknowledge.
 
-| Method                                 | Returns                                  |
-| -------------------------------------- | ---------------------------------------- |
-| `saveFramework(organizationId, input)` | the framework                            |
-| `frameworks(organizationId)`           | the frameworks                           |
-| `saveControl(input)`                   | the control                              |
-| `getControl(controlId)`                | the control with its evidence and tasks  |
-| `controls(organizationId, options)`    | the controls by framework and code       |
-| `addEvidence(controlId, input)`        | the evidence                             |
-| `removeEvidence(evidenceId)`           | the removed evidence                     |
-| `saveEvidenceTask(controlId, input)`   | the task                                 |
-| `evidenceTasks(organizationId, opts)`  | the tasks, the earliest due first        |
-| `posture(organizationId, frameworkId)` | one rollup per framework                 |
-| `notifyOverdue()`                      | how many lapsed tasks it reported        |
-| `savePolicy(organizationId, input)`    | the policy                               |
-| `publishPolicy(policyId, content)`     | the policy with its new version          |
-| `archivePolicy(policyId)`              | the archived policy                      |
-| `restorePolicy(policyId)`              | the restored policy, assigned again      |
-| `policies(organizationId, options)`    | the policies with acknowledgement counts |
+| Method                                 | Returns                                 |
+| -------------------------------------- | --------------------------------------- |
+| `saveFramework(organizationId, input)` | the framework                           |
+| `frameworkPage(options)`               | one page of the frameworks              |
+| `saveControl(input)`                   | the control                             |
+| `getControl(controlId)`                | the control with its evidence and tasks |
+| `controls(organizationId, options)`    | the controls by framework and code      |
+| `addEvidence(controlId, input)`        | the evidence                            |
+| `removeEvidence(evidenceId)`           | the removed evidence                    |
+| `saveEvidenceTask(controlId, input)`   | the task                                |
+| `evidenceTaskPage(options)`            | one page of the tasks                   |
+| `posture(organizationId, frameworkId)` | one rollup per framework                |
+| `notifyOverdue()`                      | how many lapsed tasks it reported       |
+| `savePolicy(organizationId, input)`    | the policy                              |
+| `publishPolicy(policyId, content)`     | the policy with its new version         |
+| `archivePolicy(policyId)`              | the archived policy                     |
+| `restorePolicy(policyId)`              | the restored policy, assigned again     |
+| `policyPage(options)`                  | one page of the policies                |
 
 ## OSCAL
 
@@ -320,7 +320,7 @@ const access = await controls
 
 ## Paging frameworks, evidence tasks and policies
 
-`frameworkPage`, `evidenceTaskPage` and `policyPage` page by keyset (ADR 1077), each with facets and a count, and `getFramework`, `getEvidenceTask` and `getPolicy` return one row, or a `not_found` error. `frameworks`, `evidenceTasks` and `policies` stay as deprecated aliases until 0.70. Framework filters are `kind`. Task filters are `controlId`, `assigneeId` and `overdue` (`["true"]` keeps the overdue tasks, which replaces `overdueOnly`). Policy filters are `ownerId`, `requiresAcknowledgement` and `archived`. Row level security decides which rows a member sees.
+`frameworkPage`, `evidenceTaskPage` and `policyPage` page by keyset (ADR 1077), each with facets and a count, and `getFramework`, `getEvidenceTask` and `getPolicy` return one row, or a `not_found` error. Framework filters are `kind`. Task filters are `controlId`, `assigneeId` and `overdue` (`["true"]` keeps the overdue tasks). Policy filters are `ownerId`, `requiresAcknowledgement` and `archived`. Row level security decides which rows a member sees.
 
 ```ts
 const overdue = await compliance

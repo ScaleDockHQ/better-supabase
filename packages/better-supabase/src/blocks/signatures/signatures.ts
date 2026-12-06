@@ -189,8 +189,7 @@ export interface Signatures<F extends object = Record<never, never>> {
   /**
    * Newest first.
    *
-   * @deprecated Use `requestPage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
+   * A capped convenience; `requestPage` pages by keyset (ADR 1077).
    */
   list(
     input: {
@@ -383,7 +382,6 @@ export function createSignatures<
           ),
         };
       }).andThen(fields.row),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: ({ organizationId, ...list }) =>
       (organizationId === undefined
         ? requireTenant(options.tenant)

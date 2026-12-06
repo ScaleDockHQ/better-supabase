@@ -27,12 +27,7 @@ import { subjectTenant } from "../subject-check-sql.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
 import { asText, lockModuleTable } from "./over-app.ts";
-import {
-  creditsContract,
-  creditsOn,
-  creditsSql,
-  creditsUpgrade,
-} from "./passes-credits.ts";
+import { creditsContract, creditsOn, creditsSql } from "./passes-credits.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 /** Why `check_in_pass` turned a pass away. */
@@ -925,14 +920,6 @@ export const PASSES: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 2,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Moves class credits from pass_credit_entries onto the ledger block.",
-      sql: creditsUpgrade,
-    },
-  ],
   names: NAMES,
   contract,
   build,

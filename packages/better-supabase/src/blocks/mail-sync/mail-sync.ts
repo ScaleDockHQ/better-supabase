@@ -212,13 +212,6 @@ export interface MailSync {
     input: { accountId: string } & { readonly purge?: boolean },
   ): AsyncResult<boolean>;
   /**
-   * The caller's mailboxes; every member's with `mail_sync.manage`.
-   *
-   * @deprecated Use `accountPage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
-   */
-  accounts(organizationId: string): AsyncResult<MailAccount[]>;
-  /**
    * One keyset page of the caller's mailboxes, by address; every member's with
    * `mail_sync.manage`. `filters` takes `status`, `provider`, `share` and
    * `userId` as lists; `q` searches the address.
@@ -253,18 +246,6 @@ export interface MailSync {
   threadCount(options: CountOptions & RequiredTenantOption): AsyncResult<Count>;
   /** A thread with its messages, or a `not_found` error. */
   getThread(threadId: string): AsyncResult<MailThreadDetail>;
-  /**
-   * The threads the caller can see, the latest first (25, at most 100).
-   *
-   * @deprecated Use `threadPage` (ADR 1077).
-   */
-  threads(
-    input: { organizationId: string } & {
-      readonly accountId?: string;
-      readonly before?: Temporal.Instant;
-      readonly limit?: number;
-    },
-  ): AsyncResult<MailThread[]>;
   /** A record's threads the caller can see, the latest first. */
   threadsOf(
     input: { subject: MailSubject } & {
@@ -272,12 +253,6 @@ export interface MailSync {
       readonly limit?: number;
     },
   ): AsyncResult<MailThread[]>;
-  /**
-   * A thread with its messages, or `undefined` when the caller can't see it.
-   *
-   * @deprecated Use `getThread`, which returns a `not_found` error (ADR 1077).
-   */
-  thread(id: string): AsyncResult<MailThreadDetail | undefined>;
   /** Links a thread of the caller's mailbox to records by hand. */
   link(input: {
     threadId: string;
@@ -794,23 +769,6 @@ export function createMailSync(options: MailSyncOptions): MailSync {
         { account: accountId, purge: disconnect.purge ?? false },
         (value) => value === true,
       ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    accounts: (organizationId) =>
-      call("mail_accounts_of", { tenant: organizationId }, (value) =>
-        recordsOf(value, "mail_accounts_of").map(accountOf),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    threads: ({ organizationId, ...list }) =>
-      call(
-        "list_mail_threads",
-        {
-          tenant: organizationId,
-          account: list.accountId ?? null,
-          before: instantArg(list.before) ?? null,
-          page_size: list.limit ?? null,
-        },
-        (value) => recordsOf(value, "list_mail_threads").map(threadOf),
-      ),
     threadsOf: ({ subject, ...list }) =>
       call(
         "mail_threads_of",
@@ -822,8 +780,6 @@ export function createMailSync(options: MailSyncOptions): MailSync {
         },
         (value) => recordsOf(value, "mail_threads_of").map(threadOf),
       ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    thread,
     link: ({ threadId, subjects }) =>
       call(
         "link_mail_thread",

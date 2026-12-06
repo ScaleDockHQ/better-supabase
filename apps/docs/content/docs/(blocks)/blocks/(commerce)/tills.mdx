@@ -74,7 +74,9 @@ new asset account on the next free code from 1000. It then passes that account t
 ```ts
 const accounting = createAccounting({ transport, tenant: organizationId });
 
-const accounts = await accounting.accounts(organizationId).orThrow();
+const { items: accounts } = await accounting
+  .accountPage({ organizationId, limit: 200 })
+  .orThrow();
 const cash = await accounting
   .saveAccount(organizationId, {
     code: "1000",
@@ -191,4 +193,4 @@ A cursor belongs to the sort it came from; start again from the first page when 
 
 ### Paging tills
 
-`listTills` is deprecated in favor of `tillPage` (ADR 1077). `tillPage` pages tills by name (the default) or `createdAt`. Filters are `currency` and `includeArchived: ["true"]`, the facet is `currency`, and `q` searches the till name. `tillFacets` and `tillCount` read under the same options, and `getTill(id)` returns one till or a `not_found` error. The SQL functions are `list_tills` (a page with `paged: true`) and `get_till`. `sessionPage` also takes `q`, which searches the session notes.
+`tillPage` pages tills by name (the default) or `createdAt`. Filters are `currency` and `includeArchived: ["true"]`, the facet is `currency`, and `q` searches the till name. `tillFacets` and `tillCount` read under the same options, and `getTill(id)` returns one till or a `not_found` error. The SQL functions are `list_tills` (a page with `paged: true`) and `get_till`. `sessionPage` also takes `q`, which searches the session notes.

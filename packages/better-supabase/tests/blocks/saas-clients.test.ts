@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated methods until 0.70 (ADR 1077). 4 findings. */
 import { describe, expect, it } from "vitest";
 
 import { createCustomFields } from "../../src/blocks/custom-fields/index.ts";
@@ -445,33 +444,38 @@ describe("saas block clients", () => {
   it("lists an entity's field definitions", async () => {
     const fields = createCustomFields({
       ...options({
-        list_field_definitions: [
-          {
-            id: "d1",
-            entity: "customer",
-            key: "tier",
-            label: "Tier",
-            type: "option",
-            required: false,
-            sensitive: true,
-            rank: "V",
-          },
-          {
-            id: "d2",
-            entity: "customer",
-            key: "notes",
-            label: "Notes",
-            type: "text",
-            required: true,
-            sensitive: false,
-            rank: null,
-          },
-        ],
+        page_field_definitions: {
+          items: [
+            {
+              id: "d1",
+              entity: "customer",
+              key: "tier",
+              label: "Tier",
+              type: "option",
+              required: false,
+              sensitive: true,
+              rank: "V",
+            },
+            {
+              id: "d2",
+              entity: "customer",
+              key: "notes",
+              label: "Notes",
+              type: "text",
+              required: true,
+              sensitive: false,
+              rank: null,
+            },
+          ],
+        },
       }),
       tenant: "org",
     });
 
-    expect(await fields.listDefinitions("customer").orThrow()).toEqual([
+    expect(
+      (await fields.page({ filters: { entity: ["customer"] } }).orThrow())
+        .items,
+    ).toEqual([
       {
         id: "d1",
         entity: "customer",

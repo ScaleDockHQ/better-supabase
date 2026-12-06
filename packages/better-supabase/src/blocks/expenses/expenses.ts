@@ -266,14 +266,6 @@ export interface ExpenseUpdate<F extends object = Record<never, never>> {
   readonly fields?: Partial<F>;
 }
 
-export interface ExpenseListOptions {
-  readonly status?: ExpenseStatus;
-  readonly userId?: string;
-  readonly employeeId?: string;
-  readonly everyone?: boolean;
-  readonly pageSize?: number;
-}
-
 export interface ReimbursementInput {
   readonly paidAt?: Temporal.Instant;
   readonly reference?: string;
@@ -285,15 +277,6 @@ export interface Expenses<F extends object = Record<never, never>> {
   archiveCategory(categoryId: string): AsyncResult<ExpenseCategory>;
   /** Makes an archived category available to new expenses again. */
   restoreCategory(categoryId: string): AsyncResult<ExpenseCategory>;
-  /**
-   * The categories, by name.
-   *
-   * @deprecated Use `categoryPage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
-   */
-  categories(options?: {
-    readonly includeArchived?: boolean;
-  }): AsyncResult<readonly ExpenseCategory[]>;
   /**
    * One keyset page of the categories, by name. `filters` takes `currency` as a
    * list and `archived` as `["true"]` for the archived ones; `q` searches the
@@ -366,8 +349,7 @@ export interface Expenses<F extends object = Record<never, never>> {
   /**
    * The caller's reports, newest first.
    *
-   * @deprecated Use `reportPage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
+   * A capped convenience; `reportPage` pages by keyset (ADR 1077).
    */
   list(
     options?: ExpenseReportListOptions,
@@ -454,15 +436,6 @@ export interface Expenses<F extends object = Record<never, never>> {
     expenseIds: readonly string[],
   ): AsyncResult<ReadonlySet<string>>;
   getExpense(expenseId: string): AsyncResult<Expense<F>>;
-  /**
-   * The caller's expenses, newest spend first.
-   *
-   * @deprecated Use `expensePage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
-   */
-  listExpenses(
-    options?: ExpenseListOptions,
-  ): AsyncResult<readonly Expense<F>[]>;
   /**
    * One keyset page of expenses when reports are off, newest spend first. A
    * member with `expenses.read` sees every member's expenses unless
@@ -816,21 +789,6 @@ export function createExpenses<
     categoryPage: (page = {}) => categoryList.page(page),
     categoryFacets: (facets = {}) => categoryList.facets(facets),
     categoryCount: (count = {}) => categoryList.count(count),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    categories: (list = {}) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "list_expense_categories",
-          {
-            tenant: organizationId,
-            include_archived: list.includeArchived ?? false,
-          },
-          (value) =>
-            recordsOf(value, "list_expense_categories").map(
-              category("list_expense_categories"),
-            ),
-        ),
-      ),
     create: (input) =>
       fields
         .args(input.fields)
@@ -938,7 +896,6 @@ export function createExpenses<
         ),
     reportFacets: (facets = {}) => reportList.facets(facets),
     reportCount: (count = {}) => reportList.count(count),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: (list = {}) =>
       tenant().andThen((organizationId) =>
         call(
@@ -1089,23 +1046,6 @@ export function createExpenses<
         ),
     expenseFacets: (facets = {}) => expenseList.facets(facets),
     expenseCount: (count = {}) => expenseList.count(count),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    listExpenses: (list = {}) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "list_expenses",
-          {
-            tenant: organizationId,
-            user_id: list.userId ?? null,
-            status: list.status ?? null,
-            everyone: list.everyone ?? false,
-            page_size: list.pageSize ?? null,
-            ...optional("employee_id", list.employeeId),
-          },
-          (value) =>
-            recordsOf(value, "list_expenses").map(expense("list_expenses")),
-        ).andThen(fields.rows),
-      ),
   };
 
   // Helpers call the hooked client, so app hooks see each step.

@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated methods until 0.70 (ADR 1077). 6 findings. */
 import { describe, expect, it } from "vitest";
 
 import {
@@ -40,7 +39,7 @@ describe("createCustomFields", () => {
       archivedAt: "2026-11-15T10:00:00Z",
     };
 
-    const fake = fakeTransport({ list_field_definitions: [row] });
+    const fake = fakeTransport({ page_field_definitions: { items: [row] } });
 
     const fields = createCustomFields({
       transport: fake.transport,
@@ -48,20 +47,19 @@ describe("createCustomFields", () => {
     });
 
     const listed = await fields
-      .listDefinitions({ entity: "contact", includeArchived: true })
+      .page({ filters: { entity: ["contact"], archived: ["true"] } })
       .orThrow();
 
-    expect(listed[0]?.archivedAt).toBe("2026-11-15T10:00:00Z");
+    expect(listed.items[0]?.archivedAt).toBe("2026-11-15T10:00:00Z");
     expect(fake.calls).toEqual([
       [
-        "list_field_definitions",
-        { tenant: "org", entity: "contact", include_archived: true },
+        "page_field_definitions",
+        {
+          tenant: "org",
+          filters: { entity: ["contact"], archived: ["true"], paged: true },
+        },
       ],
     ]);
-
-    await fields.listDefinitions({ entity: "contact" }).orThrow();
-
-    expect(fake.calls.at(-1)?.[1]).toMatchObject({ include_archived: false });
   });
 
   it("updates one value row by its id", async () => {
@@ -112,7 +110,7 @@ describe("createCustomFields", () => {
 
   it("fails without a tenant", async () => {
     const fake = fakeTransport({
-      list_field_definitions: [],
+      page_field_definitions: { items: [] },
       purge_field_definition: true,
       archive_field_definition: { id: "d1" },
       restore_field_definition: { id: "d1" },
@@ -125,7 +123,9 @@ describe("createCustomFields", () => {
       tenant: () => session.tenant,
     });
 
-    expect(await fields.listDefinitions("customer")).toMatchObject({
+    expect(
+      await fields.page({ filters: { entity: ["customer"] } }),
+    ).toMatchObject({
       ok: false,
       error: { kind: "invalid_request", hint: "TENANT_REQUIRED" },
     });
@@ -137,35 +137,40 @@ describe("createCustomFields", () => {
     expect((await fields.archiveDefinition("d1").orThrow()).id).toBe("d1");
     expect((await fields.restoreDefinition("d1").orThrow()).id).toBe("d1");
     session.tenant = "org-2";
-    expect(await fields.listDefinitions("customer").orThrow()).toEqual([]);
+    expect(
+      (await fields.page({ filters: { entity: ["customer"] } }).orThrow())
+        .items,
+    ).toEqual([]);
     expect(fake.calls.at(-1)).toEqual([
-      "list_field_definitions",
-      { tenant: "org-2", entity: "customer", include_archived: false },
+      "page_field_definitions",
+      { tenant: "org-2", filters: { entity: ["customer"], paged: true } },
     ]);
   });
 
   it("encrypts a definition and lists whether one is encrypted", async () => {
     const fake = fakeTransport({
       encrypt_field_definition: true,
-      list_field_definitions: [
-        {
-          id: "d1",
-          entity: "contact",
-          key: "notes",
-          label: "Notes",
-          type: "text",
-          required: false,
-          sensitive: false,
-          encrypted: true,
-        },
-        {
-          id: "d2",
-          entity: "contact",
-          key: "tier",
-          label: "Tier",
-          type: "option",
-        },
-      ],
+      page_field_definitions: {
+        items: [
+          {
+            id: "d1",
+            entity: "contact",
+            key: "notes",
+            label: "Notes",
+            type: "text",
+            required: false,
+            sensitive: false,
+            encrypted: true,
+          },
+          {
+            id: "d2",
+            entity: "contact",
+            key: "tier",
+            label: "Tier",
+            type: "option",
+          },
+        ],
+      },
     });
 
     const fields = createCustomFields({
@@ -179,9 +184,9 @@ describe("createCustomFields", () => {
       { definition: "d1" },
     ]);
     expect(
-      (await fields.listDefinitions("contact").orThrow()).map(
-        (definition) => definition.encrypted,
-      ),
+      (
+        await fields.page({ filters: { entity: ["contact"] } }).orThrow()
+      ).items.map((definition) => definition.encrypted),
     ).toEqual([true, false]);
   });
 
@@ -368,10 +373,9 @@ describe("createCustomFields", () => {
     };
 
     const fake = fakeTransport({
-      list_field_definitions: [
-        row,
-        { ...row, id: "d2", pack: "neutral", packVersion: 2 },
-      ],
+      page_field_definitions: {
+        items: [row, { ...row, id: "d2", pack: "neutral", packVersion: 2 }],
+      },
     });
 
     const fields = createCustomFields({
@@ -379,7 +383,9 @@ describe("createCustomFields", () => {
       tenant: "org-1",
     });
 
-    const listed = await fields.listDefinitions("person").orThrow();
+    const { items: listed } = await fields
+      .page({ filters: { entity: ["person"] } })
+      .orThrow();
 
     expect(listed[0]).not.toHaveProperty("pack");
     expect(listed[1]).toMatchObject({ pack: "neutral", packVersion: 2 });

@@ -110,8 +110,7 @@ export interface ApiKeys<F extends object = Record<never, never>> {
    * A tenant's keys for its managers (the caller's own otherwise), or the
    * caller's personal keys.
    *
-   * @deprecated Use `keyPage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
+   * A capped convenience; `keyPage` pages by keyset (ADR 1077).
    */
   list(organizationId?: string): AsyncResult<readonly (ApiKey & F)[]>;
   /**
@@ -470,7 +469,6 @@ export function createApiKeys<
           );
         },
       ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: (organizationId) =>
       call("list_api_keys", { tenant: organizationId ?? null }, (value) =>
         recordsOf(value, "list_api_keys").map(

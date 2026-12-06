@@ -29,7 +29,7 @@ export interface RecordFormField {
   readonly sensitive?: boolean;
 }
 
-/** A custom field definition; `customFields.listDefinitions(entity)` fits. */
+/** A custom field definition; the items of `customFields.page` fit. */
 export interface RecordFormCustomField {
   readonly key: string;
   readonly label: string;
@@ -286,7 +286,9 @@ function isBlank(value: unknown): boolean {
  * ```ts
  * const form = recordForm(tasksBlock.schemas.task.input, {
  *   fields: ["title", "body", "priority", "dueAt"],
- *   customFields: await customFields.listDefinitions("task").orThrow(),
+ *   customFields: (
+ *     await customFields.page({ filters: { entity: ["task"] } }).orThrow()
+ *   ).items,
  * });
  * ```
  */

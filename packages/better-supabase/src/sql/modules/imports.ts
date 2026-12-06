@@ -996,14 +996,6 @@ export const IMPORTS: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 4,
-  upgrades: [
-    {
-      from: 3,
-      description:
-        "A done chunk drops its items, finish_import_run refuses open chunks, fail_import_chunk takes final, and import_chunk_maintenance joins maintenance().",
-      sql: () => "",
-    },
-  ],
   contributes: {
     housekeeping: (own) =>
       own.manages

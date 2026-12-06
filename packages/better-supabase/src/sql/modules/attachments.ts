@@ -1,4 +1,3 @@
-/* oxlint-disable eslint/max-lines -- the batched attachment counts read adds lines past the limit. 1 finding. */
 import type { BlockSqlContext } from "../context.ts";
 import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
@@ -30,9 +29,7 @@ import {
   columnOrNull,
   namedRowJson,
   scanColumns,
-  CONFIRM_UPGRADE,
   externalObjectSql,
-  HASH_UPGRADE,
   hashColumnsSql,
   statusAssignments,
   statusFrom,
@@ -99,7 +96,7 @@ function scanBucketsOf(ctx: BlockSqlContext): readonly string[] {
   return buckets;
 }
 
-/** The argument types of `create_attachment` before 0.47, before `fields`. */
+/** The argument types of `create_attachment` without document types or `fields`. */
 const OLD_CREATE_ARGS = (id: string): string =>
   `${id}, text, text, bigint, text, text, jsonb, integer, integer, integer`;
 
@@ -680,10 +677,7 @@ ${renderPolicy(
 )}
 ${renderPolicy(makePolicy({ table: "storage.objects", name: policy("delete"), command: "delete", roles: ["authenticated"], using: `bucket_id in (${bucketList}) and ${offlineSql === undefined ? (upload.objectDelete === "" ? `${fn("attachment_object_allowed")}(bucket_id, name, 'delete')` : `(${fn("attachment_object_allowed")}(bucket_id, name, 'delete')${upload.objectDelete})`) : offlineSql.deleteCheck}` }), { target: "storage.objects" })}
 
--- The caller's new record, for a signed upload URL to its object_path.
-drop function if exists ${fn("create_attachment")}(${id}, text, text, bigint, text, text);
-drop function if exists ${fn("create_attachment")}(${id}, text, text, bigint, text, text, jsonb);
-drop function if exists ${fn("create_attachment")}(${id}, text, text, bigint, text, text, jsonb, jsonb);${
+-- The caller's new record, for a signed upload URL to its object_path.${
     documents
       ? `\ndrop function if exists ${fn("create_attachment")}(${OLD_CREATE_ARGS(id)});\ndrop function if exists ${fn("create_attachment")}(${OLD_CREATE_ARGS(id)}, jsonb);`
       : ""
@@ -1040,56 +1034,6 @@ export const ATTACHMENTS: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 10,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Attachments keep metadata; create_attachment takes it as a seventh argument.",
-      sql: (ctx) =>
-        `drop function if exists ${ctx.fn("create_attachment")}(${ctx.idType}, text, text, bigint, text, text);`,
-    },
-    {
-      from: 2,
-      description:
-        "With profiles, list_attachments returns each file's uploader with a name and avatar.",
-      sql: () => "",
-    },
-    {
-      from: 3,
-      description:
-        "Files keep versions (replace_attachment, restore_attachment_version) and a width, height and page count; create_attachment takes them after metadata.",
-      sql: () => "",
-    },
-    {
-      from: 4,
-      description:
-        "options.publicBuckets makes chosen attachment buckets public, and the data file sets each bucket's public flag on every run.",
-      sql: () => "",
-    },
-    {
-      from: 5,
-      description:
-        "options.offline takes client ids, marks an upload done from a storage trigger and queues a deleted record's objects in attachment_cleanup; options.path takes {ext}.",
-      sql: () => "",
-    },
-    {
-      from: 6,
-      description:
-        "object_path is a plain column a trigger fills, so logical replication sends it, and attachments broadcast changed to <topic>:<tenant> (options.topic, default attachments) when a tenant's files change.",
-      sql: () => "",
-    },
-    {
-      from: 7,
-      description:
-        "Attachments gain document types with typed metadata fields, a source and external id that are unique per organization, a storage status and a source path; create_attachment takes the document type key, source, external id and source path after pages, a subject type must be registered, and claim_attachment_upload, mark_attachment_missing and an attachment import target register records before their files exist.",
-      sql: (ctx) =>
-        documentsOn(ctx)
-          ? `drop function if exists ${ctx.fn("create_attachment")}(${OLD_CREATE_ARGS(ctx.idType)});\ndrop function if exists ${ctx.fn("create_attachment")}(${OLD_CREATE_ARGS(ctx.idType)}, jsonb);`
-          : "",
-    },
-    HASH_UPGRADE,
-    CONFIRM_UPGRADE,
-  ],
   names: NAMES,
   topics: (ctx) => [`${attachmentsTopicOf(ctx)}:{tenant}`],
   contract: (ctx) =>

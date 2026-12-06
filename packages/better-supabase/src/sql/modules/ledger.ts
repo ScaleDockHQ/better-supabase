@@ -202,7 +202,7 @@ const NAMES: BlockSqlNames = {
  * renders them, and the upgrade steps of the modules that moved onto the ledger
  * (inventory, leave, invoices) run them before copying their old rows in.
  */
-export function ledgerTables(ctx: BlockSqlContext): string {
+function ledgerTables(ctx: BlockSqlContext): string {
   const accounts = ctx.table("accounts");
   const transactions = ctx.table("transactions");
   const entries = ctx.table("entries");
@@ -317,24 +317,6 @@ create index if not exists ${name("holds", "transaction_idx")} on ${holds} (${h(
       : ""
   }
 `;
-}
-
-/**
- * SQL that recomputes every balance of the ledger from its entries and active
- * holds, for the upgrade steps that copy rows in without the entry trigger.
- */
-export function ledgerRebalance(ctx: BlockSqlContext): string {
-  const b = (column: string): string => ctx.col("balances", column);
-  const e = (column: string): string => ctx.col("entries", column);
-  const h = (column: string): string => ctx.col("holds", column);
-
-  return `insert into ${ctx.table("balances")} as x (${b("account")}, ${b("tenant")}, ${b("balance")}, ${b("held")})
-select s.account, s.tenant, s.balance, coalesce((select sum(y.${h("amount")}) from ${ctx.table("holds")} y where y.${h("account")} = s.account and y.${h("status")} = 'active'), 0)
-from (
-  select z.${e("account")} as account, min(z.${e("tenant")}::text)::${ctx.idType} as tenant, sum(z.${e("amount")}) as balance
-  from ${ctx.table("entries")} z group by z.${e("account")}
-) s
-on conflict (${b("account")}) do update set ${b("balance")} = excluded.${b("balance")}, ${b("held")} = excluded.${b("held")}${ledgerTouch(ctx)};`;
 }
 
 export function purgeBypass(ctx: BlockSqlContext): string {
@@ -581,39 +563,6 @@ export const LEDGER: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 3,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "ledger_entries gets effective_at, copied from the transaction, so entries posted before the column keep their transaction's time.",
-      sql: (ctx) => {
-        const entries = ctx.table("entries");
-        const at = ctx.col("entries", "effectiveAt");
-        const tat = ctx.col("transactions", "effectiveAt");
-
-        const guard = ctx.trigger("ledger_entries_append_only");
-
-        // The append-only trigger refuses the backfill, so it is off for this
-        // one statement. A do block is atomic: a failure leaves it enabled.
-        return `alter table ${entries} add column if not exists ${at} timestamptz not null default now();
-do $$
-begin
-  alter table ${entries} disable trigger ${guard};
-  update ${entries} e set ${at} = t.${tat}
-  from ${ctx.table("transactions")} t
-  where t.${ctx.col("transactions", "id")} = e.${ctx.col("entries", "transaction")} and e.${at} is distinct from t.${tat};
-  alter table ${entries} enable trigger ${guard};
-end;
-$$;`;
-      },
-    },
-    {
-      from: 2,
-      description:
-        "ledger_transactions gets memo_key and memo_params, so an app can word a block's memo in its own locale; ledger_post() takes them after reverses and keeps memo as the English text.",
-      sql: () => "",
-    },
-  ],
   names: NAMES,
   contract,
   build,

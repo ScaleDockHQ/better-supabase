@@ -1,6 +1,6 @@
 -- better-supabase module: rate-limit
 -- @bsb-block rate-limit@2 managed
--- @bsb-hash sha256:64bd10e59a780f0db3b99885522e175ad8cbeed78f5a719810fbb737f856a01a
+-- @bsb-hash sha256:65260504bd3e52de2688562fcfc105d8c8f8bdf95d14ce4737c086387772baf1
 -- Fixed-window limits on Data API writes (POST, PATCH, PUT, DELETE) per user or claim, checked by pgrst.db_pre_request. Over the limit: 429 with Retry-After.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -175,8 +175,6 @@ grant execute on function better_supabase.check_request() to anon, authenticated
 -- Data API writes: allowed, the hits left in the window and, when refused,
 -- the seconds until it ends. The limit is scope's rule in rate_limit_rules,
 -- or max_requests per period when given.
--- The signatures before organization_id.
-
 
 create or replace function better_supabase.hit_rate_limit(
   scope text,

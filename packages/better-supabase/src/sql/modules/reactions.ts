@@ -733,41 +733,6 @@ export const REACTIONS: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 2,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Reactions gain kind (emoji or vote) and value; the unique key includes kind, and reaction_scores keeps each subject's vote score.",
-      sql: (ctx) => {
-        if (!ctx.manages || !ctx.owns("reactions")) {
-          return "";
-        }
-
-        const reactions = ctx.table("reactions");
-        const c = (column: string): string => ctx.col("reactions", column);
-        const { schema, name } = ctx.tableName("reactions");
-
-        return `alter table ${reactions} add column if not exists ${c("kind")} text not null default 'emoji' check (${c("kind")} in ('emoji', ${sqlString(VOTE)}));
-alter table ${reactions} add column if not exists ${c("value")} smallint not null default 1 check (${c("value")} in (-1, 1));
-alter table ${reactions} add constraint ${sqlIdent(`${name}_check`)} check (${c("kind")} = 'emoji' and ${c("value")} = 1 or ${c("kind")} = ${sqlString(VOTE)} and ${c("emoji")} = ${sqlString(VOTE)});
-do $do$
-declare
-  v_name text;
-begin
-  for v_name in
-    select k.conname from pg_constraint k
-    join pg_class t on t.oid = k.conrelid
-    join pg_namespace n on n.oid = t.relnamespace
-    where n.nspname = ${sqlString(schema)} and t.relname = ${sqlString(name)} and k.contype = 'u'
-  loop
-    execute format('alter table %I.%I drop constraint %I', ${sqlString(schema)}, ${sqlString(name)}, v_name);
-  end loop;
-end;
-$do$;
-`;
-      },
-    },
-  ],
   names: NAMES,
   topics: (ctx) => [`${topicOf(ctx)}:{tenant}`],
   contract,

@@ -240,18 +240,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bulk_runs" as restri
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block-data bulk-actions
--- @bsb-hash sha256:c992fa8d4fb0cbcfc96dc022a0825a34f22cc4b24cefeab3d2d1cdc1c1ee15ce
+-- @bsb-hash sha256:f6f12b0c55c4dcc82ff19c67a5ffd411e97dfdea8218965c0ef89b4d8af3dc52
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
-delete from better_supabase.blocks
-  where name = 'bulk'
-    and exists (select 1 from better_supabase.blocks where name = 'bulk-actions');
-update better_supabase.blocks set name = 'bulk-actions'
-  where name = 'bulk'
-    and not exists (select 1 from better_supabase.blocks where name = 'bulk-actions');
 insert into better_supabase.blocks (name, version, mode)
 values ('bulk-actions', 1, 'managed')
 on conflict (name) do update
@@ -519,18 +513,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bulk_runs" as restri
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block-data bulk-actions
--- @bsb-hash sha256:c992fa8d4fb0cbcfc96dc022a0825a34f22cc4b24cefeab3d2d1cdc1c1ee15ce
+-- @bsb-hash sha256:f6f12b0c55c4dcc82ff19c67a5ffd411e97dfdea8218965c0ef89b4d8af3dc52
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
-delete from better_supabase.blocks
-  where name = 'bulk'
-    and exists (select 1 from better_supabase.blocks where name = 'bulk-actions');
-update better_supabase.blocks set name = 'bulk-actions'
-  where name = 'bulk'
-    and not exists (select 1 from better_supabase.blocks where name = 'bulk-actions');
 insert into better_supabase.blocks (name, version, mode)
 values ('bulk-actions', 1, 'managed')
 on conflict (name) do update
@@ -783,18 +771,12 @@ create policy bsb_tenant_scope_delete on "app_private"."bulk_runs" as restrictiv
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block-data bulk-actions
--- @bsb-hash sha256:c992fa8d4fb0cbcfc96dc022a0825a34f22cc4b24cefeab3d2d1cdc1c1ee15ce
+-- @bsb-hash sha256:f6f12b0c55c4dcc82ff19c67a5ffd411e97dfdea8218965c0ef89b4d8af3dc52
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
-delete from better_supabase.blocks
-  where name = 'bulk'
-    and exists (select 1 from better_supabase.blocks where name = 'bulk-actions');
-update better_supabase.blocks set name = 'bulk-actions'
-  where name = 'bulk'
-    and not exists (select 1 from better_supabase.blocks where name = 'bulk-actions');
 insert into better_supabase.blocks (name, version, mode)
 values ('bulk-actions', 1, 'managed')
 on conflict (name) do update
@@ -1092,18 +1074,12 @@ grant execute on function "api"."bulk_step"(uuid, integer) to service_role;
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block-data bulk-actions
--- @bsb-hash sha256:c992fa8d4fb0cbcfc96dc022a0825a34f22cc4b24cefeab3d2d1cdc1c1ee15ce
+-- @bsb-hash sha256:f6f12b0c55c4dcc82ff19c67a5ffd411e97dfdea8218965c0ef89b4d8af3dc52
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
-delete from better_supabase.blocks
-  where name = 'bulk'
-    and exists (select 1 from better_supabase.blocks where name = 'bulk-actions');
-update better_supabase.blocks set name = 'bulk-actions'
-  where name = 'bulk'
-    and not exists (select 1 from better_supabase.blocks where name = 'bulk-actions');
 insert into better_supabase.blocks (name, version, mode)
 values ('bulk-actions', 1, 'managed')
 on conflict (name) do update
@@ -1349,18 +1325,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bulk_runs" as restri
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block-data bulk-actions
--- @bsb-hash sha256:c992fa8d4fb0cbcfc96dc022a0825a34f22cc4b24cefeab3d2d1cdc1c1ee15ce
+-- @bsb-hash sha256:f6f12b0c55c4dcc82ff19c67a5ffd411e97dfdea8218965c0ef89b4d8af3dc52
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
-delete from better_supabase.blocks
-  where name = 'bulk'
-    and exists (select 1 from better_supabase.blocks where name = 'bulk-actions');
-update better_supabase.blocks set name = 'bulk-actions'
-  where name = 'bulk'
-    and not exists (select 1 from better_supabase.blocks where name = 'bulk-actions');
 insert into better_supabase.blocks (name, version, mode)
 values ('bulk-actions', 1, 'managed')
 on conflict (name) do update
@@ -1608,18 +1578,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bulk_runs" as restri
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block-data bulk-actions
--- @bsb-hash sha256:c992fa8d4fb0cbcfc96dc022a0825a34f22cc4b24cefeab3d2d1cdc1c1ee15ce
+-- @bsb-hash sha256:f6f12b0c55c4dcc82ff19c67a5ffd411e97dfdea8218965c0ef89b4d8af3dc52
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
-delete from better_supabase.blocks
-  where name = 'bulk'
-    and exists (select 1 from better_supabase.blocks where name = 'bulk-actions');
-update better_supabase.blocks set name = 'bulk-actions'
-  where name = 'bulk'
-    and not exists (select 1 from better_supabase.blocks where name = 'bulk-actions');
 insert into better_supabase.blocks (name, version, mode)
 values ('bulk-actions', 1, 'managed')
 on conflict (name) do update

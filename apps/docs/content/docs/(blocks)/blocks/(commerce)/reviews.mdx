@@ -69,7 +69,7 @@ export default defineConfig({
 
 ## The product page
 
-`reviewPage` pages a subject's published reviews by keyset (ADR 1077), newest first, without author ids. `list` stays as the capped convenience list and is deprecated. Anonymous visitors can call it for products on a public storefront. `summary` returns the count, mean rating and histogram of up to 200 subjects of one type, read from the `review_stats` table the module keeps current, so a product grid costs one call.
+`reviewPage` pages a subject's published reviews by keyset (ADR 1077), newest first, without author ids. `list` stays as the capped convenience list. Anonymous visitors can call it for products on a public storefront. `summary` returns the count, mean rating and histogram of up to 200 subjects of one type, read from the `review_stats` table the module keeps current, so a product grid costs one call.
 
 ```ts
 const page = await reviews

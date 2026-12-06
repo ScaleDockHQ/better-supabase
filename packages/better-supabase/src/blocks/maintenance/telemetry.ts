@@ -188,7 +188,7 @@ export interface TelemetryIngestOptions {
   readonly maintenance: Pick<Maintenance, "recordReading">;
   /**
    * The meter a device's metric feeds, or `undefined` to ignore the point. Look
-   * the id up from your own table, or from `listMeters` (a meter's `assetId`
+   * the id up from your own table, or from `meterPage` (a meter's `assetId`
    * ties it to an asset).
    */
   readonly meterFor: (device: string, metric: string) => string | undefined;

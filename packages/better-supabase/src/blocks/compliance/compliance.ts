@@ -203,7 +203,7 @@ export interface EvidenceTask {
   readonly active: boolean;
   /** Active and past its due date. */
   readonly overdue: boolean;
-  /** On `evidenceTasks` rows. */
+  /** On `evidenceTaskPage` rows. */
   readonly controlCode?: string;
   readonly controlTitle?: string;
   readonly createdAt: Temporal.Instant;
@@ -221,12 +221,6 @@ export interface EvidenceTaskInput {
   readonly active?: boolean;
   /** Changes this task instead of adding one. */
   readonly evidenceTaskId?: string;
-}
-
-export interface EvidenceTaskListOptions {
-  readonly controlId?: string;
-  readonly assigneeId?: string;
-  readonly overdueOnly?: boolean;
 }
 
 /** The status rollup of one framework. */
@@ -280,10 +274,6 @@ export interface PolicyInput {
   readonly policyId?: string;
 }
 
-export interface PolicyListOptions {
-  readonly includeArchived?: boolean;
-}
-
 /** What `importOscalCatalog` made. */
 export interface OscalCatalogImport {
   readonly frameworkId: string;
@@ -310,11 +300,6 @@ export interface Compliance<F extends object = Record<never, never>> {
     organizationId: string;
     input: ControlFrameworkInput;
   }): AsyncResult<ControlFramework>;
-  /**
-   * @deprecated Use `frameworkPage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
-   */
-  frameworks(organizationId: string): AsyncResult<readonly ControlFramework[]>;
   /**
    * One keyset page of the control frameworks. `filters` takes `kind` as a
    * list. Each call names the organization.
@@ -378,15 +363,6 @@ export interface Compliance<F extends object = Record<never, never>> {
     input: EvidenceTaskInput;
   }): AsyncResult<EvidenceTask>;
   /**
-   * The earliest due first.
-   *
-   * @deprecated Use `evidenceTaskPage`, which pages by keyset and takes `q`,
-   * sorts, array filters and a count (ADR 1077).
-   */
-  evidenceTasks(
-    input: { organizationId: string } & EvidenceTaskListOptions,
-  ): AsyncResult<readonly EvidenceTask[]>;
-  /**
    * One keyset page of the evidence tasks. `filters` takes `controlId` and
    * `assigneeId` as lists and `overdue`. Each call names the organization.
    */
@@ -430,13 +406,6 @@ export interface Compliance<F extends object = Record<never, never>> {
   archivePolicy(policyId: string): AsyncResult<Policy>;
   /** Brings an archived policy back and assigns it to every member again. */
   restorePolicy(policyId: string): AsyncResult<Policy>;
-  /**
-   * @deprecated Use `policyPage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
-   */
-  policies(
-    input: { organizationId: string } & PolicyListOptions,
-  ): AsyncResult<readonly Policy[]>;
   /**
    * One keyset page of the policies. `filters` takes `ownerId` and
    * `requiresAcknowledgement` as lists and `archived`. Each call names the
@@ -640,16 +609,6 @@ export function createCompliance<
 
   const policy = (fn: string) => (value: unknown) => policyOf(value, fn);
 
-  const listPolicies = (
-    organizationId: string,
-    includeArchived: boolean,
-  ): AsyncResult<readonly Policy[]> =>
-    call(
-      "list_compliance_policies",
-      { tenant: organizationId, include_archived: includeArchived },
-      many("list_compliance_policies", policyOf),
-    );
-
   const frameworkList = entityList<ControlFramework, RequiredTenantOption>({
     entity: "control framework",
     surface: frameworkListSurface,
@@ -711,13 +670,6 @@ export function createCompliance<
           kind: input.kind ?? "standard",
         },
         (value) => frameworkOf(value, "upsert_control_framework"),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    frameworks: (organizationId) =>
-      call(
-        "list_control_frameworks",
-        { tenant: organizationId },
-        many("list_control_frameworks", frameworkOf),
       ),
     importOscalCatalog: ({ organizationId, catalog, ...options }) =>
       call(
@@ -824,18 +776,6 @@ export function createCompliance<
         },
         (value) => taskOf(value, "upsert_evidence_task"),
       ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    evidenceTasks: ({ organizationId, ...list }) =>
-      call(
-        "list_evidence_tasks",
-        {
-          tenant: organizationId,
-          control_id: list.controlId ?? null,
-          assignee_id: list.assigneeId ?? null,
-          overdue_only: list.overdueOnly ?? false,
-        },
-        many("list_evidence_tasks", taskOf),
-      ),
     posture: ({ organizationId, frameworkId }) =>
       call(
         "control_posture",
@@ -874,9 +814,6 @@ export function createCompliance<
         { policy_id: policyId },
         policy("restore_compliance_policy"),
       ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    policies: ({ organizationId, ...list }) =>
-      listPolicies(organizationId, list.includeArchived ?? false),
   };
 
   return withBlockHooks(client, options.hooks, {

@@ -7,17 +7,12 @@ import type {
 } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
-import { sqlIdent, sqlString } from "../../core/template.ts";
+import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { lockTable, schemaPreamble } from "../shared.ts";
-import { enrollmentStateColumns, enrollmentTables } from "./enrollments.ts";
 import { sequenceFunctions } from "./sequences-functions.ts";
 import { sequenceRunner } from "./sequences-runner.ts";
-import {
-  sequenceEnrollments,
-  sequenceRunColumns,
-  sequenceSql,
-} from "./sequences-sql.ts";
+import { sequenceRunColumns, sequenceSql } from "./sequences-sql.ts";
 
 const SEQUENCE_PAYLOAD = ["organizationId", "id", "key", "status"] as const;
 
@@ -108,51 +103,6 @@ ${renderPolicy(makePolicy({ table: sequences, name: name("sequences", "read"), c
 `;
 }
 
-/**
- * Version 1 kept each run in sequence_enrollments. Version 2 keeps it on the
- * enrollment: the run columns take the recipient and the sending state, a
- * paused run sets paused_at, an exited one keeps its exit reason in
- * cancel_reason, and the step that runs next becomes the open step row, due at
- * the run's next_run_at. Then sequence_enrollments is dropped.
- */
-function enrollmentsUpgrade(ctx: BlockSqlContext): string {
-  if (ctx.mode === "custom") {
-    return "";
-  }
-
-  const q = sequenceSql(ctx);
-  const enrolled = sequenceEnrollments(ctx);
-  const { e, d, r } = q;
-  const old = `${ctx.schema}.sequence_enrollments`;
-  const field = (column: string): string => `(to_jsonb(m) ->> '${column}')`;
-
-  return `${enrollmentTables(enrolled)}
-${enrollmentStateColumns(enrolled)}
-${sequenceRunColumns(ctx)}
-do $upgrade$
-begin
-  if to_regclass(${sqlString(`${ctx.schemaName}.sequence_enrollments`)}) is null then
-    return;
-  end if;
-  update ${q.enrollments} x
-  set ${r("sequence")} = m.sequence_id, ${r("address")} = m.address, ${r("name")} = m.name,
-    ${r("account")} = m.mail_account_id, ${r("thread")} = m.mail_thread_id, ${r("attempts")} = m.attempts,
-    ${r("lastError")} = ${field("last_error")}, ${r("variables")} = m.variables,
-    ${e("pausedAt")} = case when m.status::text = 'paused' and x.${e("status")} = 'active' then m.updated_at end,
-    ${e("cancelReason")} = case when x.${e("status")} = 'cancelled' then m.exit_reason::text end
-  from ${old} m
-  where x.${e("id")} = m.enrollment_id;
-  insert into ${q.done} (${d("enrollment")}, ${d("tenant")}, ${d("step")}, ${d("dueAt")}, ${d("completedBy")}, ${d("completedAt")})
-  select m.enrollment_id, m.tenant_id, m.step, m.next_run_at, null, null
-  from ${old} m
-  join ${q.enrollments} x on x.${e("id")} = m.enrollment_id
-  where m.step is not null and m.status::text in ('active', 'paused') and x.${e("status")} = 'active'
-  on conflict do nothing;
-  drop table ${old};
-end;
-$upgrade$;`;
-}
-
 function build(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom") {
     return "";
@@ -238,14 +188,6 @@ export const SEQUENCES: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 2,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Sequence runs live on enrollments: each sequence_enrollments row moves onto its enrollment in the program sequence:<id>, its next step becomes the open step row, and sequence_enrollments is dropped.",
-      sql: enrollmentsUpgrade,
-    },
-  ],
   names: NAMES,
   contract,
   build,

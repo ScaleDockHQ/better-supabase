@@ -9,7 +9,6 @@ import type {
   BlockSqlDefinition,
   BlockSqlDeprecation,
   BlockSqlLayout,
-  BlockSqlUpgrade,
 } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
@@ -183,74 +182,6 @@ as $$
 $$;
 ${triggerGrant(`${ctx.fn("deadline_rule_from_v1")}(jsonb)`)}`;
 }
-
-const TO_GROUPS: BlockSqlUpgrade = {
-  from: 1,
-  description:
-    "Rule set versions take groups, a counting block and meta, and rules move to the v2 grammar: each version 1 rule (anchor, offset) becomes a rule of its own group, and an approved version keeps its old hash in meta.previous_content_hash. Deadlines gain group_key (backfilled from rule_key), period, provisional, exception, review, basis, deadline and as_of; upsert_rule_version takes the content, and the per-rule unique constraint gives way to a unique index per group and period.",
-  sql: (ctx) => {
-    if (ctx.mode === "custom") {
-      return "";
-    }
-
-    const v = (column: string): string => ctx.col("ruleVersions", column);
-    const d = (column: string): string => ctx.col("deadlines", column);
-    const versions = ctx.table("ruleVersions");
-    const deadlines = ctx.table("deadlines");
-    const name = ctx.tableName("deadlines").name;
-
-    return `${contentHashSql(ctx)}
-
-${fromV1Sql(ctx)}
-
-do $$
-begin
-  if to_regclass(${sqlString(versions)}) is null then
-    return;
-  end if;
-  alter table ${versions} add column if not exists ${v("groups")} jsonb not null default '[]'::jsonb;
-  alter table ${versions} add column if not exists ${v("counting")} jsonb;
-  alter table ${versions} add column if not exists ${v("meta")} jsonb;
-  alter table ${deadlines} add column if not exists ${d("groupKey")} text;
-  alter table ${deadlines} add column if not exists ${d("period")} text check (${d("period")} ~ '^[0-9]{4}-[0-9]{2}$');
-  alter table ${deadlines} add column if not exists ${d("provisional")} boolean not null default false;
-  alter table ${deadlines} add column if not exists ${d("exception")} jsonb;
-  alter table ${deadlines} add column if not exists ${d("review")} jsonb not null default '[]'::jsonb;
-  alter table ${deadlines} add column if not exists ${d("basis")} jsonb;
-  alter table ${deadlines} add column if not exists ${d("deadline")} jsonb;
-  alter table ${deadlines} add column if not exists ${d("asOf")} date not null default current_date;
-  update ${deadlines} set ${d("groupKey")} = ${d("ruleKey")} where ${d("groupKey")} is null;
-  alter table ${deadlines} alter column ${d("groupKey")} set not null;
-  alter table ${deadlines} alter column ${d("ruleKey")} drop not null;
-  alter table ${deadlines} drop constraint if exists ${sqlIdent(`${name}_result_check`)};
-  alter table ${deadlines} add constraint ${sqlIdent(`${name}_result_check`)} check (${d("result")} in (${quoted(DEADLINE_RESULTS)}));
-  alter table ${deadlines} drop constraint if exists ${sqlIdent(`${name}_period_due_check`)};
-  alter table ${deadlines} add constraint ${sqlIdent(`${name}_period_due_check`)} check (${d("period")} is null or ${d("result")} = 'due');
-  alter table ${deadlines} drop constraint if exists ${sqlIdent(`${name}_subject_rule_key`)};
-
-  alter table ${versions} disable trigger bsb_deadlines_version_frozen;
-  with converted as (
-    select x.${v("id")} as id,
-      (select jsonb_agg(${ctx.fn("deadline_rule_from_v1")}(r.value) order by r.ord) from jsonb_array_elements(x.${v("rules")}) with ordinality r(value, ord)) as rules,
-      (select jsonb_agg(jsonb_build_object('key', r.value -> 'key', 'citation', r.value -> 'citation') order by r.ord) from jsonb_array_elements(x.${v("rules")}) with ordinality r(value, ord)) as groups,
-      case when x.${v("status")} = 'approved'
-        then coalesce(x.${v("meta")}, '{}'::jsonb) || jsonb_build_object('previous_content_hash', x.${v("contentHash")})
-        else x.${v("meta")} end as meta
-    from ${versions} x
-    where exists (select 1 from jsonb_array_elements(x.${v("rules")}) r(value) where r.value ? 'anchor')
-  )
-  update ${versions} x set ${v("rules")} = c.rules, ${v("groups")} = c.groups, ${v("meta")} = c.meta,
-    ${v("contentHash")} = case when x.${v("status")} = 'approved'
-      then ${ctx.fn("version_content_hash")}(c.rules, c.groups, x.${v("counting")}, c.meta) else x.${v("contentHash")} end
-  from converted c where x.${v("id")} = c.id;
-  alter table ${versions} enable trigger bsb_deadlines_version_frozen;
-end;
-$$;
-
-drop function if exists ${ctx.fn("upsert_rule_version")}(text, text, jsonb, date, text);
-drop function if exists ${ctx.fn("validate_deadline_rules")}(jsonb);`;
-  },
-};
 
 const DEPRECATED: readonly BlockSqlDeprecation[] = [
   {
@@ -1050,7 +981,6 @@ export const DEADLINES: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 2,
-  upgrades: [TO_GROUPS],
   deprecated: DEPRECATED,
   // The deprecated wrappers get no api entry point; they go in 0.58.
   internal: [

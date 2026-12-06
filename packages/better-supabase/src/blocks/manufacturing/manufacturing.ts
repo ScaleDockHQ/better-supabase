@@ -427,13 +427,6 @@ export interface Manufacturing<F extends object = Record<never, never>> {
   activateBom(bomId: string): AsyncResult<BomDetail>;
   getBom(bomId: string): AsyncResult<BomDetail>;
   /**
-   * Every version, by variant and the latest first.
-   *
-   * @deprecated Use `bomPage`, which pages by keyset and takes `q`, `sort`
-   * and array filters. The alias stays until 0.70 (ADR 1077).
-   */
-  listBoms(variantId?: string): AsyncResult<readonly Bom[]>;
-  /**
    * One keyset page of bill of materials versions, by variant and the latest
    * version first unless `sort` says otherwise, with `hasMore` and a
    * `nextCursor` to pass as `after`.
@@ -458,13 +451,6 @@ export interface Manufacturing<F extends object = Record<never, never>> {
     input: WorkCenterInput;
     workCenterId?: string | undefined;
   }): AsyncResult<WorkCenter>;
-  /**
-   * Every work center by name, archived ones included.
-   *
-   * @deprecated Use `workCenterPage`, which pages by keyset and takes `q`,
-   * `sort` and array filters. The alias stays until 0.70 (ADR 1077).
-   */
-  workCenters(): AsyncResult<readonly WorkCenter[]>;
   /**
    * One keyset page of work centers, by name unless `sort` says otherwise, with
    * `hasMore` and a `nextCursor` to pass as `after`.
@@ -972,16 +958,6 @@ export function createManufacturing<
     bomPage: boms.page,
     bomFacets: boms.facets,
     bomCount: boms.count,
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    listBoms: (variantId) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "list_boms",
-          { tenant: organizationId, variant: variantId ?? null },
-          (value) =>
-            recordsOf(value, "list_boms").map((row) => bomOf(row, "list_boms")),
-        ),
-      ),
     explodeBom: ({ variantId, quantity }) =>
       call(
         "explode_bom",
@@ -1046,15 +1022,6 @@ export function createManufacturing<
         ),
         "work center not found",
         (row) => workCenterOf(row, "get_work_center"),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    workCenters: () =>
-      tenant().andThen((organizationId) =>
-        call("list_work_centers", { tenant: organizationId }, (value) =>
-          recordsOf(value, "list_work_centers").map((row) =>
-            workCenterOf(row, "list_work_centers"),
-          ),
-        ),
       ),
     createOrder: (input) =>
       tenant().andThen((organizationId) =>

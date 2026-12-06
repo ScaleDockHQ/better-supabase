@@ -376,8 +376,7 @@ const reasonOf = (candidate: Candidate): string => {
  * the whole set, and splits the set until each survivor is a single entry, so a
  * clean config costs one render. It stops after a fixed number of renders and
  * reports what it found. `budgetMs` also stops it after that much time, so
- * doctor stays fast on a large project; `codemod config --prune` has no
- * budget.
+ * doctor stays fast on a large project.
  */
 export async function probeRestated(
   config: ResolvedConfig,

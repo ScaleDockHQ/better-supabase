@@ -8,7 +8,7 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 import type { InvoiceNames } from "./invoices-names.ts";
 
-import { sqlIdent, sqlString } from "../../core/template.ts";
+import { sqlString } from "../../core/template.ts";
 import {
   accountingContributions,
   accountingSourcesSql,
@@ -74,7 +74,6 @@ import {
   invoiceImportFunctions,
   invoiceImportTargets,
 } from "./invoices-import.ts";
-import { invoicePaymentsUpgrade } from "./invoices-ledger.ts";
 import {
   ALLOCATIONS_TABLE,
   allocationTableSql,
@@ -368,15 +367,6 @@ const NAMES: BlockSqlNames = {
     eEndpoints: E_ENDPOINTS_TABLE,
     eDeliveries: E_DELIVERIES_TABLE,
   },
-  migrations: [
-    {
-      from: 2,
-      description: "The delivery log is e_invoice_deliveries (ADR 0206).",
-      table: "eDeliveries",
-      was: "invoice_e_deliveries",
-      objects: true,
-    },
-  ],
 };
 
 function tables(ctx: BlockSqlContext, n: InvoiceNames): string {
@@ -836,21 +826,6 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   ];
 }
 
-/** Drops the open-item table's reference to invoices from a v3 install. */
-function openItemsUpgrade(ctx: BlockSqlContext): string {
-  if (!ctx.hasTable("openItems")) {
-    return "";
-  }
-
-  const { name } = ctx.tableName("openItems");
-
-  const constraint = sqlIdent(
-    `${name}_${ctx.colName("openItems", "document")}_fkey`,
-  );
-
-  return `alter table if exists ${ctx.table("openItems")} drop constraint if exists ${constraint};\n`;
-}
-
 export const INVOICES: BlockSqlDefinition = {
   name: "invoices",
   scopes: ["tenant"],
@@ -879,21 +854,6 @@ export const INVOICES: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 4,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Moves invoice_payments onto ledger transactions with the same ids and drops the table.",
-      sql: invoicePaymentsUpgrade,
-    },
-    {
-      from: 3,
-      description:
-        "invoice_open_items keeps unallocated payments and future-dated invoices, so its document_id no longer references invoices. The data migration rebuilds every organization's rows.",
-      sql: openItemsUpgrade,
-      data: true,
-    },
-  ],
   data: (ctx) => (openItemsEnabled(ctx) ? rebuildOpenItemsData(ctx) : ""),
   names: NAMES,
   contributes: {

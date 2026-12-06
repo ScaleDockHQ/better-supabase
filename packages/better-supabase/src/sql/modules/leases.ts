@@ -272,20 +272,6 @@ function build(ctx: BlockSqlContext): string {
 ${tables(ctx)}${leasesFunctions(ctx)}${partyMerges(ctx)}${accountingSourcesSql(ctx, leaseAccountingSources(ctx))}`;
 }
 
-/**
- * Maintenance requests moved to a tasks instance. The old table keeps its rows
- * as `maintenance_requests_legacy` until the app moves them, which frees its
- * name for a `maintenance` instance whose work items are maintenance requests.
- */
-function maintenanceUpgrade(ctx: BlockSqlContext): string {
-  const fn = (name: string): string => ctx.fn(name);
-
-  return `alter table if exists ${ctx.schema}.maintenance_requests rename to maintenance_requests_legacy;
-drop function if exists ${fn("file_maintenance_request")}(${ctx.idType}, uuid, text, text, text, uuid);
-drop function if exists ${fn("update_maintenance_request")}(uuid, text, text, uuid);
-drop function if exists ${fn("list_maintenance_requests")}(${ctx.idType}, uuid, uuid, text, integer);`;
-}
-
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   const extra = extraFieldsArg(
     ctx.extraColumns("leases", LEASE_RESERVED),
@@ -349,14 +335,6 @@ export const LEASES: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 3,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Drops the maintenance request functions and renames maintenance_requests to maintenance_requests_legacy for a tasks instance to take over.",
-      sql: maintenanceUpgrade,
-    },
-  ],
   names: NAMES,
   contributes: {
     accounting: (own) =>

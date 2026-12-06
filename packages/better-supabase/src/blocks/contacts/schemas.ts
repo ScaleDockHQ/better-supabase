@@ -84,7 +84,7 @@ export const personInputSchema: EntitySchema<PersonInput> =
     },
   });
 
-/** The options `listCompanies` and `listPeople` take. */
+/** The list filter the manifest publishes for companies and people. */
 export const partyListFilterSchema: EntitySchema<PartyListOptions> =
   entitySchema<PartyListOptions>({
     title: "PartyListOptions",

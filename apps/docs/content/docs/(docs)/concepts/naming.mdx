@@ -12,7 +12,7 @@ names, so code copied from one place works in another.
 Each concept has one name. The renames land in phases listed on the
 [roadmap](/docs/roadmap#planned-block-instances-and-one-data-contract);
 until a phase ships, the code still exports the name in the Replaces
-column, and each phase ships a codemod for its renames.
+column.
 [ADR 0093](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0093-block-instances-and-one-data-contract.md)
 records the decision.
 
@@ -211,9 +211,8 @@ records the decision.
 It holds the rules and the rename table below, and
 [ADR 0246](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0246-one-naming-convention.md)
 records the decision. `pnpm check:naming` fails when a renamed name returns or
-when code breaks a rule, and the old names have no alias. Run
-[`better-supabase codemod naming`](/docs/cli/codemod) to rename them in your
-app, and `better-supabase doctor` (BS260) to find the ones left.
+when code breaks a rule, and the old names have no alias. The table records
+what each old name became, so your type checker's errors map to the new name.
 
 | Kind     | Old                                                         | New                                                                                 | Since |
 | -------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------- | ----- |
@@ -252,8 +251,7 @@ app, and `better-supabase doctor` (BS260) to find the ones left.
 
 Blocks, events and hint prefixes renamed in 0.66 (ADR 0699). A block has one
 key: `blocks.webhooks` and `blocks["incoming-webhooks"]` replace the SQL
-module names `webhooks-out` and `webhooks-in`, and `codemod naming` rewrites
-the config key.
+module names `webhooks-out` and `webhooks-in`.
 
 | Kind  | Old                                  | New                           | Since |
 | ----- | ------------------------------------ | ----------------------------- | ----- |
@@ -273,8 +271,7 @@ the config key.
 | hint  | `WEBHOOK_IN_*`                       | `INCOMING_WEBHOOK_*`          | 0.66  |
 
 0.67 reads session cookies through `@supabase/ssr` (ADR 0847). The renamed
-function returns a promise, so `codemod naming` renames the call and you add
-the `await`.
+function returns a promise, so a call takes the new name and an `await`.
 
 | Kind     | Old                   | New                  | Since |
 | -------- | --------------------- | -------------------- | ----- |
@@ -302,8 +299,9 @@ the `await`.
 | function | `loadFunctions`       | `getFunctions`       | 0.88  |
 
 Columns renamed in 0.66, so timestamps end in `_at` and a user reference
-names the user's role. `better-supabase upgrade` renames them in place
-(`alter table ... rename column`), so no row moves. The functions keep their
+names the user's role. The `upgrade` of better-supabase 0.95, where upgrades
+start, renames them in place (`alter table ... rename column`), so no row
+moves. The functions keep their
 parameter names (`period_start`, `period_end`) and the support session rows
 keep the `target_user_id` key, which `targetUserId` in TypeScript reads.
 

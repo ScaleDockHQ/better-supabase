@@ -89,8 +89,8 @@ const account = await mailFor(supabase)
 `update(accountId, { share, paused })` switches the mailbox between
 `records` and `private`, or pauses its sync. `disconnect(accountId)` stops
 the sync; `{ purge: true }` also deletes its threads and messages.
-`accounts(organizationId)` lists the caller's mailboxes with their `status`,
-`lastSyncedAt` and `lastError`. Deleting a member's account purges their
+`accountPage({ organizationId })` lists the caller's mailboxes with their
+`status`, `lastSyncedAt` and `lastError`. Deleting a member's account purges their
 mailboxes and revokes their grants through
 [data lifecycle](/docs/blocks/data-lifecycle).
 
@@ -103,7 +103,7 @@ pages of `limit` (50) messages each. A mailbox whose provider fails is
 marked `error` with the message; a rate limit leaves it `active` for the
 next run. When the member's grant is gone (the credential provider fails
 with `CREDENTIAL_AUTHORIZATION_REQUIRED` or `CREDENTIAL_NOT_FOUND`), the
-stored message starts with that hint, and `accounts()` and the report's
+stored message starts with that hint, and `accountPage` and the report's
 `failed` entries set `reconnect: true`. Show those members a button that
 sends them through the provider's consent flow again, such as
 `startAuthorization` on [Vercel Connect](/docs/extending/credentials#connecting-a-users-account).
@@ -134,18 +134,18 @@ const mail = mailFor(supabase);
 const threads = await mail
   .threadsOf({ type: "person", id: personId })
   .orThrow();
-const thread = await mail.thread(threads[0].id).orThrow();
+const thread = await mail.getThread(threads[0].id).orThrow();
 ```
 
-`threads(organizationId, { accountId, before, limit })` lists the threads
-the caller can see, the latest first, and `thread(id)` returns one with its
-messages, or `undefined` when the caller can't see it. A mailbox's owner
+`threadPage({ organizationId })` lists the threads the caller can see, the
+latest first, and `getThread(id)` returns one with its messages, or a
+`not_found` error when the caller can't see it. A mailbox's owner
 links a thread to records the matching missed with
 `link(threadId, [{ type, id }])` and removes one with `unlink`.
 
 ## Paging threads and mailboxes
 
-`threadPage` pages the caller's threads by keyset (ADR 1077), and `getThread(id)` reads one and returns a `not_found` error for an unknown id. `accountPage` and `getAccount(id)` do the same for connected mailboxes. The earlier `accounts`, `threads` and `thread` reads stay as deprecated aliases until 0.70.
+`threadPage` pages the caller's threads by keyset (ADR 1077), and `getThread(id)` reads one and returns a `not_found` error for an unknown id. `accountPage` and `getAccount(id)` do the same for connected mailboxes.
 
 Thread sorts are `lastMessageAt` (the default, newest first), `subject` and `messageCount`. `accountId`, `subjectType` and `subjectId` filter, where the last two name the record a thread is linked to, and `q` searches the subject and the snippet. The one facet is `accountId`. Mailbox sorts are `address` (the default) and `createdAt`. `status`, `provider`, `share` and `userId` filter, `q` searches the address, and the facets are `status`, `provider` and `share`. `threadFacets`, `threadCount`, `accountFacets` and `accountCount` answer under the same filters. The organization comes from `organizationId`.
 

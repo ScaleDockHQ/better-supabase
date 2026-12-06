@@ -13372,9 +13372,6 @@ export const PRESET_CATALOG: PresetCatalog = {
           "fields": true
         },
         {
-          "name": "AccountingEntryListOptions"
-        },
-        {
           "name": "AccountingEntryPostedEventData"
         },
         {
@@ -18502,9 +18499,6 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "TimeRateInput"
         },
         {
-          "name": "TimeRateListOptions"
-        },
-        {
           "name": "TimeRateLookup"
         },
         {
@@ -20834,9 +20828,6 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "EvidenceTaskInput"
         },
         {
-          "name": "EvidenceTaskListOptions"
-        },
-        {
           "name": "EvidenceTaskMissedEventData"
         }
       ],
@@ -22184,9 +22175,6 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "SequenceEnrollment"
-        },
-        {
-          "name": "SequenceEnrollmentsFilter"
         },
         {
           "name": "SequenceEnrollmentStatus"
@@ -27410,9 +27398,6 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "AgentMandateKind"
         },
         {
-          "name": "AgentMandateListOptions"
-        },
-        {
           "name": "AgentMandateStatus"
         },
         {
@@ -27426,9 +27411,6 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "CheckoutSessionEventData"
-        },
-        {
-          "name": "CheckoutSessionListOptions"
         },
         {
           "name": "CheckoutSessionStatus"

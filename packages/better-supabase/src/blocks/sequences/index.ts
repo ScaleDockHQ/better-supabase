@@ -7,7 +7,6 @@ export {
   type SequenceEmailStep,
   type SequenceEnrollInput,
   type SequenceEnrollment,
-  type SequenceEnrollmentsFilter,
   type SequenceEnrollmentStatus,
   type SequenceExitReason,
   type SequenceInput,

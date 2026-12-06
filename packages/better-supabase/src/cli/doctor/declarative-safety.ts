@@ -22,7 +22,7 @@ const PUBLICATION_EXECUTE =
 
 const DEFAULT_PRIVILEGES = /\balter\s+default\s+privileges\b([^;]*);/gi;
 
-const MODULE_FILE = /^-- @(?:bsb-block|bs-module)(?:-data)? ([a-zA-Z0-9-]+)/m;
+const MODULE_FILE = /^-- @bsb-block(?:-data)? ([a-zA-Z0-9-]+)/m;
 
 /** The module that wrote a generated file, if one did. */
 const generatedBy = (file: TextFile): string | undefined =>

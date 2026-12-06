@@ -202,7 +202,7 @@ export function coordinationOf(
 
     if (!ctx.has("items", "waitingOn")) {
       throw new TypeError(
-        `${at}.needs needs the waiting_on column: add it to your tasks table, or run better-supabase codemod owned-columns`,
+        `${at}.needs needs the waiting_on column: add it to your tasks table`,
       );
     }
 
@@ -225,7 +225,7 @@ export function coordinationOf(
 }
 
 /** The columns the coordination features add to the items table. */
-export function coordinationColumns(ctx: BlockSqlContext): string {
+function coordinationColumns(ctx: BlockSqlContext): string {
   const w = (column: string): string => ctx.col("items", column);
 
   const add = (logical: string, definition: string | (() => string)): string =>

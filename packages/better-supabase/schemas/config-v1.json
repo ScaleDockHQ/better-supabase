@@ -998,25 +998,13 @@
                 "managedUsers": {
                   "type": "string"
                 },
-                "canApprove": {
-                  "type": "string"
-                },
                 "canIn": {
                   "type": "string"
                 }
               },
               "required": ["idsWith", "isPlatform"],
               "additionalProperties": false,
-              "description": "SQL templates. A placeholder is allowed only where that template lists it. {tool} remains only on the ignored canApprove template."
-            },
-            "approvals": {
-              "type": "object",
-              "properties": {
-                "distinctApprover": {
-                  "type": "boolean"
-                }
-              },
-              "additionalProperties": false
+              "description": "SQL templates. A placeholder is allowed only where that template lists it."
             },
             "requires": {
               "type": "array",
@@ -6078,8 +6066,7 @@
                 "type": "string",
                 "default": "tenant"
               },
-              "packs": {},
-              "entityMap": {}
+              "packs": {}
             }
           }
         }

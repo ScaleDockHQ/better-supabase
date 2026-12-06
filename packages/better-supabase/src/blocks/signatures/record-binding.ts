@@ -11,7 +11,6 @@ export const signaturesBinding: RecordBinding<
   permissions: { read: "read" },
   module: "signatures",
   get: (client: Signatures, subject) =>
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     client.list({ subjectType: subject.type, subjectId: subject.id }),
   timeline: (requests) =>
     requests.map((request) => ({

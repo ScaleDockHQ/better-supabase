@@ -75,20 +75,20 @@ a contract in review changes freely with `update`. An active contract changes
 only its description, owner and renewal terms; anything else fails with
 `CONTRACT_LOCKED`.
 
-| Method                                | Returns                                                 |
-| ------------------------------------- | ------------------------------------------------------- |
-| `create(organizationId, input)`       | the draft                                               |
-| `update(contractId, changes)`         | the contract                                            |
-| `transition(contractId, action)`      | the contract in its new status                          |
-| `sendForSignature(contractId, input)` | the contract, `out_for_signature`                       |
-| `get(contractId)`                     | the contract                                            |
-| `list(organizationId, options)`       | the contracts, newest first                             |
-| `forCounterparty(counterparty)`       | the contracts with a record, in every organization      |
-| `runRenewals(asOf)`                   | how many contracts renewed and expired                  |
-| `saveObligation(contractId, input)`   | the obligation                                          |
-| `setObligationStatus(id, status)`     | the obligation                                          |
-| `deleteObligation(id)`                | the deleted obligation                                  |
-| `obligations(organizationId, opts)`   | the obligations, the earliest due first, with `overdue` |
+| Method                                | Returns                                             |
+| ------------------------------------- | --------------------------------------------------- |
+| `create(organizationId, input)`       | the draft                                           |
+| `update(contractId, changes)`         | the contract                                        |
+| `transition(contractId, action)`      | the contract in its new status                      |
+| `sendForSignature(contractId, input)` | the contract, `out_for_signature`                   |
+| `get(contractId)`                     | the contract                                        |
+| `list(organizationId, options)`       | the contracts, newest first                         |
+| `forCounterparty(counterparty)`       | the contracts with a record, in every organization  |
+| `runRenewals(asOf)`                   | how many contracts renewed and expired              |
+| `saveObligation(contractId, input)`   | the obligation                                      |
+| `setObligationStatus(id, status)`     | the obligation                                      |
+| `deleteObligation(id)`                | the deleted obligation                              |
+| `obligationPage(options)`             | one page of the obligations, the earliest due first |
 
 ## Lifecycle
 
@@ -131,7 +131,7 @@ or being the obligation's owner. `obligations` filters by contract, owner,
 
 ## Paging contracts and obligations
 
-`page` pages contracts by keyset (ADR 1077). `list` and `obligations` stay as deprecated aliases until 0.70. Contract sorts are `createdAt` (the default), `endsOn`, `startsOn` and `title`. `status`, `ownerId`, `counterpartyType` and `counterpartyId` filter by a list of values, `renewingBefore` takes one date, and `q` searches the title and the description. The facets are `status` and `ownerId`.
+`page` pages contracts by keyset (ADR 1077). `list` stays as the capped convenience, and `obligationPage` pages the obligations. Contract sorts are `createdAt` (the default), `endsOn`, `startsOn` and `title`. `status`, `ownerId`, `counterpartyType` and `counterpartyId` filter by a list of values, `renewingBefore` takes one date, and `q` searches the title and the description. The facets are `status` and `ownerId`.
 
 `obligationPage` pages obligations the same way. Its sorts are `dueOn` (the default) and `createdAt`, its filters are `contractId`, `ownerId` and `status` (lists) and `dueBefore` (one date), and its facets are `status` and `contractId`. `obligationFacets` and `obligationCount` answer under the same filters. The organization comes from `organizationId`.
 

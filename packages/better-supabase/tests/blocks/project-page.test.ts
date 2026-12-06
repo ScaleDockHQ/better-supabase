@@ -437,7 +437,6 @@ describe("task row", () => {
       transport: { call: () => Promise.resolve([row]) },
     });
 
-    // oxlint-disable-next-line typescript/no-deprecated -- list still decodes the row until 0.70 (ADR 1077)
     const [item] = await created.list({ organizationId: "o" }).orThrow();
 
     expect(item?.milestoneId).toBe("m1");

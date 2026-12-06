@@ -973,7 +973,7 @@ describe("generated and module files (BS303, BS304)", () => {
         severity: "warning",
         target: file!.path,
         message: expect.stringContaining(
-          "has memberships version 1; this release ships version 3. Run `better-supabase upgrade`",
+          "has memberships version 1; this release ships version 3. Upgrades start at better-supabase 0.95: run `npx better-supabase@0.95 upgrade` and apply its migrations first. Then run `better-supabase upgrade`",
         ),
       }),
     ]);
@@ -1009,7 +1009,7 @@ describe("generated and module files (BS303, BS304)", () => {
       expect.objectContaining({
         target: "better_supabase.blocks.memberships",
         message: expect.stringContaining(
-          "The database has memberships version 1; this release ships version 3.",
+          "The database has memberships version 1; this release ships version 3. Upgrades start at better-supabase 0.95",
         ),
       }),
     ]);
@@ -1541,7 +1541,7 @@ describe("app tables without a mapped column (BS330)", () => {
         ),
       }),
     );
-    expect(findings[0]?.message).toContain("codemod owned-columns");
+    expect(findings[0]?.message).toContain("Add it in your schema");
   });
 
   it("skips an optional column the table lacks unless the config names it", async () => {
@@ -2870,7 +2870,7 @@ describe("block on names an unknown record type (BS346)", () => {
     );
 
     expect(findings[0]?.message).toContain(
-      'Did you mean "time_entry"? Run `better-supabase codemod record-types`',
+      'Did you mean "time_entry"? Write that name in on',
     );
   });
 
@@ -5124,7 +5124,7 @@ describe("columns entries the render refuses (BS379)", () => {
       expect.objectContaining({
         severity: "error",
         target: "blocks.memberships.columns.memberships.updatedAt",
-        message: expect.stringContaining("codemod config"),
+        message: expect.stringContaining("Remove it."),
       }),
     ]);
   });
@@ -5309,7 +5309,7 @@ create table public.reminder_deliveries (id uuid primary key, organization_id uu
       expect.objectContaining({
         severity: "warning",
         target: "public.reminders.subject_type",
-        message: expect.stringContaining("codemod owned-columns"),
+        message: expect.stringContaining("Declare it in your schema files"),
       }),
     );
 

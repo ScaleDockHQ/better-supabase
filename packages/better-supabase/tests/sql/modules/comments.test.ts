@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { moduleBody, renderBlocks } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 
 const sqlOf = (
   names: readonly string[],
@@ -168,38 +167,6 @@ describe("comments module", () => {
 
   it("rejects the options it dropped", () => {
     expect(() => sqlOf(["comments"], { subjects: {} })).toThrow(/subjects/);
-  });
-
-  it("moves comments onto conversations from version 7", () => {
-    const [plan] = upgradePlan([
-      { module: "comments", version: 7 },
-      { module: "reactions", version: 1 },
-      { module: "attachments", version: 1 },
-    ]);
-
-    expect(plan).toMatchObject({ module: "comments", from: 7, to: 10 });
-    const sql = plan!.steps.map((step) => step.sql).join("\n");
-    expect(sql).toContain(
-      `create table if not exists "better_supabase"."messages" (`,
-    );
-    expect(sql).toContain(
-      `insert into "better_supabase"."conversations" ("tenant_id", "kind", "access", "subject_type", "subject_id"`,
-    );
-    expect(sql).toContain(
-      `insert into "better_supabase"."messages" ("id", "tenant_id", "conversation_id", "parent_id", "thread_id"`,
-    );
-    expect(sql).toContain(
-      `update "better_supabase"."reactions" x set "subject_type" = 'message' where x."subject_type" = 'comment';`,
-    );
-    expect(sql).toContain(
-      `update "better_supabase"."attachments" x set "subject_type" = 'message' where x."subject_type" = 'comment';`,
-    );
-    expect(sql.indexOf('update "better_supabase"."attachments"')).toBeLessThan(
-      sql.indexOf('drop table "better_supabase".comments cascade;'),
-    );
-    expect(sql).toContain(
-      `drop function if exists "better_supabase"."delete_comment"(uuid);`,
-    );
   });
 
   it("renders nothing for a custom implementation", () => {

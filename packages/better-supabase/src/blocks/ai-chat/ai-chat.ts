@@ -229,10 +229,7 @@ export interface AiChat<
     ): AsyncResult<readonly FacetResult[]>;
     /** How many chats match the page's filters. */
     count(options: CountOptions & RequiredTenantOption): AsyncResult<Count>;
-    /**
-     * @deprecated Use `page`, which takes `q`, sorts, array filters and a
-     * count (ADR 1077).
-     */
+    /** A capped convenience; `page` pages by keyset (ADR 1077). */
     list(query?: AiChatQuery): AsyncResult<AiChatPage<F>>;
     update(input: {
       chatId: string;
@@ -276,7 +273,7 @@ export interface AiChat<
     ): AsyncResult<readonly FacetResult[]>;
     /** How many projects match the page's filters. */
     count(options: CountOptions & RequiredTenantOption): AsyncResult<Count>;
-    /** @deprecated Use `page` (ADR 1077). */
+    /** A capped convenience; `page` pages by keyset (ADR 1077). */
     list(organizationId: string | null): AsyncResult<readonly AiProject[]>;
     remove(projectId: string): AsyncResult<boolean>;
   };
@@ -588,7 +585,6 @@ export function createAiChat<
         ),
       facets: chatPages.facets,
       count: chatPages.count,
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
       list: (query = {}) =>
         call(
           "list_ai_chats",
@@ -659,7 +655,6 @@ export function createAiChat<
       page: projectPages.page,
       facets: projectPages.facets,
       count: projectPages.count,
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
       list: (organizationId) =>
         call("list_ai_projects", { tenant: organizationId }, (value) =>
           recordsOf(value, "list_ai_projects").map(projectOf),

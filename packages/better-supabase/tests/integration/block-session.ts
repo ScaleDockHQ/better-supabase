@@ -16,7 +16,7 @@ export const dbUrl: string = stackDbUrl();
  * trigger events pending. Leaving them immediate would break the tests that
  * assert on commit-time checks, such as the last-owner guard.
  */
-export async function flushDeferred(client: {
+async function flushDeferred(client: {
   query: (sql: string) => Promise<unknown>;
 }): Promise<void> {
   await client.query("set constraints all immediate");

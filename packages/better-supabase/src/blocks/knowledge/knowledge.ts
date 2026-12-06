@@ -334,8 +334,7 @@ export interface Knowledge {
     /**
      * By creation time.
      *
-     * @deprecated Use `page`, which pages by keyset and takes `q`, sorts, array
-     * filters and a count (ADR 1077).
+     * A capped convenience; `page` pages by keyset (ADR 1077).
      */
     list(
       input: { organizationId: string } & {
@@ -947,7 +946,6 @@ export function createKnowledge(options: KnowledgeOptions): Knowledge {
           { document_id: documentId },
           (value) => value,
         ).andThen(found),
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
       list: ({ organizationId, ...listOptions }) =>
         call(
           "list_knowledge_documents",

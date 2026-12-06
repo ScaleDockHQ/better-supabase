@@ -40,7 +40,6 @@ export const TEMPLATE_PLACEHOLDERS: Readonly<
   bootstrapPermissions: ["tenant", "scope"],
   approverFor: ["kind", "id", "requester", "tenant"],
   managedUsers: ["tenant"],
-  canApprove: ["tool", "tenant", "scope"],
   canIn: ["permission", "tenant", "scope"],
 };
 

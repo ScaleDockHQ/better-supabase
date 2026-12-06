@@ -22,15 +22,6 @@ const EVENTS: BlockSqlEvents<ImportsEvents> = {
 export const IMPORT_NAMES: BlockSqlNames = {
   events: EVENTS,
   options: ["targets", "targetConvention", "events", "audit", "chunks"],
-  migrations: [
-    {
-      from: 1,
-      description:
-        "An import run names its source instead of its kind (ADR 0141).",
-      table: "runs",
-      columns: { source: "kind" },
-    },
-  ],
   tables: {
     runs: {
       name: "import_runs",

@@ -178,14 +178,8 @@ linked tasks with their title, state, due date and close time.
 
 Action items are tasks, so the block needs `tasks` for them. `savePostmortem`
 no longer takes `actionItems`, and `incident_postmortems` has no `action_items`
-column. The `incidents` upgrade step copies the items of a database that still
-has the column into tasks through `create_incident_postmortem_action`, then drops
-the column (ADR 0149). An item is a string or an object with a `title` (or
-`text`, `name`, `description`), an optional `assigneeId` and an optional
-`dueAt`. An assignee or due date that doesn't parse is dropped from the task,
-and an item without a title becomes "Action item N". The step skips a
-postmortem that already has linked actions and stops with an error, instead of
-dropping the column, when it holds items it can't copy.
+column (ADR 0149). A database that still has the column upgrades through
+better-supabase 0.95 first, whose `upgrade` copies the items into tasks.
 
 ## Status page
 
@@ -334,7 +328,7 @@ await incidents
 
 ## Reading one incident
 
-`page`, `facets` and `count` already follow the block list contract. `getIncident(incidentId)` adds the `not_found` read; `get` keeps returning `undefined` for a missing incident. `list` is deprecated.
+`page`, `facets` and `count` already follow the block list contract. `getIncident(incidentId)` adds the `not_found` read; `get` keeps returning `undefined` for a missing incident. `list` stays as the capped convenience.
 
 ```ts
 const incident = await incidents.getIncident(incidentId).orThrow();

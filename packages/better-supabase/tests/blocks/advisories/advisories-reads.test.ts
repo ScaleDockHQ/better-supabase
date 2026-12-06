@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated methods until 0.70 (ADR 1077). 2 findings. */
 import { describe, expect, it } from "vitest";
 
 import type {
@@ -277,16 +276,19 @@ describe("createAdvisories reads and writes", () => {
   it("maps vulnerabilities and sparse rows", async () => {
     const { transport, call } = fakeTransport({
       upsert_vulnerability: vulnerabilityRow,
-      list_vulnerabilities: [
-        vulnerabilityRow,
-        {
-          ...vulnerabilityRow,
-          cvssScore: undefined,
-          epssScore: null,
-          aliases: "x",
-          kev: "yes",
-        },
-      ],
+      page_vulnerabilities: {
+        items: [
+          vulnerabilityRow,
+          {
+            ...vulnerabilityRow,
+            cvssScore: undefined,
+            epssScore: null,
+            aliases: "x",
+            kev: "yes",
+          },
+        ],
+        hasMore: false,
+      },
     });
 
     const advisories = createAdvisories({
@@ -311,19 +313,16 @@ describe("createAdvisories reads and writes", () => {
 
     expect(plain.id).toBe("v1");
 
-    const listed = await advisories
-      .vulnerabilities({ kevOnly: true, limit: 2 })
-      .orThrow();
+    const listed = await advisories.pageVulnerabilities({ limit: 2 }).orThrow();
 
-    expect(listed[1]).toMatchObject({
+    expect(listed.items[1]).toMatchObject({
       cvssScore: undefined,
       epssScore: undefined,
       aliases: [],
       kev: false,
     });
     expect(call.mock.calls.at(-1)?.[2]).toMatchObject({
-      kev_only: true,
-      max_count: 2,
+      filters: { limit: 2 },
     });
   });
 
@@ -502,7 +501,10 @@ describe("createAdvisories reads and writes", () => {
     const { transport, call } = fakeTransport({
       upsert_advisory: advisoryRow,
       publish_advisory: advisoryRow,
-      list_advisories: [advisoryRow, { ...advisoryRow, status: "draft" }],
+      page_advisories: {
+        items: [advisoryRow, { ...advisoryRow, status: "draft" }],
+        hasMore: false,
+      },
       get_advisory: {
         ...advisoryRow,
         revision: undefined,
@@ -542,9 +544,11 @@ describe("createAdvisories reads and writes", () => {
       note: "n",
     });
 
-    const listed = await advisories.advisories({ status: "final" }).orThrow();
+    const listed = await advisories
+      .page({ filters: { status: ["final"] } })
+      .orThrow();
 
-    expect(listed).toHaveLength(2);
+    expect(listed.items).toHaveLength(2);
 
     const detail = await advisories.getAdvisory("a1").orThrow();
 

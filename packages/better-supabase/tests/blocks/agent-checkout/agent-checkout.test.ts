@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated array method until 0.70 (ADR 1077). 7 findings. */
 import { describe, expect, it } from "vitest";
 
 import type { AgentCheckoutOptions } from "../../../src/blocks/agent-checkout/index.ts";
@@ -277,7 +276,10 @@ describe("createAgentCheckout reads and writes", () => {
 
     const t = fieldsTransport({
       get_checkout_session: () => full,
-      list_checkout_sessions: () => [full, SESSION],
+      list_checkout_sessions: () => ({
+        items: [full, SESSION],
+        hasMore: false,
+      }),
       update_checkout_session: () => full,
     });
 
@@ -290,17 +292,17 @@ describe("createAgentCheckout reads and writes", () => {
     expect(got.expiresAt?.toString()).toBe("2026-10-29T10:00:00Z");
 
     const listed = await checkout
-      .listSessions({ status: "ready", cartId: "cart-1", limit: 5 })
+      .sessionPage({
+        filters: { status: ["ready"], cartId: ["cart-1"] },
+        limit: 5,
+      })
       .orThrow();
 
-    expect(listed).toHaveLength(2);
+    expect(listed.items).toHaveLength(2);
     expect(t.calls.at(-1)?.[1]).toMatchObject({
       tenant: "org-1",
-      filters: { status: "ready", cartId: "cart-1", limit: 5 },
+      filters: { status: ["ready"], cartId: ["cart-1"], limit: 5, paged: true },
     });
-
-    await checkout.listSessions().orThrow();
-    expect(t.calls.at(-1)?.[1]["filters"]).toEqual({});
 
     const expiresAt = Temporal.Instant.from(AT);
 
@@ -340,7 +342,7 @@ describe("createAgentCheckout reads and writes", () => {
     const checkout = createAgentCheckout({ transport: t, tenant: "org-1" });
 
     expect((await checkout.getSession("s1")).ok).toBe(false);
-    expect((await checkout.listSessions()).ok).toBe(false);
+    expect((await checkout.sessionPage()).ok).toBe(false);
     expect(
       (
         await checkout.createSession({
@@ -352,7 +354,7 @@ describe("createAgentCheckout reads and writes", () => {
     ).toBe(false);
     expect((await checkout.updateSession({ sessionId: "s1" })).ok).toBe(false);
     expect((await checkout.getMandate("m1")).ok).toBe(false);
-    expect((await checkout.listMandates()).ok).toBe(false);
+    expect((await checkout.mandatePage()).ok).toBe(false);
     expect((await checkout.revokeMandate("m1")).ok).toBe(false);
   });
 
@@ -366,8 +368,8 @@ describe("createAgentCheckout reads and writes", () => {
     });
 
     expect(created.ok).toBe(false);
-    expect((await checkout.listSessions()).ok).toBe(false);
-    expect((await checkout.listMandates()).ok).toBe(false);
+    expect((await checkout.sessionPage()).ok).toBe(false);
+    expect((await checkout.mandatePage()).ok).toBe(false);
     expect((await checkout.storeMandate({ credential: "x" })).ok).toBe(false);
   });
 
@@ -384,7 +386,7 @@ describe("createAgentCheckout reads and writes", () => {
 
     const t = fieldsTransport({
       get_agent_mandate: () => full,
-      list_agent_mandates: () => [full, MANDATE],
+      list_agent_mandates: () => ({ items: [full, MANDATE], hasMore: false }),
       revoke_agent_mandate: () => true,
     });
 
@@ -399,10 +401,10 @@ describe("createAgentCheckout reads and writes", () => {
     });
 
     const listed = await checkout
-      .listMandates({ sessionId: "s1", status: "active" })
+      .mandatePage({ filters: { sessionId: ["s1"], status: ["active"] } })
       .orThrow();
 
-    expect(listed).toHaveLength(2);
+    expect(listed.items).toHaveLength(2);
     expect(await checkout.revokeMandate("m1").orThrow()).toBe(true);
   });
 

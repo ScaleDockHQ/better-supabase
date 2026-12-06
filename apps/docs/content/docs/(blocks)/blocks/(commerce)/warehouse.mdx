@@ -80,7 +80,7 @@ await db.warehouse.completePickList(list.id).orThrow();
 a `waveId` adds a list to it. `releasePickWave` makes the work items and lets
 the pickers record picks. The wave completes when its last open list is
 completed. `cancelPickWave` cancels a draft or released wave with its open
-lists. `listPickWaves` shows each wave with how many lists are still open.
+lists. `pickWavePage` shows each wave with how many lists are still open.
 
 ## Cycle counts
 
@@ -216,7 +216,7 @@ A cursor belongs to the sort it came from; start again from the first page when 
 
 ### Paging waves, rules and plans
 
-`listPickWaves`, `listPutawayRules` and `listCountPlans` are deprecated in favor of `pickWavePage`, `putawayRulePage` and `countPlanPage` (ADR 1077). Each has a `Facets` and a `Count` method and a getter (`getPickWave`, `getPutawayRule`, `getCountPlan`) that returns one row or a `not_found` error.
+`pickWavePage`, `putawayRulePage` and `countPlanPage` page by keyset (ADR 1077). Each has a `Facets` and a `Count` method and a getter (`getPickWave`, `getPutawayRule`, `getCountPlan`) that returns one row or a `not_found` error.
 
 | Method            | Sorts                             | Filters and facets                  | `q` searches   |
 | ----------------- | --------------------------------- | ----------------------------------- | -------------- |

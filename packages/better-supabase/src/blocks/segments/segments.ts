@@ -107,8 +107,7 @@ export interface Segments {
   /**
    * By name.
    *
-   * @deprecated Use `page`, which pages by keyset and takes `q`, sorts, array
-   * filters and a count (ADR 1077).
+   * A capped convenience; `page` pages by keyset (ADR 1077).
    */
   list(
     input: { organizationId: string } & { readonly subjectType?: string },
@@ -127,13 +126,6 @@ export interface Segments {
   ): AsyncResult<readonly FacetResult[]>;
   /** How many segments match the page's filters. */
   count(options: CountOptions & RequiredTenantOption): AsyncResult<Count>;
-  /**
-   * One segment, or undefined when there is none.
-   *
-   * @deprecated Use `getSegment`, which returns a `not_found` error for an
-   * unknown id (ADR 1077).
-   */
-  get(segmentId: string): AsyncResult<Segment | undefined>;
   /** One segment by id, or a `not_found` error. */
   getSegment(segmentId: string): AsyncResult<Segment>;
   /**
@@ -210,7 +202,6 @@ export function createSegments(options: SegmentsOptions): Segments {
       call("upsert_segment", { tenant: organizationId, segment }, segmentOf),
     remove: (segmentId) =>
       call("delete_segment", { segment: segmentId }, (value) => value === true),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: ({ organizationId, ...list }) =>
       call(
         "segments_list",
@@ -224,11 +215,6 @@ export function createSegments(options: SegmentsOptions): Segments {
       call("segment_get", { segment: segmentId }, (value) =>
         value === null || value === undefined ? undefined : segmentOf(value),
       ).andThen((row) => foundOrNotFound("segment", row, segmentId)),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    get: (segmentId) =>
-      call("segment_get", { segment: segmentId }, (value) =>
-        value === null || value === undefined ? undefined : segmentOf(value),
-      ),
     members: ({ segmentId, ...page }) =>
       call(
         "list_segment_members",

@@ -1,10 +1,8 @@
 import type { BlockSqlContext } from "../context.ts";
 
-import { sqlIdent, sqlString } from "../../core/template.ts";
+import { sqlString } from "../../core/template.ts";
 import { archiveRestoreFunctions } from "../archive-sql.ts";
 import { conflict, SERVICE_CALLER, userGrant } from "../shared.ts";
-import { byEmployee } from "./time-entries-owner.ts";
-import { timerOptions } from "./time-entries-timers.ts";
 
 /** What the archive functions borrow from the module's `build`. */
 export interface EntryArchiveHelpers {
@@ -97,29 +95,4 @@ begin
 end;
 $$;
 ${userGrant(`${fn("purge_time_entry")}(uuid)`)}`;
-}
-
-/** Version 4: the overlap constraint skips archived entries. */
-export function upgradeArchive(ctx: BlockSqlContext): string {
-  if (
-    !ctx.owns("entries") ||
-    !ctx.has("entries", "archivedAt") ||
-    timerOptions(ctx).allowOverlap
-  ) {
-    return "";
-  }
-
-  const entries = ctx.table("entries");
-  const e = (column: string): string => ctx.col("entries", column);
-  const owner = byEmployee(ctx) ? e("employee") : e("user");
-  const name = sqlIdent(`${ctx.tableName("entries").name}_no_overlap_excl`);
-
-  return `drop function if exists ${ctx.fn("delete_time_entry")}(uuid);
-alter table ${entries} add column if not exists ${e("archivedAt")} timestamptz;
-alter table ${entries} drop constraint if exists ${name};
-alter table ${entries} add constraint ${name} exclude using gist (
-  ${e("tenant")} with =,
-  ${owner} with =,
-  tstzrange(${e("startedAt")}, coalesce(${e("endedAt")}, 'infinity'::timestamptz)) with &&
-) where (${e("archivedAt")} is null);`;
 }

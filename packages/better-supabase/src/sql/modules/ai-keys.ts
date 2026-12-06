@@ -7,7 +7,7 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 import type { Columns } from "./module-columns.ts";
 
-import { sqlIdent, sqlString } from "../../core/template.ts";
+import { sqlIdent } from "../../core/template.ts";
 import { createdOrUpdated } from "../event-verbs.ts";
 import {
   filterAny,
@@ -799,24 +799,6 @@ $$;
 ${userGrant(`${fn("list_ai_batch_items")}(uuid, text, integer)`)}`;
 }
 
-// Version 2 leaves ai_sandboxes to ai-chat. Without ai-chat the table would
-// go with this module's old file, so the upgrade stops while it holds rows.
-function upgradeSandboxes(ctx: BlockSqlContext): string {
-  if (ctx.installed("ai-chat")) {
-    return "";
-  }
-
-  const table = `${ctx.schema}.ai_sandboxes`;
-
-  return `do $$
-begin
-  if to_regclass(${sqlString(table)}) is not null and exists (select 1 from ${table}) then
-    raise exception 'ai_sandboxes moved to the ai-chat module: add ai-chat to blocks before upgrading, or delete the rows';
-  end if;
-end;
-$$;`;
-}
-
 export const AI_PROVIDERS: BlockSqlDefinition = {
   name: "ai-keys",
   scopes: ["tenant"],
@@ -828,13 +810,5 @@ export const AI_PROVIDERS: BlockSqlDefinition = {
   target: "schema",
   version: 2,
   names: NAMES,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Sandboxes move to the ai-chat module, which harness sessions share.",
-      sql: upgradeSandboxes,
-    },
-  ],
   build,
 };

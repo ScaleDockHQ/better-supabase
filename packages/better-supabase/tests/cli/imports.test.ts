@@ -31,7 +31,7 @@ const entries = new Set(
 // and the testing entry would load optional peers (chat) the CLI never needs.
 const BUNDLED = new Set([
   join(SRC, "testing/seed.ts"),
-  // Data, not a module: the rename table the `naming` codemod and BS260 read.
+  // Data, not a module: the rename table the former-name checks read.
   resolve(SRC, "../api/naming.json"),
 ]);
 

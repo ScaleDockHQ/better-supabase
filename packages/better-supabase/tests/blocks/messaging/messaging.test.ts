@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated methods until 0.70 (ADR 1077). 4 findings. */
 import { describe, expect, it } from "vitest";
 
 import {
@@ -71,19 +70,22 @@ const answers = {
   create_conversation_members: 2,
   delete_conversation_member: true,
   archive_conversation: true,
-  list_conversations: [
-    {
-      ...conversationRow,
-      kind: "subject",
-      access: "subject",
-      subject_type: "customer",
-      subject_id: "cu1",
-      unread: 3,
-      mentions: 1,
-      lastReadAt: AT,
-      notify: "mentions",
-    },
-  ],
+  page_conversations: {
+    items: [
+      {
+        ...conversationRow,
+        kind: "subject",
+        access: "subject",
+        subject_type: "customer",
+        subject_id: "cu1",
+        unread: 3,
+        mentions: 1,
+        lastReadAt: AT,
+        notify: "mentions",
+      },
+    ],
+    hasMore: false,
+  },
   unread_counts: { c1: { unread: 3, mentions: "1" } },
   mark_read: AT,
   set_conversation_notify: true,
@@ -157,8 +159,10 @@ describe("createMessaging", () => {
     );
     expect(await messaging.restore("c1").orThrow()).toBe(true);
 
-    const [summary] = await messaging
-      .conversations({ kinds: ["subject"], limit: 5 })
+    const {
+      items: [summary],
+    } = await messaging
+      .conversationPage({ filters: { kind: ["subject"] }, limit: 5 })
       .orThrow();
 
     expect(summary).toMatchObject({
@@ -168,7 +172,6 @@ describe("createMessaging", () => {
       mentions: 1,
       notify: "mentions",
     });
-    await messaging.conversations().orThrow();
     expect(await messaging.unreadCounts().orThrow()).toEqual({
       c1: { unread: 3, mentions: 1 },
     });
@@ -351,7 +354,7 @@ describe("createMessaging", () => {
     const { transport } = fakeTransport(answers);
     const messaging = createMessaging({ transport });
 
-    expect((await messaging.conversations()).ok).toBe(false);
+    expect((await messaging.conversationPage()).ok).toBe(false);
     expect(
       await messaging.can({ conversationId: "c1", action: "read" }).orThrow(),
     ).toBe(true);
@@ -362,7 +365,10 @@ describe("createMessaging", () => {
 
     const { transport } = fakeTransport({
       ...answers,
-      list_conversations: [{ ...conversationRow, notify: null }],
+      page_conversations: {
+        items: [{ ...conversationRow, notify: null }],
+        hasMore: false,
+      },
       list_messages: [
         {
           ...messageRow,
@@ -381,7 +387,7 @@ describe("createMessaging", () => {
       tenant: "org",
       logger: { debug() {}, info() {}, warn() {}, error() {} },
       hooks: {
-        conversations: {
+        conversationPage: {
           before: (_args, { method }) => {
             seen.push(method);
           },
@@ -394,7 +400,10 @@ describe("createMessaging", () => {
       },
     });
 
-    const [summary] = await messaging.conversations().orThrow();
+    const {
+      items: [summary],
+    } = await messaging.conversationPage().orThrow();
+
     const [message] = await messaging.list({ conversationId: "c1" }).orThrow();
 
     expect(summary?.notify).toBe("all");
@@ -407,7 +416,7 @@ describe("createMessaging", () => {
       attachments: [{ id: "f1", mimeType: undefined, size: undefined }],
       reactions: [],
     });
-    expect(seen).toEqual(["conversations", "list"]);
+    expect(seen).toEqual(["conversationPage", "list"]);
   });
 
   it("rejects a row of an unknown kind", async () => {

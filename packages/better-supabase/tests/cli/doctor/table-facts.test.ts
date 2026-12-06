@@ -113,7 +113,9 @@ describe("table facts held in the config (BS702)", () => {
       target: `public.${name}`,
     });
     expect(findings[0]?.message).toContain("audit-exempt, grant");
-    expect(findings[0]?.message).toContain("codemod table-tags");
+    expect(findings[0]?.message).toContain(
+      "add the tag and remove the config entry",
+    );
 
     expect(
       await run(

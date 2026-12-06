@@ -19,7 +19,6 @@ import {
   signWebhook,
 } from "../../src/blocks/webhooks/index.ts";
 import { renderBlocks } from "../../src/sql/render.ts";
-import { upgradePlan } from "../../src/sql/upgrade.ts";
 import { testIncomingDestination } from "../../src/testing/index.ts";
 import { BlockSession } from "./block-session.ts";
 import { stackDbUrl } from "./stack-env.ts";
@@ -690,53 +689,6 @@ describe.skipIf(!live)("incoming webhook endpoints", () => {
       ).toBe(1);
     } finally {
       await s.close();
-    }
-  });
-
-  it("moves plaintext secrets of an older install to Vault on upgrade", async () => {
-    const client = await pool.connect();
-
-    try {
-      await client.query("begin");
-
-      for (const file of renderBlocks(["incoming-webhooks"], {
-        rerunnable: true,
-      })) {
-        if (file.kind === "schema") {
-          await client.query(file.contents);
-        }
-      }
-
-      const { rows } = await client.query<{ id: string }>(
-        `insert into better_supabase.incoming_webhooks (tenant, name, token_hash, verify, secret)
-         values ($1, 'Legacy', $2, 'hmac-sha256', 'legacy-secret-0123456789') returning id`,
-        [crypto.randomUUID(), crypto.randomUUID()],
-      );
-
-      const [plan] = upgradePlan([{ module: "incoming-webhooks", version: 1 }]);
-
-      for (const step of plan!.steps) {
-        await client.query(step.sql);
-      }
-
-      for (const step of plan!.steps) {
-        await client.query(step.sql);
-      }
-
-      const { rows: after } = await client.query(
-        `select e.secret, ds.decrypted_secret as vaulted
-         from better_supabase.incoming_webhooks e
-         left join vault.decrypted_secrets ds on ds.id = e.secret_id
-         where e.id = $1`,
-        [rows[0]!.id],
-      );
-
-      expect(after).toEqual([
-        { secret: null, vaulted: "legacy-secret-0123456789" },
-      ]);
-    } finally {
-      await client.query("rollback");
-      client.release();
     }
   });
 

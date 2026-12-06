@@ -67,7 +67,7 @@ deals that close in the period and the deals won or lost in it. Pass a
 
 ## Paging snapshots
 
-`page` pages the saved snapshots by keyset (ADR 1077), newest first by default. `list` stays as a deprecated alias until 0.70. Sorts are `takenAt` (the default), `since` and `dealCount`. `pipelineId` and `currency` filter by a list of values, `since` and `until` take one value each, and the facets are `currency` and `pipelineId`. The organization comes from `organizationId`.
+`page` pages the saved snapshots by keyset (ADR 1077), newest first by default. `list` stays as the capped convenience. Sorts are `takenAt` (the default), `since` and `dealCount`. `pipelineId` and `currency` filter by a list of values, `since` and `until` take one value each, and the facets are `currency` and `pipelineId`. The organization comes from `organizationId`.
 
 ```ts
 const first = await forecasts

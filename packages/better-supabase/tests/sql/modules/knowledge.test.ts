@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
 
 import { moduleBody, renderBlocks } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 
 const body = (modules: AnyBlocksConfig = {}) =>
   moduleBody("knowledge", { modules })!;
@@ -220,21 +219,6 @@ describe("knowledge module", () => {
     );
   });
 
-  it("adds the record columns when upgrading from version 3", () => {
-    const [plan] = upgradePlan([{ module: "knowledge", version: 3 }]);
-
-    expect(plan?.steps.map((step) => step.description).join("\n")).toContain(
-      "Subject knowledge",
-    );
-  });
-
-  it("drops the tenant not null when upgrading from version 2", () => {
-    const [plan] = upgradePlan([{ module: "knowledge", version: 2 }]);
-    const sql = plan?.steps.map((step) => step.sql).join("\n") ?? "";
-
-    expect(sql).toContain('alter column "tenant_id" drop not null');
-  });
-
   it("types team grants with the teams id type and keeps the tenant", () => {
     const sql = rendered(["teams"]);
 
@@ -251,14 +235,5 @@ describe("knowledge module", () => {
     });
 
     expect(bigint).toContain('"team_id" bigint,');
-  });
-
-  it("upgrades version 4 grants with their tenant", () => {
-    const [plan] = upgradePlan([{ module: "knowledge", version: 4 }]);
-    const sql = plan?.steps.map((step) => step.sql).join("\n") ?? "";
-
-    expect(plan?.to).toBe(7);
-    expect(sql).toContain('add column if not exists "tenant_id" uuid;');
-    expect(sql).toContain('set "tenant_id" = c."tenant_id"');
   });
 });

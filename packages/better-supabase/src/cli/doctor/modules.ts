@@ -283,7 +283,7 @@ async function missingAdoptedColumns(
     const fix = (logical: string): string =>
       spec === undefined
         ? `Map the column in blocks.${table.module}.on to the one that holds it, or add it.`
-        : `Add it in your schema (\`better-supabase codemod owned-columns\` declares the block's columns), or map blocks.${table.module}.columns.${table.logical}.${logical} to the column that holds it.`;
+        : `Add it in your schema, or map blocks.${table.module}.columns.${table.logical}.${logical} to the column that holds it.`;
 
     // An optional column the table lacks turns its feature off (ADR 0580), unless the config names it.
     return Object.entries(table.columns)
@@ -978,7 +978,7 @@ export const MODULE_RULES: readonly Rule[] = [
     severity: "error",
     title: "App table without a column a block uses",
     description:
-      "A block runs over a table of the app's, and the live database lacks a column its SQL names, so its functions fail until the app's schema adds it. The check reads every column the module's SQL names (`blocks.<name>.tables` and `columns`, with the defaults for unmapped ones); columns mapped to `null` are skipped, and so are optional columns the config doesn't name, because a table without one keeps that feature off (ADR 0580). Blocks don't add columns to the app's tables: declare them (`codemod owned-columns`) or map them.",
+      "A block runs over a table of the app's, and the live database lacks a column its SQL names, so its functions fail until the app's schema adds it. The check reads every column the module's SQL names (`blocks.<name>.tables` and `columns`, with the defaults for unmapped ones); columns mapped to `null` are skipped, and so are optional columns the config doesn't name, because a table without one keeps that feature off (ADR 0580). Blocks don't add columns to the app's tables: declare them in your schema files or map them.",
     check: missingAdoptedColumns,
   },
   {

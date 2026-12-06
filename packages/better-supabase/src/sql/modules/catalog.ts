@@ -439,15 +439,6 @@ const NAMES: BlockSqlNames = {
     },
     ...DISCOUNT_ENTITIES,
   },
-  migrations: [
-    {
-      from: 1,
-      description:
-        "The collections table is product_collections, so it doesn't read as the collections block's table.",
-      table: "collections",
-      was: "collections",
-    },
-  ],
 };
 
 function tables(ctx: BlockSqlContext, names: Names): string {
@@ -974,26 +965,6 @@ export const CATALOG: BlockSqlDefinition = {
   modes: ["managed", "custom"],
   version: 6,
   names: NAMES,
-  upgrades: [
-    {
-      from: 2,
-      description:
-        "Sales channels with product listings, translations per locale and, with attachments, product media.",
-      sql: () => "",
-    },
-    {
-      from: 4,
-      description:
-        "Product identifiers, product relations, supplier items with per-supplier column mappings, a trade code on variants, and import targets for supplier items and identifiers.",
-      sql: () => "",
-    },
-    {
-      from: 5,
-      description:
-        "Discount groups for customers and products, a discount matrix with validity dates, quantity breaks and fixed prices, resolve_line_discount, a discount group on variants, and import targets for groups and rules.",
-      sql: () => "",
-    },
-  ],
   contributes: { imports: catalogImportTargets },
   contract,
   build,

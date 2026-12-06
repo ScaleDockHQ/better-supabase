@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
 
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 
 const sqlOf = (
   modules: AnyBlocksConfig = {},
@@ -789,17 +788,5 @@ describe("state machine", () => {
         },
       }),
     ).toThrow(message);
-  });
-
-  it("adds the actor columns and drops the old transition on upgrade", () => {
-    const [plan] = upgradePlan([{ module: "state-machine", version: 2 }]);
-    expect(plan?.to).toBe(3);
-    const sql = plan?.steps.map((step) => step.sql).join("\n") ?? "";
-
-    expect(sql).toContain('add column if not exists "actor_name" text;');
-    expect(sql).toContain('add column if not exists "ip_address" inet;');
-    expect(sql).toContain(
-      'drop function if exists "better_supabase"."transition"(text, text, text, text);',
-    );
   });
 });

@@ -128,7 +128,6 @@ const HISTORY = [
   NAMING_FILE,
   "packages/better-supabase/api/exports.json",
   "CHANGELOG.md",
-  "packages/better-supabase/tests/cli/codemod-naming.test.ts",
   "packages/better-supabase/tests/cli/commands/codemod.test.ts",
   "apps/docs/content/docs/(docs)/migration/",
   "apps/docs/content/docs/(docs)/concepts/naming.mdx",

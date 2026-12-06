@@ -1,4 +1,3 @@
-/* oxlint-disable eslint/max-lines -- the page, facets, count and get methods add lines past the limit. 1 finding. */
 import type { BlockFields, FieldsOf } from "../../core/block-fields.ts";
 import type { TenantOption } from "../../core/entity-list.ts";
 import type { DbError } from "../../core/errors.ts";
@@ -297,7 +296,6 @@ export function createWorkflowEditor<
             foundOrNotFound("workflow definition", definition, id),
           )
           .andThen(fields.row),
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
       list: ({ tenant, limit, filter = {} } = {}) =>
         call(
           "workflow_definitions_list",
@@ -307,17 +305,6 @@ export function createWorkflowEditor<
         )
           .map((rows) => (limit === undefined ? rows : rows.slice(0, limit)))
           .andThen(fields.rows),
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-      get: (id) =>
-        call(
-          "workflow_definition_get",
-          { definition: id },
-          optionalOf(definitionOf),
-        ).andThen((definition) =>
-          definition === undefined
-            ? AsyncResult.ok(undefined)
-            : fields.row(definition),
-        ),
       remove: (id) =>
         call(
           "delete_workflow_definition",

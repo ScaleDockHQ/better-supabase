@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:67414c2af726d72970954f1de039b9586c852ad066212300e592c99b9f4afdf7
+-- @bsb-hash sha256:b0349fa3d9f82bdbb957614569181b3cdf773a62ffe628549c83a508196303b6
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -163,8 +163,6 @@ begin
   ) || "better_supabase"."invitation_extra"(created."id"));
 end;
 $$;
-
--- The 0.4 signature: returns the token only.
 
 create or replace function "better_supabase"."create_invitation"(
   organization uuid,
@@ -771,7 +769,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:8e40d1a4a692262cd6a349c8c9d5a9dcfba46858710751b03aed9fd67433e848
+-- @bsb-hash sha256:16acce793ee117151975069c9665788f91534bdc65b71f5d7a244c20773836ca
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -944,8 +942,6 @@ begin
   ) || "better_supabase"."invitation_extra"(created."id"));
 end;
 $$;
-
--- The 0.4 signature: returns the token only.
 
 create or replace function "better_supabase"."create_invitation"(
   organization uuid,
@@ -1634,7 +1630,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:e5e5a6b77550ff085f8006b13ca7f429b61b46724bbd72c6d7c861d720cd963c
+-- @bsb-hash sha256:b48e2605bae65760ffdcae7182bb8b928cc87e624f2e2ce1f0c6234585d43969
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1802,8 +1798,6 @@ begin
   ) || "app_private"."invitation_extra"(created."id"));
 end;
 $$;
-
--- The 0.4 signature: returns the token only.
 
 create or replace function "app_private"."create_invitation"(
   organization uuid,
@@ -2410,7 +2404,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:47b0c41d4504c1a999eec9a490c48ee2faf4573acf2b96dec175bb18cb38c381
+-- @bsb-hash sha256:32ce08e5b4d840e9c6170d5fab314720c391f67cb84797f35f0ddc791fee41af
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2572,8 +2566,6 @@ begin
   ) || "better_supabase"."invitation_extra"(created."id"));
 end;
 $$;
-
--- The 0.4 signature: returns the token only.
 
 create or replace function "better_supabase"."create_invitation"(
   organization uuid,
@@ -3316,7 +3308,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:75a2b7e769ab42c5e5dcc4a4b4c924550f0c1644f251d879007ec9af4a9900c5
+-- @bsb-hash sha256:abc1376a0794a642183e3102a87df045b1118f17cef7b50c75b583b6770e5c14
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3474,8 +3466,6 @@ begin
   ) || "better_supabase"."invitation_extra"(created."id"));
 end;
 $$;
-
--- The 0.4 signature: returns the token only.
 
 create or replace function "better_supabase"."create_invitation"(
   organization uuid,
@@ -4086,7 +4076,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:436699698e57e232ab2a8b7b79aed8312b4f84cc12a64a7e6e028a68cd45bfe6
+-- @bsb-hash sha256:bc96ee11a50a8af05376e7598703d72dd33e0495b4b494eca2f583b97874c831
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4248,8 +4238,6 @@ begin
   ) || "better_supabase"."invitation_extra"(created."id"));
 end;
 $$;
-
--- The 0.4 signature: returns the token only.
 
 create or replace function "better_supabase"."create_invitation"(
   organization uuid,

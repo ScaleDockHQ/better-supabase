@@ -248,7 +248,7 @@ another `apiVersion`.
 | Method                                  | Returns                                                     |
 | --------------------------------------- | ----------------------------------------------------------- |
 | `saveAccount(input, accountId)`         | the bank account                                            |
-| `accounts({ includeArchived })`         | the bank accounts by name                                   |
+| `accountPage(options)`                  | one page of the bank accounts by name                       |
 | `importStatement(accountId, statement)` | the statement and how many transactions were imported       |
 | `statements(accountId)`                 | the account's statements, the latest first                  |
 | `transactions(accountId, options)`      | the transactions by status and date, the latest first       |
@@ -263,7 +263,7 @@ another `apiVersion`.
 | `applyRules(accountId)`                 | how many transactions the rules matched and ignored         |
 | `reconciliation(accountId, asOf)`       | the reconciliation status                                   |
 | `createPaymentBatch(input)`             | the draft payment batch                                     |
-| `paymentBatches(options)`               | the payment batches, the latest first                       |
+| `batchPage(options)`                    | one page of the payment batches, the latest first           |
 | `getPaymentBatch(batchId)`              | the batch with its items                                    |
 | `postPaymentBatch(batchId)`             | the posted batch                                            |
 | `cancelPaymentBatch(batchId)`           | the cancelled batch                                         |
@@ -371,7 +371,7 @@ A package for the `BankFeed` port starts from a tested template in [Write an ada
 
 ## Paging accounts and payment batches
 
-`accountPage` pages the bank accounts by name and `batchPage` pages the payment batches, newest first (ADR 1077). `accounts` and `paymentBatches` stay as deprecated aliases until 0.70. Account filters are `currency` and `archived`, and `q` searches the name, IBAN and holder. Batch sorts are `createdAt` and `executionOn`, filters are `status`, `accountId` and `currency`, and `q` searches the reference and message id. The organization comes from `organizationId` or the block's `tenant` option.
+`accountPage` pages the bank accounts by name and `batchPage` pages the payment batches, newest first (ADR 1077). Account filters are `currency` and `archived`, and `q` searches the name, IBAN and holder. Batch sorts are `createdAt` and `executionOn`, filters are `status`, `accountId` and `currency`, and `q` searches the reference and message id. The organization comes from `organizationId` or the block's `tenant` option.
 
 ```ts
 const accounts = await banking

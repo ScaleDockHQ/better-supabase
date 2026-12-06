@@ -1052,26 +1052,6 @@ export const SHIPMENTS: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 4,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Adds shipment_lines: the stock a shipment carries out, taken from inventory when it gets its label and put back when it is cancelled, and the returns received against it with a restock, hold or scrap disposition.",
-      sql: () => "",
-    },
-    {
-      from: 2,
-      description:
-        "Adds intrastat_lines and prepare_intrastat: the shipment lines that cross a member state border, derived into arrival and dispatch lines with trade code, country, net mass and value, and the exceptions that lack one.",
-      sql: () => "",
-    },
-    {
-      from: 3,
-      description:
-        "Adds the proof of delivery (delivered_to, proof_reference, proof_attachment_id, proof_recorded_at) and record_delivery_proof, and makes tracking events append-only: no one edits or deletes one, except a tenant purge.",
-      sql: () => "",
-    },
-  ],
   names: NAMES,
   contract,
   build,

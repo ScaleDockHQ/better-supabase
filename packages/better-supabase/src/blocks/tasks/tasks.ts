@@ -503,7 +503,7 @@ export interface Tasks<
   ): AsyncResult<Count>;
   /** One project, or a `not_found` error. */
   getProject(projectId: string): AsyncResult<Project>;
-  /** @deprecated Use `page` (ADR 1077). */
+  /** A capped convenience; `page` pages by keyset (ADR 1077). */
   list(
     input: { organizationId: string } & TaskListOptions,
   ): AsyncResult<Task<F>[]>;
@@ -1283,7 +1283,6 @@ export function createTasks<S extends StandardSchemaV1 | undefined = undefined>(
       call("get_project", { project: projectId }, (value) =>
         value === null || value === undefined ? undefined : projectOf(value),
       ).andThen((project) => foundOrNotFound("project", project, projectId)),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: ({ organizationId, ...list }) => {
       const { search, after, limit, ...filter } = list;
 

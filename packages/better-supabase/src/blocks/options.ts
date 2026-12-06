@@ -1,7 +1,6 @@
 import type { StandardSchemaV1 } from "../core/standard.ts";
 
 import { isRecord } from "../core/guards.ts";
-import { LEGACY_OPTION } from "../sql/legacy-option-key.ts";
 
 /**
  * What a SQL module option holds. `unknown` is an object or a value the module
@@ -130,12 +129,7 @@ export function blockOptions<T extends object>(
           const known = specs[key];
 
           if (known === undefined) {
-            issues.push({
-              message: LEGACY_OPTION.test(key)
-                ? `Option "${key}" was removed: write the column in your schema files. Run "better-supabase codemod extra-columns" to move it`
-                : `Unknown option "${key}"`,
-              path: [key],
-            });
+            issues.push({ message: `Unknown option "${key}"`, path: [key] });
           } else if (
             known.kind !== "unknown" &&
             entry !== undefined &&

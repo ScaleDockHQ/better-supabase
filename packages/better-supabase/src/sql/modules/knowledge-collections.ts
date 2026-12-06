@@ -417,29 +417,3 @@ $$;
 ${userGrant(`${fn("list_knowledge_collection_grants")}(uuid)`)}
 `;
 }
-
-/**
- * Version 4: grants keep their collection's tenant, and a grant's team takes
- * the teams id type.
- */
-export function upgradeCollectionGrants(ctx: BlockSqlContext): string {
-  if (!ctx.owns("collectionGrants")) {
-    return "";
-  }
-
-  const grants = ctx.table("collectionGrants");
-  const collections = ctx.table("collections");
-  const tenant = ctx.col("collectionGrants", "tenant");
-  const team = ctx.col("collectionGrants", "team");
-  const teamType = grantTeamType(ctx);
-
-  const retype =
-    teamType === "text"
-      ? ""
-      : `\nalter table ${grants} alter column ${team} type ${teamType} using ${team}::${teamType};`;
-
-  return `alter table ${grants} add column if not exists ${tenant} ${ctx.idType};
-update ${grants} x set ${tenant} = c.${ctx.col("collections", "tenant")}
-from ${collections} c
-where c.${ctx.col("collections", "id")} = x.${ctx.col("collectionGrants", "collection")} and x.${tenant} is null;${retype}`;
-}

@@ -1,5 +1,4 @@
 import type { SchemaReadError } from "./schema-reader/index.ts";
-import type { DeclarationSummary } from "./schema-reader/queries.ts";
 
 import {
   factsOf,
@@ -9,7 +8,6 @@ import {
 } from "./schema-reader/index.ts";
 import {
   addedColumnTypes as addedColumnTypesOf,
-  declarationsOf,
   declaredColumnTypes as declaredColumnTypesOf,
   declaredForeignKeys as declaredForeignKeysOf,
   declaredIndexes as declaredIndexesOf,
@@ -150,10 +148,6 @@ export const declaredForeignKeys = (
   schemas: readonly string[],
 ): ReturnType<typeof declaredForeignKeysOf> =>
   declaredForeignKeysOf(facts(files), schemas);
-
-/** What one primed file declares, in the shape `parseDeclared` returns. */
-export const declarationsOfText = (text: string): DeclarationSummary =>
-  declarationsOf(factsOf(text));
 
 /**
  * The enum types the files create (`create type ... as enum`), as

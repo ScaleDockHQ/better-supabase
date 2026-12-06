@@ -32,7 +32,7 @@ import {
   neighborsForIndex,
   rankBetweenResult,
 } from "../../core/rank-result.ts";
-import { AsyncResult, ok } from "../../core/result.ts";
+import { AsyncResult } from "../../core/result.ts";
 import {
   blockCall,
   isRecord,
@@ -99,7 +99,10 @@ export interface FieldDefinitionDetail extends FieldDefinition {
   /** The field pack that installed the definition, if one did. */
   readonly pack?: string;
   readonly packVersion?: number;
-  /** When the field was archived; archived fields leave `listDefinitions`. */
+  /**
+   * When the field was archived; `page` leaves archived fields out unless the
+   * `archived` filter is set.
+   */
   readonly archivedAt?: string;
 }
 
@@ -155,12 +158,6 @@ export interface CustomFields {
   count(options?: CountOptions & TenantOption): AsyncResult<Count>;
   /** One definition, or a `not_found` error. */
   getDefinition(id: string): AsyncResult<FieldDefinitionDetail>;
-  /** @deprecated Use `page` (ADR 1077). */
-  listDefinitions(
-    entity:
-      | string
-      | { readonly entity: string; readonly includeArchived?: boolean },
-  ): AsyncResult<FieldDefinitionDetail[]>;
   /** Adds or updates the definition of `key` on `entity`. */
   saveDefinition(input: {
     entity: string;
@@ -170,9 +167,9 @@ export interface CustomFields {
     sensitive?: boolean | undefined;
   }): AsyncResult<FieldDefinition>;
   /**
-   * Archives a field: it leaves `listDefinitions`, and `saveDefinition` and
-   * `setValue` refuse it with `CUSTOM_FIELD_ARCHIVED`. Its values stay and stay
-   * readable. Needs `custom_fields.manage`.
+   * Archives a field: `page` leaves it out, and `saveDefinition` and `setValue`
+   * refuse it with `CUSTOM_FIELD_ARCHIVED`. Its values stay and stay readable.
+   * Needs `custom_fields.manage`.
    */
   archiveDefinition(id: string): AsyncResult<FieldDefinition>;
   /** Brings an archived field back. Needs `custom_fields.manage`. */
@@ -198,8 +195,8 @@ export interface CustomFields {
   }): AsyncResult<string>;
   /**
    * Puts a definition at position `toIndex` (0 is first) among `entity`'s
-   * definitions and resolves to its new key. It reads `listDefinitions` and
-   * calls `reorderDefinition` with the neighbours there.
+   * definitions and resolves to its new key. It reads the entity's definitions
+   * and calls `reorderDefinition` with the neighbours there.
    */
   moveDefinition(input: {
     id: string;
@@ -264,16 +261,6 @@ export interface CustomFields {
     input: { subject: RecordRef; inputs: readonly SetFieldInput[] },
     options?: BulkCallOptions,
   ): AsyncResult<BulkReport>;
-  /**
-   * `setField` for each input, in order. It stops at the first failure.
-   *
-   * @deprecated Use `bulkSet`, which reports per field and does not stop at the
-   * first failure. Removed in 0.70.
-   */
-  setMany(input: {
-    subject: RecordRef;
-    inputs: readonly SetFieldInput[];
-  }): AsyncResult<FieldValue[]>;
 }
 
 function fieldValueOf(value: unknown): FieldValue {
@@ -357,6 +344,19 @@ export function createCustomFields(options: CustomFieldsOptions): CustomFields {
     rowOf: (row) => definitionOf(row),
   });
 
+  // The full ranked list of an entity's live definitions, which a move
+  // needs to find a position's neighbours.
+  const liveDefinitions = (
+    entity: string,
+  ): AsyncResult<FieldDefinitionDetail[]> =>
+    tenant().andThen((organizationId) =>
+      call(
+        "list_field_definitions",
+        { tenant: organizationId, entity, include_archived: false },
+        (value) => recordsOf(value, "list_field_definitions").map(definitionOf),
+      ),
+    );
+
   const client: CustomFields = {
     page: definitions.page,
     facets: definitions.facets,
@@ -366,23 +366,6 @@ export function createCustomFields(options: CustomFieldsOptions): CustomFields {
         isRecord(value) ? definitionOf(value) : undefined,
       ).andThen((definition) =>
         foundOrNotFound("field definition", definition, id),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated method stays an alias until 0.70 (ADR 1077)
-    listDefinitions: (input) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "list_field_definitions",
-          {
-            tenant: organizationId,
-            entity: typeof input === "string" ? input : input.entity,
-            include_archived:
-              typeof input === "string"
-                ? false
-                : (input.includeArchived ?? false),
-          },
-          (value) =>
-            recordsOf(value, "list_field_definitions").map(definitionOf),
-        ),
       ),
     saveDefinition: ({ entity, key, label, type, sensitive }) =>
       tenant().andThen((organizationId) =>
@@ -413,8 +396,7 @@ export function createCustomFields(options: CustomFieldsOptions): CustomFields {
       );
     },
     moveDefinition: ({ id, entity, toIndex }) =>
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated method stays an alias until 0.70 (ADR 1077)
-      hooked.listDefinitions(entity).andThen((definitions) => {
+      liveDefinitions(entity).andThen((definitions) => {
         const neighbors = neighborsForIndex(definitions, id, toIndex);
 
         return neighbors.ok
@@ -541,23 +523,6 @@ export function createCustomFields(options: CustomFieldsOptions): CustomFields {
         ({ input }) => hooked.setField({ subject, input }),
         bulkOptions,
       ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1075)
-    setMany: ({ subject, inputs }) =>
-      AsyncResult.from(async () => {
-        const values: FieldValue[] = [];
-
-        for (const input of inputs) {
-          const value = await hooked.setField({ subject, input });
-
-          if (!value.ok) {
-            return value;
-          }
-
-          values.push(value.data);
-        }
-
-        return ok(values);
-      }),
   };
 
   // Helpers call the hooked client, so app hooks see each step.

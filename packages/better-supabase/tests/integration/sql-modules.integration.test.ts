@@ -1480,14 +1480,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
 
     try {
       if (ownsStripe) {
-        // Stripe Sync Engine 0.48.5, migration 0038.
-        await pool.query(`
-          create schema if not exists stripe;
-          create table stripe.active_entitlements (
-            id text primary key, object text, livemode boolean, feature text,
-            customer text, lookup_key text,
-            updated_at timestamptz not null default now(), last_synced_at timestamptz
-          );`);
+        await pool.query(ACTIVE_ENTITLEMENTS_TABLE);
       }
 
       await pool.query(`
@@ -1495,9 +1488,10 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         insert into public.${billing} values ('${organization}', '${customer}');
         insert into better_supabase.organizations (id, name, slug) values ('${organization}', 'Test', 'test-${organization.slice(0, 8)}');
         insert into better_supabase.memberships (organization_id, user_id, role) values ('${organization}', '${member}', 'admin');
-        insert into stripe.active_entitlements (id, customer, lookup_key) values
-          ('ent_b_${RUN}', '${customer}', 'sso'), ('ent_a_${RUN}', '${customer}', 'exports'),
-          ('ent_c_${RUN}', 'cus_other_${RUN}', 'audit');
+        insert into stripe.active_entitlements (_raw_data, _account_id) values
+          ('{"id": "ent_b_${RUN}", "customer": "${customer}", "lookup_key": "sso"}', 'acct_test'),
+          ('{"id": "ent_a_${RUN}", "customer": "${customer}", "lookup_key": "exports"}', 'acct_test'),
+          ('{"id": "ent_c_${RUN}", "customer": "cus_other_${RUN}", "lookup_key": "audit"}', 'acct_test');
       `);
       await pool.query(module!.contents);
       await pool.query(`
@@ -2031,13 +2025,7 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
 
     try {
       if (ownsStripe) {
-        await pool.query(`
-          create schema if not exists stripe;
-          create table stripe.active_entitlements (
-            id text primary key, object text, livemode boolean, feature text,
-            customer text, lookup_key text,
-            updated_at timestamptz not null default now(), last_synced_at timestamptz
-          );`);
+        await pool.query(ACTIVE_ENTITLEMENTS_TABLE);
       }
 
       // Stand-ins for a provider's member functions: security definer, an
@@ -2069,8 +2057,8 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
         grant execute on function ${pd}.member_organization_ids_for(uuid) to supabase_auth_admin;
         create table public.${billing} (org_id uuid primary key, customer_id text unique);
         insert into public.${billing} values ('${organization}', '${customer}');
-        insert into stripe.active_entitlements (id, customer, lookup_key) values
-          ('ent_pd_a_${RUN}', '${customer}', 'exports');
+        insert into stripe.active_entitlements (_raw_data, _account_id) values
+          ('{"id": "ent_pd_a_${RUN}", "customer": "${customer}", "lookup_key": "exports"}', 'acct_test');
       `);
       await pool.query(
         module.find(
@@ -6306,3 +6294,21 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
     ).toBeNull();
   });
 });
+
+// stripe.active_entitlements as Stripe Sync Engine 1.0.32 creates it: the
+// object in _raw_data, the sync metadata, and a generated column per field,
+// with the compatibility columns the release always adds.
+const ACTIVE_ENTITLEMENTS_TABLE = `
+  create schema if not exists stripe;
+  create table stripe.active_entitlements (
+    _raw_data jsonb not null,
+    _last_synced_at timestamptz,
+    _updated_at timestamptz not null default now(),
+    _account_id text not null,
+    id text generated always as (_raw_data ->> 'id') stored primary key,
+    object text generated always as (_raw_data ->> 'object') stored,
+    livemode boolean generated always as ((_raw_data ->> 'livemode')::boolean) stored,
+    feature text generated always as (_raw_data ->> 'feature') stored,
+    customer text generated always as (_raw_data ->> 'customer') stored,
+    lookup_key text generated always as (_raw_data ->> 'lookup_key') stored
+  );`;

@@ -172,7 +172,7 @@ describe.skipIf(!live)("shipments", () => {
 
       await s.as(member);
 
-      expect((await shipments.get(draft.id).orThrow())?.status).toBe(
+      expect((await shipments.get(draft.id).orThrow()).status).toBe(
         "delivered",
       );
       expect(await shipments.create(input).then(hint)).toBe(
@@ -181,7 +181,7 @@ describe.skipIf(!live)("shipments", () => {
 
       await s.as(outsider);
 
-      expect(await shipments.get(draft.id).orThrow()).toBeNull();
+      expect(await shipments.get(draft.id).orNull()).toBeNull();
 
       await s.client.query("reset role");
 

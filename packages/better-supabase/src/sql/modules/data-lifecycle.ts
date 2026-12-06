@@ -885,56 +885,6 @@ export const DATA_LIFECYCLE: BlockSqlDefinition = {
   version: 9,
   names: NAMES,
   contract,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "The storage policy for export files finds the export by the id in the file path.",
-      sql: () => "",
-    },
-    {
-      from: 2,
-      description:
-        "data_lifecycle_tables returns the columns an export leaves out (omit), such as the incoming webhook secrets and token hashes.",
-      sql: () => "",
-    },
-    {
-      from: 3,
-      description:
-        "data_lifecycle_tables returns whether an export reads a table (exported): API keys are never exported and invitation token hashes are left out, and options.tables can keep a table out of exports while the purge still deletes it or replace a module table's entry.",
-      sql: () => "",
-    },
-    {
-      from: 4,
-      description:
-        "Exports leave out credential_ref columns and the audit row snapshots and impersonation details, more module tables are exported and purged, and organization_credential_refs lists the refs the purger revokes before the purge.",
-      sql: () => "",
-    },
-    {
-      from: 5,
-      description:
-        "retention_policies and legal_holds: the modules' purges keep rows for each kind's policy and skip held ones, and purge_organization refuses a held tenant.",
-      sql: () => "",
-    },
-    {
-      from: 6,
-      description:
-        "request_subject_export exports one config.recordTypes record (subject 'record'): its row decrypted through its reveal function and every module's rows attached to it, held in data_export_contents until the export job writes them. data_exports gains subject_type, subject_id and format, one named subject check replaces the generated ones, and the data_export events carry subjectType and subjectId.",
-      sql: () => "",
-    },
-    {
-      from: 7,
-      description:
-        "data_restore_tables lists what a restore may write and restore_data_row writes one exported row into an organization through the import record map; with the imports block installed, createDataImporter restores an export (source restore).",
-      sql: () => "",
-    },
-    {
-      from: 8,
-      description:
-        "data_subject_requests and the GDPR request workflow: open_data_subject_request, verify_data_subject_request, extend_data_subject_request (once, to three months from receipt), fulfil_data_subject_request (access and portability start the record export, erasure refuses under a legal hold) and refuse_data_subject_request.",
-      sql: () => "",
-    },
-  ],
   contributes: { imports: (own) => restoreTargets(own) },
   build,
   data,

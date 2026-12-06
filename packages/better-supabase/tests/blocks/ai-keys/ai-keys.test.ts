@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated methods until 0.70 (ADR 1077). 5 findings. */
 import { describe, expect, it } from "vitest";
 
 import type { BlockTransport } from "../../../src/core/block-transport.ts";
@@ -352,8 +351,8 @@ describe("createAiKeys batches", () => {
       })
       .orThrow();
     expect(calls[1]?.args["fields"]).toEqual({});
-    expect((await batches.get("b1").orThrow())?.status).toBe("failed");
-    expect(await batches.get("b2").orThrow()).toBeUndefined();
+    expect((await batches.getBatch("b1").orThrow()).status).toBe("failed");
+    expect((await batches.getBatch("b2")).error?.kind).toBe("not_found");
 
     const listed = await batches
       .list({ organizationId: "o1", status: "completed", limit: 5 })

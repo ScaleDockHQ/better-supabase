@@ -760,8 +760,7 @@ function markersOf(source: Source): readonly MarkerFact[] {
 const DO_CREATES =
   /\bcreate\s+(?:or\s+replace\s+)?(?:unique\s+)?(?:table|index|view|function|trigger|policy|type|schema)\b|\bexecute\b/i;
 
-const MODULE_NAME =
-  /^-- @(?:bsb-block|bs-module)(?:-data)? ([a-zA-Z0-9-]+)(?:@\d+)?\b/;
+const MODULE_NAME = /^-- @bsb-block(?:-data)? ([a-zA-Z0-9-]+)(?:@\d+)?\b/;
 
 function moduleNameOf(source: Source): string | undefined {
   for (const comment of source.comments) {
@@ -775,7 +774,7 @@ function moduleNameOf(source: Source): string | undefined {
   return undefined;
 }
 
-const MODULE_FILE = /^-- @(?:bsb-block|bs-module) /m;
+const MODULE_FILE = /^-- @bsb-block /m;
 
 /** Each statement of a parsed file, with where it starts and ends. */
 export interface RawStatement {

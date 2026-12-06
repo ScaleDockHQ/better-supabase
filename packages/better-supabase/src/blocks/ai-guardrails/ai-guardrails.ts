@@ -197,8 +197,7 @@ export interface AiGuardrails {
      * fallback `get` applies. `limit` defaults to 50 and is capped at 200; pass
      * `nextCursor` as `after`.
      *
-     * @deprecated Use `page`, which takes `q`, sorts, array filters and a count
-     * (ADR 1077).
+     * A capped convenience; `page` pages by keyset (ADR 1077).
      */
     list(options?: {
       readonly organizationId?: string;
@@ -225,8 +224,7 @@ export interface AiGuardrails {
     /**
      * The decision log, newest first.
      *
-     * @deprecated Use `page`, which pages by keyset and takes `q`, sorts, array
-     * filters and a count (ADR 1077).
+     * A capped convenience; `page` pages by keyset (ADR 1077).
      */
     list(options?: {
       readonly agent?: string;
@@ -482,7 +480,6 @@ export function createAiGuardrails(options: AiGuardrailsOptions): AiGuardrails {
           (value) =>
             value === null || value === undefined ? undefined : policyOf(value),
         ),
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
       list: (listOptions = {}) =>
         call(
           "list_guardrail_policies",
@@ -504,7 +501,6 @@ export function createAiGuardrails(options: AiGuardrailsOptions): AiGuardrails {
       page: decisionPages.page,
       facets: decisionPages.facets,
       count: decisionPages.count,
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
       list: (listOptions = {}) =>
         call(
           "list_guardrail_decisions",
@@ -621,14 +617,12 @@ export function createAiGuardrails(options: AiGuardrailsOptions): AiGuardrails {
               : { permission: access.permission },
           ),
         ),
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
       list: (listOptions) => {
         const denied = accessDenied(access, [listOptions?.organizationId]);
 
         return denied
           ? AsyncResult.err(denied)
-          : // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-            client.policies.list(listOptions);
+          : client.policies.list(listOptions);
       },
     },
     decisions: {
@@ -653,14 +647,12 @@ export function createAiGuardrails(options: AiGuardrailsOptions): AiGuardrails {
           ? AsyncResult.err(denied)
           : client.decisions.count(countOptions);
       },
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
       list: (listOptions) => {
         const denied = accessDenied(access, [listOptions?.organizationId]);
 
         return denied
           ? AsyncResult.err(denied)
-          : // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-            client.decisions.list(listOptions);
+          : client.decisions.list(listOptions);
       },
       purge: () =>
         AsyncResult.err(

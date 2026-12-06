@@ -40,15 +40,6 @@ const EVENTS: BlockSqlEvents<VercelMarketplaceEvents> = {
 };
 
 const NAMES: BlockSqlNames = {
-  migrations: [
-    ["invoices", "Invoice"],
-    ["meterReports", "Meter report"],
-  ].map(([table = "", noun = ""]) => ({
-    from: 2,
-    description: `${noun} periods are period_starts_at and period_ends_at: timestamp columns end in _at.`,
-    table,
-    columns: { periodStart: "period_start", periodEnd: "period_end" },
-  })),
   events: EVENTS,
   options: ["currency"],
   tables: {
@@ -1083,27 +1074,6 @@ export const VERCEL_MARKETPLACE: BlockSqlDefinition = {
   integrates: ["outbox", "audit"],
   target: "schema",
   version: 3,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Seals installation access tokens in Vault, keeps each resource's tenant and secret handles for the Partner API, and reports usage per period with reported_quantity.",
-      // Rows reported before reported_quantity existed were accepted at their quantity.
-      sql: (ctx) => {
-        if (!ctx.owns("meterReports")) {
-          return "";
-        }
-
-        const table = ctx.table("meterReports");
-        const column = (name: string): string => ctx.col("meterReports", name);
-
-        return [
-          `alter table ${table} add column if not exists ${column("reportedQuantity")} numeric not null default 0;`,
-          `update ${table} set ${column("reportedQuantity")} = ${column("quantity")} where ${column("reportedAt")} is not null;`,
-        ].join("\n");
-      },
-    },
-  ],
   names: NAMES,
   contract,
   build,

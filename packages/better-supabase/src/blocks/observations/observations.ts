@@ -289,14 +289,6 @@ export interface Observations<F extends object = Record<never, never>> {
   archiveDefinition(definitionId: string): AsyncResult<ObservationDefinition>;
   /** Needs `observations.manage`. New observations can use it again. */
   restoreDefinition(definitionId: string): AsyncResult<ObservationDefinition>;
-  /**
-   * The organization's definitions and the system ones, by title.
-   *
-   * @deprecated Use `pageDefinitions` (ADR 1077).
-   */
-  definitions(
-    input: { organizationId: string } & { readonly includeArchived?: boolean },
-  ): AsyncResult<readonly ObservationDefinition[]>;
   /** Needs `observations.record` and access to the record. */
   record(input: {
     organizationId: string;
@@ -362,7 +354,7 @@ export interface Observations<F extends object = Record<never, never>> {
   /**
    * A record's observations, the latest first.
    *
-   * @deprecated Use `page` (ADR 1077).
+   * A capped convenience; `page` pages by keyset (ADR 1077).
    */
   list(
     input: { subjectType: string; subjectId: string } & ObservationListOptions,
@@ -752,16 +744,6 @@ export function createObservations<
         { definition_id: definitionId },
         (value) => definitionOf(value, "restore_observation_definition"),
       ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated method stays an alias until 0.70 (ADR 1077)
-    definitions: ({ organizationId, ...list }) =>
-      call(
-        "list_observation_definitions",
-        {
-          tenant: organizationId,
-          include_archived: list.includeArchived ?? false,
-        },
-        many("list_observation_definitions", definitionOf),
-      ),
     // One item of `record_observations`: a jsonb array goes as JSON over
     // every transport, where a lone text value for a jsonb argument doesn't.
     record: ({ organizationId, input }) =>
@@ -817,7 +799,6 @@ export function createObservations<
         { observation_id: observationId, reason },
         one("mark_observation_error"),
       ).andThen(fields.row),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated method stays an alias until 0.70 (ADR 1077)
     list: ({ subjectType, subjectId, ...list }) =>
       call(
         "list_observations",

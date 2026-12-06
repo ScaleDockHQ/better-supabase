@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 5 findings. */
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 
@@ -217,7 +216,10 @@ describe("createAccounting", () => {
       upsert_accounting_account: () => ACCOUNT,
       archive_accounting_account: () => BARE_ACCOUNT,
       set_accounting_account_role: () => ({ receivable: "a1", bank: "a3" }),
-      list_accounting_accounts: () => [ACCOUNT, BARE_ACCOUNT],
+      page_accounting_accounts: () => ({
+        items: [ACCOUNT, BARE_ACCOUNT],
+        hasMore: false,
+      }),
     });
 
     const books = createAccounting({ transport: t });
@@ -257,10 +259,12 @@ describe("createAccounting", () => {
       })
       .orThrow();
 
-    const listed = await books.accounts({ organizationId: "org-1" }).orThrow();
+    const listed = await books
+      .accountPage({ organizationId: "org-1" })
+      .orThrow();
 
     await books
-      .accounts({ organizationId: "org-1", includeArchived: true })
+      .accountPage({ organizationId: "org-1", filters: { archived: ["true"] } })
       .orThrow();
 
     expect(saved).toMatchObject({ roles: ["receivable"], reconcilable: true });
@@ -268,7 +272,7 @@ describe("createAccounting", () => {
     expect(archived.roles).toEqual([]);
     expect(archived).not.toHaveProperty("subtype");
     expect(roles).toEqual({ receivable: "a1", bank: "a3" });
-    expect(listed).toHaveLength(2);
+    expect(listed.items).toHaveLength(2);
     expect(t.calls).toEqual([
       [
         "upsert_accounting_account",
@@ -311,19 +315,24 @@ describe("createAccounting", () => {
         { tenant: "org-1", role: "receivable", account_id: "a1" },
       ],
       [
-        "list_accounting_accounts",
-        { tenant: "org-1", include_archived: false },
+        "page_accounting_accounts",
+        { tenant: "org-1", filters: { paged: true } },
       ],
-      ["list_accounting_accounts", { tenant: "org-1", include_archived: true }],
+      [
+        "page_accounting_accounts",
+        { tenant: "org-1", filters: { archived: ["true"], paged: true } },
+      ],
     ]);
   });
 
   it("refuses an account type it does not know", async () => {
     const t = fieldsTransport({
-      list_accounting_accounts: () => [{ ...ACCOUNT, type: "other" }],
+      page_accounting_accounts: () => ({
+        items: [{ ...ACCOUNT, type: "other" }],
+      }),
     });
 
-    const listed = await createAccounting({ transport: t }).accounts({
+    const listed = await createAccounting({ transport: t }).accountPage({
       organizationId: "org-1",
     });
 
@@ -599,7 +608,10 @@ describe("createAccounting", () => {
       delete_accounting_entry: () => DRAFT,
       get_accounting_entry: (args) =>
         args["entry_id"] === "e1" ? ENTRY : null,
-      list_accounting_entries: () => [ENTRY, DRAFT],
+      page_accounting_entries: () => ({
+        items: [ENTRY, DRAFT],
+        hasMore: false,
+      }),
     });
 
     const books = createAccounting({ transport: t });
@@ -618,16 +630,18 @@ describe("createAccounting", () => {
     const deleted = await books.deleteEntry("e2").orThrow();
     const found = await books.getEntry("e1").orThrow();
     const missing = await books.getEntry("e9").orThrow();
-    const listed = await books.entries({ organizationId: "org-1" }).orThrow();
+    const listed = await books.entryPage({ organizationId: "org-1" }).orThrow();
 
     await books
-      .entries({
+      .entryPage({
         organizationId: "org-1",
-        journalId: "j1",
-        status: "posted",
-        since: Temporal.PlainDate.from("2026-01-01"),
-        until: Temporal.PlainDate.from("2026-01-31"),
-        pageSize: 50,
+        filters: {
+          journalId: ["j1"],
+          status: ["posted"],
+          since: ["2026-01-01"],
+          until: ["2026-01-31"],
+        },
+        limit: 50,
       })
       .orThrow();
 
@@ -636,7 +650,10 @@ describe("createAccounting", () => {
     expect(deleted).not.toHaveProperty("number");
     expect(found?.lines).toHaveLength(2);
     expect(missing).toBeUndefined();
-    expect(listed.map((item) => item.status)).toEqual(["posted", "draft"]);
+    expect(listed.items.map((item) => item.status)).toEqual([
+      "posted",
+      "draft",
+    ]);
     expect(t.calls).toEqual([
       ["post_accounting_entry", { entry_id: "e1" }],
       ["reverse_accounting_entry", { entry_id: "e1", entry_date: null }],
@@ -648,25 +665,21 @@ describe("createAccounting", () => {
       ["get_accounting_entry", { entry_id: "e1" }],
       ["get_accounting_entry", { entry_id: "e9" }],
       [
-        "list_accounting_entries",
-        {
-          tenant: "org-1",
-          journal_id: null,
-          status: null,
-          since: null,
-          until: null,
-          page_size: null,
-        },
+        "page_accounting_entries",
+        { tenant: "org-1", filters: { paged: true } },
       ],
       [
-        "list_accounting_entries",
+        "page_accounting_entries",
         {
           tenant: "org-1",
-          journal_id: "j1",
-          status: "posted",
-          since: "2026-01-01",
-          until: "2026-01-31",
-          page_size: 50,
+          filters: {
+            journalId: ["j1"],
+            status: ["posted"],
+            since: ["2026-01-01"],
+            until: ["2026-01-31"],
+            limit: 50,
+            paged: true,
+          },
         },
       ],
     ]);

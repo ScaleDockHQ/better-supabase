@@ -1,5 +1,5 @@
 import type { BlockSqlContext } from "../context.ts";
-import type { BlockSqlDefinition, BlockSqlUpgrade } from "../module-types.ts";
+import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
@@ -9,7 +9,6 @@ import {
   raise,
   schemaPreamble,
   SERVICE_CALLER,
-  sha256HexSql,
   serviceGrant,
   userGrant,
   writeExtraColumns,
@@ -26,7 +25,6 @@ import {
 import { aiFilePageSql } from "./ai-files-pages.ts";
 import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
-import { versionsTableDdl } from "./versions.ts";
 
 /** A Storage bucket id: Supabase allows 1 to 100 characters. */
 const BUCKET = /^[a-z0-9._-]{1,100}$/;
@@ -995,87 +993,6 @@ values (${sqlString(bucket)}, ${sqlString(bucket)}, false, ${String(maxSize)}, $
 on conflict (id) do nothing;`;
 }
 
-// The data moves before the module files run, so the step creates the
-// versions table it copies into; the schema diff adds the rest.
-const TO_VERSIONS: BlockSqlUpgrade = {
-  from: 1,
-  description:
-    "Document versions move onto the versions block: each ai_document_versions row becomes a versions row of subject type ai_document, with its text and the message that wrote it in content, and the old table is dropped.",
-  sql: (ctx) => {
-    if (ctx.mode === "custom") {
-      return "";
-    }
-
-    const block = ctx.of("versions");
-    const v = (column: string): string => block.col("versions", column);
-    const d = columnsOf(ctx, "documents", DOCUMENTS);
-    const old = `${ctx.schema}.${sqlIdent(ctx.naming.rename("ai_document_versions"))}`;
-
-    const content =
-      "jsonb_build_object('text', x.content, 'messageId', x.created_by_message_id)";
-
-    const columns = [
-      "tenant",
-      "subjectType",
-      "subjectId",
-      "number",
-      "content",
-      "storagePath",
-      "contentHash",
-      "source",
-      "frozen",
-      "createdBy",
-      "createdAt",
-    ].map(v);
-
-    return `-- The versions table, so the document versions can move before the module files run.
-${versionsTableDdl(block)}
-
-do $$
-begin
-  if to_regclass(${sqlString(old)}) is null then
-    return;
-  end if;
-  insert into ${block.table("versions")} (${columns.join(", ")})
-  select doc.${d.tenant}, ${sqlString(aiDocumentSubject(ctx))}, x.document_id::text, x.version, ${content}, x.storage_path,
-    ${sha256HexSql(`coalesce(${content}::text, '') || coalesce(x.storage_path, '')`)},
-    'manual', false, x.created_by, x.created_at
-  from ${old} x
-  join ${ctx.table("documents")} doc on doc.${d.id} = x.document_id
-  on conflict (${v("subjectType")}, ${v("subjectId")}, ${v("number")}) do nothing;
-  drop table ${old} cascade;
-end;
-$$;`;
-  },
-};
-
-const WITH_SPEC_KIND: BlockSqlUpgrade = {
-  from: 2,
-  description:
-    "Documents take the kind spec, a json-render spec kept as JSON text in the version content.",
-  sql: (ctx) => {
-    const d = columnsOf(ctx, "documents", DOCUMENTS);
-    const documents = ctx.table("documents");
-
-    return `do $bsb$
-declare
-  v_name text;
-begin
-  for v_name in
-    select c.conname from pg_catalog.pg_constraint c
-    where c.conrelid = '${documents}'::regclass and c.contype = 'c'
-      and pg_catalog.pg_get_constraintdef(c.oid) like '%${d.kind.replaceAll('"', "")}%'
-      and pg_catalog.pg_get_constraintdef(c.oid) like '%''sheet''%'
-  loop
-    execute pg_catalog.format('alter table ${documents} drop constraint %I', v_name);
-  end loop;
-  alter table ${documents} add constraint ${sqlIdent(ctx.naming.rename("ai_documents_kind_check"))}
-    check (${d.kind} in ('text', 'code', 'sheet', 'image', 'spec'));
-end
-$bsb$;`;
-  },
-};
-
 export const AI_FILES: BlockSqlDefinition = {
   internal: ["ai_file_object_allowed"],
   name: "ai-files",
@@ -1088,7 +1005,6 @@ export const AI_FILES: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 3,
-  upgrades: [TO_VERSIONS, WITH_SPEC_KIND],
   names: NAMES,
   contract,
   build,

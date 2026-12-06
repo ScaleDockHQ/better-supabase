@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- the tests cover the deprecated array aliases until 0.70 (ADR 1077). 4 findings. */
 import { describe, expect, it } from "vitest";
 
 import type { LifecycleStorage } from "../../../src/blocks/data-lifecycle/index.ts";
@@ -328,53 +327,18 @@ describe("data subject requests", () => {
     expect(refused.status).toBe("refused");
   });
 
-  it("lists requests with and without filters", async () => {
-    const { transport, calls } = fakeTransport({
-      list_data_subject_requests: [requestRow()],
-    });
-
-    const lifecycle = createDataLifecycle({
-      transport,
-      logger: { debug() {}, info() {}, warn() {}, error() {} },
-    });
-
-    await lifecycle
-      .dataSubjectRequests({
-        organizationId: "org-1",
-        status: "verified",
-        openOnly: true,
-      })
-      .orThrow();
-    await lifecycle.dataSubjectRequests({ organizationId: "org-1" }).orThrow();
-
-    expect(calls[0]?.[1]).toMatchObject({
-      status: "verified",
-      open_only: true,
-    });
-    expect(calls[1]?.[1]).toMatchObject({ status: null, open_only: false });
-  });
-
   it("rejects an unknown request kind or status", async () => {
     const lifecycle = (row: Record<string, unknown>) =>
       createDataLifecycle({
-        transport: fakeTransport({
-          list_data_subject_requests: [requestRow(row)],
-        }).transport,
+        transport: fakeTransport({ get_data_subject_request: requestRow(row) })
+          .transport,
       });
 
     expect(
-      (
-        await lifecycle({ kind: "bogus" }).dataSubjectRequests({
-          organizationId: "org-1",
-        })
-      ).ok,
+      (await lifecycle({ kind: "bogus" }).getSubjectRequest("r1")).ok,
     ).toBe(false);
     expect(
-      (
-        await lifecycle({ status: "bogus" }).dataSubjectRequests({
-          organizationId: "org-1",
-        })
-      ).ok,
+      (await lifecycle({ status: "bogus" }).getSubjectRequest("r1")).ok,
     ).toBe(false);
   });
 });

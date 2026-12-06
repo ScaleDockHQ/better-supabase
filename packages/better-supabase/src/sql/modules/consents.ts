@@ -376,20 +376,6 @@ export const CONSENTS: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 3,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Consent signals (Sec-GPC, TCF v2.2, GPP) and consent receipts. New tables and functions only; the module file creates them.",
-      sql: () => "",
-    },
-    {
-      from: 2,
-      description:
-        "requires_consent(subject_type, subject_id, purpose_key) tells whether a send has to wait for consent, and blocks contribute system purposes through contributes.consents. New functions and rows only; the module file creates them.",
-      sql: () => "",
-    },
-  ],
   names: NAMES,
   contract,
   build,

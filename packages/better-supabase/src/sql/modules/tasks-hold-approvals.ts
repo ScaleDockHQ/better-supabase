@@ -126,7 +126,7 @@ export function holdApprovalOf(
 
   if (!ctx.has("items", "heldAt")) {
     throw new TypeError(
-      `${WHERE} needs the held_at column: add it to your tasks table, or run better-supabase codemod owned-columns`,
+      `${WHERE} needs the held_at column: add it to your tasks table`,
     );
   }
 
@@ -159,7 +159,7 @@ export function holdApprovalOf(
 
   if (rejectionOf(approval) === "mixed" && !ctx.has("items", "holdKind")) {
     throw new TypeError(
-      `${WHERE}.kinds gives kinds different onReject values, which needs the hold_kind column: add it to your tasks table, or run better-supabase codemod owned-columns`,
+      `${WHERE}.kinds gives kinds different onReject values, which needs the hold_kind column: add it to your tasks table`,
     );
   }
 

@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- the tests cover the deprecated array aliases until 0.70 (ADR 1077). 2 findings. */
 import { describe, expect, it, vi } from "vitest";
 
 import type {
@@ -192,7 +191,6 @@ describe("createSequences", () => {
     const { transport, call } = fakeTransport({
       enroll_in_sequence: enrollmentRow,
       change_sequence_enrollment: exited,
-      list_sequence_enrollments: [enrollmentRow],
     });
 
     const sequences = createSequences({ transport, tenant: "org" });
@@ -247,37 +245,6 @@ describe("createSequences", () => {
       "better_supabase",
       "change_sequence_enrollment",
       { enrollment_id: "e1", action: "resume" },
-    );
-
-    expect(await sequences.enrollments().orThrow()).toHaveLength(1);
-    expect(call).toHaveBeenLastCalledWith(
-      "better_supabase",
-      "list_sequence_enrollments",
-      { tenant: "org", filter: {} },
-    );
-    await sequences
-      .enrollments({
-        sequenceId: "s1",
-        subject: { type: "person", id: "p1" },
-        status: "active",
-        limit: 10,
-        before: Temporal.Instant.from(AT),
-      })
-      .orThrow();
-    expect(call).toHaveBeenLastCalledWith(
-      "better_supabase",
-      "list_sequence_enrollments",
-      {
-        tenant: "org",
-        filter: {
-          sequence: "s1",
-          subjectType: "person",
-          subjectId: "p1",
-          status: "active",
-          limit: 10,
-          before: AT,
-        },
-      },
     );
   });
 

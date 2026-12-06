@@ -125,8 +125,7 @@ export interface Announcements<F extends object = Record<never, never>> {
    * Every announcement that is not archived; needs `announcements.manage` on
    * the platform. `includeArchived` adds the archived ones.
    *
-   * @deprecated Use `page`, which pages by keyset and takes sorts, array
-   * filters, `q` and a count (ADR 1077).
+   * A capped convenience; `page` pages by keyset (ADR 1077).
    */
   list(input?: {
     readonly includeArchived?: boolean;
@@ -390,7 +389,6 @@ export function createAnnouncements<
           foundOrNotFound("announcement", value, announcementId),
         )
         .andThen((value) => withFields(fields, value, managedOf(value))),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: (input) =>
       call(
         "list_announcements",

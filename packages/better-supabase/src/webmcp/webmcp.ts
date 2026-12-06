@@ -94,8 +94,8 @@ export interface WebMcpOptions {
    */
   can(permission: string): boolean | Promise<boolean>;
   /**
-   * The model context; defaults to `document.modelContext`, then the legacy
-   * `navigator.modelContext`. Without either, nothing registers.
+   * The model context; defaults to `document.modelContext`. Without one,
+   * nothing registers.
    */
   readonly modelContext?: ModelContextLike;
   /** Unregisters every tool when aborted. */
@@ -139,20 +139,7 @@ function pageModelContext(): ModelContextLike | undefined {
       ? document.modelContext
       : undefined;
 
-  if (isModelContext(current)) {
-    return current;
-  }
-
-  const navigator: unknown = "navigator" in scope ? scope.navigator : undefined;
-
-  const legacy =
-    typeof navigator === "object" &&
-    navigator !== null &&
-    "modelContext" in navigator
-      ? navigator.modelContext
-      : undefined;
-
-  return isModelContext(legacy) ? legacy : undefined;
+  return isModelContext(current) ? current : undefined;
 }
 
 /**

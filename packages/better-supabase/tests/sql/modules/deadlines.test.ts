@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { DEADLINES } from "../../../src/sql/modules/deadlines.ts";
 import { customContracts, renderBlocks } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 
 type Layout = Parameters<typeof renderBlocks>[1];
 
@@ -55,25 +54,6 @@ describe("deadlines module", () => {
     expect(sql).toContain("Deprecated since 0.56.0");
     expect(sql).toContain("'deprecated: use evaluate_deadlines'");
     expect(sql).toContain("'deprecated: use compute_deadlines'");
-  });
-
-  it("upgrades version 1 in one step that converts the rules and drops the renamed functions", () => {
-    const [plan] = upgradePlan([{ module: "deadlines", version: 1 }]);
-
-    expect(plan?.to).toBe(2);
-    expect(plan?.steps.map((step) => step.from)).toEqual([1]);
-    expect(plan?.steps[0]?.sql).toContain(
-      "disable trigger bsb_deadlines_version_frozen",
-    );
-    expect(plan?.steps[0]?.sql).toContain("previous_content_hash");
-    expect(plan?.steps[0]?.sql).toContain(
-      'drop function if exists "better_supabase"."upsert_rule_version"(text, text, jsonb, date, text)',
-    );
-    expect(
-      upgradePlan([{ module: "deadlines", version: 1 }], {
-        modules: { deadlines: { mode: "custom" } },
-      })[0]?.steps[0]?.sql ?? "",
-    ).toBe("");
   });
 
   it("keeps the rule sets platform-wide and readable only when approved", () => {

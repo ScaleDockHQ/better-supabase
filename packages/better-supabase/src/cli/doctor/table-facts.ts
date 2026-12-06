@@ -81,7 +81,7 @@ function configFactsATagCanHold(context: DoctorContext): FindingInput[] {
       ? []
       : [
           {
-            message: `${qualified(table)} has ${facts.join(", ")} in the config. A comment on the table holds it next to the schema: run better-supabase codemod table-tags.`,
+            message: `${qualified(table)} has ${facts.join(", ")} in the config. A comment on the table holds it next to the schema: add the tag and remove the config entry.`,
             target: qualified(table),
             object: tableObject(table),
           },
@@ -182,7 +182,7 @@ export const TABLE_FACT_RULES: readonly Rule[] = [
     severity: "info",
     title: "Table fact held in the config",
     description:
-      "The config holds an audit exemption, a `data-lifecycle` table entry or an `expose` entry for a table whose comment does not carry it. A `comment on table ... is '@bsb audit-exempt reason=...'`, `@bsb data-lifecycle user=...` or `@bsb grant authenticated=select` sits next to the table, so a review of the schema shows it. `better-supabase codemod table-tags` moves the entries. The config entry still works.",
+      "The config holds an audit exemption, a `data-lifecycle` table entry or an `expose` entry for a table whose comment does not carry it. A `comment on table ... is '@bsb audit-exempt reason=...'`, `@bsb data-lifecycle user=...` or `@bsb grant authenticated=select` sits next to the table, so a review of the schema shows it. Add the tag and remove the config entry; until then the config entry still works.",
     check: configFactsATagCanHold,
   },
   {

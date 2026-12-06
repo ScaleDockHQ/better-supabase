@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 1 findings. */
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -9,7 +8,6 @@ import { createIncidents } from "../../src/blocks/incidents/index.ts";
 import { incidentListSurface } from "../../src/blocks/incidents/lists.ts";
 import { withBlockSubjects } from "../../src/config/block-subjects.ts";
 import { sqlTransport } from "../../src/core/block-transport.ts";
-import { upgradePlan } from "../../src/sql/upgrade.ts";
 import { BlockSession, dbUrl, reachable } from "./block-session.ts";
 import { smokeList } from "./list-smoke.ts";
 
@@ -377,93 +375,6 @@ describe.skipIf(!live)("incidents", () => {
           [action.taskId],
         ),
       ).toBe(1);
-    } finally {
-      await s.close();
-    }
-  });
-
-  it("moves action items written before the tasks block into tasks and drops the column", async () => {
-    const s = await BlockSession.open(pool);
-
-    try {
-      const owner = await s.user("owner");
-      const responder = await s.user("responder");
-      await s.install(WITH_TASKS, TASKS_LAYOUT);
-      const org = await s.organization(owner, { member: responder });
-      const incidents = createIncidents({ transport: sqlTransport(s.sql) });
-
-      await s.as(owner);
-
-      const incident = await incidents
-        .open({
-          organizationId: org,
-          input: { title: "Disk full", severity: "sev2" },
-        })
-        .orThrow();
-
-      const postmortem = await incidents
-        .savePostmortem({
-          incidentId: incident.id,
-          input: { summary: "Logs filled the disk" },
-        })
-        .orThrow();
-
-      const items = [
-        {
-          title: "Rotate logs",
-          assigneeId: responder.id,
-          dueAt: "2026-11-02T09:00:00Z",
-        },
-        "Add a disk alert",
-        { text: "Review retention", assigneeId: "not-a-uuid", dueAt: "soon" },
-        { owner: "ops" },
-      ];
-
-      await s.service();
-      // A database from before the column went.
-      await s.rows(
-        "alter table better_supabase.incident_postmortems add column action_items jsonb not null default '[]'::jsonb",
-      );
-      await s.rows(
-        "update better_supabase.incident_postmortems set action_items = $1::jsonb where id = $2",
-        [JSON.stringify(items), postmortem.id],
-      );
-
-      const step = upgradePlan(
-        [
-          { module: "incidents", version: 2 },
-          // The tasks block is current: only its presence matters here.
-          { module: "tasks", version: 999 },
-        ],
-        TASKS_LAYOUT,
-      )
-        .find((plan) => plan.module === "incidents")
-        ?.steps.map((each) => each.sql)
-        .join("\n");
-
-      expect(step).toBeDefined();
-      await s.rows(step ?? "");
-      // A second run finds no column and changes nothing.
-      await s.rows(step ?? "");
-
-      await s.asRole(owner);
-      const detail = await incidents.get(incident.id).orThrow();
-      const actions = detail?.postmortem?.actions ?? [];
-
-      expect(actions.map((item) => item.title)).toEqual([
-        "Rotate logs",
-        "Add a disk alert",
-        "Review retention",
-        "Action item 4",
-      ]);
-      expect(actions[0]?.dueAt?.toString()).toBe("2026-11-02T09:00:00Z");
-
-      await s.service();
-      expect(
-        await s.value<number>(
-          "(select count(*)::int from pg_attribute where attrelid = 'better_supabase.incident_postmortems'::regclass and attname = 'action_items' and not attisdropped)",
-        ),
-      ).toBe(0);
     } finally {
       await s.close();
     }

@@ -390,7 +390,6 @@ const NODE_METHODS = [
   "releaseDocument",
   "obsoleteDocument",
   "reviewDocument",
-  "documents",
 ] as const satisfies readonly (keyof Drive)[];
 
 const isNode = (value: Readonly<Record<string, unknown>>): boolean =>

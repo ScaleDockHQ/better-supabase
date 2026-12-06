@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { moduleBody } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 
 const body = (columns: Record<string, null> = {}) =>
   moduleBody("inbox", {
@@ -60,15 +59,5 @@ describe("inbox drafts", () => {
     expect(sql).toContain(
       'insert into "better_supabase"."inbox_drafts" ("tenant_id", "conversation_id", "author_id", "source", "input")',
     );
-  });
-
-  it("adds drafts in the upgrade from version 5", () => {
-    const [plan] = upgradePlan([{ module: "inbox", version: 5 }]);
-
-    expect(
-      plan?.steps
-        .filter((step) => step.from === 5)
-        .map((step) => step.description),
-    ).toEqual([expect.stringContaining("inbox_drafts")]);
   });
 });

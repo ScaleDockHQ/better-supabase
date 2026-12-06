@@ -1,14 +1,8 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { AiChatNames } from "./ai-chat.ts";
 
-import { sqlIdent, sqlString } from "../../core/template.ts";
-import {
-  raise,
-  replaceColumnCheck,
-  sha256HexSql,
-  SERVICE_CALLER,
-  userGrant,
-} from "../shared.ts";
+import { sqlString } from "../../core/template.ts";
+import { raise, sha256HexSql, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { markShared, participantJson } from "./ai-chat-participants.ts";
 import {
   asText,
@@ -18,10 +12,6 @@ import {
 } from "./ai-chat-tables.ts";
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-
-const VISIBILITIES = ["private", "organization", "shared"]
-  .map(sqlString)
-  .join(", ");
 
 /**
  * The party kinds `create_ai_chat_party` writes, with the participant column
@@ -326,83 +316,4 @@ end;
 $$;
 revoke execute on function ${fn("get_ai_chat_by_link")}(text) from public;
 grant execute on function ${fn("get_ai_chat_by_link")}(text) to anon, authenticated, service_role;`;
-}
-
-/**
- * Version 5 to 6: chats may be shared, participants have a kind and a surrogate
- * key, and chats take a mode. A private chat with participants becomes shared.
- * Tables the app owns are left to the app.
- */
-export function upgradeSharing(
-  ctx: BlockSqlContext,
-  names: AiChatNames,
-): string {
-  const { t } = names;
-  const ch = names.c.chats;
-  const pa = names.c.participants;
-  const parts: string[] = [];
-
-  if (ctx.owns("chats")) {
-    parts.push(
-      replaceColumnCheck({
-        table: t.chats,
-        column: ch.visibility,
-        name: "ai_chats_visibility_check",
-        expression: `${ch.visibility} in (${VISIBILITIES})`,
-      }),
-      `alter table ${t.chats} add column if not exists ${ch.mode} text check (length(${ch.mode}) <= 100);`,
-    );
-  }
-
-  if (ctx.owns("participants")) {
-    const name = sqlString("ai_chat_participants_shape_check");
-
-    parts.push(
-      `alter table ${t.participants} add column if not exists ${pa.id} uuid default gen_random_uuid();
-alter table ${t.participants} add column if not exists ${pa.kind} text not null default 'user' check (${pa.kind} in ('user', 'team', 'customer', 'external'));
-alter table ${t.participants} add column if not exists ${pa.team} uuid;
-alter table ${t.participants} add column if not exists ${pa.customerUser} uuid references auth.users (id) on delete cascade;
-alter table ${t.participants} add column if not exists ${pa.email} text check (length(${pa.email}) <= 320);
-alter table ${t.participants} alter column ${pa.id} set not null;
-do $$
-declare
-  v_key name;
-begin
-  select c.conname into v_key from pg_catalog.pg_constraint c
-  where c.conrelid = ${sqlString(t.participants)}::regclass and c.contype = 'p'
-    and not exists (
-      select 1 from pg_catalog.pg_attribute a
-      where a.attrelid = c.conrelid and a.attnum = any (c.conkey) and a.attname = ${sqlString(unquote(pa.id))}
-    );
-  if v_key is not null then
-    execute format('alter table %s drop constraint %I', ${sqlString(t.participants)}, v_key);
-  end if;
-  if not exists (select 1 from pg_catalog.pg_constraint where conrelid = ${sqlString(t.participants)}::regclass and contype = 'p') then
-    alter table ${t.participants} add primary key (${pa.id});
-  end if;
-  alter table ${t.participants} alter column ${pa.user} drop not null;
-  if not exists (select 1 from pg_catalog.pg_constraint where conrelid = ${sqlString(t.participants)}::regclass and conname = ${name}) then
-    alter table ${t.participants} add constraint ${sqlIdent("ai_chat_participants_shape_check")} check (
-      (${pa.kind} = 'user' and ${pa.user} is not null)
-      or (${pa.kind} = 'team' and ${pa.team} is not null)
-      or (${pa.kind} = 'customer' and ${pa.customerUser} is not null)
-      or (${pa.kind} = 'external' and ${pa.email} is not null)
-    );
-  end if;
-end;
-$$;`,
-    );
-  }
-
-  parts.push(
-    `update ${t.chats} x set ${ch.visibility} = ${ctx.cast("chats", "visibility", "'shared'")}
-where ${asText(ctx, "chats", `x.${ch.visibility}`)} = 'private'
-  and exists (select 1 from ${t.participants} p where p.${pa.chat} = x.${ch.id});`,
-  );
-
-  return parts.join("\n");
-}
-
-function unquote(identifier: string): string {
-  return identifier.replace(/^"(.*)"$/s, "$1").replaceAll('""', '"');
 }

@@ -7,7 +7,6 @@ import {
   createModeration,
   sqlTransport,
 } from "../../src/blocks/moderation/index.ts";
-import { upgradePlan } from "../../src/sql/upgrade.ts";
 import { BlockSession, dbUrl, reachable } from "./block-session.ts";
 
 const live = await reachable();
@@ -376,78 +375,6 @@ describe.skipIf(!live)("moderation", () => {
       expect(
         await moderation.item({ type: "review", id: review.id }).orThrow(),
       ).toBeNull();
-    } finally {
-      await s.close();
-    }
-  });
-
-  it("upgrades version 1 reviews onto moderation items", async () => {
-    const s = await BlockSession.open(pool);
-
-    try {
-      const tenant = crypto.randomUUID();
-      const moderator = await s.user("moderator");
-
-      await s.client.query(
-        `create schema reviews_up;
-create table reviews_up.reviews (
-  id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
-  subject_type text not null,
-  subject_id text not null,
-  author_id uuid,
-  status text not null,
-  rejection_reason text,
-  moderated_by uuid,
-  moderated_at timestamptz,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-insert into reviews_up.reviews (tenant_id, subject_type, subject_id, status, rejection_reason, moderated_by, moderated_at)
-values
-  ($1, 'product', 'p1', 'published', null, $2, now()),
-  ($1, 'product', 'p2', 'rejected', 'Spam', $2, now()),
-  ($1, 'product', 'p3', 'pending', null, null, null);`
-          .replaceAll("$1", `'${tenant}'`)
-          .replaceAll("$2", `'${moderator.id}'`),
-      );
-
-      const [plan] = upgradePlan([{ module: "reviews", version: 1 }], {
-        modules: {
-          reviews: { schema: "reviews_up" },
-          moderation: { schema: "reviews_up" },
-        },
-      });
-
-      for (const step of plan!.steps) {
-        await s.client.query(step.sql);
-      }
-
-      expect(
-        await s.rows<{
-          status: string;
-          reason: string | null;
-          decided: boolean;
-        }>(
-          `select status, reason, decided_by is not null as decided
-           from reviews_up.moderation_items order by status`,
-        ),
-      ).toEqual([
-        { status: "hidden", reason: "Spam", decided: true },
-        { status: "pending", reason: null, decided: false },
-        { status: "visible", reason: null, decided: true },
-      ]);
-      expect(
-        await s.rows<{ action: string }>(
-          "select action from reviews_up.moderation_actions order by action",
-        ),
-      ).toEqual([{ action: "approve" }, { action: "hide" }]);
-      expect(
-        await s.rows<{ column_name: string }>(
-          `select column_name from information_schema.columns
-           where table_schema = 'reviews_up' and table_name = 'reviews' and column_name like 'moderated%'`,
-        ),
-      ).toEqual([]);
     } finally {
       await s.close();
     }

@@ -4,7 +4,6 @@ import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
 import type { BlockSqlAccessProvider } from "../../../src/sql/module-types.ts";
 
 import { moduleBody, renderBlocks } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 import {
   callerOnlyProvider,
   moduleProvider,
@@ -229,20 +228,6 @@ create unique index invitations_platform_open_email_idx
 
     expect(options({ errorCodes: { NOPE: "P0001" } })).toThrow(/errorCodes/);
     expect(options({ tokenStorage: "md5" })).toThrow(/tokenStorage/);
-  });
-
-  it("shows organization branding in the preview when organizations is installed", () => {
-    const sql = moduleBody("invitations", {
-      modules: {
-        invitations: { options: { previewColumns: ["name", "logo_path"] } },
-      },
-    })!;
-
-    expect(sql).toContain(
-      "'organization', jsonb_build_object('id', i.\"tenant_id\")",
-    );
-    const plan = upgradePlan([{ module: "invitations", version: 1 }], {});
-    expect(plan.map((step) => step.module)).toContain("invitations");
   });
 
   it("skips the inviter re-check when the provider answers for the caller only", () => {
