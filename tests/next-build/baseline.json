@@ -262,7 +262,7 @@
   "/[locale]/(app)/compliance/controls/[id]/page": {
     "raw": 3926427,
     "gzip": 430748,
-    "brotli": 374799
+    "brotli": 375752
   },
   "/[locale]/(app)/compliance/page": {
     "raw": 3936761,
@@ -1097,7 +1097,7 @@
   "/[locale]/(app)/settings/roles/page": {
     "raw": 3905296,
     "gzip": 462326,
-    "brotli": 403150
+    "brotli": 403174
   },
   "/[locale]/(app)/settings/search/page": {
     "raw": 3903682,

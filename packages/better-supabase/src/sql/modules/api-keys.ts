@@ -253,6 +253,17 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   const withinToken = (scopes: string): string =>
     tokenScopeCheck(scopes, mapsScopes);
 
+  const catalog = scopeCatalog(ctx, layout, interactive);
+
+  const held = (scopes: string, tenant: string): string =>
+    heldScopeCheck({
+      scopes,
+      tenant,
+      catalog,
+      can: (id, key) => ctx.can("tenant", id, key),
+      memberTenants: `${ctx.of("memberships").fn("member_organization_ids")}()`,
+    });
+
   const state = (alias: string): string => `case
       when ${alias}.${c("revokedAt")} is not null and ${alias}.${c("revokedAt")} <= now() then 'revoked'
       when ${alias}.${c("expiresAt")} is not null and ${alias}.${c("expiresAt")} <= now() then 'expired'
@@ -476,7 +487,7 @@ begin
     ) then
       ${fail("API_KEY_FORBIDDEN", "Not allowed to create API keys for every tenant")}
     end if;
-  end if;${scopeCheck}${interactiveCheck}${withinToken("scopes")}${wildcard}
+  end if;${scopeCheck}${interactiveCheck}${withinToken("scopes")}${wildcard}${held("scopes", "tenant")}
   if expires_at is not null and expires_at <= now() then
     ${fail("API_KEY_EXPIRED", "expires_at is in the past", "22023")}
   end if;
@@ -574,7 +585,7 @@ begin
   -- The new secret acts as the key's user, so only that user rotates a personal key.
   if old.${c("user")} is not null and old.${c("user")} is distinct from auth.uid() and not ${SERVICE_CALLER} then
     ${fail("API_KEY_FORBIDDEN", "Only its own user can rotate a personal key; revoke it instead", "42501")}
-  end if;${withinToken(`old.${c("scopes")}`)}
+  end if;${withinToken(`old.${c("scopes")}`)}${held(`old.${c("scopes")}`, `old.${c("tenant")}`)}
   if old.${c("revokedAt")} is not null and old.${c("revokedAt")} <= now() then
     ${fail("API_KEY_REVOKED", "A revoked API key cannot be rotated", "22023")}
   end if;
@@ -714,7 +725,7 @@ export const API_KEYS: BlockSqlDefinition = {
   requires: ["memberships", "permissions"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 4,
+  version: 5,
   names: NAMES,
   contract,
   upgrades: [
@@ -736,9 +747,93 @@ export const API_KEYS: BlockSqlDefinition = {
         "Keys have a kind (blocks.api-keys.options.kinds), and create_api_key takes it as its last argument.",
       sql: () => "",
     },
+    {
+      from: 4,
+      description:
+        "create_api_key and rotate_api_key refuse a scope the caller does not hold in the key's tenant (API_KEY_SCOPE_NOT_HELD), for signed-in users too; * and prefix.* need every key they stand for. Stored keys are not re-checked: the api-keys docs page has the query that finds keys whose scopes exceed their creator's.",
+      sql: () => "",
+    },
   ],
   build,
 };
+
+/**
+ * The permission keys a `*` or `prefix.*` scope stands for, as a SQL set of
+ * `key` rows: the provider's catalog, or the permissions table of the roles and
+ * catalog models. Interactive-only keys are left out, since no key carries
+ * them. `undefined` when nothing lists the keys, so a pattern is refused.
+ */
+function scopeCatalog(
+  ctx: BlockSqlContext,
+  layout: BlockSqlLayout,
+  interactive: readonly string[],
+): string | undefined {
+  const skip =
+    interactive.length === 0
+      ? ""
+      : ` where scope_key <> all (${sqlString(`{${interactive.join(",")}}`)}::text[])`;
+
+  if (layout.permissionCatalog && layout.permissionCatalog.length > 0) {
+    return `(select scope_key from unnest(${sqlString(`{${layout.permissionCatalog.join(",")}}`)}::text[]) c(scope_key)${skip})`;
+  }
+
+  const access = ctx.of("permissions");
+
+  if (accessModel(ctx) === "provider" || !access.hasTable("permissions")) {
+    return undefined;
+  }
+
+  return `(select scope_key from (select p.${access.col("permissions", "key")}::text as scope_key from ${access.table("permissions")} p) c${skip})`;
+}
+
+interface HeldScopeCheck {
+  /** The text[] expression with the key's scopes. */
+  readonly scopes: string;
+  /** The key's tenant, or null for a personal key that acts in every tenant. */
+  readonly tenant: string;
+  /** The keys a pattern scope stands for, from `scopeCatalog`. */
+  readonly catalog: string | undefined;
+  readonly can: (tenant: string, key: string) => string;
+  /** The set of tenants the caller belongs to. */
+  readonly memberTenants: string;
+}
+
+/**
+ * The creator holds every scope the key carries: in the key's tenant, or in
+ * every tenant they belong to for a personal key without one. `*` and
+ * `prefix.*` need every key they stand for, so a pattern is refused rather than
+ * narrowed. The service role is not checked.
+ */
+function heldScopeCheck(check: HeldScopeCheck): string {
+  const exact = check.can("t.id", "s");
+
+  const holds =
+    check.catalog === undefined
+      ? `(s <> '*' and right(s, 2) <> '.*' and ${exact})`
+      : `(case
+          when s = '*' or right(s, 2) = '.*' then (
+            select coalesce(bool_and(${check.can("t.id", "k.scope_key")}), false)
+            from ${check.catalog} k where better_supabase.permission_matches(s, k.scope_key)
+          )
+          else ${exact}
+        end)`;
+
+  return `
+  if not (${SERVICE_CALLER}) and exists (
+    select 1 from unnest(coalesce(${check.scopes}, '{}')) s
+    where (${check.tenant} is null and not exists (select 1 from ${check.memberTenants} as m(id)))
+      or exists (
+        select 1 from (
+          select ${check.tenant} where ${check.tenant} is not null
+          union all
+          select m.id from ${check.memberTenants} as m(id) where ${check.tenant} is null
+        ) t(id)
+        where not ${holds}
+      )
+  ) then
+    ${fail("API_KEY_SCOPE_NOT_HELD", "A key may only carry scopes its creator holds in its tenant", "42501")}
+  end if;`;
+}
 
 /** Refuses an interactive-only permission key as a key scope. */
 function interactiveScopeCheck(interactive: readonly string[]): string {
