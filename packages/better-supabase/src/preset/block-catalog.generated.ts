@@ -286,7 +286,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "name": "mfa",
       "title": "MFA enforcement",
       "category": "Identity & access",
-      "description": "mfa_satisfied() for restrictive policies: true when the caller has no verified factor, or verified one in this session (aal2).",
+      "description": "mfa_satisfied() for restrictive policies: true when the caller has no verified factor, or verified one in this session (aal2). options.policies writes the policy on every table.",
       "requires": [],
       "integrates": [],
       "modes": [

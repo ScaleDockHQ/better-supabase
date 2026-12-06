@@ -648,6 +648,30 @@ describe("sameBlockFile", () => {
     ).not.toContain("bsb_session_active");
   });
 
+  it("writes the MFA policy on the declared tables except the excluded ones", () => {
+    const layout = {
+      modules: {
+        mfa: { options: { policies: true, exclude: ["public.audit_*"] } },
+      },
+      declaredTables: ["public.invoices", "public.audit_log"],
+    };
+
+    const [file] = renderBlocks(["mfa"], layout);
+    expect(file!.contents).toContain(
+      [
+        'create policy bsb_mfa_satisfied on "public"."invoices" as restrictive',
+        "  for all to authenticated",
+        "  using ((select better_supabase.mfa_satisfied()))",
+        "  with check ((select better_supabase.mfa_satisfied()));",
+      ].join("\n"),
+    );
+    expect(file!.contents).not.toContain("audit_log");
+    expect(
+      renderBlocks(["mfa"], { declaredTables: ["public.invoices"] })[0]!
+        .contents,
+    ).not.toContain("bsb_mfa_satisfied");
+  });
+
   it("writes a service-only last_sign_ins in the sessions module", () => {
     const [file] = renderBlocks(["sessions"], {});
     expect(file!.contents).toContain(

@@ -319,6 +319,25 @@ describe("appTables SQL", () => {
     );
   });
 
+  it("expects the MFA policy on the tables the mfa block covers", () => {
+    const [, test] = render(["mfa", "sessions"], {
+      scope: "user",
+      appTables: TABLES,
+      declaredTables: ["public.projects", "public.tasks"],
+      modules: {
+        mfa: { options: { policies: true, exclude: ["public.tasks"] } },
+        sessions: { options: { policies: true } },
+      },
+    });
+
+    expect(test?.contents).toContain(
+      `array['projects_select', 'projects_insert', 'projects_update', 'projects_delete', 'bsb_session_active', 'bsb_mfa_satisfied']`,
+    );
+    expect(test?.contents).toContain(
+      `array['tasks_select', 'tasks_insert', 'tasks_update', 'tasks_delete', 'bsb_session_active']`,
+    );
+  });
+
   it("renders the golden SQL of formats, options, bounds and keys", async () => {
     await expect(
       golden(render(BLOCKS, { appTables: FORMATS })),

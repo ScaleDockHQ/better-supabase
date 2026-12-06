@@ -212,6 +212,7 @@ import { membershipsSqlOptions } from "./memberships/options.ts";
 import { memorySqlOptions } from "./memory/options.ts";
 import { messagingSqlOptions } from "./messaging/options.ts";
 import { metricsSqlOptions } from "./metrics/options.ts";
+import { mfaSqlOptions } from "./mfa/options.ts";
 import { moderationSqlOptions } from "./moderation/options.ts";
 import { notificationsSqlOptions } from "./notifications/options.ts";
 import { numberingSqlOptions } from "./numbering/options.ts";
@@ -590,7 +591,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   memory: memorySqlOptions,
   messaging: messagingSqlOptions,
   metrics: metricsSqlOptions,
-  mfa: NO_OPTIONS,
+  mfa: mfaSqlOptions,
   moderation: moderationSqlOptions,
   notifications: notificationsSqlOptions,
   numbering: numberingSqlOptions,

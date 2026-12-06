@@ -211,6 +211,8 @@ create policy mfa_required on public.invoices as restrictive
   directly instead.
 - `restrictive` means it applies on top of the table's other policies
   instead of widening them.
+- `blocks['mfa'].options.policies` writes this policy on every table in your
+  schema files; see [MFA](/docs/blocks/mfa#every-table).
 - It is `security definer` because `authenticated` can't read
   `auth.mfa_factors`. A policy that reads that table directly fails every
   request with `42501`; [`doctor`](/docs/cli/doctor#bs108) reports it as
