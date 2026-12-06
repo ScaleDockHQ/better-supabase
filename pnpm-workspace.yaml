@@ -289,7 +289,7 @@ catalogs:
   peers:
     # The AI SDK set moves together: @ai-sdk/react and @ai-sdk/workflow pin ai
     # exactly, and all of them share one @ai-sdk/provider-utils.
-    "@ai-sdk/harness": ">=1.0.196 <2"
+    "@ai-sdk/harness": ">=1.0.202 <2"
     "@ai-sdk/mcp": ">=2.0.106 <3"
     "@ai-sdk/react": ">=4.0.189 <5"
     "@ai-sdk/workflow": ">=2.0.116 <3"
@@ -310,7 +310,7 @@ catalogs:
     # @opentelemetry/core 2 caps the API below 1.10.
     "@opentelemetry/api": ">=1.9.1 <2"
     # A pre-release line (AGENTS.md "Pre-release pins"); <3 admits 2.0 stable.
-    "@orpc/server": ">=2.0.0-beta.53 <3"
+    "@orpc/server": ">=2.0.0-beta.54 <3"
     "@supabase/config": "^1.14.1"
     "@supabase/lite": ">=0.11.0 <0.12"
     # A floor with no upper bound: the MCP server runs as its own process.
@@ -427,8 +427,6 @@ trustPolicyExclude:
   - "@vercel/connect@2.9.6"
   # The @vercel/functions pin; trusted after 2026-12-27 19:05 UTC.
   - "@vercel/functions@3.12.0"
-  # The knip pin; trusted after 2026-12-27 20:21 UTC.
-  - "knip@6.49.0"
   # Pinned by @vercel/functions 3.12.0; trusted after 2026-12-25 20:49 UTC.
   - "@vercel/oidc@5.0.0"
   # Pinned by older @vercel/functions; trusted after 2026-12-12 15:58 UTC.

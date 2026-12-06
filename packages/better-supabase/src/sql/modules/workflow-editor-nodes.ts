@@ -173,9 +173,9 @@ export function definitionPurposeSql(
   ctx: BlockSqlContext,
   s: BuilderSql,
 ): string {
-  if (
-    !(ctx.has("definitions", "purpose") && ctx.has("definitions", "isDefault"))
-  ) {
+  if (!(
+    ctx.has("definitions", "purpose") && ctx.has("definitions", "isDefault")
+  )) {
     return "";
   }
 
