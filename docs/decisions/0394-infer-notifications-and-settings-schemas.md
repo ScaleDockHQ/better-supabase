@@ -1,8 +1,7 @@
 # 0394: Infer the notifications block and the settings schemas
 
-## Status
-
-Accepted
+- Status: accepted
+- Date: 2026-11-24
 
 ## Context
 

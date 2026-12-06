@@ -1,35 +1,48 @@
-// Fails on merge-conflict markers in docs, on two ADR files with one number,
-// and on an ADR that `docs/decisions/README.md` does not index. Run with `node scripts/check-adrs.ts`.
-import { readdirSync, readFileSync } from "node:fs";
+// Fails on merge-conflict markers in docs, on two ADR files with one number
+// (in `docs/decisions` or `docs/decisions/archive` together), on an ADR that
+// `docs/decisions/README.md` does not index at its path, and on an ADR whose
+// status is not one `- Status:` line under the title.
+// Run with `node scripts/check-adrs.ts`.
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { exit } from "node:process";
 
 const DIR = "docs/decisions";
+const ARCHIVE = "archive";
 const MARKER = /^(?:\s*)(?:\|{7}|<{7}|>{7})(?:\s|$)/m;
+const STATUS = /^- Status: \S/m;
 
-const files = readdirSync(DIR).filter(
-  (name) => /^\d{4}-.+\.md$/.test(name) && !name.startsWith("0000-"),
-);
+const isAdr = (name: string): boolean =>
+  /^\d{4}-.+\.md$/.test(name) && !name.startsWith("0000-");
+
+const active = readdirSync(DIR).filter(isAdr);
+
+const archived = existsSync(`${DIR}/${ARCHIVE}`)
+  ? readdirSync(`${DIR}/${ARCHIVE}`).filter(isAdr)
+  : [];
+
+// Paths relative to DIR, which is how the index links them.
+const files = [...active, ...archived.map((name) => `${ARCHIVE}/${name}`)];
 
 const problems: string[] = [];
 
 const seen = new Map<string, string>();
 
-for (const name of files) {
-  const number = name.slice(0, 4);
+for (const path of files) {
+  const number = path.replace(`${ARCHIVE}/`, "").slice(0, 4);
   const first = seen.get(number);
 
   if (first) {
-    problems.push(`ADR ${number} is used by ${first} and ${name}`);
+    problems.push(`ADR ${number} is used by ${first} and ${path}`);
   }
 
-  seen.set(number, name);
+  seen.set(number, path);
 }
 
 const readme = readFileSync(`${DIR}/README.md`, "utf-8");
 
-for (const name of files) {
-  if (!readme.includes(`](${name})`)) {
-    problems.push(`${DIR}/README.md does not link ${name}`);
+for (const path of files) {
+  if (!readme.includes(`](${path})`)) {
+    problems.push(`${DIR}/README.md does not link ${path}`);
   }
 }
 
@@ -40,17 +53,38 @@ for (const line of readme.split("\n")) {
     continue;
   }
 
-  const link = /^\| \[(\d{4})\]\(/.exec(line);
+  const link = /^\| \[(\d{4})\]\(([^)]+)\)/.exec(line);
 
-  if (link?.[1]) {
+  if (link?.[1] && link[2]) {
     if (linked.has(link[1])) {
       problems.push(`${DIR}/README.md lists ${link[1]} twice`);
+    }
+
+    if (!existsSync(`${DIR}/${link[2]}`)) {
+      problems.push(`${DIR}/README.md links ${link[2]}, which does not exist`);
     }
 
     linked.add(link[1]);
   } else if (/^\|\s+\|/.test(line) || /^\| =+\s/.test(line)) {
     problems.push(
       `${DIR}/README.md has a stray row: ${line.slice(0, 40).trim()}`,
+    );
+  }
+}
+
+for (const path of files) {
+  const text = readFileSync(`${DIR}/${path}`, "utf-8");
+  const head = text.split("\n## ")[0] ?? "";
+
+  if (!STATUS.test(head)) {
+    problems.push(
+      `${DIR}/${path} needs a "- Status: ..." line before its first section`,
+    );
+  }
+
+  if (/^## Status\s*$/m.test(text)) {
+    problems.push(
+      `${DIR}/${path} has a "## Status" heading; use the "- Status:" line`,
     );
   }
 }
@@ -70,4 +104,6 @@ if (problems.length > 0) {
   exit(1);
 }
 
-console.log(`${files.length} ADRs indexed.`);
+console.log(
+  `${files.length} ADRs indexed (${active.length} active, ${archived.length} archived).`,
+);

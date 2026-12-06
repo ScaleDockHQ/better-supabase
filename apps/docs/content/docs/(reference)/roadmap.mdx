@@ -1,17 +1,211 @@
 ---
 title: Roadmap
-description: What better-supabase is building now, next and later, with the upstream source each item follows and the subpath it lands in.
+description: The prioritized list of open work in better-supabase, what waits on upstream projects, and what has shipped.
 ---
 
-The roadmap groups work by horizon. Each item names the upstream project it
-follows and the subpath where it lands, so you can tell which import changes
-when it ships. Items move between horizons as upstream releases land; the
-[changelog](/docs/changelog)
-records what shipped.
+This page is the agreed list of open work. Start new work from the top of the
+priority list below. Each item names the code it touches and how large it is,
+so you can tell a docs or script fix from library work. The
+[changelog](/docs/changelog) records what shipped, and the
+[ADR index](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/README.md) records why.
 
-## Shipped for 0.47
+## Way forward
 
-These are merged on `main` and ship in 0.47.0.
+Reviewed against the code on 2026-12-06, at 0.97. P1 items are bugs or gates
+that check nothing today; P2 items close a gap users hit; P3 items are
+improvements, investigations and work that waits on someone outside the code.
+
+### P1
+
+1. **Empty array filters.** `filterFirst` in
+   `packages/better-supabase/src/sql/list-template.ts` treats `[]` as a filter
+   value, so a list filtered by an empty array returns nothing instead of
+   everything. Fix the template, add the `[]` case to
+   `tests/sql/list-template.test.ts`, regenerate the list modules and add a
+   changeset. Library work, medium.
+2. **Credit limits on the order's customer.** The order credit limit and its
+   override in `src/sql/modules/orders-procurement.ts` use the cart user's
+   contacts person, so a staff-created order is checked against the wrong
+   party. Use the customer the order is for. Library SQL, small to medium.
+3. **The nightly database time gate.** `.github/workflows/example-db-time.yml`
+   names `apps/examples/nextjs/tests/db-time.baseline.seed.json`, which was
+   never committed, so the nightly run only records. Run the spec with
+   `BSB_DB_TIME_UPDATE=1` on a quiet machine and commit the baseline. Small,
+   needs a quiet machine.
+4. **Time-boxed trust exclusions.** The six `trustPolicyExclude` entries in
+   `pnpm-workspace.yaml` expire between 2026-12-12 and 2026-12-27; remove each
+   after its date, as [ADR 1291](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1291-dependency-moves-and-pins.md)
+   records. Small.
+
+### P2
+
+5. **Upstream snapshot stabilization.** Replace `stabilizeMetadata` in
+   `src/cli/introspect/typegen.ts` with `stabilizeGeneratorMetadata` from
+   `@supabase/postgrest-typegen` 0.9.0, keep `withoutRpcFunctions`, update the
+   expected ids in the introspect tests, regenerate every committed
+   `snapshot.json`, drop the supabase/sdk#385 row from
+   [upstream issues](/docs/upstream-issues) and add a changeset (snapshot ids
+   change). Library work, medium.
+6. **Drop-ship receipts.** Receiving a drop-ship purchase order should fulfil
+   the sales order it came from. Purchase orders store `originType` and
+   `originId` (`src/sql/modules/inventory.ts`), but nothing reads them.
+   Library work, medium.
+7. **Adopted tables in `upgrade`.** An adopted inbox `contacts` table, an
+   adopted `members` table for sequences and an adopted
+   `ai_document_versions` table are copied by hand today. `upgrade` should move
+   them as it moves a block's own tables. CLI work, medium.
+8. **`purge` for deals and tasks.** Both have an archive but still name their
+   hard delete `delete` (`delete_deal`, `delete_task`, `deal.deleted`,
+   `task.deleted`). Rename them to `purge` as
+   [ADR 1293](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1293-archive-restore-and-purge.md) states, with a codemod
+   and the old-to-new table in the changeset. Breaking, medium.
+9. **Funding on the ledger and approvals.** Awards and claims post to
+   `ledger`, registrations wait for an `approvals` request, and a funding
+   recipe ships in the registry. Today registration approval is the block's
+   own status. Library work, large.
+10. **Read logging for direct selects.** The care read log records reads
+    through the blocks' read functions only; a plain PostgREST select on a
+    care table is not logged. This needs a design (a function or view read
+    path, or pgaudit) and an ADR. Large; P1 if NEN 7513 compliance is a
+    selling point.
+11. **Tenant shares for the permissions block.** ADR 1267 added app-declared
+    shares, but the permissions block has no `share` option, so an app cannot
+    share permission rows across its tenants. Needs an ADR. Library work,
+    large.
+
+### P3
+
+12. **Write safety on every block.** `expectedVersion` and `STALE_WRITE` on
+    every update, `idempotencyKey` on every create and optimistic controller
+    handlers ship in a few blocks only (tasks, deals, ai-files and memory have
+    `expectedVersion`; about 23 of 196 block folders take `idempotencyKey`).
+    Decide the scope in an ADR before a rollout. Large.
+13. **Archive event gaps.** `archive_initiative` in the projects block records
+    `initiative.archived` when it clears the flag and has no restore event or
+    client method; shift templates, the medications catalog, compliance
+    policies and accounting accounts record no archive event; and
+    `blocks/name-registry.generated.ts` still lists dropped `delete_*` names.
+    [ADR 1293](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1293-archive-restore-and-purge.md) has the details. Small
+    to medium.
+14. **Import checks.** The ordered-series import warning and chunk sort (scale
+    brief item 1.22), and a doctor check for a watched search table that has no
+    watch trigger. See [ADR 1294](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1294-imports.md). Small to medium each.
+15. **ERP follow-ups.** An invoices list function that returns the three-way
+    match status of each purchase bill; `toUbl` for invoices whose prices
+    include VAT and for charges added after issue; a pipeline stage move that
+    runs through the record type's state machine. Medium each.
+16. **Payload filters on subscriptions.** A webhook endpoint or outbox consumer
+    that subscribes to `enrollment.*` gets every program's events; a filter on
+    `data.program` would let it keep only `sequence:` runs. Medium.
+17. **Breaking renames for the next major cleanup.** `rule_id` in the
+    automation tables and `snapshot_id` in forecasts take their entity's name,
+    and about 55 public exports that still say Tenant (`BlockTenant`,
+    `NextTenants`) say Organization. Bundle them in one breaking release with
+    a codemod. Large.
+18. **Optional care preset blocks.** `access-requests` and `invoices` as
+    optional additions to the `care` preset; presets have no optional blocks
+    yet. Small to medium.
+19. **The project page in the example.** A tabbed project page (Overview,
+    Board, List, Table, Calendar, Timeline, Files, Activity and a tab per saved
+    view) on one project model, then a project graph with a predicted
+    completion date, a Pulse feed, triage rules and a rotation, view
+    subscriptions, display defaults and undo for a task move. Example work,
+    medium to large.
+20. **Example checks and investigations.** Run the header-sort checks in pull
+    request CI (Playwright runs only in the nightly workflow today), finish the
+    `h1` sweep (the `/metrics/[key]` error path has none), and find out why the
+    home page takes two waves when the kept shell is read from the store and
+    why private cache entries miss five to eight times per load. Small each.
+21. **Bench follow-ups from ADR 0591.** Check whether `ownColumns` as a record
+    and a memoized `maskSql` still pay off, then do them or close them in that
+    ADR. Small.
+22. **Maintainer steps in the example.** A live Stripe Checkout run with keys
+    in Vercel (EX-1608), an `AI_GATEWAY_API_KEY` for the AI pages (EX-317,
+    EX-104), WhatsApp, Slack, Gmail and Outlook accounts for the channel
+    adapters (EX-404), and anonymous sign-ins with a captcha (EX-818). No code.
+
+## Waiting on upstream
+
+- **Next.js fixes.** Upgrade when the dev server, module factory and Activity
+  fixes ship, then drop the workarounds in `docs/agents/tooling.md` (EX-903,
+  EX-313, EX-1020), and follow supabase/server#229 for the private `next/dist`
+  imports ([ADR 1273](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1273-move-to-next-16-5.md)).
+- **Compiled JSON Schemas** (the `jsonb-schemas` SQL module). CHECK
+  constraints use `pg_jsonschema`'s compiled `jsonschema` type once the
+  platform ships a version that has it; Supabase runs 0.3.3, which has
+  `jsonschema_validation_errors` but no compiled type. Upstream:
+  `supabase/pg_jsonschema`.
+- **TypeScript 7.1.** The repo moves when a stable 7.1 and a matching
+  `oxlint-tsgolint` pass `minimumReleaseAge`; the checklist is in
+  `docs/agents/tooling.md`.
+- **Directives for scope helpers.** `"use auth"`, `"use tenant"` and
+  `"use permissions"` stay deferred until Next.js offers a JavaScript transform
+  hook or the oxc transform is chosen
+  ([ADR 1259](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1259-directives-phase.md)).
+
+## Adapter packages
+
+These are external adapter repositories, not part of the library. Each plugs
+into a versioned port. Start one from the tested skeletons in
+[Write an adapter](/docs/extending/write-an-adapter):
+
+- iWlz, iJw and iWmo claims through `FundingClaimFormat`.
+- The G-Standaard through `MedicationCatalog`.
+- RGS chart of accounts imports through `AccountingChartFormat`.
+- Peppol access point adapters for `EInvoiceChannel`, with a UBL schema
+  validator.
+- Bank feeds through `BankFeed`.
+- Pharmacy and national prescription services through `PrescriptionGateway`,
+  and drug databases through `ClinicalDecisionSupport`.
+
+## Later
+
+- **A machine-readable capability file** for better-supabase itself, in the
+  shape of the `supabase/sdk` capability matrix. Upstream: `supabase/sdk`.
+- **ElectricSQL and Zero engines**: data engines over their sync engines, in
+  the shape of `powersyncEngine` and `sqliteEngine`.
+  Upstream: `electric-sql/electric`, `rocicorp/mono`.
+
+## Shipped
+
+The planned tracks this page used to list have shipped. The
+[changelog](/docs/changelog) has every release; the milestones are below.
+
+### Block instances and one data contract
+
+Every concept has one name, a block can be installed more than once under its
+own names, blocks attach to your record types by default, and app tables and
+block tables share the data verbs and generated hooks. Config groups, one
+command per job in the CLI, designs instead of preset codes, record bindings,
+one UI path through registry items, one API layer, one automation model on the
+outbox and the queue, and local-first engines behind the same hooks all
+shipped. The organization-for-tenant rename is complete in config and the CLI;
+the remaining exported type names are P3 item 17. See
+[ADR 0093](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0093-block-instances-and-one-data-contract.md).
+
+### Collaboration and SaaS parity
+
+One messaging core with the `channels` block, comments and the inbox on that
+core, the `timeline` block, presence, record mentions, save for later and AI
+thread summaries, the CRM blocks (mail sync, sequences, segments, assignment,
+enrichment, lead scoring, forecast snapshots, field history), calendar
+availability and appointment schedules, inbox snooze and scheduled send,
+document suggestion mode, drive labels and approvals, and the shared
+primitives (ledger, assets, votes and scores, moderation, enrollments, guest
+access, passes, billable time). On the client, permissions are `can`, `useCan`
+and `PermissionsProvider`, and subjects resolve through `resolve`. Record
+bindings replaced the planned sections. See
+[ADR 0062](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0062-messaging-core-and-breaking-moves.md) and
+[ADR 0063](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0063-activity-block.md).
+
+### 0.9
+
+Exact money on the wire with doctor BS223
+([ADR 0037](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0037-money-on-the-wire.md)), [courses](/docs/blocks/courses)
+and scored forms, [posts](/docs/blocks/posts), and the
+[vertical presets](/docs/presets#vertical-presets).
+
+### 0.47
 
 - **Quality management** (the [qms](/docs/presets/qms),
   [ehs](/docs/presets/ehs) and [isms](/docs/presets/isms) presets): the
@@ -80,7 +274,7 @@ These are merged on `main` and ship in 0.47.0.
   stated job, and seven blocks moved to the matching docs group. See
   [ADR 0150](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0150-block-overlaps.md).
 
-## Shipped in 0.8
+### 0.8
 
 The [0.8.0 changelog](/docs/changelog#080-2026-10-12)
 has the details.
@@ -95,279 +289,5 @@ has the details.
 - Supabase MCP server interop with `supabaseMcp()` and `supabaseMcpHandler()`.
 - Supabase Lite in `better-supabase/server`, `better-supabase/testing` and the
   CLI.
-
-## Now
-
-Shipping in 0.9.
-
-- **Exact money on the wire** (the deals, quotes, invoices, pipelines and
-  employees blocks, and `db.$rpc`): amounts are `Money` values, every `int8`
-  crosses PostgREST as text and decodes strictly, and doctor BS223 flags
-  functions that return a bare `bigint` or `numeric`. See
-  [ADR 0037](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0037-money-on-the-wire.md).
-- **Courses and scored forms** (`better-supabase/blocks/courses` and
-  `better-supabase/blocks/forms`): courses of modules and lessons on
-  enrollments, quizzes graded in SQL, certificates, and NPS rollups per form.
-  See [Courses](/docs/blocks/courses).
-- **Posts** (`better-supabase/blocks/posts`): forum and feedback boards on
-  the messaging core, with votes, roadmap statuses, merged duplicates,
-  replies and moderation. See [Posts](/docs/blocks/posts).
-- **Vertical presets** (`better-supabase/preset`): nineteen presets in a
-  Verticals group, from property management on leases to community and
-  product feedback on posts, each `saas` plus the blocks of one kind of
-  business app. See [Presets](/docs/presets#vertical-presets).
-
-## Next
-
-Parity gaps with what Supabase ships today.
-
-- **Compiled JSON Schemas** (the `jsonb-schemas` SQL module). CHECK
-  constraints use `pg_jsonschema`'s compiled `jsonschema` type once the
-  platform ships a version that has it; Supabase runs 0.3.3, which has
-  `jsonschema_validation_errors` but no compiled type. Upstream:
-  `supabase/pg_jsonschema`.
-
-## Planned: collaboration and SaaS parity
-
-This track adds one messaging core with a team chat block on it, moves
-comments and the inbox onto that core, and then closes the feature gaps
-against CRMs (Salesforce, HubSpot, Attio, Apollo), Google Workspace and
-thirty other SaaS verticals. Each phase ships as its own pull request, and
-the breaking phases ship with a data migration, an upgrade guide and a
-changeset that lists every old name next to its replacement.
-[ADR 0062](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0062-messaging-core-and-breaking-moves.md)
-records the messaging core and
-[ADR 0063](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0063-activity-block.md)
-records the activity block.
-
-### Feature map
-
-The features that show up in almost every SaaS vertical, and where
-better-supabase stands on each:
-
-| Feature                                              | Today                                                                                          | Planned                                                              |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Records, custom fields, app tables                   | app tables, custom-fields, parties                                                             | nothing new                                                          |
-| Views (grid, board, calendar, timeline)              | saved-views and the `record-*` recipes                                                         | list loaders with section columns                                    |
-| Comments                                             | threads, mentions, reactions                                                                   | attachments, resolve, edit history, pins, assign-to, unread, anchors |
-| Team chat (channels, DMs, threads, unread, typing)   | the `messaging` and `channels` blocks                                                          | nothing new                                                          |
-| Tasks                                                | assignees, subtasks, dependencies                                                              | checklists, recurrence, watchers, attachments on create and update   |
-| Files                                                | scanning, the drive                                                                            | versions, previews through image variants, an upload controller      |
-| Follow, notify, unread state                         | notifications                                                                                  | per-thread read markers                                              |
-| Activity timeline                                    | engagements and the comments feed                                                              | its own `timeline` block and `getTimeline`                           |
-| Presence                                             | documents only                                                                                 | a shared helper used by channels, comments and documents             |
-| Record mentions (smart chips)                        | users only                                                                                     | `@[Title](subject:type/id)` checked with the subject's permission    |
-| Email sync, sequences, tracking, enrichment, scoring | the `mail-sync`, `segments`, `assignment`, `enrichment`, `sequences` and `lead-scoring` blocks | nothing new                                                          |
-| Forecast snapshots, field history                    | the `forecasts` and `field-history` blocks                                                     | nothing new                                                          |
-| Calendar extras and appointment schedules            | missing                                                                                        | working hours, out of office, focus time, free/busy, schedules       |
-| Inbox snooze and scheduled send                      | missing                                                                                        | both, on the messaging core                                          |
-| Document suggestion mode and named versions          | missing                                                                                        | both, with anchored comments                                         |
-| Search, templates, automations, approvals, audit, AI | present                                                                                        | nothing new                                                          |
-
-Twenty more verticals (property management, field service, clinics,
-courses, events, legal, expenses, contracts, customer success, communities,
-product feedback, call intelligence, logistics, restaurants, fitness,
-nonprofits, IT service management, compliance, construction and insurance)
-need the same few primitives: a ledger, assets and locations, votes and
-scores, moderation, enrollments, guest and portal access, check-in passes,
-merge and anchors on files. Those become shared blocks first, and the
-verticals become thin blocks and presets on top of them.
-
-### Phases
-
-1. **Table and entity renames in `upgrade`:** renaming a block's tables
-   or entities on an installed project emits `alter table ... rename` and
-   function swaps, plus the column moves a module declares in
-   `NAMES.migrations`.
-2. **Entities for the collaboration blocks:** comments, attachments,
-   reactions, engagements, documents, calendar and reminders declare
-   renameable entities and `schemas`, and the hand-written subject cases go.
-3. **One `RecordRef` (breaking):** every subject block takes the subject as
-   its first argument, reads the tenant from the block environment and
-   returns comment and file authors. `createBlockClient` replaces the
-   per-block `connect*` wrappers.
-4. **Permissions and subjects on the client:** `my_permissions`,
-   `permissionFlags`, `can`, `usePermission` and `Can`; `subject_titles`
-   and `resolveSubjects`; URLs for every subject.
-5. **Sections:** `defineSection` in block manifests, `loadSections`,
-   `record_summary`, tenant-scoped cache tags and `createRecordController`.
-6. **Generated features:** `gen` writes one binding per subject with a
-   section per installed block. UI stays recipes only.
-7. **Lists, workspace and forms:** `defineRecordList`, `my_work`,
-   generated navigation and commands and `recordForm`. Flows (`defineFlow`)
-   were dropped (ADR 0719).
-8. **The messaging core and the `channels` block:** conversations,
-   messages, edits, members, thread reads, follows, mentions, typing and
-   scheduled send, with attachments and reactions on messages, and a `chat`
-   preset.
-9. **Comments on the core (breaking):** comments become subject
-   conversations with resolve, edit history, pins, anchors and attachments,
-   and the activity feed moves to its own `timeline` block.
-10. **Tasks and files:** attachment versions and previews, checklists,
-    recurrence and watchers on work items.
-11. **The inbox on the core (breaking):** inbox conversations and messages
-    move onto the core, inbound files become scanned attachments, and the
-    `crm` preset gains deals, quotes and targets.
-12. **Shared collaboration features:** presence, record mentions, save for
-    later and AI thread summaries.
-13. **CRM gaps:** mail sync, email templates and tracking, sequences,
-    segments, assignment and territories, enrichment, lead scoring,
-    forecast snapshots and field history.
-14. **Google Workspace parity:** calendar availability, appointment
-    schedules, inbox snooze and scheduled send, document suggestion mode and
-    drive labels and approvals.
-15. **Shared primitives (breaking where they absorb existing tables):**
-    ledger, assets and locations, votes and scores, moderation, enrollments,
-    guest and portal access, merge, file anchors, passes and billable time.
-16. **Community and feedback:** the `posts` block, and the `community` and
-    `feedback` presets on it. Shipped; see [Posts](/docs/blocks/posts) and
-    [Presets](/docs/presets#vertical-presets).
-
-## Planned: block instances and one data contract
-
-Picking blocks should build a working product. This track gives every
-concept one name, lets you install a block more than once under its own
-names, attaches blocks to your record types by default, and puts app tables
-and block tables behind the same data verbs and generated hooks. It removes
-the layers that duplicate each other: built-in plugins, sections, the
-per-framework block folders, preset codes, the extra UI and API paths and the
-split automation stack. Every phase is breaking, ships as its own pull
-request, and comes with a codemod or a doctor lint. The terms are on the
-[Naming](/docs/concepts/naming#glossary) page, and
-[ADR 0093](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0093-block-instances-and-one-data-contract.md)
-records the decision.
-
-1. **Terminology:** module becomes block, organization replaces tenant in
-   every name you see, and `bs` becomes `bsb` everywhere.
-2. **Config groups** (`database`, `auth`, `records`, `tables`, `blocks`,
-   `adapters`, `gen`, `api`, `tooling`) and one organization resolver.
-3. **The CLI** with one command per job, and a new `remove`.
-4. **Designs replace preset codes** in Create URLs and the CLI.
-5. **Block renames** to plain defaults: `tasks`, `contacts`, `activities`,
-   `queue`, `automations`, `memberships`.
-6. **Every block renameable,** and every primary noun a record type.
-7. **Built-in plugins become block extensions.**
-8. **One data contract** for app tables and block tables.
-9. **Instances:** `block`, `on` and `uses` in config, SQL per instance,
-   consumers that register, attach by default and one client per instance.
-10. **The client and generated hooks,** with no transport or organization in
-    app code.
-11. **Per-framework block folders removed.**
-12. **Record bindings** replace sections and record features.
-13. **One UI path** through registry items.
-14. **One API layer** and one spec entry, with supported and community
-    adapters.
-15. **One automation model** on the outbox and the queue.
-16. **Wired by default:** env, routes, workers and providers from the
-    manifests.
-17. **Presets as products,** with `cms`, `erp` and `pim`.
-18. **Gaps between blocks** people pick together.
-19. **Local-first engines** behind the same hooks.
-
-## Still open after quality, care and ERP
-
-The blocks and presets of the 0.47 plan have shipped. What is left is the
-follow-ups below, each of which becomes its own plan, plus the adapter
-packages that live outside this repository.
-
-### Care
-
-- **Funding on the ledger and approvals:** awards and claims that post to
-  `ledger`, and registrations that wait for an `approvals` request, plus a
-  funding UI recipe. Today registration approval is the block's own status.
-- **Read logging for direct selects:** the read log records reads through the
-  blocks' read functions. A plain PostgREST select on a care table is not
-  logged yet.
-- **More care preset blocks:** `access-requests` and `invoices` as optional
-  additions to the `care` preset.
-
-### Deferred in the new blocks
-
-- **Warehouse:** putaway and slotting rules, and route optimization of the
-  pick path through the bins. Pick waves, pick lists and cycle counts ship in
-  [warehouse](/docs/blocks/warehouse).
-- **Maintenance:** `RRULE` recurrence for preventive plans (plans run by time
-  or meter today), and links from a plan to the qualifications of its
-  assets. See [maintenance](/docs/blocks/maintenance).
-- **Meetings:** an exemption for `NO_FIELDS` on a meeting type. See
-  [meetings](/docs/blocks/meetings).
-- **Appraisals:** rubrics with several rated competencies per review, and
-  reviewer anonymity. See [appraisals](/docs/blocks/appraisals).
-- **Payroll export:** time entries are not filtered by timesheet approval,
-  so unapproved hours count in a run. See
-  [payroll export](/docs/blocks/payroll-export).
-- **Tills:** the "Add a till" form in the example app has no cash account
-  field. See [tills](/docs/blocks/tills).
-
-### ERP
-
-- **Drop ship receipts:** receiving a drop-ship purchase order fulfils the
-  sales order it came from. Today the receipt leaves the sales order unfulfilled.
-- **Credit limits on the order's customer:** the order credit limit and its
-  override use the cart user's contacts person; they should use the
-  customer the order is for.
-- **Three-way match status per bill:** an invoices list function that
-  returns the match status of each purchase bill, so a payables page shows it
-  next to the aging totals.
-- **Fuller UBL:** `toUbl` for invoices whose prices include VAT, and for
-  charges added after issue, such as reminder fees.
-- **Project revenue without a double count:** billed time and an invoice line
-  with a `project` dimension both count as project revenue today, so
-  [project costing](/docs/blocks/billable-time#project-costing) asks you to
-  leave the dimension off lines that bill time.
-
-### Adapter packages
-
-These are external adapter repositories, not part of the library. They are
-still to be written, and each plugs into a versioned port. Start one from the
-tested skeletons in [Write an adapter](/docs/extending/write-an-adapter):
-
-- iWlz, iJw and iWmo claims through `FundingClaimFormat`.
-- The G-Standaard through `MedicationCatalog`.
-- RGS chart of accounts imports.
-- Peppol access point adapters for `EInvoiceChannel`, with a UBL schema
-  validator.
-- Bank feeds through `BankFeed`.
-- Pharmacy and national prescription services through `PrescriptionGateway`,
-  and drug databases through `ClinicalDecisionSupport`.
-
-### Platform and naming
-
-- **The ADR 0150 follow-ups:** a pipeline stage move runs through the state
-  machine when the record type has one, one SQL helper parses cron
-  expressions for `ai-schedules`, `queue` and `workflows`, and an
-  `automations` action starts a published `workflow-editor` workflow.
-- **The remaining foreign key columns:** `rule_id` in the automation tables
-  and `snapshot_id` in forecasts take their entity's name, as `task_id` and
-  `activity_id` did in 0.47.
-- **Adopted tables in `upgrade`:** an adopted inbox `contacts` table, an
-  adopted `members` table for sequences and an adopted
-  `ai_document_versions` table are copied by hand today. `upgrade` should
-  move them as it moves the block's own tables.
-- **Payload filters on subscriptions:** a webhook endpoint or outbox consumer
-  that subscribes to `enrollment.*` gets every program's events. A filter on
-  `data.program` would let it keep only `sequence:` runs.
-
-## Project page, not in this release
-
-The `projects` composite reads a project, but the Next.js example does not yet
-show it as one page. Still to build:
-
-- A tabbed project page (Overview, Board, List, Table, Calendar, Timeline,
-  Files, Activity, and a tab per saved view) and one project model in the
-  example instead of the two it has now.
-- A project graph with a predicted completion date, a Pulse feed and
-  summaries, releases, and initiative updates.
-- Triage rules and a rotation, view subscriptions, display-option defaults,
-  a cycle calendar feed, a batched avatar read, a list of a record's watchers,
-  and undo for a task move.
-
-## Later
-
-- **A machine-readable capability file** for better-supabase itself, in the
-  shape of the `supabase/sdk` capability matrix. Upstream: `supabase/sdk`.
-- **ElectricSQL and Zero engines**: data engines over their sync engines, in
-  the shape of `powersyncEngine` and `sqliteEngine`.
-  Upstream: `electric-sql/electric`, `rocicorp/mono`.
 
 The [blocks overview](/docs/blocks) lists the blocks that ship today.

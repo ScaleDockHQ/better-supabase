@@ -14,11 +14,14 @@
 
 ## TypeScript 7.1 upgrade checklist
 
-The repo stays on TypeScript 7.0.2 until a 7.1 release and a matching
-`oxlint-tsgolint` build both pass `minimumReleaseAge`. Until then the `ts71`
-catalog pins `7.1.0-beta` for `tests/types/ts-7.1` and the type benchmark
-only, which run the content mapper (ADR 0097); nothing else installs it. The
-bump is one commit series:
+The repo stays on TypeScript 7.0.2 until a stable 7.1 release and a matching
+`oxlint-tsgolint` build both pass `minimumReleaseAge`. In December 2026 the
+newest 7.1 is `7.1.1-rc` and the newest tsgolint is 7.0.2009. Until then the
+`ts71` catalog pins `7.1.0-beta` for two packages, `tests/types/ts-7.1` and
+`apps/examples/content-mapper`, which run the content mapper (ADR 0097). The
+type benchmark in `tests/types/perf` installs TypeScript 6 and finds the 7.1
+compiler through `tests/types/ts-7.1`. Nothing else installs 7.1. The bump is
+one commit series:
 
 1. Move `typescript` in the default catalog and the two `peerDependencyRules`
    entries (`jsonv-ts>typescript`, `@sveltejs/kit>typescript`) together.
@@ -37,9 +40,10 @@ bump is one commit series:
    on every WinterTC target decides it (invariant 6), not the compiler.
 6. Consider bringing back `fumadocs-typescript` hover types once its API
    for the native compiler is stable.
-7. Point `tests/types/ts-7.1` and the benchmark at the default catalog,
-   delete the `ts71` catalog and its row in the AGENTS.md "Pre-release
-   pins", and check whether the content mapper protocol in
+7. Point `tests/types/ts-7.1` and `apps/examples/content-mapper` at the
+   default catalog, check that `tests/types/perf/bench.ts` still finds the 7.1
+   compiler, delete the `ts71` catalog and its row in the AGENTS.md
+   "Pre-release pins", and check whether the content mapper protocol in
    `SPEC_PINS.typescriptContentMapper` moved.
 
 ## Scripts and hooks

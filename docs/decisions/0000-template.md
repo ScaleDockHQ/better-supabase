@@ -1,6 +1,6 @@
 # NNNN: Title in the imperative
 
-- Status: proposed | accepted | superseded by NNNN
+- Status: proposed | accepted | deferred | rejected | superseded by NNNN
 - Date: YYYY-MM-DD
 
 ## Context

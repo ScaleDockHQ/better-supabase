@@ -1,8 +1,7 @@
 # 0586: Keep the drive grants mode and block client reads through views deferred
 
-## Status
-
-Accepted. Amends ADR 0270, 0393 and 0471. The drive `grants` mode part is superseded by [1225](1225-drive-roles-without-grant-rows.md).
+- Status: accepted; amends ADR 0270, 0393 and 0471; the drive `grants` mode part is superseded by [1225](1225-drive-roles-without-grant-rows.md)
+- Date: 2026-11-24
 
 ## Context
 

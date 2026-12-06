@@ -1,8 +1,7 @@
 # 0580: Turn a feature off when an owned table lacks its column
 
-## Status
-
-Accepted. Replaces the deferral in ADR 0373 and lands step 2 of ADR 0325.
+- Status: accepted; replaces the deferral in ADR 0373 and lands step 2 of ADR 0325
+- Date: 2026-11-24
 
 ## Context
 

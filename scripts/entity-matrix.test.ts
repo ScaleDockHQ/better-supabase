@@ -3,14 +3,14 @@ import { describe, expect, it } from "vitest";
 
 import { BLOCK_MANIFESTS } from "../packages/better-supabase/src/blocks/registry.ts";
 import {
-  AUDIT_REPORT,
+  ENTITY_MATRIX_PAGE,
   entityMatrix,
   withEntityMatrix,
 } from "./entity-matrix.ts";
 
 describe("the entity matrix generated from the manifests", () => {
-  it("keeps the audit report current", () => {
-    const report = readFileSync(AUDIT_REPORT, "utf-8");
+  it("keeps the entity matrix page current", () => {
+    const report = readFileSync(ENTITY_MATRIX_PAGE, "utf-8");
 
     expect(withEntityMatrix(report)).toBe(report);
   });

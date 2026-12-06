@@ -406,7 +406,7 @@ trustPolicy: no-downgrade
 # transitive packages predate npm provenance.
 trustPolicyIgnoreAfter: 43200
 trustPolicyExcludePrune: true
-# Maintainer-approved exceptions (ADR 1023, ADR 1097, and ADR 1270).
+# Maintainer-approved exceptions (ADR 1097 and ADR 1270; ADR 1291 tracks them).
 # These releases dropped the provenance earlier releases had
 # (vercel/vercel#17408), so no-downgrade rejects them until
 # trustPolicyIgnoreAfter trusts them. Remove each entry

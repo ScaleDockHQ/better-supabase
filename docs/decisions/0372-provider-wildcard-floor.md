@@ -1,8 +1,7 @@
 # 0372: Let a provider choose the wildcard grants permission_matches honours
 
-## Status
-
-Accepted
+- Status: accepted
+- Date: 2026-11-24
 
 ## Context
 

@@ -1,8 +1,7 @@
 # 0373: Keep the owned-column default flip deferred
 
-## Status
-
-Superseded by 0580
+- Status: superseded by 0580
+- Date: 2026-11-24
 
 ## Context
 

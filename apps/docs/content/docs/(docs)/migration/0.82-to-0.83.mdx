@@ -352,7 +352,7 @@ no longer read for leave: `startPart` and `endPart` switch the parts of the day 
 
 `codemod config --prune` also drops an entry that repeats the convention's name. Other modules
 still read their entries (catalog, invoices, profiles, webhooks); they convert one at a time.
-The reasons are in [ADR 1189](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1184-optional-columns-follow-the-table.md).
+The reasons are in [ADR 1189](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1189-optional-columns-follow-the-table.md).
 
 ## Block names first
 
@@ -371,7 +371,7 @@ block, memberships included.
 `adopt-names` renames one table per run, writes the rename migration, rewrites the statements of
 your schema files that name the table and removes its `tables` and `columns` entries. It refuses a
 table outside the block's schema, and a `values` entry stays. See
-[ADR 1190](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1185-base-first-tables.md).
+[ADR 1190](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1190-base-first-tables.md).
 
 ## Declared rows
 
@@ -392,8 +392,8 @@ with neither declared nor literal items raises `OPTION_SET_DEFAULTS_MISSING`.
 `db rows` then writes one data migration for each rows file, stamped with the hash of its
 statements, and `db rows --check` exits 1 in CI when a file has none. A row you remove from a file
 stays in the database and is reported, unless the file carries `-- bsb-rows: delete-removed`. See
-[ADR 1197](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1192-declared-defaults-table.md)
-and [ADR 1198](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1193-declared-rows-migrations.md).
+[ADR 1197](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1197-declared-defaults-table.md)
+and [ADR 1198](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1198-declared-rows-migrations.md).
 
 ## Schemas by module reference
 

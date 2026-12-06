@@ -1,5 +1,9 @@
 # One round trip: after numbers and leftovers
 
+> Archived on 2026-12-06. This report is finished and no longer updated. Its
+> remaining open items moved to the prioritized list at the top of the roadmap
+> (`apps/docs/content/docs/(reference)/roadmap.mdx`).
+
 Measured the same way as [the before numbers](one-round-trip-before.md): production build, testing API, local stack. Counts are the budget; milliseconds are indicative.
 
 ## Summary (pull request text)
@@ -20,7 +24,7 @@ Final numbers, taken on the merged tree (`feat/one-round-trip-ship` on top of `m
 | `/crm/deals` calls                      | 16                | 13                                                                                 |
 | `(proxy)` entry, raw bytes              | 1,258,956         | 854,495                                                                            |
 
-Composites (calls to waves): `inviteWithinSeats` 6 to 3 waves, `offboardEmployee` 8 calls in 2 waves, `reconcileAccount` 2 calls, `onboardEmployee` 8 calls, `bookWithReminder` 8 calls, `payDueBills` 6 calls, `openTicket` 4 calls in 2 waves, `closeAccountingPeriod` 2 calls in 2 waves. The generated report in [example-perf.md](example-perf.md) holds every row.
+Composites (calls to waves): `inviteWithinSeats` 6 to 3 waves, `offboardEmployee` 8 calls in 2 waves, `reconcileAccount` 2 calls, `onboardEmployee` 8 calls, `bookWithReminder` 8 calls, `payDueBills` 6 calls, `openTicket` 4 calls in 2 waves, `closeAccountingPeriod` 2 calls in 2 waves. The generated report in [example-perf.md](../example-perf.md) holds every row.
 
 What changed: the shared session memo and bitset permission claim, the shell bootstrap with a durable cache entry, `heldPermissions` for record loaders, the `funding_award_usage` lateral aggregate, the proxy trim, and the composites as SQL functions (`book_with_reminder` and `pay_payment_batch` are on `main` as migrations 078 and 079; this branch adds `create_task_with_sla` at 124 and `close_period_if_clear` at 125).
 

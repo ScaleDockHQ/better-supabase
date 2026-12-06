@@ -1,10 +1,7 @@
-# 1258. Tree-shaken resource and sign-in flows
+# 1258: Tree-shaken resource and sign-in flows
 
-Date: 2026-11-26
-
-## Status
-
-Accepted
+- Status: accepted
+- Date: 2026-11-26
 
 ## Context
 

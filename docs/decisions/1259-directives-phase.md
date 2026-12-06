@@ -1,10 +1,7 @@
-# 1259. Directives for scope helpers (proposed, not built)
+# 1259: Directives for scope helpers
 
-Date: 2026-11-26
-
-## Status
-
-Proposed
+- Status: deferred (not built); revisit on the triggers under Consequences
+- Date: 2026-11-26
 
 ## Context
 
@@ -18,7 +15,7 @@ permission gate) in a build transform wired by `withBetterSupabase`, with a Vite
 transform that applies the same rewrite in tests.
 
 A Next.js SWC plugin is a Rust and WASM artifact pinned to each Next.js release (Next
-16.4.6 today). It cannot be built or verified in this repository's Node-only toolchain,
+16.5.0 today, ADR 1273). It cannot be built or verified in this repository's Node-only toolchain,
 and a directive cannot carry a typed permission ref, so `"use permissions"` would need
 a string key the type checker never sees.
 
@@ -28,3 +25,7 @@ Nothing ships in this change. Before building: decide the pinning policy per Nex
 release, whether `"use permissions"` takes a string key, and whether the transform
 should run through the oxc parser the CLI already pins instead of SWC. Until then the
 documented form is the helper functions.
+
+Revisit this ADR when Next.js offers a stable transform hook that runs
+JavaScript (not a Rust and WASM SWC plugin), or when the oxc-based transform is
+chosen, and once the typed-key question for `"use permissions"` is decided.

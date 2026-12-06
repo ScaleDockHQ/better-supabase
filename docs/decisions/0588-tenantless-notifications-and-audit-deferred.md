@@ -1,8 +1,7 @@
 # 0588: Defer tenantless notifications and audit
 
-## Status
-
-Accepted
+- Status: accepted
+- Date: 2026-11-24
 
 ## Context
 
