@@ -1,4 +1,4 @@
-import type { CatalogTable } from "../../config/snapshot.ts";
+import type { CatalogTable } from "../introspect/types.ts";
 import type { DoctorContext, FindingInput, Rule } from "./rules.ts";
 
 import { withoutComments } from "../schema-reader/index.ts";
