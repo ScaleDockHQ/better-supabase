@@ -30,6 +30,8 @@ updates:
         versions: [">5.0.15"]
       - dependency-name: "workflow"
         versions: [">5.8.0"]
+      - dependency-name: "eve"
+        versions: [">1.6.0"]
     groups:
       npm:
         patterns:
