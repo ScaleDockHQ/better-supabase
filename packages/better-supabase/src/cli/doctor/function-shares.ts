@@ -214,7 +214,7 @@ function literalKeys(node: unknown): readonly string[] | undefined {
  * The parameter names that hold a function's tenant: the tenant column
  * (`organization_id`), with a `p_` or `_` prefix or without one.
  */
-export function tenantParameterNames(column: string): readonly string[] {
+function tenantParameterNames(column: string): readonly string[] {
   return [`p_${column}`, `_${column}`, column];
 }
 
