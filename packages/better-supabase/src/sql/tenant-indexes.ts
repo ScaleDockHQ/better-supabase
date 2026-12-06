@@ -190,7 +190,7 @@ export function applyTenantIndexes(sql: string, ctx: BlockSqlContext): string {
     bodies,
     altered: alteredKeys(source),
     indexes: indexStatements(source),
-    policies: getPolicies(source),
+    policies: getPolicies(sql),
   };
 
   const taken = new Set(
