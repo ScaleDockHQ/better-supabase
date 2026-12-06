@@ -107,6 +107,6 @@ leaves them unchanged.
 ## Consequences
 
 The example has a measured number for every route and a verdict for every
-finding (`docs/agents/example-findings.md`). Revisit the budgets when a page
+finding (`docs/agents/archive/example-findings.md`). Revisit the budgets when a page
 batches its reads (the calendar), and the baselines when `/qualifications`
 loses its extra import.

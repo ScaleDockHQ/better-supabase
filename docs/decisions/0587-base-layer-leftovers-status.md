@@ -1,8 +1,7 @@
 # 0587: Record the status of the ADR 0393 and 0420 leftovers
 
-## Status
-
-Accepted. Amends ADR 0393 and 0420.
+- Status: accepted; amends ADR 0393 and 0420
+- Date: 2026-11-24
 
 ## Context
 

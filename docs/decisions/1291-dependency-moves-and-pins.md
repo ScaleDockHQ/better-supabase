@@ -1,0 +1,149 @@
+# 1291: Record dependency moves and pins in one living record
+
+- Status: accepted (living record)
+- Date: 2026-12-06
+- Absorbs: 0207, 0210, 0634, 1023, 1097, 1105, 1248, 1249
+- Summarizes, still active: 1022, 1106, 1177, 1270, 1273
+
+## Context
+
+Thirteen ADRs between 0207 and 1273 record dependency bumps and pins: the AI
+SDK set, the Workflow World, eve, the Supabase CLI, Next.js and one grouped
+bump. Most of each file is bookkeeping that went stale with the next bump
+(old pins, publish times, exclusion dates that have passed). A few paragraphs
+in each hold a decision that still governs the code, and code comments, config
+comments and docs cite those ADR numbers.
+
+AGENTS.md already states the standing rules: invariant 14 (never bypass
+`minimumReleaseAge`; pin the previous release when one is too new), the
+"dependency bump" row of the also-update table (the catalog pin, "Pre-release
+pins", the changeset or commit note, an ADR) and the "Pre-release pins" table.
+A new ADR per bump repeats those rules and buries the lasting part.
+
+This record replaces the eight that are only bookkeeping (0207, 0210, 0634,
+1023, 1097, 1105, 1248 and 1249). They move to `docs/decisions/archive/` and
+keep their numbers, so every citation still resolves. The other five (1022,
+1106, 1177, 1270 and 1273) also decide a design, so they stay active and this
+record only summarizes their pins. The Ledger below covers all thirteen.
+
+## Decision
+
+### Rules for a dependency move
+
+- Every version in the default catalog of `pnpm-workspace.yaml` is an exact
+  pin (`catalogMode: strict`, `saveExact: true`). The `peers` catalog holds
+  ranges whose floor is the default catalog's pin and whose ceiling covers one
+  major, or one minor for a 0.x package (ADR 0848). Pins that move together
+  say so in a catalog comment.
+- `minimumReleaseAge` is 1440 minutes and `trustPolicy` is `no-downgrade`.
+  Invariant 14 holds: when a release is younger than the window, pin the
+  previous one.
+- A time-boxed exclusion is acceptable only with maintainer approval for that
+  change. It names exact `package@version` entries (no wildcards, no change to
+  `minimumReleaseAge` or `trustPolicyIgnoreAfter`), carries a comment with the
+  date after which it can go and the ADR that approved it, and is deleted on
+  that date. `minimumReleaseAgeExcludePrune` and `trustPolicyExcludePrune` drop
+  entries nothing resolves any more. Overriding a transitive package to an
+  older trusted release instead is rejected: it runs dependents against a
+  version they do not pin, which no test covers (ADR 1022, ADR 1023).
+- A pre-release pin gets a row in the AGENTS.md "Pre-release pins" table and
+  moves to the stable release when it ships.
+- A routine bump is described in its commit and its changeset. If it adds an
+  exclusion or a lasting decision, it adds a row to this record. A new ADR is
+  for a real decision only, such as a protocol choice or a new public API.
+
+### Exclusions in force
+
+`pnpm-workspace.yaml` has no `minimumReleaseAgeExclude` key. The entries ADR
+0210, ADR 1097, ADR 1105 and ADR 1248 granted are gone (ADR 1097 and ADR 1105
+record the removal on 2026-11-24), and every pinned release passes the window
+on its own.
+
+`trustPolicyExclude` holds six entries, all present in the lockfile:
+
+| Entry                      | Justified by | Remove after         |
+| -------------------------- | ------------ | -------------------- |
+| `@vercel/oidc@4.0.9`       | 1097         | 2026-12-12 15:58 UTC |
+| `@vercel/cli-config@0.4.0` | 1097         | 2026-12-12 16:00 UTC |
+| `@vercel/connect@2.9.6`    | 1270         | 2026-12-25 20:47 UTC |
+| `@vercel/oidc@5.0.0`       | 1270         | 2026-12-25 20:49 UTC |
+| `@vercel/functions@3.12.0` | 1270         | 2026-12-27 19:05 UTC |
+| `knip@6.49.0`              | 1270         | 2026-12-27 20:21 UTC |
+
+The three ADR 1023 entries and the other ADR 1097 entries are gone. The
+comment above the key still names ADR 1023, although none of its entries
+remain.
+
+### Lasting decisions
+
+| Decision                                                                                                                                                                                                                                                                                               | From |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---- |
+| The AI SDK set (`ai`, `@ai-sdk/*`) shares one `@ai-sdk/provider-utils` and moves in lockstep. `@chat-adapter/catalog` is an optional peer loaded on first use and stays in the same minor family as `chat`.                                                                                            | 0207 |
+| The Supabase World follows world-postgres's table shape and the `@workflow/world` contract. `packages/better-supabase/scripts/gen-workflow-ddl.ts` regenerates its DDL, and `assertWorldMigrations()` throws `MigrationDrift` at `start()`.                                                            | 0210 |
+| supports-color 11 stays, forced to one copy by `overrides`. An ultracite `typescript/no-unsafe-enum-assignment` finding on a mapped-type index gets a line comment, not a rule change. Expo moves as one SDK set with one `expo-server`.                                                               | 0634 |
+| eve's dynamic schedules live in the queue block: `queueScheduleProvider` stores each one as a queue block schedule on `eve_schedules`, and `queueDynamicSchedules` is the `run` of a minute schedule that fires them. It needs a scheduler that lists payloads (the drain scheduler).                  | 1022 |
+| The World declares `queueAuthMode: "skip"` itself, because `createQueueHandler` checks every delivery's signature.                                                                                                                                                                                     | 1023 |
+| The World's `@workflow/world` range ships as a stub manifest at `better-supabase/workflow-sdk/world/package.json`, so eve's startup check can compare Workflow lines.                                                                                                                                  | 1097 |
+| The World sets `GRAPHILE_WORKER_SCHEMA` to `workflow` when it is unset, and the `workflow-sdk` module's `workflow.add_job` records only purge backstops. The `eve>solid-js` `allowedVersions` rule accepts Solid 1 for eve's unused `eve/solid` peer.                                                  | 1105 |
+| The World mints spec 8 runs whatever `WORKFLOW_SPEC_VERSION` says and declares `maxConcurrency` and `inBandFence` off. A continuation starts at `attempt: 1`, and in `vercel-queue` mode it is sent without an idempotency key. Spec 9 waits until the queue serializes a run's orchestrator messages. | 1106 |
+| One module, `src/cli/supabase-config.ts`, reads the Supabase CLI config in TOML, JSON or JSONC, and every command and doctor check goes through it.                                                                                                                                                    | 1177 |
+| The World declares `rateLimits` and `rateEventsInBatch` off until it supports spec 10. Peer floors rise to the pin and keep their ceilings.                                                                                                                                                            | 1248 |
+| `SUPABASE_CLI_FLOOR` is 3.3.0 (`src/cli/exec.ts`), the first CLI with `--stack <name or id>`. Doctor (BS710) reports an older CLI and suggests `SUPABASE_CLI_TESTED`. ADR 1249 set the pin to 3.4.0; it has since moved.                                                                               | 1249 |
+| `supabaseSubscriptions` relays eve channel subscriptions from the outbox through a consumer named `eve-subscriptions`, without importing eve. `sessionHistory` returns parts by default.                                                                                                               | 1270 |
+| `.github/workflows/next-latest.yml` builds the example and runs the Next.js tests every night against the newest stable Next.js past `minimumReleaseAge` (`scripts/next-latest.ts`). The private `next/dist` imports stay, and the peer range stays `>=16.4.6 <17`.                                    | 1273 |
+
+### Current pins of the tracked lines
+
+Checked against `pnpm-workspace.yaml` and the source on 2026-12-06.
+
+| Line                 | Catalog pin                                                                                              | Peer range or floor                        |
+| -------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| eve                  | 1.6.0                                                                                                    | `>=1.6.0 <2`                               |
+| `workflow`           | 5.8.0                                                                                                    | `>=5.8.0 <6`                               |
+| `@workflow/world`    | 5.4.0 (`WORKFLOW_WORLD_PROTOCOL` 5.4.0)                                                                  | `>=5.4.0 <5.5`                             |
+| `@workflow/*` (rest) | world-postgres 5.5.0, world-testing 5.1.6, vitest 5.0.15                                                 | world-postgres `>=5.5.0 <5.6`              |
+| `ai`                 | 7.0.184                                                                                                  | `>=7.0.184 <8`                             |
+| `@ai-sdk/*`          | anthropic 4.0.111, harness 1.0.196, mcp 2.0.106, react 4.0.189, sandbox-vercel 1.0.196, workflow 2.0.116 | each floor at its pin, next major excluded |
+| Supabase CLI         | `supabase` 3.5.0 (`SUPABASE_CLI_TESTED` 3.5.0)                                                           | floor 3.3.0                                |
+| Next.js              | `next`, `@next/env`, `@next/playwright` 16.5.0                                                           | `>=16.4.6 <17`                             |
+| ultracite            | 8.3.1                                                                                                    | none                                       |
+| supports-color       | 11.0.0, one copy by override                                                                             | none                                       |
+| Expo                 | `expo` 58.1.0, `expo-router` 58.0.33, `expo-server` 58.1.0, `react-native` 0.88.1                        | `expo-server >=58.1.0 <59`                 |
+
+## Ledger
+
+| ADR                                                                                   | Date       | Move                                                                                                        | Status                                                         |
+| ------------------------------------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| [0207](archive/0207-ai-sdk-set-bump-and-catalog-peer.md)                              | 2026-11-03 | AI SDK set to `ai` 7.0.159; `@workflow/vitest` and the `@chat-adapter/catalog` optional peer added          | done                                                           |
+| [0210](archive/0210-workflow-world-5-1.md)                                            | 2026-11-03 | World to `@workflow/world-postgres` 5.1, protocol 5.1.0, with four release age exclusions                   | done; exclusions removed                                       |
+| [0634](archive/0634-keep-supports-color-ultracite-and-expo-upgrades.md)               | 2026-11-10 | supports-color 11, ultracite 8.1.1 and Expo SDK 58 kept together                                            | done; the attw override removed by ADR 0686                    |
+| [1022](1022-move-eve-to-1-0-and-store-dynamic-schedules-in-the-queue-block.md)        | 2026-11-14 | eve 1.0.0-rc.0; dynamic schedules stored in the queue block                                                 | done                                                           |
+| [1023](archive/1023-move-to-workflow-5-5-and-eve-rc-13-with-trust-exclusions.md)      | 2026-11-14 | Workflow 5.5, eve 1.0.0-rc.13, protocol 5.2.0, with six trust exclusions                                    | done; exclusions removed                                       |
+| [1097](archive/1097-move-to-eve-1-2-and-workflow-5-7-with-time-boxed-exclusions.md)   | 2026-11-20 | eve 1.2.0, Workflow 5.7, protocol 5.3.0, with release age and trust exclusions                              | done; release age exclusions removed, two trust entries remain |
+| [1105](archive/1105-move-to-eve-1-3-and-workflow-5-7-1-with-time-boxed-exclusions.md) | 2026-11-21 | eve 1.3.0, Workflow 5.7.1, world-postgres 5.4.1 purge backstops, with release age exclusions                | done; exclusions removed                                       |
+| [1106](1106-pin-the-workflow-world-to-spec-8-and-start-continuations-fresh.md)        | 2026-11-21 | World mints spec 8, continuations start fresh, capabilities off                                             | in force                                                       |
+| [1177](1177-supabase-cli-3-2-is-the-floor.md)                                         | 2026-11-22 | Supabase CLI floor 3.2.0; one module reads the config                                                       | floor superseded by 1249; config module in force               |
+| [1248](archive/1248-move-to-workflow-5-8-and-world-postgres-5-5.md)                   | 2026-11-25 | Workflow 5.8, world-postgres 5.5, protocol 5.4.0, rate limits off, eve 1.5.0 with one release age exclusion | done; exclusion removed                                        |
+| [1249](archive/1249-supabase-cli-3-3-is-the-floor.md)                                 | 2026-11-25 | Supabase CLI floor 3.3.0, pin 3.4.0, `--stack` flag                                                         | floor in force; pin now 3.5.0                                  |
+| [1270](1270-eve-1-6-and-outbox-subscriptions.md)                                      | 2026-11-29 | eve 1.6.0; subscriptions relayed from the outbox; trust exclusions                                          | done; four trust entries remain                                |
+| [1273](1273-move-to-next-16-5.md)                                                     | 2026-12-05 | Next.js 16.5.0; nightly job against the newest release                                                      | in force                                                       |
+
+## Alternatives considered
+
+Keep one ADR per bump. Each new file repeats the AGENTS.md rules, and the
+lasting decision is hard to find among stale pins.
+
+Delete the absorbed ADRs. Code and config comments cite their numbers, so the
+citations would break.
+
+Record pins only in `pnpm-workspace.yaml` comments. Comments hold the current
+state well, but they have no room for why a decision was made or for what an
+old ADR number meant.
+
+## Consequences
+
+A reader who follows a citation to an archived ADR finds the full history
+there and the current state here. This record must be edited with every move
+that adds an exclusion or a lasting decision, and its pin table goes stale if
+a bump forgets it; the catalog stays the source of truth. Delete each
+`trustPolicyExclude` row above when its entry leaves `pnpm-workspace.yaml`.

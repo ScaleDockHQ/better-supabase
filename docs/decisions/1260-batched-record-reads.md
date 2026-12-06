@@ -1,10 +1,7 @@
-# 1260. Batch a record page's binding reads in one call
+# 1260: Batch a record page's binding reads in one call
 
-Date: 2026-11-26
-
-## Status
-
-Accepted
+- Status: accepted
+- Date: 2026-11-26
 
 ## Context
 

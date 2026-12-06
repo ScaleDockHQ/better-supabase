@@ -6,7 +6,7 @@
 
 ## Context
 
-The block consistency audit (`docs/agents/block-consistency-audit.md`, lane B)
+The block consistency audit (`docs/agents/archive/block-consistency-audit.md`, lane B)
 found three kinds of naming drift that ADR 0130 states in a sentence and
 nothing checks.
 

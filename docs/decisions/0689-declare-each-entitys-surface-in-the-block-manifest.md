@@ -5,7 +5,7 @@
 
 ## Context
 
-The block consistency audit (`docs/agents/block-consistency-audit.md`) found that
+The block consistency audit (`docs/agents/archive/block-consistency-audit.md`) found that
 every capability beyond create is partial across the 195 blocks, and that the
 partial blocks differ from one capability to the next. The capability matrix came
 from a static scan of method names, so a block that offers a capability under an

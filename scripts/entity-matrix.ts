@@ -1,4 +1,4 @@
-// The declared entity surface in the block consistency audit, built from the
+// The declared entity surface in docs/agents/entity-matrix.md, built from the
 // `entities` of every block manifest (ADR 0689). `pnpm catalog` writes it
 // between its markers, and `pnpm catalog:check` and the drift test fail when it
 // is stale.
@@ -13,9 +13,9 @@ import {
 import { webhookEventCatalog } from "../packages/better-supabase/src/blocks/event-catalog.ts";
 import { BLOCK_MANIFESTS } from "../packages/better-supabase/src/blocks/registry.ts";
 
-export const AUDIT_REPORT: string = join(
+export const ENTITY_MATRIX_PAGE: string = join(
   import.meta.dirname,
-  "../docs/agents/block-consistency-audit.md",
+  "../docs/agents/entity-matrix.md",
 );
 
 const START =
@@ -160,7 +160,7 @@ export function entityMatrix(): string {
 }
 
 /**
- * The audit report with its generated entity matrix replaced, or `undefined`
+ * The entity matrix page with its generated section replaced, or `undefined`
  * without markers.
  */
 export function withEntityMatrix(page: string): string | undefined {

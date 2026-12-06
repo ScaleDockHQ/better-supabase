@@ -1,8 +1,7 @@
 # 0324: Protect the options the config codemod must not touch
 
-## Status
-
-Accepted
+- Status: accepted
+- Date: 2026-11-24
 
 ## Context
 

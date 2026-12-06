@@ -1,8 +1,7 @@
 # 0371: Type jsonb columns from the Standard Schema setup
 
-## Status
-
-Accepted
+- Status: accepted
+- Date: 2026-11-24
 
 ## Context
 

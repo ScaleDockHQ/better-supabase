@@ -1,8 +1,7 @@
 # 0162: Care blocks sync offline through PowerSync
 
-## Status
-
-Accepted
+- Status: accepted
+- Date: 2026-11-24
 
 ## Context
 

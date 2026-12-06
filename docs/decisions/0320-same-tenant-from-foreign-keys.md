@@ -1,8 +1,7 @@
 # 0320: Check same-tenant references from the foreign keys by default
 
-## Status
-
-Accepted
+- Status: accepted
+- Date: 2026-11-24
 
 ## Context
 

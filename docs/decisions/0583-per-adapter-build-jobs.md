@@ -1,8 +1,7 @@
 # 0583: Build each example app that has a bundler in its own CI job
 
-## Status
-
-Accepted
+- Status: accepted
+- Date: 2026-11-24
 
 ## Context
 

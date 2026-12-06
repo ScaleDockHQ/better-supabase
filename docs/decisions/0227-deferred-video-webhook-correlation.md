@@ -1,16 +1,20 @@
 # 0227: Video webhook correlation table
 
-- Status: planned
+- Status: superseded by [1156](1156-media-routes-and-video-jobs.md)
 - Date: 2026-11-03
+- Decided: 2026-12-06
 
 ## Context
 
-Provider video jobs finish by webhook and need a record that links the job to a file.
+Provider video jobs finish by webhook and need a record that links the job to a
+file.
 
 ## Decision
 
-Planned. Not started.
+Not built as a table. ADR 1156 keeps video jobs in an app-owned
+`VideoJobStore` that `createVideoRoutes` reads when the provider's webhook
+arrives, and it rejects a new SQL module for jobs.
 
 ## Consequences
 
-No change until accepted.
+None beyond ADR 1156.
