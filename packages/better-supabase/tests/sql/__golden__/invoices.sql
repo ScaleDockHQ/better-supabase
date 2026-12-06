@@ -4815,7 +4815,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:ac3151ccbd86e066478899b0a6c9575038e49723728cb0112355f3e044993fa8
+-- @bsb-hash sha256:9f3abdb95bba2fb2b1bba5c97221c40da1a2a7ce4f11b6e29e01f76dfd0e729e
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10258,7 +10258,7 @@ as $$
       jsonb_strip_nulls(jsonb_build_object('role', case when inv."direction" = 'purchase' then 'payable' else 'receivable' end, case when inv."direction" = 'purchase' then 'debit' else 'credit' end, p.amount::text, 'partyId', inv."company_id"::text)))
   )
   from "better_supabase"."ledger_transactions" y
-  join "better_supabase"."invoices" inv on inv."id"::text = y."metadata" ->> 'invoiceId'
+  join "better_supabase"."invoices" inv on inv."id" = (y."metadata" ->> 'invoiceId')::uuid
   cross join lateral (
     select sum(e."amount") as amount from "better_supabase"."ledger_entries" e
     join "better_supabase"."ledger_accounts" a on a."id" = e."account_id"
@@ -10428,7 +10428,7 @@ as $$
     'lines', (select jsonb_agg((l.value - 'debit' - 'credit') || jsonb_strip_nulls(jsonb_build_object('debit', l.value -> 'credit', 'credit', l.value -> 'debit'))
       order by l.ordinality) from jsonb_array_elements(o.doc -> 'lines') with ordinality l))
   from "better_supabase"."ledger_transactions" y
-  join "better_supabase"."invoices" inv on inv."id"::text = y."metadata" ->> 'invoiceId'
+  join "better_supabase"."invoices" inv on inv."id" = (y."metadata" ->> 'invoiceId')::uuid
   cross join lateral (select case when y."metadata" ->> 'method' = 'credit' then 'invoice_credit_application' else 'invoice_payment' end as source_type) s
   cross join lateral (select case s.source_type when 'invoice_credit_application' then "better_supabase"."accounting_invoice_credit_application_lines"(y."reverses"::text)
       else "better_supabase"."accounting_invoice_payment_lines"(y."reverses"::text) end as doc) o
