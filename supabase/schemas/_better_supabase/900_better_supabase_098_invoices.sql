@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:287bb017e3c092d991c3f7384d21b40ce177c8395ed371b9a00ac3fac50b6599
+-- @bsb-hash sha256:c108fe6ec77ec66e841e8fe7a7a21a269478436856df66249fc6c6c3aaa06d14
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2867,7 +2867,8 @@ grant execute on function "better_supabase"."record_party_payment"(uuid, text, b
 
 -- Pays part or all of an open invoice from its party's credit in the
 -- invoice's currency, as a ledger transaction from the receivable to the
--- credit account. It shows among the invoice's payments with method credit.
+-- credit account. It shows among the invoice's payments with method credit,
+-- and accounting books it as an invoice_credit_application.
 create or replace function "better_supabase"."apply_party_credit"(party_id text, invoice uuid, amount bigint, actor jsonb default null)
 returns jsonb
 language plpgsql
@@ -2926,6 +2927,9 @@ begin
       jsonb_build_object('account', v_account, 'amount', apply_party_credit.amount)),
     'invoices', v_row."id"::text, null, null, now(),
     jsonb_build_object('invoiceId', v_row."id", 'method', 'credit', 'partyId', apply_party_credit.party_id));
+  if not better_supabase.import_run() is not null then
+    perform "better_supabase"."accounting_post_source"('invoice_credit_application', v_payment::text);
+  end if;
   update "better_supabase"."invoices" x set
     "paid_total" = coalesce(-(select sum(e."amount") from "better_supabase"."ledger_entries" e where e."account_id" = (select a."id" from "better_supabase"."ledger_accounts" a where a."tenant_id" = x."tenant_id" and a."code" = 'invoice:' || x."id"::text)), 0),
     "updated_at" = now()
@@ -5864,6 +5868,37 @@ as $$
     and y."metadata" ? 'partyId' and not y."metadata" ? 'invoiceId' and p.amount <> 0
 $$;
 revoke execute on function "better_supabase"."accounting_invoice_party_payment_lines"(text) from public, anon, authenticated;
+
+-- The entry of party credit applied to an invoice for accounting: the party's
+-- receivable that holds the credit against the invoice's receivable.
+create or replace function "better_supabase"."accounting_invoice_credit_application_lines"(source_id text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'organizationId', inv."tenant_id",
+    'entryDate', (y."effective_at" at time zone 'UTC')::date,
+    'currency', inv."currency",
+    'reference', inv."identifier",
+    'memo', 'Credit applied to ' || coalesce(inv."identifier", inv."title"), 'memoKey', 'accounting.invoice_credit_application', 'memoParams', jsonb_build_object('invoice', coalesce(inv."identifier", inv."title")),
+    'lines', jsonb_build_array(
+      jsonb_build_object('role', 'receivable', 'debit', p.amount::text, 'partyId', y."metadata" ->> 'partyId'),
+      jsonb_build_object('role', 'receivable', 'credit', p.amount::text, 'partyId', y."metadata" ->> 'partyId'))
+  )
+  from "better_supabase"."ledger_transactions" y
+  join "better_supabase"."invoices" inv on inv."id"::text = y."metadata" ->> 'invoiceId'
+  cross join lateral (
+    select sum(e."amount") as amount from "better_supabase"."ledger_entries" e
+    join "better_supabase"."ledger_accounts" a on a."id" = e."account_id"
+    where e."transaction_id" = y."id" and a."code" = 'invoices:credit:' || (y."metadata" ->> 'partyId') || ':' || inv."currency"
+  ) p
+  where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."ledger_transactions")."id") and y."reference_type" = 'invoices'
+    and y."metadata" ->> 'method' = 'credit' and y."metadata" ? 'partyId' and y."reverses" is null and p.amount > 0
+$$;
+revoke execute on function "better_supabase"."accounting_invoice_credit_application_lines"(text) from public, anon, authenticated;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

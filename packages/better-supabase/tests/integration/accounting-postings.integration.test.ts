@@ -202,6 +202,85 @@ describe.skipIf(!live)("accounting postings", () => {
     expect(await reversals("invoice")).toBe(1);
   });
 
+  it("books party credit applied to an invoice from the receivable that holds it", async () => {
+    const transport = sqlTransport(s.sql);
+    const invoices = createInvoices({ transport });
+
+    const { id: party } = await createContacts({ transport })
+      .saveCompany({ organizationId: tenant, input: { name: "Prepaid" } })
+      .orThrow();
+
+    const draft = await invoices
+      .create({
+        organizationId: tenant,
+        input: {
+          title: "Prepaid work",
+          company: { type: "company", id: party },
+        },
+        lines: [{ description: "Work", unitAmount: eur(800n) }],
+      })
+      .orThrow();
+
+    const invoice = await invoices.issue({ invoiceId: draft.id }).orThrow();
+
+    const payment = await invoices
+      .recordPartyPayment({
+        organizationId: tenant,
+        payment: {
+          partyId: party,
+          amount: eur(1000n),
+          allocations: [{ invoiceId: invoice.id, amount: eur(200n) }],
+          reference: "prepaid-1",
+        },
+      })
+      .orThrow();
+
+    expect(
+      await booked("invoice_party_payment", payment.creditTransactionId!),
+    ).toEqual([{ status: "posted", total: "800" }]);
+
+    await invoices
+      .applyPartyCredit({
+        partyId: party,
+        invoiceId: invoice.id,
+        amount: eur(300n),
+      })
+      .orThrow();
+
+    await s.service();
+
+    const [applied] = await s.rows<{ id: string }>(
+      "select id::text from better_supabase.ledger_transactions where tenant_id = $1 and metadata ->> 'invoiceId' = $2 and metadata ->> 'method' = 'credit'",
+      [tenant, invoice.id],
+    );
+
+    const lines = await s.rows<{
+      role: string;
+      debit: string;
+      credit: string;
+      party: string | null;
+    }>(
+      `select r.role, l.debit::text, l.credit::text, l.party_id::text as party
+       from better_supabase.accounting_entries e
+       join better_supabase.accounting_entry_lines l on l.entry_id = e.id
+       join better_supabase.accounting_account_roles r on r.account_id = l.account_id and r.tenant_id = e.tenant_id
+       where e.tenant_id = $1 and e.source_type = 'invoice_credit_application' and e.source_id = $2
+       order by l.position`,
+      [tenant, applied!.id],
+    );
+
+    await s.as(owner);
+
+    expect(lines).toEqual([
+      { role: "receivable", debit: "300", credit: "0", party },
+      { role: "receivable", debit: "0", credit: "300", party },
+    ]);
+    expect(await booked("invoice_credit_application", applied!.id)).toEqual([
+      { status: "posted", total: "300" },
+    ]);
+    expect(await booked("invoice_payment", applied!.id)).toEqual([]);
+  });
+
   it("books an invoice charge, takes it back and writes the balance off", async () => {
     const transport = sqlTransport(s.sql);
     const invoices = createInvoices({ transport });

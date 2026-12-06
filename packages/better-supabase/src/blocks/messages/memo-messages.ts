@@ -10,6 +10,7 @@ export const BLOCK_MEMO_MESSAGES: Readonly<Record<string, string>> = {
   "accounting.expense_report": "Expenses: {title}",
   "accounting.gift": "Gift",
   "accounting.invoice_charge": "Charge on {invoice}",
+  "accounting.invoice_credit_application": "Credit applied to {invoice}",
   "accounting.invoice_discount": "Early payment discount on {invoice}",
   "accounting.invoice_party_payment": "Payment on account",
   "accounting.invoice_payment": "Payment of {invoice}",

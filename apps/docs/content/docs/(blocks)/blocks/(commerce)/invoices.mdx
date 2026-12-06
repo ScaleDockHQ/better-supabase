@@ -468,7 +468,14 @@ balance (`INVOICE_ALLOCATION_TOO_LARGE`); keep the rest as credit instead.
 party's credit in the invoice's currency, and `partyCredits(organizationId,
 partyId)` reads what is left per currency. A credit payment shows in the
 invoice's payments with method `credit`, and reversing it moves the amount
-back to the credit. Both need the payment permission.
+back to the credit. Both need the payment permission. With
+[accounting](/docs/blocks/accounting#postings-from-other-blocks) installed,
+the rest of a party payment books as an `invoice_party_payment` (bank against
+the party's receivable), and applying credit books as an
+`invoice_credit_application` keyed by the credit payment's id: the party's
+receivable that holds the credit against the invoice's receivable, so an
+accounting sync sees which invoice the credit settled. An import books
+neither; `postSource` books an application made before accounting was set up.
 
 ## Dunning
 
@@ -638,7 +645,8 @@ With the [accounting](/docs/blocks/accounting#postings-from-other-blocks)
 block installed, issuing an invoice or credit note books it in the sales
 journal (the receivable against revenue and tax per rate), each payment or
 refund books in the bank journal, and voiding an invoice reverses its entry,
-in the same transaction. Charges and write-offs aren't booked yet.
+in the same transaction. Charges, write-offs, a party payment's rest and
+applied party credit book too, as the accounting page lists.
 
 A purchase bill books in the purchase journal: the supplier's payable against
 expense and deductible tax, with the bill's `dimensions` on the expense lines,
