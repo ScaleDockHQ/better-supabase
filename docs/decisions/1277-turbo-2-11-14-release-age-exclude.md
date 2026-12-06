@@ -7,8 +7,8 @@
 
 `minimumReleaseAge` is 1440 minutes, and the repo standard says not to bypass
 it. turbo 2.11.14 was published on 2026-12-06 at 08:17 UTC, and the owner asked
-for every ScaleDock repository to move to it on the same day, so CentraKit,
-PermDock and better-supabase run the same turbo.
+for every ScaleDock repository to move to it on the same day, so all three ScaleDock
+monorepos run the same turbo.
 
 ## Decision
 
