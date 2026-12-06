@@ -1366,7 +1366,7 @@
   },
   "/[locale]/(auth)/book/[token]/page": {
     "raw": 3131171,
-    "gzip": 290432,
+    "gzip": 291160,
     "brotli": 254701
   },
   "/[locale]/(auth)/forgot-password/page": {
