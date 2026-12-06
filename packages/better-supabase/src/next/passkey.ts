@@ -83,6 +83,7 @@ export function passkeyFailure(
   }
 
   // SAFETY: auth-js returns an AuthError for everything but a WebAuthnError.
+  // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- auth-js built it; the cast only names its class.
   return authFailure(error as AuthError, what, timedOut);
 }
 

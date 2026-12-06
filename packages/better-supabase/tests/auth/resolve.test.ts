@@ -816,15 +816,12 @@ describe("shared JWKS", () => {
     // SAFETY: the same module, loaded under a query that gives it its own state.
     const other = (await import(graph)) as typeof Resolve;
 
+    const first = await signer.sign({ sub: USER });
+    const second = await signer.sign({ sub: USER, n: 2 });
+
     const [proxy, server] = await Promise.all([
-      resolveAuth(bearer(await signer.sign({ sub: USER })), {
-        env: jwksEnv,
-        fetch,
-      }),
-      other.resolveAuth(bearer(await signer.sign({ sub: USER, n: 2 })), {
-        env: jwksEnv,
-        fetch,
-      }),
+      resolveAuth(bearer(first), { env: jwksEnv, fetch }),
+      other.resolveAuth(bearer(second), { env: jwksEnv, fetch }),
     ]);
 
     expect(proxy.auth.kind).toBe("user");

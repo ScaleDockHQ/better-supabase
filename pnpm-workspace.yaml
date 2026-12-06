@@ -107,11 +107,13 @@ catalog:
   "@vitejs/plugin-react": 6.3.1
   # The World's `if not exists` DDL can't alter existing columns, so a
   # world-postgres migration that does needs its own upgrade step in the
-  # workflow-sdk SQL module before these move.
-  "@workflow/vitest": 5.0.18
-  "@workflow/world": 5.4.2
-  "@workflow/world-postgres": 5.5.3
-  "@workflow/world-testing": 5.1.9
+  # workflow-sdk SQL module before these move. world-postgres 5.5.3 adds
+  # migration 0034 (timestamps with time zone), so the set stays at the 5.5.0
+  # line until the module has that step; dependabot.yml holds it there too.
+  "@workflow/vitest": 5.0.15
+  "@workflow/world": 5.4.0
+  "@workflow/world-postgres": 5.5.0
+  "@workflow/world-testing": 5.1.6
   "@wrksz/themes": 2.1.2
   "@xyflow/react": 13.0.3
   ai: 7.1.0
@@ -242,7 +244,8 @@ catalog:
   vite: 8.4.1
   vitest: 5.1.2
   vue: 3.5.47
-  workflow: 5.9.0
+  # Moves with the World set above: core 5.9 goes with world 5.4.2.
+  workflow: 5.8.0
   yaml: 2.9.1
   # Parts the shadcn CLI installs into the Next.js example (chat, command,
   # chart, calendar, resizable) and the helpers its chat tests script with.

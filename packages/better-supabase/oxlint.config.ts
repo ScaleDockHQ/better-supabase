@@ -50,6 +50,13 @@ export default defineConfig({
   ],
   overrides: [
     {
+      // Type tests and fakes cast plain objects to classes (`{} as Koa`,
+      // `{ code } as AuthError`) to check signatures without constructing
+      // them; 12 findings in 8 test files when measured (oxlint 1.96).
+      files: ["tests/**"],
+      rules: { "typescript/no-unsafe-class-instance-assignment": "off" },
+    },
+    {
       // ADR 0103: block modules emit Policy values, not `create policy` text.
       files: ["src/sql/modules/**/*.ts"],
       rules: { "block-policies/no-raw-policy": "error" },

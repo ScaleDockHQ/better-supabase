@@ -17,6 +17,19 @@ updates:
       # The compatibility matrix pins these on purpose.
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      # world-postgres 5.5.3 adds migration 0034, which alters existing
+      # columns. The World set moves with a workflow-sdk SQL module upgrade,
+      # not a grouped bump (the catalog comment in pnpm-workspace.yaml).
+      - dependency-name: "@workflow/world-postgres"
+        versions: [">5.5.0"]
+      - dependency-name: "@workflow/world"
+        versions: [">5.4.0"]
+      - dependency-name: "@workflow/world-testing"
+        versions: [">5.1.6"]
+      - dependency-name: "@workflow/vitest"
+        versions: [">5.0.15"]
+      - dependency-name: "workflow"
+        versions: [">5.8.0"]
     groups:
       npm:
         patterns:
