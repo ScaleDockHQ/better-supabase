@@ -19,6 +19,7 @@ import { AsyncResult } from "../../../src/core/result.ts";
 const KEY = btoa(String.fromCodePoint(...new Uint8Array(32).fill(7)));
 const OTHER = btoa(String.fromCodePoint(...new Uint8Array(32).fill(9)));
 const binding = { chatId: "c1", harnessId: "claude" };
+const SANDBOX = { sandboxId: "sbx-1" };
 
 describe("harnessStateCipher", () => {
   it("round-trips and never stores the plain state", async () => {
@@ -120,6 +121,7 @@ describe("harnessRoute", () => {
 
     const route = harnessRoute({
       agent: f.agent,
+      sandbox: () => SANDBOX,
       sessions: f.sessions,
       cipher: harnessStateCipher([{ id: "k1", key: KEY }]),
       authorize: async () => undefined,
@@ -142,6 +144,7 @@ describe("harnessRoute", () => {
 
     const route = harnessRoute({
       agent: f.agent,
+      sandbox: () => SANDBOX,
       sessions: f.sessions,
       cipher: harnessStateCipher([{ id: "k1", key: KEY }]),
       authorize: async () => undefined,
@@ -155,11 +158,64 @@ describe("harnessRoute", () => {
     expect(response.status).toBe(409);
   });
 
+  it("passes the chat's sandbox to createSession", async () => {
+    const f = fakes();
+    const sandboxFor = vi.fn(async () => SANDBOX);
+    const created: unknown[] = [];
+
+    const route = harnessRoute({
+      agent: {
+        ...f.agent,
+        createSession: async (input) => {
+          created.push(input.sandboxSession);
+
+          return f.agent.createSession(input);
+        },
+      },
+      sandbox: sandboxFor,
+      sessions: f.sessions,
+      cipher: harnessStateCipher([{ id: "k1", key: KEY }]),
+      authorize: async () => undefined,
+    });
+
+    const response = await route.respond(
+      request({ chatId: "c1", prompt: "hi" }),
+      { userId: "u" },
+    );
+
+    expect(response.status).toBe(200);
+    expect(sandboxFor).toHaveBeenCalledWith({ userId: "u" }, "c1");
+    expect(created).toEqual([SANDBOX]);
+  });
+
+  it("unlocks and answers an error when the sandbox fails", async () => {
+    const f = fakes();
+
+    const route = harnessRoute({
+      agent: f.agent,
+      sandbox: async () => {
+        throw new Error("no sandbox");
+      },
+      sessions: f.sessions,
+      cipher: harnessStateCipher([{ id: "k1", key: KEY }]),
+      authorize: async () => undefined,
+    });
+
+    const response = await route.respond(
+      request({ chatId: "c1", prompt: "hi" }),
+      { userId: "u" },
+    );
+
+    expect(response.status).toBeGreaterThanOrEqual(500);
+    expect(f.calls).toEqual(["unlock"]);
+  });
+
   it("does not start for a caller the access check refuses", async () => {
     const f = fakes();
 
     const route = harnessRoute({
       agent: f.agent,
+      sandbox: () => SANDBOX,
       sessions: f.sessions,
       cipher: harnessStateCipher([{ id: "k1", key: KEY }]),
       authorize: async () => ({
@@ -200,6 +256,7 @@ describe("harnessRoute", () => {
 
     const route = harnessRoute({
       agent: f.agent,
+      sandbox: () => SANDBOX,
       sessions: f.sessions,
       cipher: harnessStateCipher([{ id: "k1", key: KEY }]),
       authorize: async () => undefined,
@@ -225,6 +282,7 @@ describe("harnessRoute input and failures", () => {
 
     const route = harnessRoute({
       agent: f.agent,
+      sandbox: () => SANDBOX,
       sessions: f.sessions,
       cipher,
       authorize: async () => undefined,
@@ -254,6 +312,7 @@ describe("harnessRoute input and failures", () => {
 
     const route = harnessRoute({
       agent,
+      sandbox: () => SANDBOX,
       sessions: f.sessions,
       cipher,
       authorize: async () => undefined,
@@ -282,6 +341,7 @@ describe("harnessRoute input and failures", () => {
 
     const first = harnessRoute({
       agent: f.agent,
+      sandbox: () => SANDBOX,
       sessions: f.sessions,
       cipher,
       authorize: async () => undefined,
@@ -295,6 +355,7 @@ describe("harnessRoute input and failures", () => {
 
     const rotated = harnessRoute({
       agent: f.agent,
+      sandbox: () => SANDBOX,
       sessions: f.sessions,
       cipher: harnessStateCipher([{ id: "k2", key: OTHER }]),
       authorize: async () => undefined,
@@ -315,6 +376,7 @@ describe("harnessRoute input and failures", () => {
     const failing = (sessions: object) =>
       harnessRoute({
         agent: f.agent,
+        sandbox: () => SANDBOX,
         sessions: { ...f.sessions, ...sessions },
         cipher,
         authorize: async () => undefined,
@@ -338,6 +400,7 @@ describe("harnessRoute input and failures", () => {
           throw new Error("no sandbox");
         },
       },
+      sandbox: () => SANDBOX,
       sessions: f.sessions,
       cipher,
       authorize: async () => undefined,
@@ -391,6 +454,7 @@ describe("harnessRoute input and failures", () => {
           },
         }),
       },
+      sandbox: () => SANDBOX,
       sessions: {
         ...f.sessions,
         upsert: () => AsyncResult.err(dbError("network", "save")),

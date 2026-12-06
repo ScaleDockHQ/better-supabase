@@ -30,6 +30,7 @@ export interface HarnessRouteResult {
  */
 export interface HarnessRouteAgent<
   S extends HarnessRouteSession = HarnessRouteSession,
+  X = unknown,
 > {
   readonly harnessId: string;
   createSession(options: {
@@ -37,6 +38,8 @@ export interface HarnessRouteAgent<
     // SAFETY at the call site: the SDK validates `resumeFrom` against the
     // harness's lifecycle schema, so the route passes what `detach()` returned.
     resumeFrom?: never;
+    /** The sandbox the session runs in; the caller owns its lifecycle. */
+    sandboxSession: X;
     abortSignal?: AbortSignal;
   }): PromiseLike<S>;
   stream(options: {
@@ -289,8 +292,21 @@ export interface HarnessContext {
   readonly waitUntil?: (promise: Promise<unknown>) => void;
 }
 
-export interface HarnessRouteOptions<S extends HarnessRouteSession> {
-  readonly agent: HarnessRouteAgent<S>;
+export interface HarnessRouteOptions<
+  S extends HarnessRouteSession,
+  X = unknown,
+> {
+  readonly agent: HarnessRouteAgent<S, X>;
+  /**
+   * The sandbox for this chat's turn, passed to `createSession` as
+   * `sandboxSession`: a sandbox session, or a `HarnessAgentSandboxCreator` that
+   * creates one on first use. Runs after `authorize`; a throw answers the
+   * request with an error. The route never stops the sandbox.
+   */
+  readonly sandbox: (
+    context: HarnessContext,
+    chatId: string,
+  ) => X | PromiseLike<X>;
   readonly sessions: AiHarnessSessions;
   readonly cipher: HarnessStateCipher;
   /**
@@ -351,8 +367,8 @@ const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
  * and stores its resume state encrypted before it releases the lock. The body
  * is `{ chatId, prompt }`.
  */
-export function harnessRoute<S extends HarnessRouteSession>(
-  options: HarnessRouteOptions<S>,
+export function harnessRoute<S extends HarnessRouteSession, X = unknown>(
+  options: HarnessRouteOptions<S, X>,
 ): HarnessRoute {
   const { agent, sessions, cipher } = options;
   const { harnessId } = agent;
@@ -445,6 +461,7 @@ export function harnessRoute<S extends HarnessRouteSession>(
       try {
         session = await agent.createSession({
           sessionId: await sha256Hex(`${chatId}:${harnessId}`),
+          sandboxSession: await options.sandbox(context, chatId),
           abortSignal: abort.signal,
           // SAFETY: `resumeFrom` is what `detach()` returned for this chat and
           // harness, opened by the AEAD cipher; the SDK validates it again.

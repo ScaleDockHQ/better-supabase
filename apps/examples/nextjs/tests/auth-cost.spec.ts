@@ -256,6 +256,7 @@ for (const who of Object.keys(USERS) as Who[]) {
 
       const counters = await sessionStats(page);
       const expired = await expireAccessToken(context);
+
       test.skip(!expired, "the session cookie has an unexpected shape");
 
       recordPerf(

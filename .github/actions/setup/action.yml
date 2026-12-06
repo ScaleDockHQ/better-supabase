@@ -29,6 +29,14 @@ runs:
       with:
         team: ${{ inputs.turbo-team }}
 
+    # Dependabot and fork pull requests get no Actions secrets. With `longerSignatureKey`, Turborepo
+    # stops on an empty key, so these runs keep the local cache and never read or write unsigned artifacts.
+    - if: inputs.cache == 'true' && env.TURBO_REMOTE_CACHE_SIGNATURE_KEY == ''
+      shell: bash
+      run: |
+        echo "::notice::No TURBO_REMOTE_CACHE_SIGNATURE_KEY, so this job runs without the Remote Cache."
+        echo "TURBO_CACHE=local:rw" >> "$GITHUB_ENV"
+
     - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
       with:
         runtime: node

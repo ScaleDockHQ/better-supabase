@@ -47,6 +47,7 @@ test.beforeEach(async ({ page }) => {
 for (const route of ROUTES) {
   test(`${route} answers each facet and sort it offers`, async ({ page }) => {
     test.setTimeout(90_000);
+
     await page.goto(route);
 
     const selects = page.getByRole("main").getByRole("combobox");
