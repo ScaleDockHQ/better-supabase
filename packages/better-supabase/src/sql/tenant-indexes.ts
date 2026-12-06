@@ -29,7 +29,8 @@ const COLUMN_DEF = new RegExp(String.raw`^(${NAME})\s`, "i");
 
 /** A module's SQL, with its indexes and policies parsed once for every table. */
 interface Parsed {
-  readonly source: string;
+  readonly bodies: ReadonlyMap<string, string>;
+  readonly altered: ReadonlySet<string>;
   readonly indexes: ReturnType<typeof indexStatements>;
   readonly policies: ReturnType<typeof getPolicies>;
 }
@@ -37,25 +38,45 @@ interface Parsed {
 const escape = (text: string): string =>
   text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 
-/** The `create table` body for `target` in `source`, or `undefined`. */
-function tableBody(source: string, target: string): string | undefined {
+/** The first `create table` body of each table in `source`, by qualified name. */
+function tableBodies(source: string): ReadonlyMap<string, string> {
   const head = new RegExp(
     String.raw`\bcreate\s+(?:unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?(${NAME}(?:\s*\.\s*${NAME})?)\s*\(`,
     "gi",
   );
 
+  const bodies = new Map<string, string>();
+
   for (const match of source.matchAll(head)) {
-    if (qualified(match[1]!) !== target) {
+    const target = qualified(match[1]!);
+
+    if (bodies.has(target)) {
       continue;
     }
 
     const open = match.index + match[0].length - 1;
     const close = closingParen(source, open);
 
-    return close === -1 ? undefined : source.slice(open + 1, close);
+    if (close !== -1) {
+      bodies.set(target, source.slice(open + 1, close));
+    }
   }
 
-  return undefined;
+  return bodies;
+}
+
+/** `schema.table (column)` for each key an `alter table ... add` leads with. */
+function alteredKeys(source: string): ReadonlySet<string> {
+  const alter = new RegExp(
+    String.raw`\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(${NAME}(?:\s*\.\s*${NAME})?)\s+add\s+(?:constraint\s+${NAME}\s+)?(?:primary\s+key|unique(?:\s+nulls\s+(?:not\s+)?distinct)?|exclude\s+(?:using\s+\w+\s*)?)\s*\(\s*(${NAME})`,
+    "gi",
+  );
+
+  return new Set(
+    [...source.matchAll(alter)].map(
+      (match) => `${qualified(match[1]!)} (${unquote(match[2]!)})`,
+    ),
+  );
 }
 
 /**
@@ -63,7 +84,7 @@ function tableBody(source: string, target: string): string | undefined {
  * policy that filters on the column can use it.
  */
 function hasLeadingIndex(
-  { source, indexes }: Parsed,
+  { bodies, altered, indexes }: Parsed,
   target: string,
   column: string,
 ): boolean {
@@ -75,7 +96,7 @@ function hasLeadingIndex(
     return true;
   }
 
-  const body = tableBody(source, target) ?? "";
+  const body = bodies.get(target) ?? "";
 
   for (const part of splitTopLevel(body)) {
     const lead = KEY_LEAD.exec(part)?.[1] ?? EXCLUDE_LEAD.exec(part)?.[1];
@@ -99,14 +120,7 @@ function hasLeadingIndex(
     }
   }
 
-  const alter = new RegExp(
-    String.raw`\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(${NAME}(?:\s*\.\s*${NAME})?)\s+add\s+(?:constraint\s+${NAME}\s+)?(?:primary\s+key|unique(?:\s+nulls\s+(?:not\s+)?distinct)?|exclude\s+(?:using\s+\w+\s*)?)\s*\(\s*(${NAME})`,
-    "gi",
-  );
-
-  return [...source.matchAll(alter)].some(
-    (match) => qualified(match[1]!) === target && unquote(match[2]!) === column,
-  );
+  return altered.has(`${target} (${column})`);
 }
 
 /** Whether any policy on `target` reads `column` of the row itself. */
@@ -141,10 +155,40 @@ export function applyTenantIndexes(sql: string, ctx: BlockSqlContext): string {
     return sql;
   }
 
+  const candidates = Object.entries(ctx.names.tables).flatMap(
+    ([logical, spec]) => {
+      const tenant =
+        spec.lifecycle?.tenant ??
+        (spec.columns["tenant"] === undefined ? undefined : "tenant");
+
+      return tenant === undefined ||
+        ctx.appViews.includes(logical) ||
+        !ctx.hasTable(logical) ||
+        !ctx.has(logical, tenant)
+        ? []
+        : [{ logical, tenant }];
+    },
+  );
+
+  // Most modules have no tenant table, so they skip the parse below.
+  if (candidates.length === 0) {
+    return sql;
+  }
+
   const source = withoutComments(sql);
+  const bodies = tableBodies(source);
+
+  const created = candidates.filter(({ logical }) =>
+    bodies.has(qualified(ctx.table(logical))),
+  );
+
+  if (created.length === 0) {
+    return sql;
+  }
 
   const parsed: Parsed = {
-    source,
+    bodies,
+    altered: alteredKeys(source),
     indexes: indexStatements(source),
     policies: getPolicies(source),
   };
@@ -157,26 +201,12 @@ export function applyTenantIndexes(sql: string, ctx: BlockSqlContext): string {
 
   const statements: string[] = [];
 
-  for (const [logical, spec] of Object.entries(ctx.names.tables)) {
-    const tenant =
-      spec.lifecycle?.tenant ??
-      (spec.columns["tenant"] === undefined ? undefined : "tenant");
-
-    if (
-      tenant === undefined ||
-      ctx.appViews.includes(logical) ||
-      !ctx.hasTable(logical) ||
-      !ctx.has(logical, tenant)
-    ) {
-      continue;
-    }
-
+  for (const { logical, tenant } of created) {
     const table = ctx.table(logical);
     const target = qualified(table);
     const column = unquote(ctx.col(logical, tenant));
 
     if (
-      tableBody(source, target) === undefined ||
       !policyFilters(parsed, target, column) ||
       hasLeadingIndex(parsed, target, column)
     ) {
