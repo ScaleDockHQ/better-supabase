@@ -386,7 +386,7 @@
   },
   "/[locale]/(app)/crm/quotes/page": {
     "raw": 3960226,
-    "gzip": 506093,
+    "gzip": 507360,
     "brotli": 442198
   },
   "/[locale]/(app)/crm/referrals/page": {
