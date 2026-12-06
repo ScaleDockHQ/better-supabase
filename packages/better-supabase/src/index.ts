@@ -180,8 +180,13 @@ export type {
   ExecuteContext,
   ExecuteResult,
   Executor,
+  ExplainOptions,
   RpcContext,
 } from "./core/executor.ts";
+
+export { explainQueries } from "./core/explain.ts";
+
+export type { ExplainedQuery } from "./core/explain.ts";
 
 export {
   explainPostgrest,

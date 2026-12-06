@@ -14,6 +14,7 @@ import type { AdvisorSource } from "./advisors.ts";
 import type { StackEnvCheck } from "./env.ts";
 import type { ExplainRequest, LiveDatabase } from "./live.ts";
 import type { ProxyTrace } from "./proxy-size.ts";
+import type { SigningKeysCheck } from "./signing-keys.ts";
 import type { LocalStackCheck } from "./stacks.ts";
 import type { SupabaseCliCheck } from "./supabase-cli.ts";
 import type { VercelEnvFile } from "./vercel-env.ts";
@@ -38,6 +39,7 @@ import { BLOCK_WRITE_RULES } from "./block-writes.ts";
 import { CLAIM_RULES } from "./claims.ts";
 import { COOKIE_RULES } from "./cookies.ts";
 import { DECLARATIVE_SAFETY_RULES } from "./declarative-safety.ts";
+import { DEFAULT_PRIVILEGE_RULES } from "./default-privileges.ts";
 import { DEPENDENCY_RULES } from "./dependencies.ts";
 import { DISPATCH_REGRESSION_RULES } from "./dispatch-regression.ts";
 import { ENFORCEMENT_RULES } from "./enforcement.ts";
@@ -90,6 +92,7 @@ import {
   workflowOf,
 } from "./shared.ts";
 import { SHIPPED_SHIM_RULES } from "./shipped-shims.ts";
+import { SIGNING_KEY_RULES } from "./signing-keys.ts";
 import { STACK_RULES } from "./stacks.ts";
 import { SUPABASE_CLI_RULES } from "./supabase-cli.ts";
 import { TABLE_FACT_RULES } from "./table-facts.ts";
@@ -237,6 +240,8 @@ export interface DoctorContext {
   readonly vercelEnv?: readonly VercelEnvFile[];
   /** The proxy's file trace from the last `next build` (BS650). */
   readonly proxyTrace?: ProxyTrace;
+  /** The key sets of the hosted projects the env files name (BS431). */
+  readonly signingKeys?: SigningKeysCheck;
 }
 
 export interface Rule {
@@ -1102,6 +1107,7 @@ export const RULES: readonly Rule[] = [
   ...OWN_RULES,
   ...RLS_RULES,
   ...POLICY_RULES,
+  ...DEFAULT_PRIVILEGE_RULES,
   ...SCALE_RULES,
   ...SCHEMA_DESIGN_RULES,
   ...HOOK_RULES,
@@ -1135,6 +1141,7 @@ export const RULES: readonly Rule[] = [
   ...LIVE_STATE_RULES,
   ...APP_TABLE_SCOPE_RULES,
   ...ENV_RULES,
+  ...SIGNING_KEY_RULES,
   ...SEED_RULES,
   ...SEARCH_KEY_RULES,
   ...ENTITY_PAGE_INDEX_RULES,

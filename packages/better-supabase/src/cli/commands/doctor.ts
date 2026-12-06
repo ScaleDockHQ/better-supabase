@@ -61,6 +61,7 @@ import { getProxyTrace } from "../doctor/proxy-size.ts";
 import { RECEIVER_RULES } from "../doctor/receiver-types.ts";
 import { DOCS_URL, RULE_CODES, RULES, runRules } from "../doctor/rules.ts";
 import { workflowOf } from "../doctor/shared.ts";
+import { getSigningKeysCheck } from "../doctor/signing-keys.ts";
 import { getLocalStackCheck } from "../doctor/stacks.ts";
 import { getSupabaseCliCheck } from "../doctor/supabase-cli.ts";
 import {
@@ -212,6 +213,11 @@ export interface DoctorOptions {
    * read by running the CLI (BS710, BS711).
    */
   readonly supabaseCli?: DoctorContext["supabaseCli"];
+  /**
+   * The hosted projects' key sets (tests); otherwise fetched from the URLs the
+   * env files name (BS431).
+   */
+  readonly signingKeys?: DoctorContext["signingKeys"];
   /** Opens `pg` connections (tests); defaults to `connect`. */
   readonly connect?: typeof connect;
   /** Colors the text report. */
@@ -680,6 +686,15 @@ export async function runDoctor(
 
   phase("read the project");
 
+  const signingKeys =
+    options.signingKeys ??
+    (rules.some((rule) => rule.code === "BS431")
+      ? await getSigningKeysCheck(
+          [...envFiles, ...(vercelPulled ?? []).map((pulled) => pulled.file)],
+          options.signal ? { signal: options.signal } : {},
+        )
+      : undefined);
+
   const replay = opened.open ? (await opened.open()).replay : undefined;
 
   const live = replay
@@ -733,6 +748,7 @@ export async function runDoctor(
     ...(vercelConfig ? { vercelConfig } : {}),
     ...(vercelPulled ? { vercelEnv: vercelPulled } : {}),
     ...(proxyTrace ? { proxyTrace } : {}),
+    ...(signingKeys ? { signingKeys } : {}),
     ...(live.advisors ? { advisors: live.advisors } : {}),
     ...(live.database ? { database: live.database } : {}),
     ...(stats ? { stats } : {}),

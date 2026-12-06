@@ -224,6 +224,16 @@ Set the server's [token audience](/docs/auth/server#token-audience) to the
 resource URL your authorization server puts in `aud`, so a token issued for
 another resource is refused before any tool runs.
 
+Supabase Auth limits an OAuth client's access token to its OAuth endpoints and
+`GET /auth/v1/user`. better-supabase verifies the token locally and checks an
+ended session with `GET /auth/v1/user`, so neither is affected. Calls a tool
+makes to other Auth endpoints with `ctx.supabase.auth`, such as
+`updateUser()` or MFA enrollment, are refused for that token; do them with the
+admin client or in the user's own app. A client that asks for
+`offline_access` gets a refresh token and keeps acting for the user until the
+grant is revoked; `session.delegation.scopes` leaves the scope out, since it
+grants no permission.
+
 `delegation` is unset for the user's own token, which no scope limits. For an
 agent that exchanged its token, `session.actor` is the outermost `sub` of the
 RFC 8693 `act` chain and `chain` keeps the actors before it. A malformed
