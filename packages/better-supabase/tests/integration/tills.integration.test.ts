@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 1 finding. */
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -54,7 +53,10 @@ describe.skipIf(!live)("tills", () => {
         .openFiscalYear({ organizationId: org, fiscalYear: 2026 })
         .orThrow();
 
-      const accounts = await books.accounts({ organizationId: org }).orThrow();
+      const accounts = (
+        await books.accountPage({ organizationId: org, limit: 200 }).orThrow()
+      ).items;
+
       const cash = accounts.find((row) => row.code === "1200")!;
       const bankAccount = accounts.find((row) => row.code !== "1200")!;
       await books

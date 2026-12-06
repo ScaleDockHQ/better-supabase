@@ -82,7 +82,8 @@ const page = await batches
 ```
 
 Both read as the caller: a member sees the batches they started, and
-`ai_keys.manage` sees every batch in the organization. `cancel(batch)` asks
+`ai_keys.manage` sees every batch in the organization. `status` returns a
+`not_found` error for a batch the caller can't see. `cancel(batch)` asks
 the provider to cancel and stores the new status.
 
 | Option      | Default                             | Sets                                                                                                        |

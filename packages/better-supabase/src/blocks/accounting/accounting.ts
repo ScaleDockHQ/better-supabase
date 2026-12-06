@@ -360,14 +360,6 @@ export interface AccountingEntryInput<F extends object = Record<never, never>> {
   readonly fields?: Partial<F>;
 }
 
-export interface AccountingEntryListOptions {
-  readonly journalId?: string;
-  readonly status?: AccountingEntryStatus;
-  readonly since?: Temporal.PlainDate;
-  readonly until?: Temporal.PlainDate;
-  readonly pageSize?: number;
-}
-
 export interface AccountingReportOptions {
   readonly since?: Temporal.PlainDate;
   readonly until?: Temporal.PlainDate;
@@ -522,15 +514,6 @@ export interface Accounting<F extends object = Record<never, never>>
     accountId: string | null;
   }): AsyncResult<Readonly<Partial<Record<AccountRole, string>>>>;
   /**
-   * The chart of accounts, by code.
-   *
-   * @deprecated Use `accountPage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
-   */
-  accounts(
-    input: { organizationId: string } & { readonly includeArchived?: boolean },
-  ): AsyncResult<readonly AccountingAccount[]>;
-  /**
    * One keyset page of the chart of accounts, by code. `filters` takes `type`
    * and `active` as lists and `archived` as `["true"]` for the archived ones;
    * `q` searches the code and name.
@@ -611,15 +594,6 @@ export interface Accounting<F extends object = Record<never, never>>
   /** Drafts only. Needs `accounting.write`. */
   deleteEntry(entryId: string): AsyncResult<AccountingEntry<F>>;
   getEntry(entryId: string): AsyncResult<AccountingEntry<F> | undefined>;
-  /**
-   * The newest first, without lines.
-   *
-   * @deprecated Use `entryPage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
-   */
-  entries(
-    input: { organizationId: string } & AccountingEntryListOptions,
-  ): AsyncResult<readonly AccountingEntry<F>[]>;
   /**
    * One keyset page of entries without lines, newest entry date first.
    * `filters` takes `status` and `journalId` as lists and `since` and `until`
@@ -814,16 +788,6 @@ export function createAccounting<
     accountPage: (page) => accountList.page(page),
     accountFacets: (facets) => accountList.facets(facets),
     accountCount: (count) => accountList.count(count),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    accounts: ({ organizationId, ...list }) =>
-      call(
-        "list_accounting_accounts",
-        {
-          tenant: organizationId,
-          include_archived: list.includeArchived ?? false,
-        },
-        many("list_accounting_accounts", accountOf),
-      ),
     saveJournal: ({ organizationId, input }) =>
       call(
         "upsert_accounting_journal",
@@ -953,20 +917,6 @@ export function createAccounting<
         ),
     entryFacets: (facets) => entryList.facets(facets),
     entryCount: (count) => entryList.count(count),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    entries: ({ organizationId, ...list }) =>
-      call(
-        "list_accounting_entries",
-        {
-          tenant: organizationId,
-          journal_id: list.journalId ?? null,
-          status: list.status ?? null,
-          since: list.since?.toString() ?? null,
-          until: list.until?.toString() ?? null,
-          page_size: list.pageSize ?? null,
-        },
-        many("list_accounting_entries", entryOf),
-      ).andThen(fields.rows),
     closeBlockers: (periodId) =>
       call(
         "accounting_period_close_blockers",

@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated methods until 0.70 (ADR 1077). 4 findings. */
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -209,7 +208,9 @@ describe.skipIf(!live)("ai-cache and ai-keys modules", () => {
       expect(batch).toMatchObject({ userId: member.id, status: "pending" });
 
       await s.asRole(other);
-      expect(await providers.batches.get(batch.id).orThrow()).toBeUndefined();
+      expect((await providers.batches.getBatch(batch.id)).error?.kind).toBe(
+        "not_found",
+      );
 
       await s.service();
       expect(await providers.batches.due().orThrow()).toEqual([]);

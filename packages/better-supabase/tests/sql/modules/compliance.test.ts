@@ -4,7 +4,6 @@ import type { BlockSqlContext } from "../../../src/sql/context.ts";
 
 import { COMPLIANCE } from "../../../src/sql/modules/compliance.ts";
 import { customContracts, renderBlocks } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 import { ownTablesOf } from "../../fixtures/own-tables.ts";
 import { unnamedChecks } from "../unnamed-checks.ts";
 
@@ -104,42 +103,6 @@ describe("compliance module", () => {
     ).toThrow("blocks.compliance needs the acknowledgements tables");
   });
 
-  it("moves version 1 policy acknowledgements onto the acknowledgements block", () => {
-    const upgrade = (layout: Layout = {}): string =>
-      (
-        upgradePlan([{ module: "compliance", version: 1 }], layout)[0]?.steps ??
-        []
-      )
-        .map((step) => step.sql)
-        .join("\n");
-
-    const managed = upgrade();
-
-    expect(managed).toContain(
-      'create table if not exists "better_supabase"."acknowledgements"',
-    );
-    expect(managed).toContain(
-      `select x.tenant_id, 'compliance_policy', x.policy_id::text, x.version_id, x.user_id, x.acknowledged_at
-  from "better_supabase".policy_acknowledgements x`,
-    );
-    expect(managed).toContain(
-      `select x."tenant_id", 'compliance_policy', x."id"::text, 'role', '*'`,
-    );
-    expect(managed).toContain(
-      'drop table "better_supabase".policy_acknowledgements cascade;',
-    );
-    expect(managed).toContain(
-      'drop function if exists "better_supabase"."acknowledge_compliance_policy"(uuid);',
-    );
-    expect(upgrade({ modules: { compliance: { mode: "custom" } } })).toBe("");
-
-    const customAcknowledgements = upgrade({
-      modules: { acknowledgements: { mode: "custom" } },
-    });
-
-    expect(customAcknowledgements).not.toContain("policy_acknowledgements");
-  });
-
   it("contributes the policy's current version to the acknowledgements block", () => {
     const sql = renderBlocks(BASE, {})
       .filter((file) => file.module === "acknowledgements")
@@ -203,11 +166,6 @@ describe("compliance module", () => {
       expect(unnamedChecks(sql)).toMatch(
         /export_oscal_assessment_results[\s\S]*?'compliance\.read'/,
       );
-    });
-
-    it("is a version 4 module with an upgrade step from 3", () => {
-      expect(COMPLIANCE.version).toBe(4);
-      expect(COMPLIANCE.upgrades?.some((step) => step.from === 3)).toBe(true);
     });
   });
 });

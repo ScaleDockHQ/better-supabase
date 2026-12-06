@@ -4,11 +4,7 @@ import type {
   BlockSqlNames,
 } from "../context.ts";
 import type { BlockContributes } from "../contributions.ts";
-import type {
-  BlockSqlDefinition,
-  BlockSqlLayout,
-  BlockSqlUpgrade,
-} from "../module-types.ts";
+import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
@@ -32,11 +28,7 @@ import {
 import { followersSql, watchSql } from "../watch-sql.ts";
 import { mentionGroupsOf } from "./comments-mention-groups.ts";
 import { messagingSql } from "./messaging-names.ts";
-import {
-  conversationReadable,
-  messagingTableDdl,
-  noteReadable,
-} from "./messaging-tables.ts";
+import { conversationReadable, noteReadable } from "./messaging-tables.ts";
 import { appUniqueIndex } from "./over-app.ts";
 import { myWorkTenant } from "./subjects.ts";
 
@@ -779,124 +771,6 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   ];
 }
 
-/** Version 7 kept comments in their own table; version 8 moves them. */
-const TO_MESSAGING: BlockSqlUpgrade = {
-  from: 7,
-  description:
-    "Comments move onto the messaging core: each record's comments become its subject conversation, comments become messages with the same ids, reactions and files on a comment move to the message, and the comments table and its functions go. The activity feed moves to the activity module with its table.",
-  sql: (ctx) => {
-    const m = ctx.of("messaging");
-    const ms = (column: string): string => m.col("messages", column);
-    const cv = (column: string): string => m.col("conversations", column);
-    const msg = m.table("messages");
-    const conv = m.table("conversations");
-    const old = `${ctx.schema}.comments`;
-    const id = ctx.idType;
-    const fn = (name: string): string => ctx.fn(name);
-
-    const moves = (["reactions", "attachments"] as const).flatMap((module) => {
-      if (!ctx.installed(module)) {
-        return [];
-      }
-
-      const other = ctx.of(module);
-      const table = module === "reactions" ? "reactions" : "attachments";
-      const target = other.table(table);
-      const type = other.col(table, "subjectType");
-
-      return [
-        `  if to_regclass(${sqlString(target)}) is not null then
-    update ${target} x set ${type} = 'message' where x.${type} = 'comment';
-  end if;`,
-      ];
-    });
-
-    const base = [
-      "id",
-      "organization_id",
-      "subject_type",
-      "subject_id",
-      "author_id",
-      "body",
-      "document",
-      "mentions",
-      "parent_id",
-      "created_at",
-      "edited_at",
-      "deleted_at",
-    ];
-
-    return `-- The messaging tables, so the comments can move before the module files run.
-${messagingTableDdl(messagingSql(m))}
-
-do $$
-declare
-  v_column text;
-begin
-  if to_regclass(${sqlString(old)}) is null then
-    return;
-  end if;
-  insert into ${conv} (${[cv("tenant"), cv("kind"), cv("access"), cv("subjectType"), cv("subjectId"), cv("createdBy"), cv("lastMessageAt"), cv("createdAt")].join(", ")})
-  select x.organization_id, 'subject', 'subject', x.subject_type, x.subject_id,
-    (array_agg(x.author_id order by x.created_at, x.id))[1],
-    max(x.created_at) filter (where x.deleted_at is null), min(x.created_at)
-  from ${old} x
-  group by x.organization_id, x.subject_type, x.subject_id
-  on conflict do nothing;
-  with recursive tree as (
-    select c.id, c.id as root from ${old} c where c.parent_id is null
-    union all
-    select c.id, t.root from ${old} c join tree t on c.parent_id = t.id
-  )
-  insert into ${msg} (${[ms("id"), ms("tenant"), ms("conversation"), ms("parent"), ms("thread"), ms("author"), ms("body"), ms("document"), ms("mentions"), ms("sentAt"), ms("editedAt"), ms("deletedAt"), ms("createdAt")].join(", ")})
-  select x.id, x.organization_id, v.${cv("id")}, x.parent_id, case when x.parent_id is null then null else t.root end,
-    x.author_id, x.body, x.document, x.mentions, x.created_at, x.edited_at, x.deleted_at, x.created_at
-  from ${old} x
-  join tree t on t.id = x.id
-  join ${conv} v on v.${cv("tenant")} = x.organization_id and v.${cv("kind")} = 'subject'
-    and v.${cv("subjectType")} = x.subject_type and v.${cv("subjectId")} = x.subject_id
-  order by x.created_at, x.id
-  on conflict do nothing;
-  update ${msg} r set
-    ${ms("replyCount")} = (select count(*) from ${msg} x where x.${ms("thread")} = r.${ms("id")} and x.${ms("deletedAt")} is null),
-    ${ms("lastReplyAt")} = (select max(x.${ms("sentAt")}) from ${msg} x where x.${ms("thread")} = r.${ms("id")} and x.${ms("deletedAt")} is null),
-    ${ms("replyUsers")} = array(
-      select y.u from (
-        select x.${ms("author")} as u, min(x.${ms("sentAt")}) as first
-        from ${msg} x
-        where x.${ms("thread")} = r.${ms("id")} and x.${ms("deletedAt")} is null and x.${ms("author")} is not null
-        group by x.${ms("author")}
-      ) y order by y.first limit 3
-    )
-  where r.${ms("id")} in (select c.parent_id from ${old} c where c.parent_id is not null);
-  -- Extra columns the comments and the messages share by name.
-  for v_column in
-    select a.attname from pg_attribute a
-    where a.attrelid = ${sqlString(old)}::regclass and a.attnum > 0 and not a.attisdropped
-      and not a.attname = any (${sqlString(`{${base.join(",")}}`)}::text[])
-      and exists (
-        select 1 from pg_attribute b
-        where b.attrelid = ${sqlString(msg)}::regclass and b.attname = a.attname and not b.attisdropped
-      )
-  loop
-    execute format('update %s m set %I = c.%I from %s c where c.id = m.${ms("id").replaceAll('"', "")}', ${sqlString(msg)}, v_column, v_column, ${sqlString(old)});
-  end loop;
-${moves.join("\n")}
-  drop table ${old} cascade;
-end;
-$$;
-drop function if exists ${fn("create_comment")}(${id}, text, text, text, uuid[], uuid, jsonb);
-drop function if exists ${fn("create_comment")}(${id}, text, text, text, uuid[], uuid, jsonb, jsonb);
-drop function if exists ${fn("edit_comment")}(uuid, text, uuid[], jsonb, boolean);
-drop function if exists ${fn("edit_comment")}(uuid, text, uuid[], jsonb, boolean, jsonb);
-drop function if exists ${fn("delete_comment")}(uuid);
-drop function if exists ${fn("comment_subject_readable")}(text, text, ${id});
-drop function if exists ${fn("comment_authors")}(uuid[]);
-drop function if exists ${fn("comments_before_write")}();
-drop function if exists ${fn("comments_after_write")}();`;
-  },
-};
-
 const CONTRIBUTES: BlockContributes = {
   subjects: (own) => {
     const messaging = own.of("messaging");
@@ -960,62 +834,6 @@ export const COMMENTS: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 10,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "list_comments takes skip for offset paging; comment_counts counts comments per subject.",
-      sql: (ctx) =>
-        `drop function if exists ${ctx.fn("list_comments")}(${ctx.idType}, text, text, timestamptz, integer);`,
-    },
-    {
-      from: 2,
-      description:
-        "Without notifications or the outbox, comments have no after-write trigger.",
-      sql: () => "",
-    },
-    {
-      from: 3,
-      description:
-        "list_activity tags each entry with its source, checks can_subject for registered subjects and returns the subject's audit entries; comment authors and mentioned members follow the subject.",
-      sql: () => "",
-    },
-    {
-      from: 4,
-      description:
-        "list_comments takes after_id, so a cursor page doesn't skip comments created in the same instant.",
-      sql: (ctx) =>
-        `drop function if exists ${ctx.fn("list_comments")}(${ctx.idType}, text, text, timestamptz, integer, integer);`,
-    },
-    {
-      from: 5,
-      description:
-        "list_activity takes sources and returns a registered subject's notification deliveries and workflow runs.",
-      sql: (ctx) =>
-        `drop function if exists ${ctx.fn("list_activity")}(${ctx.idType}, text, text, timestamptz, integer);`,
-    },
-    {
-      from: 6,
-      description:
-        "With profiles, list_comments returns each comment's author with a name and avatar.",
-      sql: () => "",
-    },
-    TO_MESSAGING,
-    {
-      from: 8,
-      description:
-        "list_comments takes include_deleted; false leaves deleted comments out instead of returning placeholders.",
-      sql: (ctx) =>
-        `drop function if exists ${ctx.fn("list_comments")}(${ctx.idType}, text, text, timestamptz, integer, integer, uuid);`,
-    },
-    {
-      from: 9,
-      description:
-        "comment_counts reads the records with one can_subjects call and finds their conversations by key (comment_count_keys) instead of checking each conversation.",
-      sql: (ctx) =>
-        `drop function if exists ${ctx.fn("comment_count_rows")}(uuid[]);`,
-    },
-  ],
   deprecated: [
     {
       kind: "table",

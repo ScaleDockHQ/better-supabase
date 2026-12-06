@@ -40,16 +40,10 @@ describe("generation-time choices", () => {
     expect(data("workflow-sdk")).toContain("timestamp without time zone");
   });
 
-  it("keeps the inbox team move and the flag context upgrade out of the schema file", () => {
+  it("keeps the inbox team key in the teams schema file", () => {
     expect(schema("teams")).not.toContain("shared_teams");
     expect(schema("teams")).toContain("conversations_team_fkey");
     expect(schema("flags")).not.toContain("v_name name");
-    expect(SQL_MODULES["teams"]!.upgrades?.map((step) => step.from)).toContain(
-      2,
-    );
-    expect(
-      SQL_MODULES["flags"]!.upgrades?.find((step) => step.from === 2)?.sql,
-    ).toBeTypeOf("function");
   });
 
   it("has one owner for the node JSON and the chat share functions", () => {

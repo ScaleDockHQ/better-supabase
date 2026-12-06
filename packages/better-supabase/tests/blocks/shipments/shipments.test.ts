@@ -219,11 +219,11 @@ describe("createShipments", () => {
 
     const shipment = await shipments.get("s1").orThrow();
 
-    expect(shipment?.labelCost).toEqual(money(695, "EUR"));
-    expect(shipment?.subject).toEqual({ type: "order", id: "o1" });
-    expect(shipment?.labelFormat).toBe("pdf");
-    expect(shipment?.deliveredAt?.toString()).toBe(LATER);
-    expect(shipment?.fields).toEqual({ dock: "4" });
+    expect(shipment.labelCost).toEqual(money(695, "EUR"));
+    expect(shipment.subject).toEqual({ type: "order", id: "o1" });
+    expect(shipment.labelFormat).toBe("pdf");
+    expect(shipment.deliveredAt?.toString()).toBe(LATER);
+    expect(shipment.fields).toEqual({ dock: "4" });
   });
 
   it("reads a shipment's direction and sets it on a draft", async () => {
@@ -236,7 +236,7 @@ describe("createShipments", () => {
 
     const shipments = createShipments({ transport: fake.transport });
 
-    expect((await shipments.get("s1").orThrow())?.direction).toBe("inbound");
+    expect((await shipments.get("s1").orThrow()).direction).toBe("inbound");
 
     const changed = await shipments
       .setDirection({ id: "s1", direction: "inbound" })
@@ -249,26 +249,18 @@ describe("createShipments", () => {
     ]);
   });
 
-  it("returns null for a shipment it can't read", async () => {
-    const shipments = createShipments({
-      transport: fakeTransport({ get_shipment: null }).transport,
-    });
-
-    expect(await shipments.get("s9").orThrow()).toBeNull();
-  });
-
-  it("getOrNotFound returns the shipment or a not_found error", async () => {
+  it("get returns the shipment or a not_found error", async () => {
     const found = createShipments({
       transport: fakeTransport({ get_shipment: DRAFT }).transport,
     });
 
-    expect((await found.getOrNotFound("s1").orThrow()).id).toBe("s1");
+    expect((await found.get("s1").orThrow()).id).toBe("s1");
 
     const missing = createShipments({
       transport: fakeTransport({ get_shipment: null }).transport,
     });
 
-    const result = await missing.getOrNotFound("s9");
+    const result = await missing.get("s9");
 
     expect(result.ok).toBe(false);
     expect(!result.ok && result.error.kind).toBe("not_found");

@@ -72,7 +72,7 @@ const unique = (
  * The inbox's own fields of a core message: its direction, who wrote it and the
  * channel's id for it. The message itself lives in the messaging core.
  */
-export function inboxDetailsDdl(q: InboxSql): string {
+function inboxDetailsDdl(q: InboxSql): string {
   const dt = q.cols("details");
   const cv = q.cols("conversations");
   const table = q.t("details");

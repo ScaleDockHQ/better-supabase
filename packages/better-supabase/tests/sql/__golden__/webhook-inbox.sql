@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_009_webhook_inbox.sql
 -- better-supabase module: webhook-inbox
 -- @bsb-block webhook-inbox@11 managed
--- @bsb-hash sha256:5f7f5e7093827b36044a9b269ea6acfec32066f15ccdeb83b5739fc015fb16f8
+-- @bsb-hash sha256:d7582dcb1a36b478e09e042aeb1ec2a4068db59f03eb41cd785984133fdd0f49
 -- Stores verified webhooks once per message id, per tenant when given, then processes them with leases, retries and checkpoints, in its own table or one of the app's.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -46,10 +46,6 @@ create index webhook_inbox_dead_idx
 alter table better_supabase.webhook_inbox enable row level security;
 revoke all on better_supabase.webhook_inbox from public, anon, authenticated;
 grant all on better_supabase.webhook_inbox to service_role;
-
--- The signatures before messages had a tenant, before a source set its
--- attempts, and before the attempt was the lease token.
-
 
 -- { id, duplicate }: duplicate = true when the source and tenant saw the
 -- message id before (the sender retried). max_attempts is the source's
@@ -331,7 +327,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_009_webhook_inbox.sql
 -- better-supabase module: webhook-inbox
 -- @bsb-block webhook-inbox@11 managed
--- @bsb-hash sha256:836e2a10e4f771748af7d933d53d77cd2c7e9925d10514bee6c64b1f1ec1804c
+-- @bsb-hash sha256:036ad2c27eb9d1183c08764fa0818195420430dae286c187ff3450e9390ff7dd
 -- Stores verified webhooks once per message id, per tenant when given, then processes them with leases, retries and checkpoints, in its own table or one of the app's.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -376,10 +372,6 @@ create index webhook_inbox_dead_idx
 alter table better_supabase.webhook_inbox enable row level security;
 revoke all on better_supabase.webhook_inbox from public, anon, authenticated;
 grant all on better_supabase.webhook_inbox to service_role;
-
--- The signatures before messages had a tenant, before a source set its
--- attempts, and before the attempt was the lease token.
-
 
 -- { id, duplicate }: duplicate = true when the source and tenant saw the
 -- message id before (the sender retried). max_attempts is the source's
@@ -665,7 +657,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_009_webhook_inbox.sql
 -- better-supabase module: webhook-inbox
 -- @bsb-block webhook-inbox@11 managed
--- @bsb-hash sha256:5f7f5e7093827b36044a9b269ea6acfec32066f15ccdeb83b5739fc015fb16f8
+-- @bsb-hash sha256:d7582dcb1a36b478e09e042aeb1ec2a4068db59f03eb41cd785984133fdd0f49
 -- Stores verified webhooks once per message id, per tenant when given, then processes them with leases, retries and checkpoints, in its own table or one of the app's.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -710,10 +702,6 @@ create index webhook_inbox_dead_idx
 alter table better_supabase.webhook_inbox enable row level security;
 revoke all on better_supabase.webhook_inbox from public, anon, authenticated;
 grant all on better_supabase.webhook_inbox to service_role;
-
--- The signatures before messages had a tenant, before a source set its
--- attempts, and before the attempt was the lease token.
-
 
 -- { id, duplicate }: duplicate = true when the source and tenant saw the
 -- message id before (the sender retried). max_attempts is the source's
@@ -995,7 +983,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_009_webhook_inbox.sql
 -- better-supabase module: webhook-inbox
 -- @bsb-block webhook-inbox@11 managed
--- @bsb-hash sha256:ed6f36f81c1e04b20e11ad300dfc416cba2f3ea271bbed94defa5a18e95dd046
+-- @bsb-hash sha256:2196723ebd4d8d53c18d708aed4b63646fe21cc2d18f1820bab6045e56b46c3b
 -- Stores verified webhooks once per message id, per tenant when given, then processes them with leases, retries and checkpoints, in its own table or one of the app's.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1040,10 +1028,6 @@ create index webhook_inbox_dead_idx
 alter table better_supabase.webhook_inbox enable row level security;
 revoke all on better_supabase.webhook_inbox from public, anon, authenticated;
 grant all on better_supabase.webhook_inbox to service_role;
-
--- The signatures before messages had a tenant, before a source set its
--- attempts, and before the attempt was the lease token.
-
 
 -- { id, duplicate }: duplicate = true when the source and tenant saw the
 -- message id before (the sender retried). max_attempts is the source's
@@ -1412,7 +1396,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_009_webhook_inbox.sql
 -- better-supabase module: webhook-inbox
 -- @bsb-block webhook-inbox@11 managed
--- @bsb-hash sha256:506a322cf8bd59812d350fef1fdebda1fb39329ad54dca47d69c9d1c02c061c1
+-- @bsb-hash sha256:4f21757b265c064a9061c7934676b24eb31d5b5c50f6a7da2699dcb0c63806d7
 -- Stores verified webhooks once per message id, per tenant when given, then processes them with leases, retries and checkpoints, in its own table or one of the app's.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1420,9 +1404,6 @@ on conflict (name) do update
 -- The webhook inbox over an app's table: "better_supabase"."webhook_inbox".
 -- The app owns its columns, a unique key per source, tenant and message id,
 -- and its indexes.
-
--- The signatures before messages had a tenant, before a source set its
--- attempts, and before the attempt was the lease token.
 
 
 -- { id, duplicate }: duplicate = true when the source and tenant saw the

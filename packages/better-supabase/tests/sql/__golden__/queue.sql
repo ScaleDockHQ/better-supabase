@@ -1,23 +1,10 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
 -- @bsb-block queue@16 managed
--- @bsb-hash sha256:09fd204590d6005ad88719c665a60d8e047de04ed65e23d6c04b2ddad30b55c0
+-- @bsb-hash sha256:85e5c06a0666802673c37e9d7302dcea2cbe0c7b66cf9c4893d695f3207d86b9
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
-
--- Functions of the earlier table-based queue (better_supabase.jobs is left in place).
-
--- enqueue_job before dedupe_running.
-
--- schedule_job before time zones.
-
--- purge_job_archive before dead letters had their own retention.
-
--- schedule_job before schedules had a tenant.
-
--- claim_due_schedules returns first_after now; create or replace can't change a return type.
-
 
 -- Supabase Queues. Messages are {payload, max_attempts, dedupe_key?, last_error?};
 -- pgmq's read_ct is the attempt number and vt the lease.
@@ -857,23 +844,10 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
 -- @bsb-block queue@16 managed
--- @bsb-hash sha256:b3675ae32b30e337b574ff406372549f4c3551418eabe40585cc838c68fcc7ff
+-- @bsb-hash sha256:84a90375e4e3764d263fd4521b2490c9cdc6c10572c1bb117df6fb1252176b7a
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
-
--- Functions of the earlier table-based queue (better_supabase.jobs is left in place).
-
--- enqueue_job before dedupe_running.
-
--- schedule_job before time zones.
-
--- purge_job_archive before dead letters had their own retention.
-
--- schedule_job before schedules had a tenant.
-
--- claim_due_schedules returns first_after now; create or replace can't change a return type.
-
 
 -- Supabase Queues. Messages are {payload, max_attempts, dedupe_key?, last_error?};
 -- pgmq's read_ct is the attempt number and vt the lease.
@@ -1720,23 +1694,10 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
 -- @bsb-block queue@16 managed
--- @bsb-hash sha256:6efc1edfd7434fa09465e9da08d14d873a44223baf976d0fd3a2eded7d72e25b
+-- @bsb-hash sha256:2866bea131ddf32e8574543f1361f85dfdd73fcb92cca7d57b2e9df77d9f86b1
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
-
--- Functions of the earlier table-based queue (better_supabase.jobs is left in place).
-
--- enqueue_job before dedupe_running.
-
--- schedule_job before time zones.
-
--- purge_job_archive before dead letters had their own retention.
-
--- schedule_job before schedules had a tenant.
-
--- claim_due_schedules returns first_after now; create or replace can't change a return type.
-
 
 -- Supabase Queues. Messages are {payload, max_attempts, dedupe_key?, last_error?};
 -- pgmq's read_ct is the attempt number and vt the lease.
@@ -2828,23 +2789,10 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
 -- @bsb-block queue@16 managed
--- @bsb-hash sha256:f30289ac448283c5ad97027930f9c13d28dee5da124746da98cbd0384b8d0649
+-- @bsb-hash sha256:f32f3d22874a9cb0a6a9693ad2bbf404352b75753cacbbc2d301db03609938a2
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
-
--- Functions of the earlier table-based queue (better_supabase.jobs is left in place).
-
--- enqueue_job before dedupe_running.
-
--- schedule_job before time zones.
-
--- purge_job_archive before dead letters had their own retention.
-
--- schedule_job before schedules had a tenant.
-
--- claim_due_schedules returns first_after now; create or replace can't change a return type.
-
 
 -- Supabase Queues. Messages are {payload, max_attempts, dedupe_key?, last_error?};
 -- pgmq's read_ct is the attempt number and vt the lease.
@@ -3682,23 +3630,10 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
 -- @bsb-block queue@16 managed
--- @bsb-hash sha256:09fd204590d6005ad88719c665a60d8e047de04ed65e23d6c04b2ddad30b55c0
+-- @bsb-hash sha256:85e5c06a0666802673c37e9d7302dcea2cbe0c7b66cf9c4893d695f3207d86b9
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
-
--- Functions of the earlier table-based queue (better_supabase.jobs is left in place).
-
--- enqueue_job before dedupe_running.
-
--- schedule_job before time zones.
-
--- purge_job_archive before dead letters had their own retention.
-
--- schedule_job before schedules had a tenant.
-
--- claim_due_schedules returns first_after now; create or replace can't change a return type.
-
 
 -- Supabase Queues. Messages are {payload, max_attempts, dedupe_key?, last_error?};
 -- pgmq's read_ct is the attempt number and vt the lease.

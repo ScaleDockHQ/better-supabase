@@ -231,11 +231,6 @@ export interface Advisories {
     readonly cvssVector?: string;
     readonly affectedPurls?: readonly string[];
   }): AsyncResult<TrackedVulnerability>;
-  /** @deprecated Use `pageVulnerabilities` (ADR 1077). */
-  vulnerabilities(options?: {
-    readonly kevOnly?: boolean;
-    readonly limit?: number;
-  }): AsyncResult<TrackedVulnerability[]>;
   /**
    * Fills the vulnerabilities that were never enriched, or not for
    * `staleAfter`, from OSV, EPSS and the CISA KEV catalog, for a schedule.
@@ -288,10 +283,6 @@ export interface Advisories {
       readonly note?: string;
     },
   ): AsyncResult<Advisory>;
-  /** @deprecated Use `page` (ADR 1077). */
-  advisories(options?: {
-    readonly status?: AdvisoryStatus;
-  }): AsyncResult<Advisory[]>;
   getAdvisory(id: string): AsyncResult<AdvisoryDetail>;
   /**
    * One keyset page of the organization's advisories, newest first. `filters`
@@ -869,20 +860,6 @@ export function createAdvisories(options: AdvisoriesOptions): Advisories {
           ),
         );
       }),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated method stays an alias until 0.70 (ADR 1077)
-    vulnerabilities: (list = {}) =>
-      withTenant((organizationId) =>
-        call(
-          "list_vulnerabilities",
-          {
-            tenant: organizationId,
-            kev_only: list.kevOnly ?? false,
-            max_count: list.limit ?? null,
-          },
-          (value) =>
-            recordsOf(value, "list_vulnerabilities").map(vulnerabilityOf),
-        ),
-      ),
     enrichDue: (run = {}) =>
       AsyncResult.from(async (): Promise<Result<EnrichmentReport>> => {
         const organization = await tenant();
@@ -1060,15 +1037,6 @@ export function createAdvisories(options: AdvisoriesOptions): Advisories {
             note: publish.note ?? null,
           },
           advisoryOf,
-        ),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated method stays an alias until 0.70 (ADR 1077)
-    advisories: (list = {}) =>
-      withTenant((organizationId) =>
-        call(
-          "list_advisories",
-          { tenant: organizationId, status: list.status ?? null },
-          (value) => recordsOf(value, "list_advisories").map(advisoryOf),
         ),
       ),
     page: advisoryPages.page,

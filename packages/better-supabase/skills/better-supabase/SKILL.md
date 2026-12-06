@@ -62,12 +62,10 @@ stay hidden.
 
 ## Workflow: after upgrading better-supabase
 
-1. This release upgrades from 0.53 only. An app on an older version
-   upgrades to 0.53 first with that release. Run
-   `pnpm better-supabase codemod <name> --dry-run` for each codemod the
-   release lists (`codemod` without a name lists them), then without
-   `--dry-run`, and fix the lines it lists for review. `codemod naming`
-   applies the renames in `api/naming.json`.
+1. Upgrades start at 0.95. An app on an older version upgrades to 0.95
+   first with that release. Read the changelog entries since your version
+   and make the changes they list; the type checker finds the renamed
+   imports and members.
 2. Run `pnpm better-supabase upgrade`, so the SQL modules get the
    release's SQL and any forward steps land in a migration, then write a
    migration from the changed files (under the `migrations` workflow it
@@ -145,8 +143,8 @@ the `better-supabase-auth` skill.
 - Keep your own tables in your own files in `supabase/schemas`. A block
   whose table your schema already creates runs over it: it adds only the
   missing columns, names its policies and triggers there `bsb_...`, and
-  never recreates the table or revokes grants. There is no `ownership:
-  "adopt"` any more (`codemod 0.15` removes it). Don't edit block files: an
+  never recreates the table or revokes grants. `ownership` takes `managed`
+  or `custom` only. Don't edit block files: an
   edited file fails `upgrade` until you move the change into your own file
   or pass `--force`.
 - A `tables.<name>` entry over a table you already have adds the scope

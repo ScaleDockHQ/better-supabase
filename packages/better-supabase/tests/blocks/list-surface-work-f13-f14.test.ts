@@ -222,11 +222,7 @@ describe("the F13 and F14 list reads, over an empty database", () => {
   it("reads field definitions", async () => {
     const t = transport();
 
-    await run(createCustomFields({ transport: t }), [
-      ...LIST,
-      "getDefinition",
-      "listDefinitions",
-    ]);
+    await run(createCustomFields({ transport: t }), [...LIST, "getDefinition"]);
     expect(t.calls.length).toBeGreaterThan(0);
   });
 
@@ -258,11 +254,7 @@ describe("the F13 and F14 list reads, over an empty database", () => {
     const t = transport();
 
     await run(createPrompts({ transport: t }), [...LIST, "getPrompt"]);
-    await run(createReminders({ transport: t }), [
-      ...LIST,
-      "get",
-      "listForCaller",
-    ]);
+    await run(createReminders({ transport: t }), [...LIST, "get"]);
     await run(createSavedViews({ transport: t }), [...LIST, "get"]);
     expect(t.calls.length).toBeGreaterThan(0);
   });

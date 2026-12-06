@@ -136,7 +136,7 @@ export interface FormSubmission {
   readonly source: FormSubmissionSource;
   readonly reviewedBy?: string;
   readonly reviewedAt?: Temporal.Instant;
-  /** Set while the submission is archived; `listSubmissions` hides it. */
+  /** Set while the submission is archived; `submissionPage` hides it. */
   readonly archivedAt?: Temporal.Instant;
   readonly createdAt: Temporal.Instant;
   readonly submittedAt?: Temporal.Instant;
@@ -228,16 +228,6 @@ export interface PublicSubmitOptions {
   readonly botToken?: string;
 }
 
-export interface SubmissionListOptions {
-  /** Default: every status. */
-  readonly status?: FormSubmissionStatus;
-  readonly pageSize?: number;
-  /** Submissions created before this time, for the next page. */
-  readonly before?: Temporal.Instant;
-  /** Also list archived submissions. Default: hidden. */
-  readonly includeArchived?: boolean;
-}
-
 /** `F` types the forms' extra columns, from the `fields` schema. */
 export interface Forms<F extends object = Record<never, never>> {
   create(input: FormInput<F>): AsyncResult<Form<F>>;
@@ -249,10 +239,7 @@ export interface Forms<F extends object = Record<never, never>> {
   }): AsyncResult<FormVersion>;
   get(id: string): AsyncResult<FormDetail<F>>;
   getVersion(versionId: string): AsyncResult<FormVersion>;
-  /**
-   * @deprecated Use `page`, which pages by keyset and takes `q`, sorts, array
-   * filters and a count (ADR 1077).
-   */
+  /** A capped convenience; `page` pages by keyset (ADR 1077). */
   list(
     input: { organizationId: string; readonly limit?: number } & {
       readonly status?: FormStatus;
@@ -282,15 +269,6 @@ export interface Forms<F extends object = Record<never, never>> {
     input: { token: string; answers: FormAnswers } & PublicSubmitOptions,
   ): AsyncResult<PublicSubmission>;
   getSubmission(id: string): AsyncResult<FormSubmission>;
-  /**
-   * Newest first.
-   *
-   * @deprecated Use `submissionPage`, which pages by keyset and takes `q`,
-   * sorts, array filters and a count (ADR 1077).
-   */
-  listSubmissions(
-    input: { formId: string } & SubmissionListOptions,
-  ): AsyncResult<readonly FormSubmission[]>;
   /**
    * One keyset page of the organization's submissions, newest first. `filters`
    * takes `formId`, `status` and `respondentId` as lists and `includeArchived:
@@ -596,7 +574,6 @@ export function createForms<S extends StandardSchemaV1 | undefined = undefined>(
       call("get_form_version", { version_id: versionId }, (value) =>
         versionOf(value, "get_form_version"),
       ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: ({ organizationId, limit, ...list }) =>
       call(
         "list_forms",
@@ -669,22 +646,6 @@ export function createForms<S extends StandardSchemaV1 | undefined = undefined>(
     submissionPage: submissions.page,
     submissionFacets: submissions.facets,
     submissionCount: submissions.count,
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    listSubmissions: ({ formId, ...list }) =>
-      call(
-        "list_form_submissions",
-        {
-          form_id: formId,
-          status: list.status ?? null,
-          page_size: list.pageSize ?? null,
-          before: instantArg(list.before) ?? null,
-          include_archived: list.includeArchived ?? null,
-        },
-        (value) =>
-          recordsOf(value, "list_form_submissions").map((row) =>
-            submissionOf(row, "list_form_submissions"),
-          ),
-      ),
     review: ({ id, status }) =>
       call("review_form_submission", { submission_id: id, status }, (value) =>
         submissionOf(value, "review_form_submission"),

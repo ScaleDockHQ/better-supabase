@@ -105,12 +105,12 @@ change. `segmentInputSchema` validates what `upsert` takes.
 
 `members(segmentId, { after, limit })` pages through the members, the
 newest first, `of({ type, id })` lists the segments a record is in, and
-`list(organizationId, { subjectType })` and `get(segmentId)` read the
+`list(organizationId, { subjectType })` and `getSegment(segmentId)` read the
 segments themselves. `remove(segmentId)` deletes a segment and its members.
 
 ## Paging segments
 
-`page` pages the organization's segments by keyset (ADR 1077), and `getSegment(id)` reads one and returns a `not_found` error for an unknown id. `list` and `get` stay as deprecated aliases until 0.70. Sorts are `name` (the default), `createdAt` and `memberCount`. `subjectType` filters by a list of values, `q` searches the name and the description, and `subjectType` is the one facet. The organization comes from `organizationId`.
+`page` pages the organization's segments by keyset (ADR 1077), and `getSegment(id)` reads one and returns a `not_found` error for an unknown id. `list` stays as the capped convenience. Sorts are `name` (the default), `createdAt` and `memberCount`. `subjectType` filters by a list of values, `q` searches the name and the description, and `subjectType` is the one facet. The organization comes from `organizationId`.
 
 ```ts
 const first = await segments

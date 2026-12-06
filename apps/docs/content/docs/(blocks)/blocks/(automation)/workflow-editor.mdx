@@ -212,7 +212,7 @@ replays deterministically.
 
 ## Paging definitions
 
-`definitions.page` pages the definitions by keyset (ADR 1077), with `facets` and `count`, and `definitions.getDefinition` returns a `not_found` error for an unknown id. `q` searches the name and the slug, and the `state` filter takes `published`, `draft` (a draft and no published version) and `new` (neither). Sorts are `name`, `updatedAt` and `createdAt`; the facet is `state`. The organization comes from `organizationId` or the client's `tenant` option. `definitions.list` and `definitions.get` keep working and are deprecated: `list` reads at most 200 definitions with no search or sort. A cursor belongs to the sort it came from. A sort, filter, facet or text the entity does not declare returns an `invalid_input` error. [Block lists](/docs/extending/block-lists) describes the options every block list shares.
+`definitions.page` pages the definitions by keyset (ADR 1077), with `facets` and `count`, and `definitions.getDefinition` returns a `not_found` error for an unknown id. `q` searches the name and the slug, and the `state` filter takes `published`, `draft` (a draft and no published version) and `new` (neither). Sorts are `name`, `updatedAt` and `createdAt`; the facet is `state`. The organization comes from `organizationId` or the client's `tenant` option. `definitions.list` stays as the capped convenience: it reads at most 200 definitions with no search or sort. A cursor belongs to the sort it came from. A sort, filter, facet or text the entity does not declare returns an `invalid_input` error. [Block lists](/docs/extending/block-lists) describes the options every block list shares.
 
 ```ts
 const page = await builder.definitions

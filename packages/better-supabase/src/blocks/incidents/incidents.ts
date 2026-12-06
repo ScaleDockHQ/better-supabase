@@ -424,7 +424,7 @@ export interface Incidents<F extends object = Record<never, never>> {
   /**
    * Newest first.
    *
-   * @deprecated Use `page` (ADR 1077).
+   * A capped convenience; `page` pages by keyset (ADR 1077).
    */
   list(
     input: { organizationId: string } & IncidentListOptions,
@@ -988,7 +988,6 @@ export function createIncidents<
       client
         .get(incidentId)
         .andThen((row) => foundOrNotFound("incident", row, incidentId)),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: ({ organizationId, ...list }) =>
       call(
         "list_incidents",

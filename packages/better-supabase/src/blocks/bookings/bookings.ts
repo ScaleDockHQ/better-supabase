@@ -359,7 +359,7 @@ export interface Bookings<F extends object = Record<never, never>> {
    * The bookings that overlap the range, as the caller's policies allow.
    * `includeArchived` adds the archived ones.
    *
-   * @deprecated Use `pageBookings` (ADR 1077).
+   * A capped convenience; `pageBookings` pages by keyset (ADR 1077).
    */
   list(
     input: { organizationId: string; range: BookingRange } & {
@@ -739,7 +739,6 @@ export function createBookings<
       one("cancel_booking", { booking: bookingId, reason: reason ?? null }),
     archive: (bookingId) => one("archive_booking", { booking: bookingId }),
     restore: (bookingId) => one("restore_booking", { booking: bookingId }),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: ({ organizationId, range, ...listOptions }) =>
       call(
         "list_bookings",

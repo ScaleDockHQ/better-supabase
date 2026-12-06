@@ -31,7 +31,7 @@ await impersonation.end(sessionId).orThrow();
 
 ## Paging support sessions
 
-`sessionPage` pages the sessions of every tenant by keyset (ADR 1077) and `getSession(id)` returns one, or a `not_found` error. The list is platform-wide, so it takes no organization, and the SQL function checks the platform admin role. `list` stays as a deprecated alias until 0.70. Filters are `adminId`, `targetUserId`, `tenant` and `active` (`["true"]` keeps the sessions that have not ended or expired). The list has no text search.
+`sessionPage` pages the sessions of every tenant by keyset (ADR 1077) and `getSession(id)` returns one, or a `not_found` error. The list is platform-wide, so it takes no organization, and the SQL function checks the platform admin role. `list` stays as the capped convenience. Filters are `adminId`, `targetUserId`, `tenant` and `active` (`["true"]` keeps the sessions that have not ended or expired). The list has no text search.
 
 ```ts
 const sessions = await impersonation

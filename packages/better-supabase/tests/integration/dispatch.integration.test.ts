@@ -161,7 +161,7 @@ describe.skipIf(!live)("dispatch", () => {
 
       await s.as(outsider);
 
-      expect(await dispatch.get(first.id).orThrow()).toBeNull();
+      expect(await dispatch.get(first.id).orNull()).toBeNull();
 
       await s.client.query("reset role");
 

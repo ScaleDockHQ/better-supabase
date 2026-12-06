@@ -1,6 +1,6 @@
 -- better-supabase module: webhook-inbox
 -- @bsb-block webhook-inbox@11 managed
--- @bsb-hash sha256:8952c87f05efb1082cd66011e748e02808502ab98e2ee9225af107106cb95f1d
+-- @bsb-hash sha256:7ceafffb356611436b80ff07d37f461e6000097e9655ea554f7edf7afc2b4f21
 -- Stores verified webhooks once per message id, per tenant when given, then processes them with leases, retries and checkpoints, in its own table or one of the app's.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8,9 +8,6 @@
 -- The webhook inbox over an app's table: "centrakit"."inbound_webhook_events".
 -- The app owns its columns, a unique key per source, tenant and message id,
 -- and its indexes.
-
--- The signatures before messages had a tenant, before a source set its
--- attempts, and before the attempt was the lease token.
 
 
 -- { id, duplicate }: duplicate = true when the source and tenant saw the

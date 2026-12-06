@@ -25,7 +25,6 @@ import {
   subjectsOption,
 } from "../subjects.ts";
 import { storefrontOption } from "./catalog-functions.ts";
-import { moderationTables } from "./moderation.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 import { reviewPageFunctions } from "./reviews-pages.ts";
 
@@ -916,36 +915,6 @@ function itemRows(ctx: BlockSqlContext, decided: boolean): string {
   on conflict (${mi("tenant")}, ${mi("subjectType")}, ${mi("subjectId")}) do nothing;`;
 }
 
-/** Moves the moderation columns of version 1 onto moderation items. */
-function moderationUpgrade(ctx: BlockSqlContext): string {
-  if (!ctx.manages || !ctx.owns("reviews")) {
-    return "";
-  }
-
-  const moderated = ctx.of("moderation");
-  const mi = (column: string): string => moderated.col("items", column);
-  const ma = (column: string): string => moderated.col("actions", column);
-  const { schema, name } = ctx.tableName("reviews");
-
-  return `${moderationTables(moderated)}
-do $upgrade$
-begin
-  if not exists (
-    select 1 from information_schema.columns
-    where table_schema = ${sqlString(schema)} and table_name = ${sqlString(name)} and column_name = 'moderated_by'
-  ) then
-    return;
-  end if;
-  ${itemRows(ctx, true)}
-  insert into ${moderated.table("actions")} (${ma("tenant")}, ${ma("item")}, ${ma("action")}, ${ma("fromStatus")}, ${ma("toStatus")}, ${ma("reason")}, ${ma("actor")}, ${ma("createdAt")})
-  select x.${mi("tenant")}, x.${mi("id")}, ${moderated.cast("actions", "action", `case x.${mi("status")}::text when 'visible' then 'approve' else 'hide' end`)}, ${moderated.cast("actions", "fromStatus", "'pending'")}, ${moderated.cast("actions", "toStatus", `x.${mi("status")}::text`)}, x.${mi("reason")}, x.${mi("decidedBy")}, x.${mi("decidedAt")}
-  from ${moderated.table("items")} x
-  where x.${mi("subjectType")} = ${sqlString(REVIEW_SUBJECT)} and x.${mi("decidedAt")} is not null;
-  alter table ${ctx.table("reviews")} drop column moderated_by, drop column moderated_at;
-end;
-$upgrade$;`;
-}
-
 /** Moderation items for the reviews written before moderation tracked them. */
 function moderationBackfill(ctx: BlockSqlContext): string {
   if (!ctx.manages) {
@@ -979,14 +948,6 @@ export const REVIEWS: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 2,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Review moderation moves onto the moderation block: each review gets a moderation item with its status, reason and last decision, and moderated_by and moderated_at are dropped.",
-      sql: moderationUpgrade,
-    },
-  ],
   names: NAMES,
   contract,
   build,

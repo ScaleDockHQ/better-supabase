@@ -139,6 +139,10 @@ codemod; a new block uses the convention from the start.
   objects independent of names. A table or column a release renames goes in
   `NAMES.migrations` (`from`, `table`, `was`, `columns`) instead of a
   hand-written upgrade step, so the rename follows the app's config.
+- Upgrades start at 0.95 (`src/sql/upgrade-floor.ts`). A step or move goes
+  in only with a version bump past the module's `UPGRADE_FLOOR_VERSIONS`
+  entry, and `tests/sql/upgrade.test.ts` fails on one below it. Never edit
+  that map to follow a bump; it changes only when the floor release moves.
 - A table that holds a user's or a tenant's rows declares `lifecycle: {
   user, tenant, purge }` (logical column names) in its `NAMES` entry, so the
   `data-lifecycle` module exports and purges it. Secrets that only the

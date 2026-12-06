@@ -1149,31 +1149,6 @@ export const PROFILES: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 3,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Managed profiles get an avatar_path column for an avatar stored in Storage; sync never writes it from auth metadata.",
-      sql: () => "",
-    },
-    {
-      from: 2,
-      description:
-        "The email mirror and sign-up sync store the email lowercased; existing emails are lowercased unless that would duplicate another profile's. Managed profiles get a locale column the user may update, which notification deliveries render in.",
-      sql: (ctx) => {
-        if (!ctx.has("profiles", "email") || !ctx.flag("mirrorEmail", true)) {
-          return "";
-        }
-
-        const t = ctx.table("profiles");
-        const email = ctx.col("profiles", "email");
-
-        return `update ${t} p set ${email} = lower(p.${email})
-where p.${email} <> lower(p.${email})
-  and not exists (select 1 from ${t} o where o.${email} = lower(p.${email}));`;
-      },
-    },
-  ],
   names: NAMES,
   contract: () => [
     { name: "sync_profile", args: ["uuid"], returns: "boolean" },

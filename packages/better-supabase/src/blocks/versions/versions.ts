@@ -142,8 +142,7 @@ export interface Versions<F extends object = Record<never, never>> {
   /**
    * A subject's versions, newest first, without content.
    *
-   * @deprecated Use `versionPage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
+   * A capped convenience; `versionPage` pages by keyset (ADR 1077).
    */
   list(
     input: { subject: RecordRef } & VersionListOptions,
@@ -307,7 +306,6 @@ export function createVersions<
             ),
           ),
       ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: ({ subject, ...page }) =>
       tenant().andThen((organizationId) =>
         call(

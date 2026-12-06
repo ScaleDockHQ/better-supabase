@@ -19,15 +19,10 @@ const schema = blockOptions<Options>({
 const validate = (value: unknown) => schema["~standard"].validate(value);
 
 describe("removed options", () => {
-  it("names the codemod for an extraColumns option", () => {
+  it("calls an extraColumns option unknown", () => {
     for (const key of ["extraColumns", "lineExtraColumns"]) {
       expect(validate({ [key]: { region: "text" } })).toEqual({
-        issues: [
-          {
-            message: `Option "${key}" was removed: write the column in your schema files. Run "better-supabase codemod extra-columns" to move it`,
-            path: [key],
-          },
-        ],
+        issues: [{ message: `Unknown option "${key}"`, path: [key] }],
       });
     }
   });

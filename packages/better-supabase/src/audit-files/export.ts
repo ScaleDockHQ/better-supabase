@@ -21,22 +21,31 @@ type Outcome<T> = PromiseLike<
   | { readonly ok: false; readonly error: { readonly message: string } }
 >;
 
+/** One account of the chart, as an export reads it. */
+interface AuditLedgerAccount {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly type: AuditAccountType;
+  readonly active: boolean;
+}
+
+/** One keyset page of the chart. */
+interface AuditLedgerPage {
+  readonly items: readonly AuditLedgerAccount[];
+  readonly nextCursor: readonly string[] | null;
+}
+
 /**
  * The ledger reads an export needs. The `accounting` client fits as is:
- * `accounts`, `journalListing` and `openingBalances`.
+ * `accountPage`, `journalListing` and `openingBalances`.
  */
 export interface AuditLedgerSource {
-  accounts(input: {
+  accountPage(input: {
     organizationId: string;
-  }): Outcome<
-    readonly {
-      readonly id: string;
-      readonly code: string;
-      readonly name: string;
-      readonly type: AuditAccountType;
-      readonly active: boolean;
-    }[]
-  >;
+    after?: readonly string[];
+    limit?: number;
+  }): Outcome<AuditLedgerPage>;
   journalListing(input: {
     readonly organizationId: string;
     readonly since: Temporal.PlainDate;
@@ -134,6 +143,31 @@ async function read<T>(outcome: Outcome<T>, what: string): Promise<T> {
   return result.data;
 }
 
+/** Every live account of the chart, read a page of 200 at a time. */
+async function readAccounts(
+  source: AuditLedgerSource,
+  organizationId: string,
+): Promise<readonly AuditLedgerAccount[]> {
+  const accounts: AuditLedgerAccount[] = [];
+  let after: readonly string[] | null = null;
+
+  do {
+    const page: AuditLedgerPage = await read(
+      source.accountPage({
+        organizationId,
+        limit: 200,
+        ...(after === null ? {} : { after }),
+      }),
+      "the accounts",
+    );
+
+    accounts.push(...page.items);
+    after = page.nextCursor;
+  } while (after !== null);
+
+  return accounts;
+}
+
 /** Reads a fiscal year of the ledger as the books an adapter writes. */
 export async function booksFromLedger(
   source: AuditLedgerSource,
@@ -155,10 +189,7 @@ export async function booksFromLedger(
     PlainDate.from({ year: selection.year, month: 12, day: 31 });
 
   const [accounts, listing, opening] = await Promise.all([
-    read(
-      source.accounts({ organizationId: options.organizationId }),
-      "the accounts",
-    ),
+    readAccounts(source, options.organizationId),
     read(
       source.journalListing({
         organizationId: options.organizationId,

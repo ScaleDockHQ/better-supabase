@@ -248,8 +248,6 @@ export interface Calendar<F extends object = Record<never, never>> {
     attributes: CalendarAttributes;
   }): AsyncResult<boolean>;
   deleteCalendar(id: string): AsyncResult<boolean>;
-  /** @deprecated Use `pageCalendars` (ADR 1077). */
-  listCalendars(organizationId: string): AsyncResult<CalendarInfo[]>;
   /**
    * One keyset page of the organization's calendars by name. `filters` takes
    * `ownerType`; `q` matches the name (ADR 1077).
@@ -765,11 +763,6 @@ export function createCalendar<
       ),
     deleteCalendar: (id) =>
       call("delete_calendar", { calendar_id: id }, (value) => value === true),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated method stays an alias until 0.70 (ADR 1077)
-    listCalendars: (organizationId) =>
-      call("list_calendars", { tenant: organizationId }, (value) =>
-        recordsOf(value, "list_calendars").map(calendarInfoOf),
-      ),
     bootstrap: ({ organizationId, range, upcoming, ...occurrenceOptions }) =>
       call(
         "calendar_bootstrap",

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 import { liteStack } from "../../../src/testing/lite.ts";
 
 const ROLES = `
@@ -74,17 +73,5 @@ begin
 end;
 $$;`),
     ).resolves.toBeUndefined();
-  });
-});
-
-describe("rate-limit upgrade", () => {
-  it("adds tenant_id and drops the primary key from version 1", () => {
-    const [plan] = upgradePlan([{ module: "rate-limit", version: 1 }]);
-    const sql = plan?.steps.map((step) => step.sql).join("\n") ?? "";
-
-    expect(sql).toContain("add column if not exists");
-    expect(sql).toContain("tenant_id");
-    expect(sql).toContain("drop constraint if exists");
-    expect(sql).toContain("rate_limit_rules_pkey");
   });
 });

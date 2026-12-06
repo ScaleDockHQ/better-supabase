@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 3 findings. */
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -191,7 +190,7 @@ describe.skipIf(!live)("mail-sync", () => {
       });
       expect(provider.sent).toHaveLength(1);
       expect(
-        (await mail.thread(thread!.id).orThrow())?.messages.map(
+        (await mail.getThread(thread!.id).orThrow()).messages.map(
           (m) => m.direction,
         ),
       ).toEqual(["inbound", "outbound"]);
@@ -237,7 +236,7 @@ describe.skipIf(!live)("mail-sync", () => {
 
       await s.asRole(rep);
       expect(
-        (await mail.thread(thread!.id).orThrow())?.messages.at(-1),
+        (await mail.getThread(thread!.id).orThrow()).messages.at(-1),
       ).toMatchObject({ openCount: 1, clickCount: 1 });
       expect(
         await mail.templateStats({ organizationId: org }).orThrow(),
@@ -252,7 +251,7 @@ describe.skipIf(!live)("mail-sync", () => {
       ]);
 
       await s.asRole(stranger);
-      expect(await mail.thread(thread!.id).orThrow()).toBeUndefined();
+      expect(await mail.getThread(thread!.id).orNull()).toBeNull();
 
       // A private mailbox keeps its threads to its owner.
       await s.asRole(rep);

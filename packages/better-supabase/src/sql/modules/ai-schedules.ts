@@ -15,7 +15,6 @@ import {
   withExtraFields,
   writeExtraColumns,
   raise,
-  replaceColumnCheck,
   schemaPreamble,
   SERVICE_CALLER,
   serviceGrant,
@@ -718,49 +717,6 @@ $$;
 ${serviceGrant(`${fn("finish_ai_task_run")}(uuid, boolean, text, uuid)`)}${mirrorSql}`;
 }
 
-// Version 1 ended task runs succeeded; version 2 uses completed, the word
-// ai-chat and workflow runs use.
-function upgradeRunStates(ctx: BlockSqlContext): string {
-  if (!ctx.owns("runs")) {
-    return "";
-  }
-
-  const runs = ctx.table("runs");
-  const status = ctx.col("runs", "status");
-
-  return `${replaceColumnCheck({
-    table: runs,
-    column: status,
-    name: "ai_task_runs_status_check",
-    expression: `${status} in (${RUN_STATES}, 'succeeded')`,
-  })}
-update ${runs} set ${status} = 'completed' where ${status} = 'succeeded';
-${replaceColumnCheck({
-  table: runs,
-  column: status,
-  name: "ai_task_runs_status_check",
-  expression: `${status} in (${RUN_STATES})`,
-})}`;
-}
-
-// Version 3 adds the columns that mark a task as another scheduler's.
-function upgradeMirror(ctx: BlockSqlContext): string {
-  if (
-    !(
-      ctx.owns("tasks") &&
-      ctx.has("tasks", "source") &&
-      ctx.has("tasks", "externalId")
-    )
-  ) {
-    return "";
-  }
-
-  const tasks = ctx.table("tasks");
-
-  return `alter table ${tasks} add column if not exists ${ctx.col("tasks", "source")} text not null default '${SELF_SOURCE}' check (length(${ctx.col("tasks", "source")}) between 1 and 64);
-alter table ${tasks} add column if not exists ${ctx.col("tasks", "externalId")} text check (length(${ctx.col("tasks", "externalId")}) between 1 and 200);`;
-}
-
 export const AI_TASKS: BlockSqlDefinition = {
   name: "ai-schedules",
   scopes: ["tenant"],
@@ -772,18 +728,5 @@ export const AI_TASKS: BlockSqlDefinition = {
   target: "schema",
   version: 3,
   names: NAMES,
-  upgrades: [
-    {
-      from: 2,
-      description:
-        "Tasks gain source and external_id so another scheduler's tasks can be mirrored.",
-      sql: upgradeMirror,
-    },
-    {
-      from: 1,
-      description: "Task runs end completed instead of succeeded.",
-      sql: upgradeRunStates,
-    },
-  ],
   build,
 };

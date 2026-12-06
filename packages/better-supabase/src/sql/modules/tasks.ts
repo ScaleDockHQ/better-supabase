@@ -28,7 +28,6 @@ import { myWorkTenant } from "./subjects.ts";
 import { stageRef } from "./tasks-coordination-shared.ts";
 import {
   actorPayload,
-  coordinationColumns,
   coordinationContract,
   coordinationOf,
   coordinationTables,
@@ -177,22 +176,6 @@ const EVENTS: BlockSqlEvents<TasksEvents> = {
 };
 
 const NAMES: BlockSqlNames = {
-  migrations: [
-    {
-      from: 3,
-      description:
-        "The checklist items' task column is task_id, after the task entity (ADR 0152).",
-      table: "checklist",
-      columns: { item: "work_item_id" },
-    },
-    {
-      from: 3,
-      description:
-        "The assignees' task column is task_id, after the task entity (ADR 0152).",
-      table: "assignees",
-      columns: { item: "work_item_id" },
-    },
-  ],
   events: EVENTS,
   reads: [
     declareRead(
@@ -893,103 +876,6 @@ for each row execute function better_supabase.${guardName}();
 ${closeHook}`;
 }
 
-/**
- * The version 6 step: the new columns, the wider close reason, the waiting_on
- * backfill and one rebalance of the lanes whose tasks tie on rank.
- */
-function upgradeFromFive(ctx: BlockSqlContext): string {
-  if (ctx.mode === "custom") {
-    return "";
-  }
-
-  const items = ctx.table("items");
-  const w = (column: string): string => ctx.col("items", column);
-
-  const rebalance =
-    ctx.installed("rank") && ctx.has("items", "stage")
-      ? `
-with tied as (
-  select ${w("tenant")} as tenant, ${w("stage")} as stage from ${items}
-  where ${w("stage")} is not null and ${w("archivedAt")} is null
-  group by ${w("tenant")}, ${w("stage")} having count(*) <> count(distinct ${w("rank")})
-), ordered as (
-  select x.${w("id")} as id, row_number() over (partition by x.${w("tenant")}, x.${w("stage")} order by x.${w("rank")} collate "C", x.${w("number")}, x.${w("id")}) as nth,
-    count(*) over (partition by x.${w("tenant")}, x.${w("stage")}) as total
-  from ${items} x join tied t on t.tenant = x.${w("tenant")} and t.stage = x.${w("stage")}
-  where x.${w("archivedAt")} is null
-)
-update ${items} y set ${w("rank")} = ${ctx.of("rank").fn("rank_key")}(o.nth, o.total) from ordered o where y.${w("id")} = o.id;`
-      : "";
-
-  return `${coordinationColumns(ctx)}${rebalance}`;
-}
-
-/**
- * The version 7 step: delegate_profile stored the delegator's actor label, and
- * now stores a reservation, so old values are cleared.
- */
-function upgradeFromEight(ctx: BlockSqlContext): string {
-  if (ctx.mode === "custom" || !ctx.hasTable("projects")) {
-    return "";
-  }
-
-  const add = (
-    logical: string,
-    definition: (column: string) => string,
-  ): string =>
-    ctx.has("projects", logical)
-      ? `alter table ${ctx.table("projects")} add column if not exists ${ctx.col("projects", logical)} ${definition(ctx.col("projects", logical))};`
-      : "";
-
-  const resolution = (column: string): string =>
-    `text check (${column} is null or ${column} in ('day', 'month', 'quarter', 'half', 'year'))`;
-
-  return [
-    add(
-      "description",
-      (column) =>
-        `text check (${column} is null or length(${column}) between 1 and 10000)`,
-    ),
-    add("team", () => "uuid"),
-    add(
-      "priority",
-      (column) =>
-        `smallint not null default 0 check (${column} between 0 and 4)`,
-    ),
-    add(
-      "icon",
-      (column) =>
-        `text check (${column} is null or length(${column}) between 1 and 50)`,
-    ),
-    add(
-      "color",
-      (column) =>
-        `text check (${column} is null or length(${column}) between 1 and 50)`,
-    ),
-    add("rank", () => `text collate "C" not null default 'V'`),
-    add(
-      "health",
-      (column) =>
-        `text check (${column} is null or ${column} in ('on_track', 'at_risk', 'off_track'))`,
-    ),
-    add("healthAt", () => "timestamptz"),
-    add("startResolution", resolution),
-    add("targetResolution", resolution),
-    add("completedAt", () => "timestamptz"),
-    add("canceledAt", () => "timestamptz"),
-  ]
-    .filter((line) => line !== "")
-    .join("\n");
-}
-
-function upgradeFromSix(ctx: BlockSqlContext): string {
-  if (ctx.mode === "custom" || !ctx.has("items", "delegateProfile")) {
-    return "";
-  }
-
-  return `update ${ctx.table("items")} set ${ctx.col("items", "delegateProfile")} = null where ${ctx.col("items", "delegateProfile")} is not null and not (${ctx.col("items", "delegateProfile")} ? 'userId');`;
-}
-
 function build(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom") {
     return "";
@@ -1361,50 +1247,6 @@ export const WORK_ITEMS: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 10,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Work items gain checklists, recurrence (recurs_from), watchers and attachments on create and update.",
-      sql: () => "",
-    },
-    {
-      from: 4,
-      description:
-        "Adds archive_tasks and delete_tasks, the set forms that check access once and return the skipped ids.",
-      sql: () => "",
-    },
-    {
-      from: 5,
-      description:
-        "Adds task coordination (ADRs 1110 to 1119): prerequisites with waiting_on and task.unblocked, create_tasks, claims with leases, actor labels on events, holds, close_task with a note and the failed outcome, move_task with lane rebalancing, stage times and the tasks:{tenant} topic. New columns are added where the table is managed or declares them, close_reason takes failed, and lanes whose tasks share a rank key are rebalanced.",
-      sql: (ctx) => upgradeFromFive(ctx),
-    },
-    {
-      from: 6,
-      description:
-        "delegate_task takes to_profile and reserves the task for that profile of the user (ADR 1183). delegate_profile held the delegator's label at version 6, so its values are cleared.",
-      sql: (ctx) => upgradeFromSix(ctx),
-    },
-    {
-      from: 7,
-      description:
-        "Adds options.claims.agents, which names the sessions the claim rules treat as agents, approval rules per hold kind in options.hold.approval.kinds, and the waiting list filter (ADR 1219).",
-      sql: () => "",
-    },
-    {
-      from: 8,
-      description:
-        "Projects become subjects: description, team, priority, icon, color, rank, health and timeframes, plus project and iteration events.",
-      sql: (ctx) => upgradeFromEight(ctx),
-    },
-    {
-      from: 9,
-      description:
-        "Milestones, per-project identifiers, cycle cadences and snapshots, triage actions and task snooze.",
-      sql: (ctx) => projectWorkSql(ctx),
-    },
-  ],
   names: NAMES,
   contract,
   build,

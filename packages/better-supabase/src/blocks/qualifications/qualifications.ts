@@ -18,6 +18,7 @@ import type {
 } from "../../core/entity-list.ts";
 import type { ErrorMapper } from "../../core/errors.ts";
 import type { Logger } from "../../core/logger.ts";
+import type { Result } from "../../core/result.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
 
@@ -235,15 +236,6 @@ export interface Qualifications<F extends object = Record<never, never>> {
   archiveType(typeId: string): AsyncResult<QualificationType>;
   /** Needs `qualifications.manage`. The type takes new holdings again. */
   restoreType(typeId: string): AsyncResult<QualificationType>;
-  /**
-   * By name.
-   *
-   * @deprecated Use `typePage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
-   */
-  types(
-    input: { organizationId: string } & { readonly includeArchived?: boolean },
-  ): AsyncResult<readonly QualificationType[]>;
   /**
    * One keyset page of qualification types, by name. `filters` takes `state`
    * (`active`, `archived`) and `expiry` (`never`, `expires`) as lists; `q`
@@ -495,6 +487,32 @@ export function createQualifications<
     rowOf: (row, fn) => typeOf(row, fn),
   });
 
+  /** Every active type by name, read page by page. */
+  const activeTypes = async (
+    organizationId: string,
+  ): Promise<Result<readonly QualificationType[]>> => {
+    const found: QualificationType[] = [];
+    let after: readonly string[] | null = null;
+
+    do {
+      const page = await hooked.typePage({
+        organizationId,
+        filters: { state: ["active"] },
+        limit: 200,
+        ...(after === null ? {} : { after }),
+      });
+
+      if (!page.ok) {
+        return err(page.error);
+      }
+
+      found.push(...page.data.items);
+      after = page.data.hasMore ? page.data.nextCursor : null;
+    } while (after !== null);
+
+    return ok(found);
+  };
+
   const client: Qualifications<F> = {
     saveType: ({ organizationId, input }) =>
       call(
@@ -519,16 +537,6 @@ export function createQualifications<
     restoreType: (typeId) =>
       call("restore_qualification_type", { type_id: typeId }, (value) =>
         typeOf(value, "restore_qualification_type"),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    types: ({ organizationId, ...list }) =>
-      call(
-        "list_qualification_types",
-        {
-          tenant: organizationId,
-          include_archived: list.includeArchived ?? false,
-        },
-        many("list_qualification_types", typeOf),
       ),
     typePage: types.page,
     typeFacets: types.facets,
@@ -615,8 +623,7 @@ export function createQualifications<
     matrix: ({ organizationId, holderType, on }) =>
       AsyncResult.from<QualificationMatrix>(async () => {
         const kind = holderType ?? "member";
-        // oxlint-disable-next-line typescript/no-deprecated -- the matrix reads every type, not a page (ADR 1077)
-        const types = await hooked.types({ organizationId });
+        const types = await activeTypes(organizationId);
 
         if (!types.ok) {
           return err(types.error);

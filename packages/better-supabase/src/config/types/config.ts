@@ -315,8 +315,7 @@ export interface ResolvedConfig {
   readonly blocks: AnyBlocksConfig;
   /**
    * Each block instance's `api` entry as written, before `sql.api` fills it in,
-   * so `codemod config --prune` can tell which blocks a new `sql.api` would
-   * cover.
+   * so `suggestSqlApi` can tell which blocks a new `sql.api` would cover.
    */
   readonly blockApis: Readonly<Record<string, BlockApi>>;
   /** The installed blocks, in config order, each once. */

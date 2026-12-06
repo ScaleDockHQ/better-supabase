@@ -83,27 +83,4 @@ describe("the permission cap claim", BOOT, () => {
       ),
     ).resolves.toBeUndefined();
   });
-
-  it("still narrows member_can when a token carries only the 0.14 name", async () => {
-    await expect(
-      run(
-        [
-          expectCan({ bs_permission_cap: ["audit.read"] }, "audit.read", true),
-          expectCan(
-            { bs_permission_cap: ["audit.read"] },
-            "members.invite",
-            false,
-          ),
-          expectCan(
-            {
-              bsb_permission_cap: ["members.invite"],
-              bs_permission_cap: ["audit.read"],
-            },
-            "audit.read",
-            false,
-          ),
-        ].join("\n"),
-      ),
-    ).resolves.toBeUndefined();
-  });
 });

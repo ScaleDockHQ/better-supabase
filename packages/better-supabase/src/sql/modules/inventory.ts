@@ -41,7 +41,7 @@ import {
   countImportTargets,
   countTables,
 } from "./inventory-counts.ts";
-import { counterCase, stockLedger } from "./inventory-ledger.ts";
+import { stockLedger } from "./inventory-ledger.ts";
 import { inventoryPages } from "./inventory-pages.ts";
 import {
   PROCUREMENT_ENTITIES,
@@ -69,7 +69,6 @@ import {
   trackingFunctions,
   trackingTables,
 } from "./inventory-tracking.ts";
-import { ledgerRebalance, ledgerTables } from "./ledger.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 type CommerceKey = keyof CommerceEventData;
@@ -594,57 +593,6 @@ ${read("purchaseOrderTaxLines")}`
   }${procurementTables(ctx, read, lock, variants, location)}${trackingTables(ctx, read, lock)}${allocationTable(ctx, read, lock)}${countTables(ctx, read, lock)}`;
 }
 
-/** Copies `stock_movements` into the ledger, keeping each movement's id. */
-function stockMovementsUpgrade(ctx: BlockSqlContext): string {
-  if (ctx.mode === "custom") {
-    return "";
-  }
-
-  const ledger = ctx.of("ledger");
-  const a = columns(ledger, "accounts");
-  const t = columns(ledger, "transactions");
-  const e = columns(ledger, "entries");
-  const old = `${ctx.schema}.stock_movements`;
-  // The old table took the tenant column the block names on its other tables.
-  const mt = ctx.col("levels", "tenant");
-  const read = ctx.permission("read", OPERATIONS["inventory.read"]);
-  const accounts = ledger.table("accounts");
-  const memo = ledger.has("transactions", "memo");
-
-  return `${ledgerTables(ledger)}
-do $upgrade$
-begin
-  if to_regclass('${ctx.schemaName}.stock_movements') is null then
-    return;
-  end if;
-  insert into ${accounts} (${a("tenant")}, ${a("kind")}, ${a("code")}, ${a("name")}, ${a("unit")}, ${a("holderType")}, ${a("holderId")}, ${a("allowNegative")}, ${a("readPermission")}, ${a("managedBy")}, ${a("metadata")})
-  select distinct m.${mt}, 'stock', 'stock:' || m.variant_id::text || ':' || m.location_id::text, 'Stock', 'item', 'product-variants', m.variant_id::text, true, ${read}, 'inventory',
-    jsonb_build_object('variantId', m.variant_id, 'locationId', m.location_id)
-  from ${old} m
-  on conflict do nothing;
-  insert into ${accounts} (${a("tenant")}, ${a("kind")}, ${a("code")}, ${a("name")}, ${a("unit")}, ${a("allowNegative")}, ${a("readPermission")}, ${a("managedBy")})
-  select distinct m.${mt}, 'stock_counter', ${counterCase("m.reason", 0)}, ${counterCase("m.reason", 1)}, 'item', true, ${read}, 'inventory'
-  from ${old} m
-  on conflict do nothing;
-  insert into ${ledger.table("transactions")} (${t("id")}, ${t("tenant")}, ${t("kind")}, ${t("referenceType")}, ${t("referenceId")}, ${memo ? `${t("memo")}, ` : ""}${t("metadata")}, ${t("effectiveAt")}, ${t("actor")}, ${t("createdAt")})
-  select m.id, m.${mt}, 'stock.' || m.reason, m.reference_type, m.reference_id,${memo ? " m.note," : ""}
-    jsonb_build_object('variantId', m.variant_id, 'locationId', m.location_id, 'reason', m.reason), m.created_at, m.actor_id, m.created_at
-  from ${old} m
-  on conflict do nothing;
-  insert into ${ledger.table("entries")} (${e("tenant")}, ${e("transaction")}, ${e("account")}, ${e("amount")}, ${e("unit")}, ${e("createdAt")})
-  select m.${mt}, m.id, x.${a("id")}, m.quantity, 'item', m.created_at
-  from ${old} m join ${accounts} x on x.${a("tenant")} = m.${mt} and x.${a("code")} = 'stock:' || m.variant_id::text || ':' || m.location_id::text
-  union all
-  select m.${mt}, m.id, x.${a("id")}, -m.quantity, 'item', m.created_at
-  from ${old} m join ${accounts} x on x.${a("tenant")} = m.${mt} and x.${a("code")} = ${counterCase("m.reason", 0)};
-  ${ledgerRebalance(ledger)}
-  drop table ${old};
-  drop function if exists ${ctx.fn("apply_stock_movement")}();
-  drop function if exists ${ctx.fn("stock_movements_append_only")}();
-end;
-$upgrade$;`;
-}
-
 function build(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom") {
     return "";
@@ -908,37 +856,6 @@ export const INVENTORY: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 6,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Stock movements move onto the ledger block: each movement becomes a ledger transaction between the stock account and a counter account, and stock_movements is dropped.",
-      sql: stockMovementsUpgrade,
-    },
-    {
-      from: 2,
-      description:
-        "Quantities become numeric with a unit and scale per variant. Adds lots, serials, expiry, bins, average cost and allocations; stock on hand stays outside any bin or lot.",
-      sql: () => "",
-    },
-    {
-      from: 3,
-      description: "Locations gain an address, set with set_location_address.",
-      sql: () => "",
-    },
-    {
-      from: 4,
-      description:
-        "Stock count documents with counted lines and a variance, posted once as count movements, with an import target for counts.",
-      sql: () => "",
-    },
-    {
-      from: 5,
-      description:
-        "An imported stock count without a location goes to the organization's only active location.",
-      sql: () => "",
-    },
-  ],
   names: NAMES,
   contributes: {
     accounting: (own) =>

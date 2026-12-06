@@ -6,7 +6,6 @@ import { sqlString } from "../../core/template.ts";
 import {
   extraFieldsJson,
   raise,
-  replaceColumnCheck,
   SERVICE_CALLER,
   userGrant,
   pageSize,
@@ -24,7 +23,6 @@ import {
   participatesIn,
   rowJson,
   writtenPairs,
-  AI_RUN_STATES,
 } from "./ai-chat-tables.ts";
 
 /**
@@ -520,31 +518,4 @@ ${aiChatSharing(ctx, names)}
 ${aiChatMessages(ctx, names)}
 
 ${aiChatExtras(ctx, names, layout)}`;
-}
-
-// Version 1 ended runs done, error or stopped; version 2 uses the words
-// ai-schedules and workflow runs use.
-export function upgradeRunStates(ctx: BlockSqlContext): string {
-  if (!ctx.owns("runs")) {
-    return "";
-  }
-
-  const runs = ctx.table("runs");
-  const status = ctx.col("runs", "status");
-
-  return `${replaceColumnCheck({
-    table: runs,
-    column: status,
-    name: "ai_runs_status_check",
-    expression: `${status} in (${AI_RUN_STATES}, 'done', 'error', 'stopped')`,
-  })}
-update ${runs} set ${status} = case ${status}
-  when 'done' then 'completed' when 'error' then 'failed' else 'cancelled' end
-where ${status} in ('done', 'error', 'stopped');
-${replaceColumnCheck({
-  table: runs,
-  column: status,
-  name: "ai_runs_status_check",
-  expression: `${status} in (${AI_RUN_STATES})`,
-})}`;
 }

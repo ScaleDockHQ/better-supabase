@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 4 findings. */
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 
@@ -384,7 +383,9 @@ describe("createContracts", () => {
       upsert_contract_obligation: () => OBLIGATION,
       set_contract_obligation_status: () => OBLIGATION,
       delete_contract_obligation: () => BARE_OBLIGATION,
-      list_contract_obligations: () => [OBLIGATION, BARE_OBLIGATION],
+      page_contract_obligations: () => ({
+        items: [OBLIGATION, BARE_OBLIGATION],
+      }),
     });
 
     const contracts = createContracts({ transport: t });
@@ -412,17 +413,19 @@ describe("createContracts", () => {
     const deleted = await contracts.deleteObligation("o2").orThrow();
 
     const listed = await contracts
-      .obligations({ organizationId: "org-1" })
+      .obligationPage({ organizationId: "org-1" })
       .orThrow();
 
     await contracts
-      .obligations({
+      .obligationPage({
         organizationId: "org-1",
-        contractId: "k1",
-        ownerId: "u1",
-        openOnly: true,
-        dueBefore: Temporal.PlainDate.from("2026-12-01"),
-        pageSize: 5,
+        filters: {
+          contractId: ["k1"],
+          ownerId: ["u1"],
+          status: ["open"],
+          dueBefore: ["2026-12-01"],
+        },
+        limit: 5,
       })
       .orThrow();
 
@@ -445,7 +448,7 @@ describe("createContracts", () => {
       "updatedAt",
     ]);
     expect(deleted.overdue).toBe(true);
-    expect(listed).toHaveLength(2);
+    expect(listed.items).toHaveLength(2);
     expect(t.calls).toEqual([
       [
         "upsert_contract_obligation",
@@ -475,25 +478,21 @@ describe("createContracts", () => {
       ],
       ["delete_contract_obligation", { obligation_id: "o2" }],
       [
-        "list_contract_obligations",
-        {
-          tenant: "org-1",
-          contract_id: null,
-          owner_id: null,
-          open_only: false,
-          due_before: null,
-          page_size: null,
-        },
+        "page_contract_obligations",
+        { tenant: "org-1", filters: { paged: true } },
       ],
       [
-        "list_contract_obligations",
+        "page_contract_obligations",
         {
           tenant: "org-1",
-          contract_id: "k1",
-          owner_id: "u1",
-          open_only: true,
-          due_before: "2026-12-01",
-          page_size: 5,
+          filters: {
+            contractId: ["k1"],
+            ownerId: ["u1"],
+            status: ["open"],
+            dueBefore: ["2026-12-01"],
+            limit: 5,
+            paged: true,
+          },
         },
       ],
     ]);

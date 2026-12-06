@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- the tests cover the deprecated array aliases until 0.70 (ADR 1077). 5 findings. */
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 
@@ -160,7 +159,7 @@ describe("createCompliance", () => {
   it("saves and lists frameworks", async () => {
     const t = fieldsTransport({
       upsert_control_framework: () => FRAMEWORK,
-      list_control_frameworks: () => [FRAMEWORK, BARE_FRAMEWORK],
+      page_control_frameworks: () => ({ items: [FRAMEWORK, BARE_FRAMEWORK] }),
     });
 
     const controls = createCompliance({ transport: t });
@@ -184,7 +183,9 @@ describe("createCompliance", () => {
       })
       .orThrow();
 
-    const [, bare] = await controls.frameworks("org-1").orThrow();
+    const [, bare] = (
+      await controls.frameworkPage({ organizationId: "org-1" }).orThrow()
+    ).items;
 
     expect(saved).toMatchObject({
       key: "soc2",
@@ -224,7 +225,10 @@ describe("createCompliance", () => {
           kind: "legal",
         },
       ],
-      ["list_control_frameworks", { tenant: "org-1" }],
+      [
+        "page_control_frameworks",
+        { tenant: "org-1", filters: { paged: true } },
+      ],
     ]);
   });
 
@@ -451,7 +455,7 @@ describe("createCompliance", () => {
   it("saves and lists evidence tasks, and reports the overdue ones", async () => {
     const t = fieldsTransport({
       upsert_evidence_task: () => TASK,
-      list_evidence_tasks: () => [TASK, BARE_TASK],
+      page_evidence_tasks: () => ({ items: [TASK, BARE_TASK] }),
       notify_overdue_evidence_tasks: () => 2,
     });
 
@@ -477,16 +481,14 @@ describe("createCompliance", () => {
       })
       .orThrow();
 
-    const [, bare] = await controls
-      .evidenceTasks({ organizationId: "org-1" })
-      .orThrow();
+    const [, bare] = (
+      await controls.evidenceTaskPage({ organizationId: "org-1" }).orThrow()
+    ).items;
 
     await controls
-      .evidenceTasks({
+      .evidenceTaskPage({
         organizationId: "org-1",
-        controlId: "c1",
-        assigneeId: "u1",
-        overdueOnly: true,
+        filters: { controlId: ["c1"], assigneeId: ["u1"], overdue: ["true"] },
       })
       .orThrow();
 
@@ -519,22 +521,17 @@ describe("createCompliance", () => {
           task_id: null,
         },
       ],
+      ["page_evidence_tasks", { tenant: "org-1", filters: { paged: true } }],
       [
-        "list_evidence_tasks",
+        "page_evidence_tasks",
         {
           tenant: "org-1",
-          control_id: null,
-          assignee_id: null,
-          overdue_only: false,
-        },
-      ],
-      [
-        "list_evidence_tasks",
-        {
-          tenant: "org-1",
-          control_id: "c1",
-          assignee_id: "u1",
-          overdue_only: true,
+          filters: {
+            controlId: ["c1"],
+            assigneeId: ["u1"],
+            overdue: ["true"],
+            paged: true,
+          },
         },
       ],
     ]);
@@ -604,7 +601,7 @@ describe("createCompliance", () => {
       upsert_compliance_policy: () => POLICY,
       publish_compliance_policy: () => POLICY,
       archive_compliance_policy: () => BARE_POLICY,
-      list_compliance_policies: () => [POLICY, BARE_POLICY],
+      page_compliance_policies: () => ({ items: [POLICY, BARE_POLICY] }),
     });
 
     const controls = createCompliance({ transport: t });
@@ -641,9 +638,9 @@ describe("createCompliance", () => {
 
     const archived = await controls.archivePolicy("p2").orThrow();
 
-    await controls.policies({ organizationId: "org-1" }).orThrow();
+    await controls.policyPage({ organizationId: "org-1" }).orThrow();
     await controls
-      .policies({ organizationId: "org-1", includeArchived: true })
+      .policyPage({ organizationId: "org-1", filters: { archived: ["true"] } })
       .orThrow();
 
     expect(saved).toMatchObject({
@@ -698,10 +695,13 @@ describe("createCompliance", () => {
       ],
       ["archive_compliance_policy", { policy_id: "p2" }],
       [
-        "list_compliance_policies",
-        { tenant: "org-1", include_archived: false },
+        "page_compliance_policies",
+        { tenant: "org-1", filters: { paged: true } },
       ],
-      ["list_compliance_policies", { tenant: "org-1", include_archived: true }],
+      [
+        "page_compliance_policies",
+        { tenant: "org-1", filters: { archived: ["true"], paged: true } },
+      ],
     ]);
   });
 

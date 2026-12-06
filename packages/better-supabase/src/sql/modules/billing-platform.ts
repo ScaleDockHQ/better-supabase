@@ -10,19 +10,20 @@ export interface PlanLookup {
 }
 
 /**
- * A Stripe Sync Engine row as one Stripe object. 1.x stores the object in
- * `_raw_data` and derives a column per field from it, so the columns hold only
- * the fields of the Stripe API version the tables were made for; 0.48 has no
- * `_raw_data`. The columns win, since they normalize expandable references to
- * ids. `quoted` doubles the quotes for use inside a SQL string literal.
+ * A Stripe Sync Engine 1.x row as one Stripe object. The engine stores the
+ * object in `_raw_data` and derives a column per field from it, so the columns
+ * hold only the fields of the Stripe API version the tables were made for. The
+ * columns win, since they normalize expandable references to ids, and add the
+ * sync metadata (`_updated_at`, `_last_synced_at`, `_account_id`). `quoted`
+ * doubles the quotes for use inside a SQL string literal.
  */
 export const stripeRow = (alias: string, quoted = false): string => {
-  const row = `(coalesce(to_jsonb(${alias}.*) -> '_raw_data', '{}'::jsonb) || (to_jsonb(${alias}.*) - '_raw_data'))`;
+  const row = `(${alias}._raw_data || (to_jsonb(${alias}.*) - '_raw_data'))`;
 
   return quoted ? row.replaceAll("'", "''") : row;
 };
 
-/** A Stripe price id from a subscription item row, stored as an id or object. */
+/** A Stripe price id from a subscription item row: an id or a price object. */
 export const itemPrice = (row: string): string =>
   `coalesce(${row} -> 'price' ->> 'id', ${row} ->> 'price')`;
 
@@ -180,7 +181,7 @@ begin
       coalesce(x.row ->> 'customer_email', cu.customer_row ->> 'email'),
       coalesce(x.row ->> 'customer_name', cu.customer_row ->> 'name'),
       ${instant("x.row -> 'created'")},
-      coalesce(${instant("x.row -> 'updated_at'")}, ${instant("x.row -> '_updated_at'")})
+      ${instant("x.row -> '_updated_at'")}
     from ${t} b
     join stripe.invoices v on v.customer = b.${c("customer")}
     cross join lateral (select ${stripeRow("v")} as row) x

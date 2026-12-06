@@ -376,15 +376,6 @@ export const INBOX_NAMES: BlockSqlNames = {
       },
     },
   },
-  migrations: [
-    {
-      from: 2,
-      description:
-        "The conversations table is inbox_conversations, so the messaging block owns conversations.",
-      table: "conversations",
-      was: "conversations",
-    },
-  ],
 };
 
 type Action = keyof BlockSqlOperations<"inbox">;

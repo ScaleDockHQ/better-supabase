@@ -462,14 +462,6 @@ export const FIELD_ENCRYPTION: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed"],
   version: 2,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "field_key_status reads the key dates and the encrypted columns, and rotate_field_key replaces a data key and encrypts its values again.",
-      sql: () => "",
-    },
-  ],
   names: NAMES,
   contract,
   build,

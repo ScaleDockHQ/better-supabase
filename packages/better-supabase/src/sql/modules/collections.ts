@@ -580,27 +580,6 @@ export const COLLECTIONS: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 3,
-  upgrades: [
-    {
-      from: 2,
-      description:
-        "Favorites can sit in a folder. collection_star_folders holds the folders and favorites gain folder_id.",
-      sql: (ctx) =>
-        ctx.has("favorites", "folder")
-          ? `create table if not exists ${ctx.table("folders")} (
-  ${ctx.col("folders", "id")} uuid primary key default gen_random_uuid(),
-  ${ctx.col("folders", "user")} uuid not null references auth.users (id) on delete cascade,
-  ${ctx.col("folders", "tenant")} ${ctx.idType} not null,
-  ${ctx.col("folders", "name")} text not null check (length(${ctx.col("folders", "name")}) between 1 and 120),
-  ${ctx.col("folders", "rank")} text collate "C" not null default 'V'
-);
-alter table ${ctx.table("folders")} enable row level security;
-alter table ${ctx.table("favorites")} add column if not exists ${ctx.col("favorites", "folder")} uuid references ${ctx.table("folders")} (${ctx.col("folders", "id")}) on delete set null;
-create index if not exists ${sqlIdent(`${ctx.tableName("folders").name}_user_idx`)} on ${ctx.table("folders")} (${ctx.col("folders", "user")});
-create index if not exists ${sqlIdent(`${ctx.tableName("favorites").name}_folder_idx`)} on ${ctx.table("favorites")} (${ctx.col("favorites", "folder")}) where ${ctx.col("favorites", "folder")} is not null;`
-          : "",
-    },
-  ],
   names: NAMES,
   contract,
   build,

@@ -485,7 +485,7 @@ A package for the `AccountingChartFormat` and `TaxReportFormat` port starts from
 
 ## Paging accounts and entries
 
-`accountPage` pages the chart of accounts by `code` and `entryPage` pages the entries by entry date, newest first (ADR 1077). `accounts` and `entries` stay as deprecated aliases until 0.70. Account sorts are `code` and `name`, filters are `type`, `active` and `archived` (`["true"]` lists only the archived ones), and `q` searches the code and name. Entry sorts are `entryDate` and `createdAt`, filters are `status`, `journalId`, `since` and `until`, and `q` searches the number, reference and memo. Each call takes `organizationId`.
+`accountPage` pages the chart of accounts by `code` and `entryPage` pages the entries by entry date, newest first (ADR 1077). Account sorts are `code` and `name`, filters are `type`, `active` and `archived` (`["true"]` lists only the archived ones), and `q` searches the code and name. Entry sorts are `entryDate` and `createdAt`, filters are `status`, `journalId`, `since` and `until`, and `q` searches the number, reference and memo. Each call takes `organizationId`.
 
 ```ts
 const accounts = await accounting

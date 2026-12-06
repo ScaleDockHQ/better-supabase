@@ -11,7 +11,6 @@ export {
   type TimeInvoice,
   type TimeRate,
   type TimeRateInput,
-  type TimeRateListOptions,
   type TimeRateLookup,
   type UnbilledTime,
   type WipValuation,

@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 7 findings. */
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 
@@ -115,7 +114,6 @@ describe("createExpenses", () => {
       upsert_expense_category: CATEGORY,
       archive_expense_category: plain,
       restore_expense_category: plain,
-      list_expense_categories: [CATEGORY, plain],
     });
 
     const expenses = createExpenses({
@@ -144,12 +142,6 @@ describe("createExpenses", () => {
     const archived = await expenses.archiveCategory(CATEGORY_ID).orThrow();
     await expenses.restoreCategory(CATEGORY_ID).orThrow();
 
-    const listed = await expenses
-      .categories({ includeArchived: true })
-      .orThrow();
-
-    await expenses.categories().orThrow();
-
     expect(saved).toMatchObject({
       key: "travel",
       limit: money(50_000n, "EUR"),
@@ -158,7 +150,6 @@ describe("createExpenses", () => {
     expect(saved).not.toHaveProperty("archivedAt");
     expect(archived).not.toHaveProperty("limit");
     expect(archived.archivedAt?.toString()).toBe(AT);
-    expect(listed).toHaveLength(2);
     expect(fake.calls).toEqual([
       [
         "upsert_expense_category",
@@ -195,8 +186,6 @@ describe("createExpenses", () => {
       ],
       ["archive_expense_category", { category_id: CATEGORY_ID }],
       ["restore_expense_category", { category_id: CATEGORY_ID }],
-      ["list_expense_categories", { tenant: "org-1", include_archived: true }],
-      ["list_expense_categories", { tenant: "org-1", include_archived: false }],
     ]);
   });
 
@@ -576,7 +565,6 @@ describe("createExpenses", () => {
       decide_expense: { ...EXPENSE, status: "approved" },
       reimburse_expense: EXPENSE,
       get_expense: EXPENSE,
-      list_expenses: [EXPENSE],
     });
 
     const expenses = createExpenses({
@@ -615,11 +603,6 @@ describe("createExpenses", () => {
     expect((await expenses.getExpense("exp-1").orThrow()).status).toBe(
       "reimbursed",
     );
-    expect(
-      await expenses
-        .listExpenses({ employeeId: "emp-1", status: "reimbursed" })
-        .orThrow(),
-    ).toHaveLength(1);
     expect(fake.calls).toEqual([
       [
         "create_expense",
@@ -651,17 +634,6 @@ describe("createExpenses", () => {
       ["decide_expense", { expense_id: "exp-1", approved: true, note: null }],
       ["reimburse_expense", { expense_id: "exp-1", reference: "SEPA-1" }],
       ["get_expense", { expense_id: "exp-1" }],
-      [
-        "list_expenses",
-        {
-          tenant: "org-1",
-          user_id: null,
-          status: "reimbursed",
-          everyone: false,
-          page_size: null,
-          employee_id: "emp-1",
-        },
-      ],
     ]);
   });
 

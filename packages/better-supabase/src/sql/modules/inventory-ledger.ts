@@ -35,7 +35,7 @@ const VALUE_COUNTERS: Readonly<Record<string, readonly [string, string]>> = {
   production: ["stock_value:production", "Work in progress"],
 };
 
-export const counterCase = (reason: string, index: 0 | 1): string =>
+const counterCase = (reason: string, index: 0 | 1): string =>
   `case ${reason} ${Object.entries(STOCK_COUNTERS)
     .map(([key, value]) => `when '${key}' then '${value[index]}'`)
     .join(" ")} end`;

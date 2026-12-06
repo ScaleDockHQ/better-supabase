@@ -24,30 +24,33 @@ const company = { name: "Acme" };
 const source = (
   overrides: Partial<AuditLedgerSource> = {},
 ): AuditLedgerSource => ({
-  accounts: () =>
-    ok([
-      {
-        id: "a1",
-        code: "1000",
-        name: "Bank",
-        type: "asset" as const,
-        active: true,
-      },
-      {
-        id: "a2",
-        code: "4000",
-        name: "Sales",
-        type: "income" as const,
-        active: true,
-      },
-      {
-        id: "a3",
-        code: "9999",
-        name: "Old",
-        type: "expense" as const,
-        active: false,
-      },
-    ]),
+  accountPage: () =>
+    ok({
+      items: [
+        {
+          id: "a1",
+          code: "1000",
+          name: "Bank",
+          type: "asset" as const,
+          active: true,
+        },
+        {
+          id: "a2",
+          code: "4000",
+          name: "Sales",
+          type: "income" as const,
+          active: true,
+        },
+        {
+          id: "a3",
+          code: "9999",
+          name: "Old",
+          type: "expense" as const,
+          active: false,
+        },
+      ],
+      nextCursor: null,
+    }),
   journalListing: () =>
     ok({
       journals: [
@@ -165,9 +168,37 @@ describe("booksFromLedger", () => {
     ).rejects.toMatchObject({ code: "AUDIT_FILE_INVALID" });
   });
 
+  it("reads every page of the chart", async () => {
+    const asked: (readonly string[] | undefined)[] = [];
+
+    const account = (id: string, code: string) => ({
+      id,
+      code,
+      name: code,
+      type: "asset" as const,
+      active: true,
+    });
+
+    const { books } = await booksFromLedger(
+      source({
+        accountPage: ({ after }) => {
+          asked.push(after);
+
+          return after === undefined
+            ? ok({ items: [account("a1", "1000")], nextCursor: ["1000"] })
+            : ok({ items: [account("a2", "4000")], nextCursor: null });
+        },
+      }),
+      options,
+    );
+
+    expect(asked).toEqual([undefined, ["1000"]]);
+    expect(books.accounts.map((item) => item.code)).toEqual(["1000", "4000"]);
+  });
+
   it("names the failed read", async () => {
     await expect(
-      booksFromLedger(source({ accounts: () => fail("denied") }), options),
+      booksFromLedger(source({ accountPage: () => fail("denied") }), options),
     ).rejects.toThrow(/reading the accounts failed: denied/);
   });
 });

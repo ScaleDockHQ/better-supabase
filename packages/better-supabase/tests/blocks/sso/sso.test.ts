@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 2 findings. */
 import { describe, expect, it } from "vitest";
 
 import type { BlockTransport } from "../../../src/blocks/sso/index.ts";
@@ -78,9 +77,10 @@ describe("createSso", () => {
   it("maps domains, providers and the sign-in lookup", async () => {
     const { calls, transport } = fakeTransport({
       create_organization_domain: domainRow(),
-      list_organization_domains: [
-        domainRow({ verified_at: "2026-10-06T12:05:00Z" }),
-      ],
+      page_organization_domains: {
+        items: [domainRow({ verified_at: "2026-10-06T12:05:00Z" })],
+        hasMore: false,
+      },
       organization_domain: domainRow({
         verified_at: "2026-10-06T12:05:00Z",
         auto_join_role: "member",
@@ -91,7 +91,7 @@ describe("createSso", () => {
           enforce_sso: args["enforce_sso"],
         }),
       delete_organization_domain: true,
-      list_sso_providers: [providerRow()],
+      page_sso_providers: { items: [providerRow()], hasMore: false },
       sso_domain_for: (args: Record<string, unknown>) =>
         args["email"] === "a@acme.test"
           ? {
@@ -111,7 +111,11 @@ describe("createSso", () => {
 
     expect(added.record.name).toBe("_better-supabase.acme.test");
     expect(added.verifiedAt).toBeUndefined();
-    const [listed] = await sso.domains("org-1").orThrow();
+
+    const {
+      items: [listed],
+    } = await sso.domainPage({ organizationId: "org-1" }).orThrow();
+
     expect(listed?.verifiedAt?.toString()).toBe("2026-10-06T12:05:00Z");
 
     const updated = await sso
@@ -128,7 +132,11 @@ describe("createSso", () => {
     ]);
 
     expect(await sso.removeDomain("d1").orThrow()).toBe(true);
-    const [provider] = await sso.providers("org-1").orThrow();
+
+    const {
+      items: [provider],
+    } = await sso.providerPage({ organizationId: "org-1" }).orThrow();
+
     expect(provider).toMatchObject({
       id: "p1",
       type: "saml",

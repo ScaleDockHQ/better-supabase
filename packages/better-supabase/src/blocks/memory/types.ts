@@ -275,10 +275,7 @@ export interface Memory {
     count(input: CountOptions & MemoryListScope): AsyncResult<Count>;
     /** One memory the caller can read by id, or a `not_found` error. */
     get(memoryId: string): AsyncResult<MemoryRecord>;
-    /**
-     * @deprecated Use `page`, which pages by keyset and takes `q`, sorts, array
-     * filters and a count (ADR 1077).
-     */
+    /** A capped convenience; `page` pages by keyset (ADR 1077). */
     list(
       input: {
         organizationId: string | null;

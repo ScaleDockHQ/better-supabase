@@ -113,8 +113,8 @@ export interface Channels {
    * The caller's channels by name, with `browse` every channel they can see, or
    * with `on` the channels linked to that record that the caller can see.
    *
-   * @deprecated Use `page`, which pages by keyset and takes `q`, sorts, array
-   * filters and a count (ADR 1077). `on` stays on `list` until `channelsFor`.
+   * A capped convenience; `page` pages by keyset (ADR 1077). Only `list` takes
+   * `on`.
    */
   list(options?: {
     readonly browse?: boolean;
@@ -133,11 +133,6 @@ export interface Channels {
   ): AsyncResult<readonly FacetResult[]>;
   /** How many channels match the page's filters. */
   count(options?: CountOptions & TenantOption): AsyncResult<Count>;
-  /**
-   * @deprecated Use `getChannel`, which returns a `not_found` error for an
-   * unknown id (ADR 1077).
-   */
-  get(channelId: string): AsyncResult<Channel | undefined>;
   /** One channel by id, or a `not_found` error. */
   getChannel(channelId: string): AsyncResult<Channel>;
   /** A channel by name in the tenant. */
@@ -269,7 +264,6 @@ export function createChannels(options: ChannelsOptions): Channels {
       call("get_channel", { channel: channelId }, maybeChannel).andThen((row) =>
         foundOrNotFound("channel", row, channelId),
       ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: (list = {}) =>
       list.on === undefined
         ? tenant().andThen((organizationId) =>
@@ -283,9 +277,6 @@ export function createChannels(options: ChannelsOptions): Channels {
             subject_type: list.on.type,
             subject_id: list.on.id,
           }),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    get: (channelId) =>
-      call("get_channel", { channel: channelId }, maybeChannel),
     find: (name) =>
       tenant().andThen((organizationId) =>
         call("find_channel", { tenant: organizationId, name }, maybeChannel),

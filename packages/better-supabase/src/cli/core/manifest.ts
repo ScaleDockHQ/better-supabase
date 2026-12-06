@@ -867,106 +867,15 @@ export const COMMANDS: readonly CommandSpec[] = [
   {
     name: "codemod",
     description:
-      "Rewrites imports, calls and config keys for renamed better-supabase APIs",
+      "Rewrites app tables, SQL and code to adopt a block or a newer API",
     group: "maintain",
     docs: "/docs/cli/codemod",
     effects: [FILES],
     subcommands: [
       {
-        name: "naming",
-        description:
-          "Applies the renames in api/naming.json: exports, types, environment variables and, for installed blocks, renamed SQL objects",
-        docs: "/docs/cli/codemod",
-        effects: [FILES],
-      },
-      {
-        name: "extra-columns",
-        description:
-          "Move blocks.<name>.options.extraColumns into the app's schema files and drop the options",
-        docs: "/docs/cli/codemod",
-        effects: [FILES],
-      },
-      {
-        name: "owned-columns",
-        description:
-          "Declare the columns blocks add to your own tables in your schema files",
-        docs: "/docs/cli/codemod",
-        effects: [FILES],
-      },
-      {
-        name: "config",
-        description:
-          "Remove the columns entries the render refuses: a null for a column the view lacks and a tenant that repeats sql.tenantColumn",
-        docs: "/docs/cli/codemod",
-        effects: [FILES],
-      },
-      {
-        name: "blocks-list",
-        description:
-          "Rewrite blocks: { name: { ... } } as a list of names and { block, name?, ... } objects",
-        docs: "/docs/cli/codemod",
-        effects: [FILES],
-      },
-      {
-        name: "record-types",
-        description:
-          "Write the names in blocks.<name>.on as the record types in recordTypes, where they differ by - and _ or are an alias",
-        docs: "/docs/cli/codemod",
-        effects: [FILES],
-      },
-      {
-        name: "table-tags",
-        description:
-          "Move audit exemptions, data-lifecycle tables and expose entries into comment on table tags",
-        docs: "/docs/cli/codemod",
-        effects: [FILES],
-      },
-      {
         name: "adopt-names",
         description:
           "Rename a block table in the migrations and schema files to the name the block expects, and drop its tables entry",
-        docs: "/docs/cli/codemod",
-        effects: [FILES],
-      },
-      {
-        name: "declared-rows",
-        description:
-          "Move option set items, pipeline stages and approval floors out of the config into supabase/rows upserts",
-        docs: "/docs/cli/codemod",
-        effects: [FILES],
-      },
-      {
-        name: "doctor-baseline",
-        description:
-          "Rewrite a { code: { reason, targets } } baseline file as the grouped list doctor reads",
-        docs: "/docs/cli/codemod",
-        effects: [FILES],
-      },
-      {
-        name: "table-modules",
-        description:
-          "Import schema from generated-schema and read tables in client files through the table modules",
-        docs: "/docs/cli/codemod",
-        effects: [FILES],
-      },
-      {
-        name: "account-calls",
-        description:
-          "Rewrite bsb.deleteAccount(id) and the other account methods to the functions from better-supabase/server/account",
-        docs: "/docs/cli/codemod",
-        effects: [FILES],
-      },
-      {
-        name: "server-imports",
-        description:
-          "Import the account, csv and rate-limit helpers from their server subpaths",
-        docs: "/docs/cli/codemod",
-        effects: [FILES],
-      },
-      {
-        name: "generators",
-        description:
-          "Import the generators from better-supabase/generators/<name> and list generators that still use the apiVersion 1 shape",
         docs: "/docs/cli/codemod",
         effects: [FILES],
       },

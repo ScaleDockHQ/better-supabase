@@ -847,7 +847,7 @@ export function createDrive<S extends StandardSchemaV1 | undefined = undefined>(
     call(fn, args, (value) => nodesOf(value, fn));
 
   const client: Drive = {
-    ...driveDocuments(call, nodeOf, nodesOf),
+    ...driveDocuments(call, nodeOf),
     ...driveLifecycle(call, nodeOf),
     ...driveHelpers(call, () => built, files),
     ...driveAccess({

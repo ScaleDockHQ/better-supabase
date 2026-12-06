@@ -34,7 +34,7 @@ import {
   TIME_ENTRIES_CONTRIBUTES,
 } from "./time-entries-approvals.ts";
 import { approvedWeekFunction } from "./time-entries-approved.ts";
-import { archiveSql, upgradeArchive } from "./time-entries-archive.ts";
+import { archiveSql } from "./time-entries-archive.ts";
 import { subjectOnSql } from "./time-entries-on.ts";
 import {
   timesheetPolicy,
@@ -51,11 +51,7 @@ import {
   timeOwner,
 } from "./time-entries-owner.ts";
 import { timeEntryPageSql } from "./time-entries-pages.ts";
-import {
-  dropNumericSignatures,
-  rateChecks,
-  upgradeRateToMoney,
-} from "./time-entries-rates.ts";
+import { dropNumericSignatures, rateChecks } from "./time-entries-rates.ts";
 import {
   statusTimesheetFunctions,
   userTimeZoneOf,
@@ -1093,26 +1089,6 @@ export const TIME_ENTRIES: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 4,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "The rate is bigint minor units per hour with a rate_currency (ADR 0037); start_timer and log_time take rate_currency.",
-      sql: upgradeRateToMoney,
-    },
-    {
-      from: 2,
-      description:
-        "The entry guard lets through an update that changes only employee_id, which employees keeps current.",
-      sql: () => "",
-    },
-    {
-      from: 3,
-      description:
-        "Entries can be archived (ADR 1046): the overlap constraint skips archived rows, and delete_time_entry becomes purge_time_entry.",
-      sql: upgradeArchive,
-    },
-  ],
   names: NAMES,
   contract,
   build,

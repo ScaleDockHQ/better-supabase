@@ -114,7 +114,6 @@ export function createAiKeys(options: AiKeysOptions): AiKeys {
         call("get_ai_provider_key", { id: keyId }, (value) =>
           value === null || value === undefined ? undefined : keyOf(value),
         ).andThen((row) => foundOrNotFound("ai_provider_key", row, keyId)),
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
       list: (organizationId, options) =>
         call("list_ai_provider_keys", { tenant: organizationId }, (value) => {
           const rows = recordsOf(value, "list_ai_provider_keys").map(keyOf);
@@ -260,12 +259,6 @@ export function createAiKeys(options: AiKeysOptions): AiKeys {
         call("get_ai_batch", { id: batchId }, (value) =>
           value === null || value === undefined ? undefined : batchOf(value),
         ).andThen((row) => foundOrNotFound("ai_batch", row, batchId)),
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-      get: (batchId) =>
-        call("get_ai_batch", { id: batchId }, (value) =>
-          value === null || value === undefined ? undefined : batchOf(value),
-        ),
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
       list: ({ organizationId, ...listOptions }) =>
         call(
           "list_ai_batches",

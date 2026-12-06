@@ -12,7 +12,7 @@ const STRIPPED =
  * status, so a retried writer (an eve session sync that replays a pass) never
  * adds a second draft after staff sent or discarded the first.
  */
-export function draftKeyIndex(q: InboxSql): string {
+function draftKeyIndex(q: InboxSql): string {
   if (!q.has("drafts", "metadata")) {
     return "";
   }

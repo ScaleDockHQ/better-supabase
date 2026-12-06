@@ -200,10 +200,7 @@ that defines a list for a client component loads one table. Keep server code on
 `schema` from `generated-schema.ts`: a page that imports it loads every table.
 `tests/next-build` in this repository holds the Next.js example to that rule.
 
-`--metadata` output and the content mapper write the single-module output. An
-existing project moves to this layout with `better-supabase codemod table-modules`:
-it imports `schema` from `generated-schema` and, in a `"use client"` file,
-rewrites `bsb.db.customers` to `bsb.table(customersTable)` with the import.
+`--metadata` output and the content mapper write the single-module output.
 
 ## Block modules
 

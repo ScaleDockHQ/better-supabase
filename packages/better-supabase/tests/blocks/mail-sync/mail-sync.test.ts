@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 6 findings. */
 import { describe, expect, it, vi } from "vitest";
 
 import type { MailProvider } from "../../../src/blocks/mail-sync/index.ts";
@@ -125,24 +124,27 @@ const answers = {
   connect_mail_account: accountRow,
   update_mail_account: { ...accountRow, share: "private", status: "paused" },
   disconnect_mail_account: true,
-  mail_accounts_of: [
-    accountRow,
-    {
-      ...accountRow,
-      id: "a2",
-      status: "error",
-      last_error: "boom",
-      sync_cursor: "c1",
-      last_synced_at: AT,
-    },
-    {
-      ...accountRow,
-      id: "a3",
-      status: "disconnected",
-      last_error: "CREDENTIAL_NOT_FOUND: no grant",
-    },
-  ],
-  list_mail_threads: [threadRow],
+  page_mail_accounts: {
+    items: [
+      accountRow,
+      {
+        ...accountRow,
+        id: "a2",
+        status: "error",
+        last_error: "boom",
+        sync_cursor: "c1",
+        last_synced_at: AT,
+      },
+      {
+        ...accountRow,
+        id: "a3",
+        status: "disconnected",
+        last_error: "CREDENTIAL_NOT_FOUND: no grant",
+      },
+    ],
+    hasMore: false,
+  },
+  page_mail_threads: { items: [threadRow], hasMore: false },
   mail_threads_of: [{ ...threadRow, subjects: null, activity_id: null }],
   get_mail_thread: (args: Record<string, unknown>) =>
     args["thread"] === "t1"
@@ -241,7 +243,9 @@ describe("createMailSync", () => {
       { account: "a1", purge: true },
     );
 
-    const accounts = await mail.accounts("org").orThrow();
+    const { items: accounts } = await mail
+      .accountPage({ organizationId: "org" })
+      .orThrow();
 
     expect(accounts.map((entry) => entry.status)).toEqual([
       "active",
@@ -255,7 +259,9 @@ describe("createMailSync", () => {
     });
     expect(accounts[2]?.reconnect).toBe(true);
 
-    const threads = await mail.threads({ organizationId: "org" }).orThrow();
+    const { items: threads } = await mail
+      .threadPage({ organizationId: "org" })
+      .orThrow();
 
     expect(threads[0]).toMatchObject({
       id: "t1",
@@ -264,19 +270,6 @@ describe("createMailSync", () => {
       activityId: "e1",
       subjects: [{ type: "person", id: "p1" }],
     });
-    await mail
-      .threads({
-        organizationId: "org",
-        accountId: "a1",
-        before: Temporal.Instant.from(AT),
-        limit: 5,
-      })
-      .orThrow();
-    expect(call).toHaveBeenLastCalledWith(
-      "better_supabase",
-      "list_mail_threads",
-      { tenant: "org", account: "a1", before: AT, page_size: 5 },
-    );
 
     const of = await mail
       .threadsOf({ subject: { type: "person", id: "p1" } })
@@ -292,21 +285,21 @@ describe("createMailSync", () => {
       })
       .orThrow();
 
-    const detail = await mail.thread("t1").orThrow();
+    const detail = await mail.getThread("t1").orThrow();
 
-    expect(detail?.messages[0]).toMatchObject({
+    expect(detail.messages[0]).toMatchObject({
       messageId: "<m1@globex.test>",
       from: { address: "bob@globex.test", name: "Bob" },
       to: ["me@acme.test"],
       cc: [],
       text: "Hello",
     });
-    expect(detail?.messages[1]).toMatchObject({
+    expect(detail.messages[1]).toMatchObject({
       direction: "outbound",
       from: { address: "bob@globex.test" },
     });
-    expect(detail?.messages[1]?.from?.name).toBeUndefined();
-    expect(await mail.thread("nope").orThrow()).toBeUndefined();
+    expect(detail.messages[1]?.from?.name).toBeUndefined();
+    expect(await mail.getThread("nope").orNull()).toBeNull();
 
     expect(
       (
@@ -326,7 +319,10 @@ describe("createMailSync", () => {
     const { transport } = fakeTransport({
       ...answers,
       connect_mail_account: { ...accountRow, share: "everyone" },
-      mail_accounts_of: [{ ...accountRow, credential_ref: null }],
+      page_mail_accounts: {
+        items: [{ ...accountRow, credential_ref: null }],
+        hasMore: false,
+      },
     });
 
     const mail = createMailSync({ transport });
@@ -341,7 +337,7 @@ describe("createMailSync", () => {
     });
 
     expect(connected.ok).toBe(false);
-    expect((await mail.accounts("org")).ok).toBe(false);
+    expect((await mail.accountPage({ organizationId: "org" })).ok).toBe(false);
   });
 
   it("sends through the provider and stores the message", async () => {

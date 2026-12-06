@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { defineChecklist } from "../../../src/blocks/onboarding/index.ts";
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 
 const sqlOf = (
   names: readonly string[],
@@ -96,28 +95,6 @@ describe("onboarding module", () => {
         modules: { enrollments: { mode: "custom" } },
       }),
     ).toThrow("install enrollments in managed mode");
-  });
-
-  it("moves version 1 progress onto enrollments", () => {
-    const [plan] = upgradePlan([{ module: "onboarding", version: 1 }], {
-      modules: { onboarding: { options: { checklists: [team] } } },
-    });
-
-    const sql = plan?.steps[0]?.sql ?? "";
-
-    expect(plan?.to).toBe(2);
-    expect(sql).toMatch(/create table if not exists \S+enrollments/);
-    expect(sql).toMatch(/to_regclass\('\w+\.onboarding_progress'\)/);
-    expect(sql).toContain("array['invite', 'billing']::text[]");
-    expect(sql).toMatch(/drop table \S+\.onboarding_progress;/);
-  });
-
-  it("has no upgrade in custom mode", () => {
-    expect(
-      upgradePlan([{ module: "onboarding", version: 1 }], {
-        modules: { onboarding: { mode: "custom" } },
-      }),
-    ).toStrictEqual([]);
   });
 
   it("needs the outbox for event steps", () => {

@@ -17,17 +17,3 @@ export const FORMER_BLOCK_NAMES: ReadonlyMap<string, string> = new Map(
       : [];
   }),
 );
-
-/**
- * `name` under its current block name, for a file or row from before the
- * rename.
- */
-export function currentBlockName(name: string): string {
-  for (const [current, former] of FORMER_BLOCK_NAMES) {
-    if (former === name) {
-      return current;
-    }
-  }
-
-  return name;
-}

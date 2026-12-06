@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 2 findings. */
 import * as v from "valibot";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 
@@ -335,16 +334,18 @@ describe("block fields", () => {
           fields: { region: "us" },
         },
       ],
-      list_companies: () => [
-        {
-          id: "c1",
-          tenant_id: "o",
-          name: "Acme",
-          lifecycle: "lead",
-          archived_at: null,
-          fields: { region: "eu" },
-        },
-      ],
+      page_companies: () => ({
+        items: [
+          {
+            id: "c1",
+            tenant_id: "o",
+            name: "Acme",
+            lifecycle: "lead",
+            archived_at: null,
+            fields: { region: "eu" },
+          },
+        ],
+      }),
     });
 
     const promotions = createPromotions({ transport, fields: region });
@@ -370,7 +371,7 @@ describe("block fields", () => {
 
     expect(pipeline?.fields.region).toBe("us");
     const parties = createContacts({ transport, fields: region });
-    const page = await parties.listCompanies({ organizationId: "o" }).orThrow();
+    const page = await parties.companyPage({ organizationId: "o" }).orThrow();
     expect(page.items[0]?.fields.region).toBe("eu");
 
     const bad = await parties.saveCompany({

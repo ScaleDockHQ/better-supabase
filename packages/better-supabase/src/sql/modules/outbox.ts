@@ -482,8 +482,6 @@ grant execute on function ${ctx.fn(fn)}(${args}) to service_role;`;
 
   return `
 drop function if exists ${ctx.fn("purge_outbox")}(interval);
--- The signature before purge_outbox could pass over idle consumers.
-drop function if exists ${ctx.fn("purge_outbox")}(interval, integer);
 
 -- Registers a consumer. A new one starts after the latest event, or at the
 -- first with from_start. Registering again changes only its types. The start
@@ -916,45 +914,6 @@ export const OUTBOX: BlockSqlDefinition = {
   version: 7,
   integrates: ["data-lifecycle"],
   names: NAMES,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "track_events adds an update trigger that skips updates that change nothing; call it again for tables it already tracks.",
-      sql: () => "",
-    },
-    {
-      from: 2,
-      description:
-        "Consumers count failures (outbox_fail) and back off; after max_attempts an event goes to outbox_dead_letters and the cursor moves on. purge_outbox takes ignore_idle.",
-      sql: (ctx) =>
-        `drop function if exists ${ctx.fn("purge_outbox")}(interval, integer);`,
-    },
-    {
-      from: 3,
-      description:
-        "purge_outbox keeps events for the data-lifecycle retention policy and skips those under a legal hold.",
-      sql: () => "",
-    },
-    {
-      from: 4,
-      description:
-        "outbox_row_event() is no longer executable by API roles. options.partitioned partitions a new events table by month on created_at, with a sequence for the position, and applies to new tables only.",
-      sql: () => "",
-    },
-    {
-      from: 5,
-      description:
-        "outbox_has_work() says whether a consumer has events after its cursor, as the probe of the relay schedule.",
-      sql: () => "",
-    },
-    {
-      from: 6,
-      description:
-        "A statement trigger on the events table notifies better_supabase_work on each insert, so listenForWork relays an event emitted from SQL without waiting for the schedule.",
-      sql: () => "",
-    },
-  ],
   contract: () => [
     {
       name: "emit_event",

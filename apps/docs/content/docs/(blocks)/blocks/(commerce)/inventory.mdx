@@ -75,7 +75,7 @@ const places = await inventory
   .orThrow();
 ```
 
-`levels` and `movements` keep working and are deprecated. A cursor belongs to the sort it came from, so start again from the first page when `sort` changes. A sort, filter, facet or text the entity does not declare returns an `invalid_input` error. [Block lists](/docs/extending/block-lists) describes the options every block list shares.
+A cursor belongs to the sort it came from, so start again from the first page when `sort` changes. A sort, filter, facet or text the entity does not declare returns an `invalid_input` error. [Block lists](/docs/extending/block-lists) describes the options every block list shares.
 
 ## Locations
 
@@ -582,7 +582,7 @@ The `stock_count` import target creates an open count from `{ locationId or loca
 
 ## Stock overview
 
-`overview({ organizationId, limit?, expiryDays? })` reads the stock page in one call from the SQL function `inventory_overview`: `levelCount`, the levels at or below their reorder point (`lowStockCount` counts all of them, `lowStock` lists the emptiest `limit`, default 20), and the lots with stock that expire within `expiryDays` (default 30), soonest first. Quantities are text, in each variant's unit. The function runs as the caller, so row security decides which levels are counted, and it reads lots through `expiring_lots`, which checks the `inventory.read` permission. `levels({ organizationId, variantIds?, locationId? })` calls `inventory_levels` and returns on hand, allocated, available, incoming, the reorder point and a status (`in_stock`, `low` or `out`) for those variants only, by the level primary key, so a page of products is one query. `movements({ organizationId, variantId?, locationId?, binId?, lotId?, documentType?, documentId?, limit?, offset? })` calls `list_inventory_movements` and pages ledger movements of kind `stock.%`, newest first, with `limit` capped at 200. `inventory_status_counts` counts in-stock, low and out. Open purchase orders already add their remaining quantity to `stock_levels.incoming`.
+`overview({ organizationId, limit?, expiryDays? })` reads the stock page in one call from the SQL function `inventory_overview`: `levelCount`, the levels at or below their reorder point (`lowStockCount` counts all of them, `lowStock` lists the emptiest `limit`, default 20), and the lots with stock that expire within `expiryDays` (default 30), soonest first. Quantities are text, in each variant's unit. The function runs as the caller, so row security decides which levels are counted, and it reads lots through `expiring_lots`, which checks the `inventory.read` permission. `levelPage({ organizationId, filters })` returns on hand, allocated, available, incoming, the reorder point and a status (`in_stock`, `low` or `out`), and `filters: { variantId: [...] }` reads a page of products in one query. `movementPage({ organizationId, filters })` pages ledger movements of kind `stock.%`, newest first, filtered by `kind`, `variantId`, `productId`, `locationId`, `binId`, `lotId`, `documentType` and `documentId`. `inventory_status_counts` counts in-stock, low and out. Open purchase orders already add their remaining quantity to `stock_levels.incoming`.
 
 ```ts
 const stock = await db.$blocks.inventory
@@ -590,11 +590,15 @@ const stock = await db.$blocks.inventory
   .orThrow();
 
 const levels = await db.$blocks.inventory
-  .levels({ organizationId, variantIds: pageOfVariantIds })
+  .levelPage({ organizationId, filters: { variantId: pageOfVariantIds } })
   .orThrow();
 
 const history = await db.$blocks.inventory
-  .movements({ organizationId, variantId, limit: 20 })
+  .movementPage({
+    organizationId,
+    filters: { variantId: [variantId] },
+    limit: 20,
+  })
   .orThrow();
 ```
 

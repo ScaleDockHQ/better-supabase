@@ -127,7 +127,7 @@ describe("drive.folder", () => {
   });
 });
 
-describe("drive.can, search, shareMany and grantsWithNames", () => {
+describe("drive.can, search, bulkShare and grantsWithNames", () => {
   it("can reads the flags", async () => {
     const t = fieldsTransport({
       drive_node_access: () => ({ ...FLAGS, role: null, write: false }),
@@ -151,34 +151,6 @@ describe("drive.can, search, shareMany and grantsWithNames", () => {
       query: "plan",
       page_size: 25,
     });
-  });
-
-  it("shareMany gives every grant on every node and stops at a failure", async () => {
-    let calls = 0;
-
-    const t = fieldsTransport({
-      drive_share: () => {
-        calls += 1;
-
-        if (calls === 3) {
-          throw new Error("denied");
-        }
-
-        return GRANT(`g${calls}`, "u1");
-      },
-    });
-
-    // oxlint-disable-next-line typescript/no-deprecated -- the alias keeps its own test until 0.70
-    const result = await createDrive({ transport: t }).shareMany({
-      ids: ["a", "b"],
-      grants: [
-        { principal: { type: "user", id: "u1" }, role: "viewer" },
-        { principal: { type: "team", id: "t1" }, role: "editor" },
-      ],
-    });
-
-    expect(result.ok).toBe(false);
-    expect(calls).toBe(3);
   });
 
   it("bulkShare reports per node and keeps going after a failure", async () => {

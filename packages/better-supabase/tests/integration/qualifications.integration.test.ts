@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list method until 0.70 (ADR 1077). 1 finding. */
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -171,7 +170,8 @@ describe.skipIf(!live)("qualifications", () => {
 
       await s.asRole(outsider);
       expect(
-        await qualifications.types({ organizationId: org }).orThrow(),
+        (await qualifications.typePage({ organizationId: org }).orThrow())
+          .items,
       ).toEqual([]);
 
       await s.service();

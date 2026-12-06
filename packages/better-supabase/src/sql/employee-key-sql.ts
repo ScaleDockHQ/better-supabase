@@ -87,37 +87,3 @@ create trigger ${sync} after insert or update of ${e("user")} on ${emp}
 for each row execute function better_supabase.${sync}();
 `;
 }
-
-/**
- * The upgrade step that adds `employee_id` to rows that exist already and fills
- * it. It runs before the module files, so the column is added here too; `quiet`
- * names triggers of the table to hold off during the backfill.
- */
-export function employeeKeyBackfillSql(
-  employees: BlockSqlContext,
-  keyed: EmployeeKeyed & { readonly quiet?: readonly string[] },
-): string {
-  const { owner, table } = keyed;
-
-  if (!owner.owns(table)) {
-    return "";
-  }
-
-  const target = owner.table(table);
-  const r = (column: string): string => owner.col(table, column);
-  const e = (column: string): string => employees.col("employees", column);
-  const emp = employees.table("employees");
-  const quiet = keyed.quiet ?? [];
-
-  const toggle = (state: "disable" | "enable"): string =>
-    quiet
-      .map((trigger) => `alter table ${target} ${state} trigger ${trigger};\n`)
-      .join("");
-
-  return `alter table ${target} add column if not exists employee_id uuid references ${emp} (${e("id")}) on delete set null;
-${toggle("disable")}update ${target} t set employee_id = x.${e("id")}
-from ${emp} x
-where x.${e("tenant")} = t.${r("tenant")} and x.${e("user")} = t.${r("user")}
-  and t.employee_id is distinct from x.${e("id")};
-${toggle("enable")}`;
-}

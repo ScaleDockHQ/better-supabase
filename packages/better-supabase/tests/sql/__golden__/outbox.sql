@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:08ec5ac55e1a184244d219d38df20a82411d2ab2f767c8195ea0fc7c05cc8f05
+-- @bsb-hash sha256:c948b10e40bc77ecfed559cf4a376c944450c133f6357e70f471f7f3bb2224e9
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -146,8 +146,6 @@ end;
 $$;
 revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) to service_role;
--- The signature before purge_outbox could pass over idle consumers.
-
 
 -- Registers a consumer. A new one starts after the latest event, or at the
 -- first with from_start. Registering again changes only its types. The start
@@ -583,7 +581,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:bd31f0a6c1ba5f06cfeef6ba43dab32092357b6b3c5a9536d5aaba4ab511f8d5
+-- @bsb-hash sha256:40119b212278f6d8dd7ee53816599ac0442791cbc098506faaf08d83022cda8b
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -728,8 +726,6 @@ end;
 $$;
 revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) to service_role;
--- The signature before purge_outbox could pass over idle consumers.
-
 
 -- Registers a consumer. A new one starts after the latest event, or at the
 -- first with from_start. Registering again changes only its types. The start
@@ -1169,7 +1165,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:bc4ac7255670e37761aa1cb8053a53921b7a40116ac8d7f685b118c82f53b574
+-- @bsb-hash sha256:30ae798cafaf32dd19676b868437eb993bba9c7ca754371c26f2be012faaff54
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1319,8 +1315,6 @@ end;
 $$;
 revoke execute on function "app_private"."emit_event"(text, jsonb, text, text, text, text) from public, anon, authenticated;
 grant execute on function "app_private"."emit_event"(text, jsonb, text, text, text, text) to service_role;
--- The signature before purge_outbox could pass over idle consumers.
-
 
 -- Registers a consumer. A new one starts after the latest event, or at the
 -- first with from_start. Registering again changes only its types. The start
@@ -1756,7 +1750,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:4108b689be9ebaa4975fe4f54155fcb708ea5e8ad6163e75aded0fd89f84632e
+-- @bsb-hash sha256:c031e6d42d5f11afb3099092af7e1728a9f91208835df48497d1fc4621a7a821
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1901,8 +1895,6 @@ end;
 $$;
 revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) to service_role;
--- The signature before purge_outbox could pass over idle consumers.
-
 
 -- Registers a consumer. A new one starts after the latest event, or at the
 -- first with from_start. Registering again changes only its types. The start
@@ -2435,7 +2427,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:34a610a811fd896747d8617d13f89003ddb2a0f6a3a0413ba6388b09b0284a3f
+-- @bsb-hash sha256:e9f1e7b38dc8d31ef7dfb8a2a6017638e3a1fd924994c45d76e2f0699cfd4f20
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2555,8 +2547,6 @@ end;
 $$;
 revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) to service_role;
--- The signature before purge_outbox could pass over idle consumers.
-
 
 -- Registers a consumer. A new one starts after the latest event, or at the
 -- first with from_start. Registering again changes only its types. The start
@@ -2992,7 +2982,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:2c334041ee51a78358e45534376b33710e28d16bd322137a1e64ad729dc83694
+-- @bsb-hash sha256:03deb0cba885e098f16e474c61fe9e0c3d9551eb0f92abd9ba935819c46e27ea
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3137,8 +3127,6 @@ end;
 $$;
 revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) to service_role;
--- The signature before purge_outbox could pass over idle consumers.
-
 
 -- Registers a consumer. A new one starts after the latest event, or at the
 -- first with from_start. Registering again changes only its types. The start

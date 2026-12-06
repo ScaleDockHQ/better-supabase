@@ -1,4 +1,3 @@
-/* oxlint-disable eslint/max-lines -- snooze hides a notification until a time and adds lines past the limit. 1 finding. */
 import type { NotificationsEvents } from "../../blocks/notifications/events.ts";
 import type { NotificationDeliveryEventData } from "../../core/block-events.ts";
 import type {
@@ -27,14 +26,12 @@ import {
   DIGEST_TABLE,
   digestContract,
   digestTable,
-  digestUpgrade,
 } from "./notifications-digest.ts";
 import {
   addedColumns,
   externalColumns,
   externalOn,
 } from "./notifications-external.ts";
-import { integerMutations } from "./notifications-items.ts";
 import { functions, notifyNames } from "./notifications-sql.ts";
 import {
   suppressionContract,
@@ -1032,83 +1029,6 @@ export const NOTIFICATIONS: BlockSqlDefinition = {
   version: 12,
   names: NAMES,
   contract,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "The broadcast trigger fires on an update only when read_at, dismissed_at or resolved_at changes; new indexes serve unread counts, user deletes, purges and lost delivery leases.",
-      sql: () => "",
-    },
-    {
-      from: 2,
-      description:
-        "list_notifications takes subject_types and search and a settled status; notification_page pages with an offset and a total; mark_notifications_unread and the subscription and preference readers are new.",
-      sql: (ctx) =>
-        `drop function if exists ${ctx.fn("list_notifications")}(${ctx.idType}, text, text[], timestamptz, integer, uuid);`,
-    },
-    {
-      from: 3,
-      description:
-        "list_notifications and notification_page filter on read, resolved and dismissed; mark_notifications_read, mark_notifications_unread, dismiss_notifications and resolve_notifications return the count and the caller's changed notifications; get_notification and send_notification are new.",
-      sql: (ctx) =>
-        [
-          `drop function if exists ${ctx.fn("list_notifications")}(${ctx.idType}, text, text[], timestamptz, integer, uuid, text[], text);`,
-          `drop function if exists ${ctx.fn("notification_page")}(${ctx.idType}, text, text[], text[], text, integer, integer);`,
-          integerMutations(ctx),
-        ].join("\n"),
-    },
-    {
-      from: 4,
-      description:
-        "notification_suppressions holds addresses a channel no longer sends to after a bounce or a complaint; claim_notification_deliveries returns each delivery's suppression, and suppress_notification_address, unsuppress_notification_address and list_notification_suppressions are new.",
-      sql: () => "",
-    },
-    {
-      from: 5,
-      description:
-        "notification_delivery_events stores what a provider reports about a sent message; deliveries gain provider_status, provider_status_at and template_key; record_delivery_event and list_subject_deliveries are new, complete_notification_delivery takes template_key, and notification.delivered, opened, clicked, bounced, complained and delayed carry the subject.",
-      sql: () => "",
-    },
-    {
-      from: 6,
-      description:
-        "purge_notifications keeps notifications for the data-lifecycle retention policy and skips those under a legal hold.",
-      sql: () => "",
-    },
-    {
-      from: 7,
-      description:
-        "send_notifications(events) sends a batch in one call, with send_notification's checks per notification and a {notification} or {error} result each. options.partitioned partitions a new notification_delivery_events table by month on created_at and applies to new tables only.",
-      sql: () => "",
-    },
-    {
-      from: 8,
-      description:
-        "Events get actions (an array of { key, label, operation, payload } that send_notification validates) and recipients a resolution that resolve_notifications stores; claim_notification_deliveries returns the recipient's profile locale.",
-      sql: (ctx) =>
-        `drop function if exists ${ctx.fn("resolve_notifications")}(text, text, text, ${ctx.idType});`,
-    },
-    {
-      from: 9,
-      description:
-        "Preferences gain a cadence (immediate, daily, weekly or off); a daily or weekly delivery is held, run_notification_digests (the digest_run job) folds held deliveries into notification_digests, and claim_notification_digests and complete_notification_digest are the sender's pair. set_notification_cadence is new. A notification may name a consent_purpose that the consents block checks.",
-      sql: (ctx) => digestUpgrade(ctx),
-    },
-    {
-      from: 10,
-      description:
-        "notification_page sorts by order_by (newest, oldest, type, subject or status, each with a _desc form), filters on exclude_types, subject_ids and any_of groups, and returns the limit it applied; list_notifications and notification_page match search on the actor's name and return up to 500 items.",
-      sql: (ctx) =>
-        `drop function if exists ${ctx.fn("notification_page")}(${ctx.idType}, text, text[], text[], text, integer, integer, boolean, boolean, boolean, timestamptz, uuid, integer);`,
-    },
-    {
-      from: 11,
-      description:
-        "A recipient can be snoozed until a time. Snoozed rows leave the inbox and the unread count until that time.",
-      sql: (ctx) =>
-        `alter table ${ctx.table("recipients")} add column if not exists ${ctx.col("recipients", "snoozedUntil")} timestamptz;`,
-    },
-  ],
   build,
   contributes: {
     consents: () => [

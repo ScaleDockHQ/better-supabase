@@ -25,7 +25,7 @@ function suggestion(type: string, registered: ReadonlySet<string>): string {
 
   return close === undefined
     ? "Register it in recordTypes, or remove it from on."
-    : `Did you mean "${close}"? Run \`better-supabase codemod record-types\`, or register "${type}" in recordTypes.`;
+    : `Did you mean "${close}"? Write that name in on, or register "${type}" in recordTypes.`;
 }
 
 /**

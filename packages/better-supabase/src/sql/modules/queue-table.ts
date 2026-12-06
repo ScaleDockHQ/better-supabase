@@ -26,13 +26,8 @@ export const MESSAGES_TABLE: BlockSqlTableSpec = {
 export function table(ctx: BlockSqlContext, guard: string): string {
   const messages = ctx.table("messages");
   const c = (column: string): string => ctx.col("messages", column);
-  const { schema, name } = ctx.tableName("messages");
+  const { name } = ctx.tableName("messages");
   const index = (what: string): string => sqlIdent(`${name}_${what}`);
-
-  // The dedupe index before it allowed a follow-up behind a claimed message.
-  const legacy = ctx.owns("messages")
-    ? `\ndrop index if exists ${sqlIdent(schema)}.${index("dedupe_idx")};`
-    : "";
 
   return `-- Jobs in a plain table, for projects without pgmq. Messages have the same
 -- {payload, max_attempts, dedupe_key?, last_error?} body as on pgmq; claims
@@ -51,7 +46,7 @@ create table if not exists ${messages} (
 create index if not exists ${index("ready_idx")}
   on ${messages} (${c("queue")}, ${c("visibleAt")}) where ${c("archivedAt")} is null;
 -- One waiting message per dedupe key; a claimed one can have a follow-up
--- queued behind it (enqueue_job with dedupe_running false).${legacy}
+-- queued behind it (enqueue_job with dedupe_running false).
 create unique index if not exists ${index("waiting_dedupe_idx")}
   on ${messages} (${c("queue")}, ${c("dedupeKey")}) where ${c("archivedAt")} is null and ${c("dedupeKey")} is not null and ${c("attempts")} = 0;
 create index if not exists ${index("dedupe_lookup_idx")}

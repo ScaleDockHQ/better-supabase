@@ -194,11 +194,6 @@ export interface AuthorizationFunctions {
    */
   readonly managedUsers?: string;
   /**
-   * @deprecated Ignored. `isApprover` decides, and it always refuses the
-   * requester. Kept so an authorization provider API 1 value still loads.
-   */
-  readonly canApprove?: string;
-  /**
    * Whether the caller holds `{permission}` in `{tenant}` (an expression of the
    * tenant id type, usually a column), as a boolean expression. The `@bsb
    * access` table tag puts it into the policies it renders, so write it for a
@@ -576,11 +571,6 @@ export interface AuthorizationProvider<Key extends string = string> {
   /** The scope tenants are. */
   readonly tenantScope: string;
   readonly functions: AuthorizationFunctions;
-  /**
-   * @deprecated Ignored. Kept so an authorization provider API 1 value still
-   * loads. `isApprover` decides.
-   */
-  readonly approvals?: { readonly distinctApprover?: boolean };
   readonly requires?: readonly AuthorizationRequirement[];
   readonly permissions?: readonly AuthorizationPermission<Key>[];
   /**

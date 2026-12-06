@@ -211,10 +211,9 @@ their Vault secrets. To keep endpoints in a table of your own, see
 
 ### Upgrading from version 1
 
-Version 2 of the module moves signing secrets to Vault. `better-supabase sql
-upgrade` writes a step that adds the `secret_id` column, copies every
-plaintext secret into Vault and clears the column; the receiving route reads
-either while the step is pending.
+Version 2 of the module keeps signing secrets in Vault. A version 1 install
+moves its plaintext secrets with the `upgrade` of better-supabase 0.95, where
+upgrades start (see [Upgrading modules](/docs/blocks/sql#upgrading-modules)).
 
 ## Processing
 

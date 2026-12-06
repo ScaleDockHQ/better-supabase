@@ -244,15 +244,7 @@ drop function if exists better_supabase.claim_webhooks(text, text, integer, inte
 drop function if exists better_supabase.list_webhooks(text, text, text, integer);`;
 
   return `${managed ? TABLE : `\n-- The webhook inbox over an app's table: ${t}.\n-- The app owns its columns, a unique key per source, tenant and message id,\n-- and its indexes.\n`}
--- The signatures before messages had a tenant, before a source set its
--- attempts, and before the attempt was the lease token.
-drop function if exists better_supabase.receive_webhook(text, text, text, jsonb, jsonb);
-drop function if exists better_supabase.purge_webhooks(interval, boolean, integer);
-drop function if exists better_supabase.receive_webhook(text, text, text, jsonb, jsonb, text);
-drop function if exists better_supabase.complete_webhook(bigint, text);
-drop function if exists better_supabase.fail_webhook(bigint, text, text, interval);
-drop function if exists better_supabase.fail_webhook(bigint, text, text, interval, integer);
-drop function if exists better_supabase.checkpoint_webhook(bigint, text, jsonb);${jsonbDrops}
+${jsonbDrops}
 
 -- { id, duplicate }: duplicate = true when the source and tenant saw the
 -- message id before (the sender retried). max_attempts is the source's
@@ -543,75 +535,5 @@ export const WEBHOOK_INBOX: BlockSqlDefinition = {
     },
   },
   version: 11,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Messages record a tenant and a checkpoint; receive_webhook and purge_webhooks take a tenant, and checkpoint_webhook and list_webhooks are new.",
-      sql: () =>
-        "drop function if exists better_supabase.receive_webhook(text, text, text, jsonb, jsonb);\ndrop function if exists better_supabase.purge_webhooks(interval, boolean, integer);",
-    },
-    {
-      from: 2,
-      description:
-        "receive_webhook takes the source's max_attempts; claims mark a message whose last attempt lost its worker as dead.",
-      sql: () =>
-        "drop function if exists better_supabase.receive_webhook(text, text, text, jsonb, jsonb, text);",
-    },
-    {
-      from: 3,
-      description:
-        "Message ids are unique per source and tenant, so two tenants of one provider can send the same id.",
-      sql: () => "",
-    },
-    {
-      from: 4,
-      description:
-        "complete_webhook, fail_webhook and checkpoint_webhook take the claimed attempt as the lease token, extend_webhook renews a lease, and purge_webhooks has indexes.",
-      sql: () =>
-        [
-          "drop function if exists better_supabase.complete_webhook(bigint, text);",
-          "drop function if exists better_supabase.fail_webhook(bigint, text, text, interval);",
-          "drop function if exists better_supabase.checkpoint_webhook(bigint, text, jsonb);",
-        ].join("\n"),
-    },
-    {
-      from: 5,
-      description:
-        "Adopt mode stores messages in an app's table; the functions stay in better_supabase.",
-      sql: () => "",
-    },
-    {
-      from: 6,
-      description:
-        "receive_webhook, claim_webhooks and list_webhooks return jsonb, so the block calls them over any transport; the columns your schema files add to the messages table are fields.",
-      sql: () => "",
-    },
-    {
-      from: 7,
-      description:
-        "purge_webhooks keeps messages for the data-lifecycle retention policy and skips those under a legal hold.",
-      sql: () => "",
-    },
-    {
-      from: 8,
-      description:
-        "fail_webhook takes permanent, which marks the message dead without further attempts.",
-      sql: () =>
-        "drop function if exists better_supabase.fail_webhook(bigint, text, text, interval, integer);",
-    },
-    {
-      from: 9,
-      description:
-        "webhook_inbox_has_work() says whether a message is ready to claim, as the probe of the inbox schedule.",
-      sql: () => "",
-    },
-    {
-      from: 10,
-      description:
-        "A statement trigger on the messages table notifies better_supabase_work on each insert, so listenForWork processes a message stored from SQL without waiting for the schedule.",
-      sql: () => "",
-    },
-  ],
   build: webhookInboxSql,
 };

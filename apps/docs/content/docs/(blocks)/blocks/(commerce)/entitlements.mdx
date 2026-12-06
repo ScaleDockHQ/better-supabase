@@ -38,9 +38,10 @@ export default defineConfig({
 `add` writes `tenant_stripe_customer(tenant)` for that column, so the
 file fails to apply if the column doesn't exist, rather than failing on every
 request later. The module reads the tables of Stripe Sync Engine 1.0.32
-(`@stripe/sync-engine`, `SPEC_PINS.stripeSyncEngine`), and those of 0.48
-(`@supabase/stripe-sync-engine`) too: both keep `customer` and `lookup_key`
-columns on `stripe.active_entitlements`. Before the engine is installed, every
+(`@stripe/sync-engine`, `SPEC_PINS.stripeSyncEngine`), which always adds
+`customer` and `lookup_key` columns to `stripe.active_entitlements`. Since
+0.95, better-supabase supports only Sync Engine 1.x (see
+[Stripe Sync Engine versions](/docs/blocks/billing#stripe-sync-engine-versions)). Before the engine is installed, every
 tenant has no entitlements.
 
 Sync Engine 1.0.32 fills `stripe.active_entitlements` only from the

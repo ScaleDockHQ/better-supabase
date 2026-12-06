@@ -1005,29 +1005,6 @@ export const WORKFLOW_BUILDER: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 4,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Definitions gain subject_types, scope, forked_from, forked_from_version and restricted, versions gain input_schema; workflow_opt_outs and workflow_definition_grants are new; upsert_workflow_definition, upsert_workflow_draft, workflow_definitions_list, workflow_start_target and workflow_run_principal take the new arguments, and fork_workflow_definition, set_workflow_opt_out, set_workflow_definition_grant, start_test_run and workflow_subject_start_target are new.",
-      sql: () => "",
-    },
-    {
-      from: 2,
-      description:
-        "Event triggers go: an automation with a workflow action starts a definition on an outbox event. Triggers of kind event are deleted and workflow_event_targets is dropped.",
-      sql: (ctx) =>
-        ctx.manages
-          ? `${ctx.owns("triggers") ? `delete from ${ctx.table("triggers")} where ${ctx.col("triggers", "kind")} = 'event';\n` : ""}drop function if exists ${ctx.fn("workflow_event_targets")}(text, ${ctx.idType});`
-          : "",
-    },
-    {
-      from: 3,
-      description:
-        "Definitions gain purpose (automation or lifecycle) and is_default; workflow_node_kinds is the registry of the app's own node kinds, synced by sync_workflow_node_kinds, and validate_workflow_graph accepts them; set_workflow_definition_purpose, resolve_workflow_definition and workflow_node_kinds_list are new.",
-      sql: () => "",
-    },
-  ],
   names: NAMES,
   contract,
   build,

@@ -94,7 +94,7 @@ organization fails with a `conflict` error.
 
 ## Paging agents
 
-`agents.page` pages agents by keyset (ADR 1077), with `facets` and `count`. `filters.mode` takes `store` (the default), `mine` or `installed`, and `includeArchived` is a flag filter (`["true"]` also reads archived agents). `visibility` filters by a list of values and is also the facet. Sorts are `updatedAt`, `createdAt`, `name` and `installCount`, and `q` searches the name and the description. `list` keeps working and is deprecated.
+`agents.page` pages agents by keyset (ADR 1077), with `facets` and `count`. `filters.mode` takes `store` (the default), `mine` or `installed`, and `includeArchived` is a flag filter (`["true"]` also reads archived agents). `visibility` filters by a list of values and is also the facet. Sorts are `updatedAt`, `createdAt`, `name` and `installCount`, and `q` searches the name and the description. `list` stays as the capped convenience.
 
 ```ts
 const mine = await agents

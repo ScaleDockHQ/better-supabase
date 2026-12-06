@@ -109,8 +109,8 @@ that is already running returns its run; a finished or ended run starts
 over.
 
 `pause(enrollmentId)`, `resume(enrollmentId)` and `exit(enrollmentId)`
-change one run, and `enrollments({ sequenceId, subject, status })` pages
-through runs, newest first. `list()`, `get(sequenceId)` and
+change one run, and `enrollmentPage({ filters })` pages through runs, newest
+first. `list()`, `get(sequenceId)` and
 `delete(sequenceId)` read and remove sequences; a sequence's `counts` says
 how many runs are active, paused, completed, exited and replied.
 
@@ -278,7 +278,7 @@ const welcome = await sequences
 
 ## Paging enrollments
 
-`enrollmentPage` pages the enrollments of every sequence by keyset (ADR 1077) and `getEnrollment(id)` returns one, or a `not_found` error. `enrollments` stays as a deprecated alias until 0.70. Filters are `sequenceId`, `subjectType`, `subjectId` and `status`, and the sort is `enrolledAt`. The list has no text search.
+`enrollmentPage` pages the enrollments of every sequence by keyset (ADR 1077) and `getEnrollment(id)` returns one, or a `not_found` error. Filters are `sequenceId`, `subjectType`, `subjectId` and `status`, and the sort is `enrolledAt`. The list has no text search.
 
 ```ts
 const active = await sequences

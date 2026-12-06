@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list and get methods until 0.70 (ADR 1077). 6 findings. */
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -107,10 +106,10 @@ describe.skipIf(!live)("channels", () => {
 
       expect(await channels.join(general.id).orThrow()).toBe(true);
 
-      const joined = await channels.get(general.id).orThrow();
+      const joined = await channels.getChannel(general.id).orThrow();
 
       expect(joined).toMatchObject({ role: "member", memberCount: 2 });
-      expect(joined?.lastMessageAt).toBeDefined();
+      expect(joined.lastMessageAt).toBeDefined();
       expect(await channels.leave(general.id).orThrow()).toBe(true);
       expect(await channels.leave(general.id).orThrow()).toBe(false);
 
@@ -160,7 +159,9 @@ describe.skipIf(!live)("channels", () => {
       });
 
       await s.asRole(outsider);
-      expect(await channels.get(secret.id).orThrow()).toBeUndefined();
+      expect((await channels.getChannel(secret.id)).error?.kind).toBe(
+        "not_found",
+      );
       expect(await channels.join(secret.id)).toMatchObject({ ok: false });
 
       await s.service();

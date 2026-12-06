@@ -15,7 +15,6 @@ import {
   disabledHelpersNeedLaterTables,
   jwtClaim,
   membershipDisabledAt,
-  renameSql,
   schemaPreamble,
   updatedAt,
 } from "../shared.ts";
@@ -678,27 +677,6 @@ export const TENANT: BlockSqlDefinition = {
       returns: "text",
     },
     { name: "membership_claims", args: ["uuid"], returns: "jsonb" },
-  ],
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Renames memberships.org_id to organization_id, adds memberships.updated_at, memberships.last_used_at and organization_member_role(); the role check follows blocks.permissions.roles.",
-      sql: (ctx) =>
-        ctx.owns("memberships")
-          ? renameSql({
-              schema: ctx.tableName("memberships").schema,
-              table: ctx.tableName("memberships").name,
-              columns: [["org_id", "organization_id"]],
-            })
-          : "",
-    },
-    {
-      from: 2,
-      description:
-        "Adds organization_member_roles(), and with blocks.memberships.options.roles.many the membership_roles table, filled from each membership's role.",
-      sql: () => "",
-    },
   ],
   deprecated: [
     {

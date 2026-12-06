@@ -83,8 +83,9 @@ const config = createNextConfig({
         permanent: true,
       },
       {
-        source: "/docs/migration/0.81-to-0.82",
-        destination: "/docs/migration/0.82-to-0.83",
+        // Upgrades start at 0.95, so every older release guide is gone.
+        source: "/docs/migration/:guide(0\\.\\d+-to-0\\.\\d+)",
+        destination: "/docs/migration",
         permanent: true,
       },
       {

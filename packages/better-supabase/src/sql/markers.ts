@@ -1,4 +1,3 @@
-import { currentBlockName } from "./former-block-names.ts";
 import { sha256Hex } from "./sha256.ts";
 
 /**
@@ -6,7 +5,7 @@ import { sha256Hex } from "./sha256.ts";
  * installs a block under another name, the block. `upgrade` reads it.
  */
 const MODULE_MARKER: RegExp =
-  /^-- @(?:bsb-block|bs-module) ([a-zA-Z0-9-]+)@(\d+) (managed|adopt)(?: ([a-z0-9-]+))?$/m;
+  /^-- @bsb-block ([a-zA-Z0-9-]+)@(\d+) (managed|adopt)(?: ([a-z0-9-]+))?$/m;
 
 /**
  * The installed version of a module file, from its `@bsb-block` line: `module`
@@ -26,18 +25,15 @@ export function moduleFileVersion(
 
   return match
     ? {
-        module: currentBlockName(match[1]!),
-        ...(match[4] === undefined
-          ? {}
-          : { block: currentBlockName(match[4]) }),
+        module: match[1]!,
+        ...(match[4] === undefined ? {} : { block: match[4] }),
         version: Number(match[2]),
       }
     : undefined;
 }
 
 /** The `@bsb-block-data` line of a data file. */
-const MODULE_DATA_MARKER: RegExp =
-  /^-- @(?:bsb-block-data|bs-module-data) ([a-zA-Z0-9-]+)$/m;
+const MODULE_DATA_MARKER: RegExp = /^-- @bsb-block-data ([a-zA-Z0-9-]+)$/m;
 
 /** Whether `contents` is a data file `renderBlocks` wrote. */
 export const isModuleDataFile = (contents: string): boolean =>
@@ -87,10 +83,7 @@ export function blockFileState(
   return match[1] === sha256Hex(blockBody(contents)) ? "clean" : "edited";
 }
 
-/**
- * Whether an installed file matches, ignoring line endings and the version
- * releases before 0.13 stamped in its header.
- */
+/** Whether an installed file matches, ignoring line endings. */
 export function sameBlockFile(
   current: string | undefined,
   expected: string,
@@ -99,19 +92,10 @@ export function sameBlockFile(
     return false;
   }
 
-  const strip = (text: string): string =>
-    text
-      .replaceAll("\r\n", "\n")
-      .replace(
-        /^(-- better-supabase module: [^\n(]*?)(?: \([^)]*\))?\n/,
-        "$1\n",
-      );
-
-  return strip(current) === strip(expected);
+  return current.replaceAll("\r\n", "\n") === expected.replaceAll("\r\n", "\n");
 }
 
-const ENTITIES_MARKER =
-  /^-- @(?:bsb-names|bs-entities) ([a-zA-Z0-9-]+) (.+)$/gm;
+const ENTITIES_MARKER = /^-- @bsb-names ([a-zA-Z0-9-]+) (.+)$/gm;
 
 /**
  * The `@bsb-names` line of a module file whose entities are renamed, such as

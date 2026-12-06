@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 1 findings. */
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -84,9 +83,9 @@ describe.skipIf(!live)("calendar block in Postgres", () => {
         options: { tz: "Europe/Amsterdam" },
       })
       .orThrow());
-    expect(await calendar.listCalendars(org).orThrow()).toEqual([
-      { id: calendarId, name: "Team", tz: "Europe/Amsterdam" },
-    ]);
+    expect(
+      (await calendar.pageCalendars({ organizationId: org }).orThrow()).items,
+    ).toEqual([{ id: calendarId, name: "Team", tz: "Europe/Amsterdam" }]);
   });
 
   it("saves a series as a member and expands it across DST", async () => {

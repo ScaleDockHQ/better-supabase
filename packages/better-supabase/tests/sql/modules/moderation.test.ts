@@ -4,7 +4,6 @@ import type { BlockSqlContext } from "../../../src/sql/context.ts";
 
 import { MODERATION } from "../../../src/sql/modules/moderation.ts";
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 
 type Layout = Parameters<typeof renderBlocks>[1];
 
@@ -78,41 +77,6 @@ describe("moderation module", () => {
     expect(sql).toContain('"better_supabase"."moderation_track"(');
     expect(sql).toContain('"better_supabase"."moderation_apply"(');
     expect(sql).not.toContain("moderated_by");
-  });
-
-  it("upgrades version 1 reviews and backfills their items", () => {
-    const upgrade = (layout: Layout = {}): string =>
-      (upgradePlan([{ module: "reviews", version: 1 }], layout)[0]?.steps ?? [])
-        .map((step) => step.sql)
-        .join("\n");
-
-    const managed = upgrade();
-
-    expect(managed).toContain(
-      'create table if not exists "better_supabase"."moderation_items"',
-    );
-    expect(managed).toContain(
-      "drop column moderated_by, drop column moderated_at",
-    );
-    expect(
-      upgrade({ modules: { moderation: { mode: "custom" } } }),
-    ).not.toContain("create table");
-    expect(upgrade({ modules: { reviews: { mode: "custom" } } })).not.toContain(
-      "moderated_by",
-    );
-
-    const data = (layout: Layout = {}): string =>
-      renderBlocks(["moderation", "reviews"], layout)
-        .filter((file) => file.module === "reviews" && file.kind === "data")
-        .map((file) => file.contents)
-        .join("\n");
-
-    expect(data()).toContain(
-      "Puts the reviews written before the moderation module under it.",
-    );
-    expect(data({ modules: { reviews: { mode: "custom" } } })).not.toContain(
-      "Puts the reviews",
-    );
   });
 
   it("leaves comments alone when the app manages them", () => {

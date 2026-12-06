@@ -555,55 +555,5 @@ export const WEBHOOKS: BlockSqlDefinition = {
   version: 8,
   names: NAMES,
   contract,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Endpoint writes have one policy per command, so reads check one policy; an index finds an endpoint's open deliveries.",
-      sql: () => "",
-    },
-    {
-      from: 2,
-      description:
-        "publish_webhook_event takes a subject and a read permission and queues an event only for endpoints whose owner may read it; endpoints get permissions and batch, deliveries a subject.",
-      sql: () => "",
-    },
-    {
-      from: 3,
-      description:
-        "Endpoints get signing (v1 HMAC or v1a Ed25519), format (the encoder that writes the body) and credential_ref (the credential whose token authenticates the request), and claim_webhook_deliveries returns them. Existing endpoints get format 'standard', the 0.8 body, and new ones defaultFormat. purge_webhook_deliveries keeps deliveries for the data-lifecycle retention policy and skips those under a legal hold.",
-      sql: (ctx) => {
-        const n = hookNames(ctx);
-
-        return ctx.owns("endpoints") && n.has("endpoints", "format")
-          ? `alter table ${n.table("endpoints")} add column if not exists ${n.col("endpoints", "format")} ${formatColumn(n.col("endpoints", "format"), "standard")};`
-          : "";
-      },
-    },
-    {
-      from: 4,
-      description:
-        "publish_webhook_events(events) queues a batch of events in one call, with publish_webhook_event's checks per event and a {count} or {error} result each. options.partitioned partitions a new deliveries table by month on created_at and applies to new tables only.",
-      sql: () => "",
-    },
-    {
-      from: 5,
-      description:
-        "create_webhook_endpoint, update_webhook_endpoint, list_webhook_endpoints and delete_webhook_endpoint manage a tenant's endpoints behind the module's manage and view permissions.",
-      sql: () => "",
-    },
-    {
-      from: 6,
-      description:
-        "webhook_deliveries_has_work() says whether a delivery is due, as the probe of the delivery schedule.",
-      sql: () => "",
-    },
-    {
-      from: 7,
-      description:
-        "get_webhook_delivery(delivery) reads one delivery for a caller who may read its endpoint's tenant, as the job source of dispatch and redeliver.",
-      sql: () => "",
-    },
-  ],
   build,
 };

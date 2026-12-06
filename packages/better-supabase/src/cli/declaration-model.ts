@@ -22,8 +22,7 @@ export interface DeclaredObject {
  * second parse of the same text.
  */
 
-const MARKER =
-  /^-- @(?:bsb-block|bs-module)(?:-data)? ([a-zA-Z0-9-]+)(?:@\d+)?\b/mu;
+const MARKER = /^-- @bsb-block(?:-data)? ([a-zA-Z0-9-]+)(?:@\d+)?\b/mu;
 
 /** Who owns a declaration: a module's file or one of the app's files. */
 export type Owner =

@@ -38,7 +38,6 @@ import {
   instanceArea,
   instanceEntityNames,
 } from "./instance-area.ts";
-import { unknownOptionMessage } from "./legacy-options.ts";
 import { resourcePermissionKey } from "./permission-key.ts";
 import { resolveNames } from "./resolved-names.ts";
 import { moduleScope } from "./scope.ts";
@@ -964,14 +963,10 @@ export function createModuleContext(
   const declared = new Set(names.options);
 
   for (const key of Object.keys(config.options)) {
-    if (key === "subjects") {
-      throw new TypeError(
-        `${where}.options.subjects moved to ${where}.on. Run \`better-supabase upgrade\` to move it.`,
-      );
-    }
-
     if (!declared.has(key)) {
-      throw new TypeError(unknownOptionMessage(where, key, declared));
+      throw new TypeError(
+        `${where}.options: unknown option "${key}". Options: ${[...declared].join(", ") || "none"}`,
+      );
     }
   }
 

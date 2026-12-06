@@ -200,24 +200,6 @@ export const externalObjectSql = (
       ${fail("ATTACHMENT_OBJECT_REFUSED", "The file breaks the size limit or MIME types of its bucket", "22023")}
     end if;`;
 
-/** The version 9 to 10 step: `confirm_attachment` takes the object. */
-export const CONFIRM_UPGRADE = {
-  from: 9,
-  description:
-    "confirm_attachment takes an optional object ({ size, mimetype }) that only the service role may pass, for a file in another store such as Vercel Blob; the one-argument function goes.",
-  sql: (ctx: BlockSqlContext): string =>
-    `drop function if exists ${ctx.fn("confirm_attachment")}(uuid);`,
-};
-
-/** The version 8 to 9 step: scan results carry the file's SHA-256. */
-export const HASH_UPGRADE = {
-  from: 8,
-  description:
-    "Attachments record the SHA-256 of the file's bytes: set_attachment_status takes a sha256 from the scan step, and the row keeps it with hash_verified_at, also on earlier versions.",
-  sql: (ctx: BlockSqlContext): string =>
-    `drop function if exists ${ctx.fn("set_attachment_status")}(uuid, text, text);`,
-};
-
 /**
  * A subject without `idType` whose id column the app's schema files declare as
  * `uuid` compares on that type. Only the inline policies use it: each branch

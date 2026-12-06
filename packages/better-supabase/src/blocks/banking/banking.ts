@@ -373,15 +373,6 @@ export interface Banking<
     accountId?: string | undefined;
   }): AsyncResult<BankAccount<F>>;
   /**
-   * The organization's bank accounts, by name.
-   *
-   * @deprecated Use `accountPage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
-   */
-  accounts(options?: {
-    readonly includeArchived?: boolean;
-  }): AsyncResult<readonly BankAccount<F>[]>;
-  /**
    * One keyset page of bank accounts by name. `filters` takes `currency` as a
    * list and `archived` as `["true"]` for the archived ones; `q` searches the
    * name, IBAN and holder. The organization comes from `organizationId` or
@@ -475,16 +466,6 @@ export interface Banking<
    * `PAYMENT_BATCH_CREDITOR_MISSING` for a supplier without bank details.
    */
   createPaymentBatch(input: PaymentBatchInput): AsyncResult<PaymentBatch>;
-  /**
-   * The organization's payment batches, newest first.
-   *
-   * @deprecated Use `batchPage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
-   */
-  paymentBatches(options?: {
-    readonly status?: PaymentBatchStatus;
-    readonly limit?: number;
-  }): AsyncResult<readonly PaymentBatch[]>;
   /**
    * One keyset page of payment batches, newest first. `filters` takes `status`,
    * `accountId` and `currency` as lists; `q` searches the reference and message
@@ -589,6 +570,19 @@ export function createBanking<
     rowOf: (row, fn) => batchOf(row, fn),
   });
 
+  // A SEPA file can name an archived account, so it reads them all, unpaged.
+  const everyAccount = (): AsyncResult<readonly BankAccount[]> =>
+    tenant().andThen((organizationId) =>
+      call(
+        "list_bank_accounts",
+        { tenant: organizationId, include_archived: true },
+        (value) =>
+          recordsOf(value, "list_bank_accounts").map((row) =>
+            accountOf(row, "list_bank_accounts"),
+          ),
+      ),
+    );
+
   const client: Banking<F> = {
     saveAccount: ({ input: { fields: extra, ...input }, accountId }) =>
       tenant().andThen((organizationId) =>
@@ -614,21 +608,6 @@ export function createBanking<
         ),
     accountFacets: (facets = {}) => accountList.facets(facets),
     accountCount: (count = {}) => accountList.count(count),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    accounts: (list = {}) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "list_bank_accounts",
-          {
-            tenant: organizationId,
-            include_archived: list.includeArchived ?? false,
-          },
-          (value) =>
-            recordsOf(value, "list_bank_accounts").map((row) =>
-              accountOf(row, "list_bank_accounts"),
-            ),
-        ).andThen(fields.rows),
-      ),
     importStatement: ({ accountId, statement }) =>
       call(
         "import_bank_statement",
@@ -758,22 +737,6 @@ export function createBanking<
     batchPage: (page = {}) => batchList.page(page),
     batchFacets: (facets = {}) => batchList.facets(facets),
     batchCount: (count = {}) => batchList.count(count),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    paymentBatches: (list = {}) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "list_payment_batches",
-          {
-            tenant: organizationId,
-            status: list.status ?? null,
-            page_size: list.limit ?? null,
-          },
-          (value) =>
-            recordsOf(value, "list_payment_batches").map((row) =>
-              batchOf(row, "list_payment_batches"),
-            ),
-        ),
-      ),
     getPaymentBatch: (batchId) =>
       call("get_payment_batch", { batch_id: batchId }, (value) =>
         batchOf(value, "get_payment_batch"),
@@ -823,12 +786,11 @@ export function createBanking<
         batchOf(value, "cancel_payment_batch"),
       ),
     exportSepaCreditTransfer: ({ batchId, ...sepa }) =>
-      client.getPaymentBatch(batchId).andThen((batch) =>
-        client
-          // oxlint-disable-next-line typescript/no-deprecated -- an export needs every account, archived ones included (ADR 1077)
-          .accounts({ includeArchived: true })
-          .andThen((accounts) => sepaFile(batch, accounts, sepa)),
-      ),
+      client
+        .getPaymentBatch(batchId)
+        .andThen((batch) =>
+          everyAccount().andThen((accounts) => sepaFile(batch, accounts, sepa)),
+        ),
     reviewQueue: ({ accountId, limit }) =>
       hooked
         .transactions({ accountId, status: "unmatched", limit: limit ?? 20 })

@@ -771,14 +771,6 @@ export const SAVED_VIEWS: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 2,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "saved_view_preferences stores each member's default, hidden and pinned flags; set_view_preference and duplicate_view are new.",
-      sql: () => "",
-    },
-  ],
   names: NAMES,
   contract,
   build,

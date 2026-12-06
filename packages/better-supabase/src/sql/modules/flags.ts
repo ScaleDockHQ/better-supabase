@@ -882,51 +882,6 @@ grant execute on function ${fn("flag_enabled")}(text, ${id}) to authenticated, s
 grant execute on function ${fn("flag_definitions")}() to service_role;`;
 }
 
-/**
- * Brings version 2 tables forward: adds the context columns and the archived
- * flag, and replaces the unnamed tenant-or-user check and unique constraint of
- * `flag_overrides` with the named ones. A no-op on version 3 tables, and it
- * leaves the app's tables alone.
- */
-function upgradeContexts(ctx: BlockSqlContext): string {
-  const flags = ctx.table("flags");
-  const overrides = ctx.table("overrides");
-  const o = (logical: string): string => ctx.col("overrides", logical);
-  const { target, unique } = overrideConstraints(ctx);
-
-  const archived =
-    ctx.owns("flags") && ctx.has("flags", "archived")
-      ? `alter table ${flags} add column if not exists ${ctx.col("flags", "archived")} boolean not null default false;\n`
-      : "";
-
-  if (!ctx.owns("overrides")) {
-    return archived;
-  }
-
-  return `${archived}alter table ${overrides} add column if not exists ${o("context")} text check (${o("context")} ~ '^[a-z][a-z0-9_]{0,62}$');
-alter table ${overrides} add column if not exists ${o("contextKey")} text check (length(${o("contextKey")}) between 1 and 200);
-do $$
-declare
-  v_name name;
-begin
-  for v_name in
-    select c.conname from pg_catalog.pg_constraint c
-    where c.conrelid = ${sqlString(overrides)}::regclass and c.contype in ('c', 'u')
-      and cardinality(c.conkey) > 1
-      and c.conname not in (${sqlString(ctx.naming.rename("flag_overrides_target"))}, ${sqlString(ctx.naming.rename("flag_overrides_key"))})
-  loop
-    execute format('alter table %s drop constraint %I', ${sqlString(overrides)}, v_name);
-  end loop;
-  if not exists (select 1 from pg_catalog.pg_constraint c where c.conrelid = ${sqlString(overrides)}::regclass and c.conname = ${sqlString(ctx.naming.rename("flag_overrides_target"))}) then
-    alter table ${overrides} add ${target};
-  end if;
-  if not exists (select 1 from pg_catalog.pg_constraint c where c.conrelid = ${sqlString(overrides)}::regclass and c.conname = ${sqlString(ctx.naming.rename("flag_overrides_key"))}) then
-    alter table ${overrides} add ${unique};
-  end if;
-end;
-$$;`;
-}
-
 function rolloutVariantsColumn(name: string): string {
   return `jsonb not null default '[]'::jsonb check (jsonb_typeof(${name}) = 'array')`;
 }
@@ -957,34 +912,6 @@ function upgradeLifecycle(ctx: BlockSqlContext): string {
     add("rolloutVariants", rolloutVariantsColumn),
     add("rolloutSchedule", rolloutScheduleColumn),
   ].join("");
-}
-
-/**
- * Moves version 3's single `rollout_variant` into `rollout_variants` as one
- * split of weight 100, then drops the old column. Runs before the module file,
- * so the new functions never see the old column.
- */
-function upgradeRolloutVariants(ctx: BlockSqlContext): string {
-  if (!(ctx.owns("flags") && ctx.has("flags", "rolloutVariants"))) {
-    return "";
-  }
-
-  const flags = ctx.table("flags");
-  const variants = ctx.col("flags", "rolloutVariants");
-
-  return `do $$
-begin
-  if exists (
-    select 1 from pg_catalog.pg_attribute a
-    where a.attrelid = to_regclass(${sqlString(flags)}) and a.attname = 'rollout_variant' and not a.attisdropped
-  ) then
-    alter table ${flags} add column if not exists ${variants} ${rolloutVariantsColumn(variants)};
-    update ${flags} set ${variants} = jsonb_build_array(jsonb_build_object('variant', rollout_variant, 'weight', 100))
-    where rollout_variant is not null;
-    alter table ${flags} drop column rollout_variant;
-  end if;
-end;
-$$;`;
 }
 
 function contract(): readonly BlockSqlContractFunction[] {
@@ -1041,25 +968,5 @@ export const FLAGS: BlockSqlDefinition = {
   version: 4,
   names: NAMES,
   contract,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "tenant_ids_with_flag() lists the caller's tenants where a flag is on, for policies; flag_evaluation looks up the role and plans only when a rule reads them.",
-      sql: () => "",
-    },
-    {
-      from: 2,
-      description:
-        "Custom contexts: rules and overrides can target a context value such as a brand, read from the tenant through options.contexts. Flags gain an archived state that serves the default variant.",
-      sql: upgradeContexts,
-    },
-    {
-      from: 3,
-      description:
-        "Flag lifecycle: rollout_variant becomes rollout_variants, weighted splits (an existing variant moves over with weight 100), rollouts can follow a schedule, rules can name shared segments, and every save records a revision that restore_flag() brings back. upsert_flag() takes a message.",
-      sql: upgradeRolloutVariants,
-    },
-  ],
   build,
 };

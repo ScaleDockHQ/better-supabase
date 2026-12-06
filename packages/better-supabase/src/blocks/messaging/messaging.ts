@@ -316,16 +316,6 @@ export interface Messaging<F extends object = Record<never, never>> {
   /** Brings an archived conversation back and records `conversation.restored`. */
   restore(conversationId: string): AsyncResult<boolean>;
   /**
-   * The caller's conversations, latest message first.
-   *
-   * @deprecated Use `conversationPage`, which pages by keyset and takes `q`,
-   * sorts, array filters and a count (ADR 1077).
-   */
-  conversations(options?: {
-    readonly kinds?: readonly ConversationKind[];
-    readonly limit?: number;
-  }): AsyncResult<ConversationSummary[]>;
-  /**
    * One keyset page of the caller's conversations, latest message first.
    * `filters` takes `kind` as a list (every kind but the inbox's when left
    * out); `q` searches the title.
@@ -699,19 +689,6 @@ export function createMessaging<
         (value) =>
           value === null || value === undefined ? undefined : summaryOf(value),
       ).andThen((row) => foundOrNotFound("conversation", row, conversationId)),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    conversations: (list = {}) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "list_conversations",
-          {
-            tenant: organizationId,
-            kinds: list.kinds === undefined ? null : [...list.kinds],
-            max_rows: list.limit ?? null,
-          },
-          (value) => recordsOf(value, "list_conversations").map(summaryOf),
-        ),
-      ),
     unreadCounts: () =>
       tenant().andThen((organizationId) =>
         call("unread_counts", { tenant: organizationId }, (value) =>

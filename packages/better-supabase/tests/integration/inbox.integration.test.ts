@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list and get methods until 0.70 (ADR 1077). 10 findings. */
 import { createTestMessage } from "@chat-adapter/tests";
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
@@ -109,7 +108,8 @@ describe.skipIf(!live)("inbox module", () => {
         direction: "outbound",
       });
       expect(
-        (await inbox.conversations.get(opened.id).orThrow())?.botMode,
+        (await inbox.conversations.getConversation(opened.id).orThrow())
+          .botMode,
       ).toBe("human");
       expect(
         await inbox.conversations
@@ -136,7 +136,8 @@ describe.skipIf(!live)("inbox module", () => {
       });
       await inbox.conversations.markRead(opened.id).orThrow();
       expect(
-        (await inbox.conversations.get(opened.id).orThrow())?.contactReadAt,
+        (await inbox.conversations.getConversation(opened.id).orThrow())
+          .contactReadAt,
       ).toBeNull();
 
       const note = await inbox.messages.note({
@@ -154,7 +155,9 @@ describe.skipIf(!live)("inbox module", () => {
       ).toEqual([[opened.id, null]]);
 
       await s.asRole(viewer);
-      expect(await inbox.conversations.get(opened.id).orThrow()).toBeNull();
+      expect(
+        await inbox.conversations.getConversation(opened.id).orNull(),
+      ).toBeNull();
 
       const blocked = await inbox.messages.send({
         conversationId: opened.id,
@@ -165,7 +168,8 @@ describe.skipIf(!live)("inbox module", () => {
 
       await s.asRole(owner);
       expect(
-        (await inbox.conversations.get(opened.id).orThrow())?.contactReadAt,
+        (await inbox.conversations.getConversation(opened.id).orThrow())
+          .contactReadAt,
       ).not.toBeNull();
 
       const toViewer = await inbox.conversations.assign({
@@ -231,7 +235,9 @@ describe.skipIf(!live)("inbox module", () => {
         messages: 4,
         attachments: [],
       });
-      expect(await inbox.conversations.get(opened.id).orThrow()).toBeNull();
+      expect(
+        await inbox.conversations.getConversation(opened.id).orNull(),
+      ).toBeNull();
     } finally {
       await s.close();
     }
@@ -421,8 +427,11 @@ describe.skipIf(!live)("inbox module", () => {
       await s.asRole(owner);
 
       const lastInbound = async () =>
-        (await inbox.conversations.get(first.conversationId).orThrow())
-          ?.lastInboundAt;
+        (
+          await inbox.conversations
+            .getConversation(first.conversationId)
+            .orThrow()
+        ).lastInboundAt;
 
       expect(await lastInbound()).not.toBeNull();
 
@@ -604,9 +613,9 @@ describe.skipIf(!live)("inbox module", () => {
         direction: "outbound",
       });
       expect(await inbox.messages.scheduled().orThrow()).toEqual([]);
-      expect((await inbox.conversations.get(opened.id).orThrow())?.status).toBe(
-        "open",
-      );
+      expect(
+        (await inbox.conversations.getConversation(opened.id).orThrow()).status,
+      ).toBe("open");
       expect(
         (await inbox.conversations.events(opened.id).orThrow()).map(
           (event) => event.type,

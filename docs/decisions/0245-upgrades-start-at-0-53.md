@@ -1,6 +1,6 @@
 # 0245: Upgrades start at 0.53, and removed names have no alias
 
-- Status: accepted
+- Status: superseded by 1280
 - Date: 2026-11-06
 
 ## Context

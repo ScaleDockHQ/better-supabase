@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 1 finding. */
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -220,8 +219,8 @@ describe.skipIf(!live)("banking module in Postgres", () => {
     const books = createAccounting({ transport: sqlTransport(s.sql) });
 
     const expense = (
-      await books.accounts({ organizationId: tenant }).orThrow()
-    ).find((row) => row.code === "6000");
+      await books.accountPage({ organizationId: tenant, limit: 200 }).orThrow()
+    ).items.find((row) => row.code === "6000");
 
     await banking()
       .saveRule({

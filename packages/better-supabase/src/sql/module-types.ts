@@ -402,8 +402,8 @@ export interface BlockSqlLayout {
   >;
   /**
    * Render the columns a block adds to a table in `ownTables` even when the
-   * app's files don't declare them (the behavior before ADR 0580). Only
-   * `codemod owned-columns` and doctor BS622 set it, to find those columns.
+   * app's files don't declare them (the behavior before ADR 0580). Only doctor
+   * BS622 sets it, to find those columns.
    */
   readonly keepUndeclaredColumns?: boolean;
   /** The columns of the tables in `ownTables`, where they are known. */

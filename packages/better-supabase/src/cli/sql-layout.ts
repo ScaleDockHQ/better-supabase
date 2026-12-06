@@ -559,7 +559,7 @@ function mergeIndexes(
 /** A trigger function named like one that keeps `updated_at` current. */
 const UPDATED_AT_FUNCTION = /updated_at|moddatetime|touch/i;
 
-const BLOCK_MARKER = /^-- @(?:bsb-block|bsb-tables|bs-module|bs-app-tables)\b/m;
+const BLOCK_MARKER = /^-- @(?:bsb-block|bsb-tables)\b/m;
 
 const BLOCK_MIGRATION = /_better_supabase_[a-z_]+\.sql$/;
 

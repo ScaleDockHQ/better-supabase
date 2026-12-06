@@ -883,8 +883,8 @@ describe("routeInbox", () => {
       }),
     );
 
-  const inbox = (get: ReturnType<typeof conversation>) =>
-    ({ conversations: { get } }) as unknown as Inbox;
+  const inbox = (getConversation: ReturnType<typeof conversation>) =>
+    ({ conversations: { getConversation } }) as unknown as Inbox;
 
   it("sends bot-mode conversations to eve as the contact", async () => {
     const b = bridge();

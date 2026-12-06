@@ -222,15 +222,6 @@ export interface Consents {
   /** Takes new consents for an archived purpose again; needs `consents.manage`. */
   restorePurpose(purposeId: string): AsyncResult<ConsentPurpose>;
   /**
-   * The organization's purposes and the system ones, newest version first.
-   *
-   * @deprecated Use `purposePage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
-   */
-  purposes(options?: {
-    readonly includeArchived?: boolean;
-  }): AsyncResult<readonly ConsentPurpose[]>;
-  /**
    * One keyset page of the purposes (the organization's own and the system
    * ones). `filters` takes `key` and `legalBasis` as lists and `archived`; `q`
    * searches the key and title. The organization comes from `organizationId` or
@@ -497,21 +488,6 @@ export function createConsents(options: ConsentsOptions): Consents {
         "get_consent_purpose",
         { purpose_id: purposeId },
         purpose("get_consent_purpose"),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    purposes: (filter = {}) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "list_consent_purposes",
-          {
-            tenant: organizationId,
-            include_archived: filter.includeArchived ?? false,
-          },
-          (value) =>
-            recordsOf(value, "list_consent_purposes").map(
-              purpose("list_consent_purposes"),
-            ),
-        ),
       ),
     record: (input) =>
       call(

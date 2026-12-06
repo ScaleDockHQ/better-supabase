@@ -36,10 +36,7 @@ import {
   expensesStandalone,
   standaloneApprovals,
 } from "./expenses-standalone-policy.ts";
-import {
-  EXPENSE_CREATOR_BACKFILL,
-  EXPENSE_TABLE,
-} from "./expenses-standalone.ts";
+import { EXPENSE_TABLE } from "./expenses-standalone.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { recordOwner } from "./record-owner.ts";
@@ -528,7 +525,6 @@ export const EXPENSES: BlockSqlDefinition = {
       "counts the people a caller manages through the provider as that caller's reports",
   },
   version: 2,
-  upgrades: [EXPENSE_CREATOR_BACKFILL],
   scopes: ["tenant"],
   title: "Expenses",
   description:

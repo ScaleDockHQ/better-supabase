@@ -181,13 +181,6 @@ export interface AiEvals {
         readonly description?: string;
       },
     ): AsyncResult<EvalDataset>;
-    /**
-     * The dataset, or `undefined` when there is none.
-     *
-     * @deprecated Use `getDataset`, which returns a `not_found` error (ADR
-     * 1077).
-     */
-    get(datasetId: string): AsyncResult<EvalDataset | undefined>;
     /** The dataset, or a `not_found` error. */
     getDataset(datasetId: string): AsyncResult<EvalDataset>;
     /**
@@ -209,7 +202,7 @@ export interface AiEvals {
      * name order, with item and run counts. `limit` defaults to 50 and is
      * capped at 200; pass `nextCursor` as `after`.
      *
-     * @deprecated Use `page`, which takes `q`, sorts and a count (ADR 1077).
+     * A capped convenience; `page` pages by keyset (ADR 1077).
      */
     list(options?: {
       readonly organizationId?: string;
@@ -256,12 +249,6 @@ export interface AiEvals {
         readonly scorers?: readonly (EvalScorer | ScorerDescription)[];
       },
     ): AsyncResult<EvalRun>;
-    /**
-     * The run, or `undefined` when there is none.
-     *
-     * @deprecated Use `getRun`, which returns a `not_found` error (ADR 1077).
-     */
-    get(runId: string): AsyncResult<EvalRun | undefined>;
     /** The run, or a `not_found` error. */
     getRun(runId: string): AsyncResult<EvalRun>;
     /**
@@ -279,8 +266,8 @@ export interface AiEvals {
     /**
      * The runs of a dataset, newest first.
      *
-     * @deprecated Use `page` with `filters: { datasetId: [id] }`, which pages
-     * by keyset and takes sorts and a count (ADR 1077).
+     * A capped convenience; `page` with `filters: { datasetId: [id] }` pages by
+     * keyset (ADR 1077).
      */
     list(
       input: { datasetId: string } & { readonly limit?: number },
@@ -594,12 +581,6 @@ export function createAiEvals(options: AiEvalsOptions): AiEvals {
           },
           datasetOf,
         ),
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-      get: (datasetId) =>
-        call("get_eval_dataset", { dataset: datasetId }, (value) =>
-          value === null || value === undefined ? undefined : datasetOf(value),
-        ),
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
       list: (listOptions = {}) =>
         call(
           "list_eval_datasets",
@@ -672,12 +653,6 @@ export function createAiEvals(options: AiEvalsOptions): AiEvals {
         call("get_eval_run", { run: runId }, (value) =>
           value === null || value === undefined ? undefined : runOf(value),
         ).andThen((row) => foundOrNotFound("eval_run", row, runId)),
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-      get: (runId) =>
-        call("get_eval_run", { run: runId }, (value) =>
-          value === null || value === undefined ? undefined : runOf(value),
-        ),
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
       list: ({ datasetId, ...listOptions }) =>
         call(
           "list_eval_runs",
@@ -778,25 +753,23 @@ export function createAiEvals(options: AiEvalsOptions): AiEvals {
       const tenants: (string | undefined)[] = [];
 
       for (const runId of named.runs ?? []) {
-        // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-        const found = await client.runs.get(runId);
+        const found = await client.runs.getRun(runId);
 
         if (!found.ok) {
           return found;
         }
 
-        tenants.push(found.data?.organizationId);
+        tenants.push(found.data.organizationId);
       }
 
       for (const datasetId of named.datasets ?? []) {
-        // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-        const found = await client.datasets.get(datasetId);
+        const found = await client.datasets.getDataset(datasetId);
 
         if (!found.ok) {
           return found;
         }
 
-        tenants.push(found.data?.organizationId);
+        tenants.push(found.data.organizationId);
       }
 
       return accessDenied(access, tenants) === undefined
@@ -835,18 +808,12 @@ export function createAiEvals(options: AiEvalsOptions): AiEvals {
         within({ datasets: [datasetId] }, () =>
           client.datasets.getDataset(datasetId),
         ),
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-      get: (datasetId) =>
-        // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-        within({ datasets: [datasetId] }, () => client.datasets.get(datasetId)),
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
       list: (listOptions) => {
         const denied = accessDenied(access, [listOptions?.organizationId]);
 
         return denied
           ? AsyncResult.err(denied)
-          : // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-            client.datasets.list(listOptions);
+          : client.datasets.list(listOptions);
       },
     },
     items: {
@@ -889,13 +856,7 @@ export function createAiEvals(options: AiEvalsOptions): AiEvals {
       },
       getRun: (runId) =>
         within({ runs: [runId] }, () => client.runs.getRun(runId)),
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-      get: (runId) =>
-        // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-        within({ runs: [runId] }, () => client.runs.get(runId)),
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
       list: (input) =>
-        // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
         within({ datasets: [input.datasetId] }, () => client.runs.list(input)),
       record: (input) =>
         within({ runs: [input.runId] }, () => client.runs.record(input)),

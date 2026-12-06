@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { withBlockSubjects } from "../../../src/config/block-subjects.ts";
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 
 type Layout = Parameters<typeof renderBlocks>[1];
 
@@ -126,27 +125,14 @@ describe("reactions module", () => {
       }),
     ).toThrow(/topic must be a lowercase name/);
   });
+});
 
+describe("reactions module with the inbox", () => {
   it("stores the inbox's reactions on the message only when installed", () => {
     const alone = sqlOf(["messaging", "inbox"], "inbox");
     expect(alone).toContain("INBOX_REACTIONS_MISSING");
     const together = sqlOf(["messaging", "inbox", "reactions"], "inbox");
     expect(together).toContain(`insert into "better_supabase"."reactions"`);
     expect(together).not.toContain("INBOX_REACTIONS_MISSING");
-
-    const step = (modules: readonly string[]): string =>
-      upgradePlan(
-        modules.map((module) => ({
-          module,
-          version: module === "inbox" ? 3 : 99,
-        })),
-      ).find((entry) => entry.module === "inbox")?.steps[0]?.sql ?? "";
-
-    expect(step(["messaging", "attachments", "inbox"])).toContain(
-      "reactions on messages are dropped",
-    );
-    const moved = step(["messaging", "attachments", "inbox", "reactions"]);
-    expect(moved).toContain(`where x."subject_type" = 'inbox_message';`);
-    expect(moved).toContain("cross join lateral jsonb_each(x.reactions) e");
   });
 });

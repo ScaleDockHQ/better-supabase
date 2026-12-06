@@ -67,15 +67,6 @@ const EVENTS: BlockSqlEvents<ImpersonationEvents> = {
 };
 
 const NAMES: BlockSqlNames = {
-  migrations: [
-    ["sessions", "The member a support session acts as"],
-    ["requests", "The member a support request is for"],
-  ].map(([table = "", who = ""]) => ({
-    from: 2,
-    description: `${who} is target_id: user references name their role.`,
-    table,
-    columns: { target: "target_user_id" },
-  })),
   events: EVENTS,
   options: [
     "allowPlatformTargets",

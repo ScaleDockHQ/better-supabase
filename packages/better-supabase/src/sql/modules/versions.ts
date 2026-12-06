@@ -347,7 +347,7 @@ create trigger ${trigger}
  * The versions table and its tenant index. ai-files' upgrade creates it too, so
  * its document versions can move before the module files run.
  */
-export function versionsTableDdl(ctx: BlockSqlContext): string {
+function versionsTableDdl(ctx: BlockSqlContext): string {
   const versions = ctx.table("versions");
   const c = (column: string): string => ctx.col("versions", column);
 
@@ -992,14 +992,6 @@ export const VERSIONS: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 2,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Versions record the SHA-256 of a file's bytes: version_insert and snapshot_version take file_sha256, and a version that has one hashes its content and that hash under hash_version 2.",
-      sql: () => "",
-    },
-  ],
   names: NAMES,
   contract,
   build,

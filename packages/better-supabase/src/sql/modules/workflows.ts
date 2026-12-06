@@ -962,26 +962,6 @@ export const WORKFLOWS: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 4,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "workflow_runs and workflow_start_requests gain subject_type and subject_id; runs gain principal_kind, principal_id, mode and trigger_node; record_workflow_run, request_workflow_start and workflow_runs_list take the new arguments, and workflow_run.* events carry the subject.",
-      sql: () => "",
-    },
-    {
-      from: 2,
-      description:
-        "purge_workflow_runs keeps runs for the data-lifecycle retention policy and skips those under a legal hold.",
-      sql: () => "",
-    },
-    {
-      from: 3,
-      description:
-        "workflow_runs gains idempotency_key (unique per tenant) and dispatch_expires_at; record_workflow_run takes an idempotency_key and the run's extra fields; claim_workflow_run_dispatch and set_workflow_run_engine start a queued run once; schedules, semaphores and start requests can be left out with tables: null.",
-      sql: () => "",
-    },
-  ],
   names: NAMES,
   contract: workflowsContract,
   build,

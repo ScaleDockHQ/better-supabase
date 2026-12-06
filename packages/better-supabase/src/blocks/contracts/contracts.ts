@@ -193,14 +193,6 @@ export interface ObligationInput {
   readonly obligationId?: string;
 }
 
-export interface ObligationListOptions {
-  readonly contractId?: string;
-  readonly ownerId?: string;
-  readonly openOnly?: boolean;
-  readonly dueBefore?: Temporal.PlainDate;
-  readonly pageSize?: number;
-}
-
 export interface ContractRenewals {
   readonly renewed: number;
   readonly expired: number;
@@ -254,8 +246,7 @@ export interface Contracts<F extends object = Record<never, never>> {
   /**
    * Newest first.
    *
-   * @deprecated Use `page`, which pages by keyset and takes `q`, sorts, array
-   * filters and a count (ADR 1077).
+   * A capped convenience; `page` pages by keyset (ADR 1077).
    */
   list(
     input: { organizationId: string } & ContractListOptions,
@@ -299,15 +290,6 @@ export interface Contracts<F extends object = Record<never, never>> {
   obligationCount(
     options: CountOptions & RequiredTenantOption,
   ): AsyncResult<Count>;
-  /**
-   * The earliest due first.
-   *
-   * @deprecated Use `obligationPage`, which pages by keyset and takes `q`,
-   * sorts, array filters and a count (ADR 1077).
-   */
-  obligations(
-    input: { organizationId: string } & ObligationListOptions,
-  ): AsyncResult<readonly ContractObligation[]>;
 }
 
 const STATUSES: readonly ContractStatus[] = [
@@ -548,7 +530,6 @@ export function createContracts<
         { contract_id: contractId },
         one("get_contract"),
       ).andThen(fields.row),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: ({ organizationId, ...list }) => listContracts(organizationId, list),
     forCounterparty: ({ counterparty, ...list }) =>
       listContracts(null, { ...list, counterparty }),
@@ -589,23 +570,6 @@ export function createContracts<
         "delete_contract_obligation",
         { obligation_id: obligationId },
         obligation("delete_contract_obligation"),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    obligations: ({ organizationId, ...list }) =>
-      call(
-        "list_contract_obligations",
-        {
-          tenant: organizationId,
-          contract_id: list.contractId ?? null,
-          owner_id: list.ownerId ?? null,
-          open_only: list.openOnly ?? false,
-          due_before: list.dueBefore?.toString() ?? null,
-          page_size: list.pageSize ?? null,
-        },
-        (value) =>
-          recordsOf(value, "list_contract_obligations").map((row) =>
-            obligationOf(row, "list_contract_obligations"),
-          ),
       ),
   };
 

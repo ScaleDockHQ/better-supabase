@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
 
 import { moduleBody, renderBlocks } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 
 const body = (modules: AnyBlocksConfig = {}) =>
   moduleBody("memory", { modules })!;
@@ -198,19 +197,6 @@ describe("memory module", () => {
     );
   });
 
-  it("upgrades version 2 memories in place", () => {
-    const [plan] = upgradePlan([{ module: "memory", version: 2 }]);
-    expect(plan?.to).toBe(5);
-    const sql = plan?.steps.map((step) => step.sql).join("\n") ?? "";
-    expect(sql).toContain('add column if not exists "subject_type" text');
-    expect(sql).toContain(
-      'add column if not exists "use_count" integer not null default 0',
-    );
-    expect(sql).toContain("memories_scope_check");
-    expect(sql).toContain("add constraint memories_owner_check");
-    expect(sql).toContain("c.relname = 'memories_path_idx'");
-  });
-
   it("gives organization and record memory an owner with ns.private", () => {
     const sql = body();
     expect(sql).toContain(
@@ -270,15 +256,6 @@ describe("memory module", () => {
     );
     expect(sql).toContain(
       'purge_memories.tenant is null or y."tenant_id" = purge_memories.tenant',
-    );
-  });
-
-  it("upgrades version 3 memories to owners on shared scopes", () => {
-    const [plan] = upgradePlan([{ module: "memory", version: 3 }]);
-    expect(plan?.to).toBe(5);
-    const sql = plan?.steps.map((step) => step.sql).join("\n") ?? "";
-    expect(sql).toContain(
-      "add constraint memories_owner_check check (\"scope\" in ('organization', 'record') or \"owner_id\" is not null);",
     );
   });
 });

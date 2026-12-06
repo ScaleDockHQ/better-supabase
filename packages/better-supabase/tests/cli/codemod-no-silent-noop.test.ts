@@ -6,29 +6,16 @@ import { applyCodemod, CODEMODS } from "../../src/cli/codemod.ts";
 const BROKEN = 'import { x } from "better-supabase";\nconst = ;\n';
 
 /**
- * The codemods that rewrite no source file: they change SQL, the generated
- * folder or the project's files, and have their own tests for a review line. A
- * codemod that gains a source stage leaves this list and joins the loop.
+ * The codemods that rewrite no source file: they change SQL or the project's
+ * files, and have their own tests for a review line. A codemod that gains a
+ * source stage leaves this list and joins the loop.
  */
-const NO_SOURCE_STAGE = new Set([
-  "extra-columns",
-  "owned-columns",
-  "config",
-  "table-tags",
-  "adopt-names",
-  "declared-rows",
-  "doctor-baseline",
-  "table-modules",
-  "audit-statement",
-]);
+const NO_SOURCE_STAGE = new Set(["adopt-names", "audit-statement"]);
 
 describe("no silent no-ops", () => {
   it("classifies every registered codemod", () => {
     for (const [key, codemod] of Object.entries(CODEMODS)) {
-      const stages =
-        codemod.source !== undefined ||
-        codemod.imports !== undefined ||
-        codemod.subpaths !== undefined;
+      const stages = codemod.source !== undefined;
 
       expect(
         stages || NO_SOURCE_STAGE.has(key),
@@ -43,13 +30,10 @@ describe("no silent no-ops", () => {
 
   it.each(
     Object.entries(CODEMODS).filter(
-      ([, codemod]) =>
-        codemod.source !== undefined ||
-        codemod.imports !== undefined ||
-        codemod.subpaths !== undefined,
+      ([, codemod]) => codemod.source !== undefined,
     ),
   )("%s changes a file it cannot parse, or lists it", (_key, codemod) => {
-    const result = applyCodemod(codemod, BROKEN, undefined, "app.ts");
+    const result = applyCodemod(codemod, BROKEN, "app.ts");
 
     expect(
       result.text !== BROKEN || result.review.length > 0,

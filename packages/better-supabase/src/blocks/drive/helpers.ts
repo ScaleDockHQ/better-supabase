@@ -54,7 +54,7 @@ export interface DriveNamedGrant extends DriveGrant {
   readonly name: string | undefined;
 }
 
-/** One grant to give with `drive.shareMany`. */
+/** One grant to give with `drive.bulkShare`. */
 export interface DriveGrantInput {
   readonly principal: DrivePrincipal;
   readonly role: string;
@@ -117,17 +117,6 @@ export interface DriveHelpers<F extends object = Record<never, never>> {
     items: readonly DriveBulkShareItem[],
     options?: BulkCallOptions,
   ): AsyncResult<BulkReport>;
-  /**
-   * Gives every grant on every node, one node at a time. It stops at the first
-   * failure; the grants already given stay.
-   *
-   * @deprecated Use `bulkShare`, which reports per node and does not stop at
-   * the first failure. Removed in 0.70.
-   */
-  shareMany(input: {
-    ids: readonly string[];
-    grants: readonly DriveGrantInput[];
-  }): AsyncResult<readonly DriveGrant[]>;
   /**
    * The node's grants with each principal's name. The block stores no member
    * names, so `names` looks them up (profiles, teams or your own table); it
@@ -338,23 +327,6 @@ export function driveHelpers(
         (item) => shareGrants(self(), item.id, item.grants),
         bulkOptions,
       ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1075)
-    shareMany: ({ ids, grants }) =>
-      AsyncResult.from(async () => {
-        const given: DriveGrant[] = [];
-
-        for (const id of ids) {
-          const result = await shareGrants(self(), id, grants);
-
-          if (!result.ok) {
-            return result;
-          }
-
-          given.push(...result.data);
-        }
-
-        return ok(given);
-      }),
     grantsWithNames: ({ id, names }) =>
       self()
         .grants(id)

@@ -421,7 +421,6 @@ export function createMemory(options: MemoryOptions): Memory {
         call("get_memory", { memory_id: memoryId }, (value) =>
           isRecord(value) ? memoryOf(value) : undefined,
         ).andThen((row) => foundOrNotFound("memory", row, memoryId)),
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
       list: ({ organizationId, ns, ...listOptions }) =>
         call(
           "memory_list",

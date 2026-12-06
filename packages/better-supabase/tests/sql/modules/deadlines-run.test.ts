@@ -1,11 +1,9 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import type { RuleVersionContent } from "../../../src/sql/modules/deadlines-values.ts";
 
 import { evaluateVersion } from "../../../src/sql/modules/deadlines-evaluate.ts";
 import { renderBlocks } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 import { liteStack } from "../../../src/testing/lite.ts";
 import { GOLDEN } from "../../fixtures/deadlines.ts";
 
@@ -377,101 +375,6 @@ begin
 end;
 $$;`,
         ],
-      ),
-    ).resolves.toBeUndefined();
-  });
-
-  it("upgrades a version 1 database: converts approved versions, keeps their hash, freezes them again", async () => {
-    const v1 = readFileSync(
-      new URL("../../fixtures/deadlines-v1.sql", import.meta.url),
-      "utf-8",
-    );
-
-    const [plan] = upgradePlan([{ module: "deadlines", version: 1 }]);
-
-    const current = renderBlocks(["memberships", "permissions", "deadlines"], {
-      rerunnable: true,
-    })
-      .filter((file) => file.module === "deadlines" && file.kind === "schema")
-      .map((file) => file.contents)
-      .join("\n");
-
-    const v1Rules = [
-      {
-        key: "file_notice",
-        anchor: "first_day",
-        offset: { amount: 90, unit: "days" },
-        adjust: "next_business_day",
-        requires: ["state"],
-        citation: { reference: "Section 1" },
-      },
-      {
-        key: "business",
-        anchor: "first_day",
-        offset: { amount: 10, unit: "business_days" },
-        citation: { reference: "Section 1" },
-      },
-      {
-        key: "months",
-        anchor: "first_day",
-        offset: { amount: 1, unit: "months" },
-        adjust: "previous_business_day",
-        citation: { reference: "Section 1" },
-      },
-    ];
-
-    const converted = fixture("v1");
-
-    expect(plan?.to).toBe(2);
-
-    await expect(
-      run(
-        ["memberships", "permissions", "deadlines"],
-        [
-          `do $$
-declare
-  v_version jsonb;
-begin
-  ${SERVICE}
-  v_version := better_supabase.upsert_rule_version('ca', 'notice', ${literal(v1Rules)}, '2020-01-01');
-  v_version := better_supabase.approve_rule_version((v_version ->> 'id')::uuid);
-  perform better_supabase.compute_deadline('${TENANT}', 'case', 'c1', 'ca', 'notice', 'file_notice', '{"first_day":"2026-01-02","state":"ca"}');
-  create table public.v1_hash (hash text);
-  insert into public.v1_hash values (v_version ->> 'contentHash');
-end;
-$$;`,
-          ...(plan?.steps.map((step) => step.sql) ?? []),
-          current,
-          `do $$
-declare
-  v_version jsonb;
-  v_rows jsonb;
-begin
-  ${SERVICE}
-  v_version := better_supabase.rule_version_at('ca', 'notice', '2026-01-01');
-  if v_version -> 'rules' <> ${literal(converted.rules)} or v_version -> 'groups' <> ${literal(converted.groups)} then
-    raise exception 'converted %', v_version;
-  end if;
-  if v_version -> 'meta' ->> 'previous_content_hash' <> (select hash from public.v1_hash)
-    or v_version ->> 'contentHash' <> better_supabase.version_content_hash(v_version -> 'rules', v_version -> 'groups', v_version -> 'counting', v_version -> 'meta') then
-    raise exception 'hash %', v_version;
-  end if;
-  begin
-    update better_supabase.deadline_rule_versions set groups = '[]';
-    raise exception 'the frozen trigger is off';
-  exception when sqlstate '23000' then null;
-  end;
-  if (select group_key from better_supabase.deadlines where subject_id = 'c1') <> 'file_notice' then
-    raise exception 'group key not backfilled';
-  end if;
-  v_rows := better_supabase.compute_deadlines('${TENANT}', 'case', 'c1', 'ca', 'notice', '{"first_day":"2026-01-02","state":"ca"}', '2026-01-03');
-  if ${rowSummary("v_rows")} is distinct from ${expectedSummary(converted, { first_day: "2026-01-02", state: "ca" }, "2026-01-03")} then
-    raise exception 'computed %', v_rows;
-  end if;
-end;
-$$;`,
-        ],
-        v1,
       ),
     ).resolves.toBeUndefined();
   });

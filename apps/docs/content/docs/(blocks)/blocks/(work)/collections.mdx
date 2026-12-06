@@ -77,7 +77,7 @@ These stars are separate from the [search](/docs/blocks/search) module's starred
 | `reorder(id, subjectId, neighbors)`                      | Moves an entry between its neighbours' rank keys                                                            |
 | `entries(id, { limit, cursor })`                         | A page of entries in rank order (default 50, at most 200) with `rank`, `addedBy`, `addedAt`, `title`, `url` |
 | `listsOf(subject)`                                       | The active lists the caller sees that hold a record, for a record's "In lists" panel                        |
-| `list(organizationId, { subjectType, includeArchived })` | The lists the caller sees, by name (deprecated: use `collectionPage`)                                       |
+| `list(organizationId, { subjectType, includeArchived })` | The lists the caller sees, by name, capped (`collectionPage` pages them)                                    |
 | `collectionPage({ organizationId, ...options })`         | One keyset page of the lists the caller sees, with `q`, sorts, list filters, facets and a count             |
 | `get(id)`                                                | One list the caller sees, or a `not_found` error                                                            |
 | `rename(id, { name, description })`                      | Changes the name or the description (`null` clears it)                                                      |

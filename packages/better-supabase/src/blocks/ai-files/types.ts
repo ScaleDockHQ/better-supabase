@@ -229,8 +229,8 @@ export interface AiFiles<F extends object = Record<never, never>> {
     /**
      * The files of a chat, oldest first.
      *
-     * @deprecated Use `page` with `filters: { chatId: [id] }`, which pages by
-     * keyset and takes `q`, sorts, array filters and a count (ADR 1077).
+     * A capped convenience; `page` with `filters: { chatId: [id] }` pages by
+     * keyset (ADR 1077).
      */
     list(chatId: string): AsyncResult<readonly (AiFile & F)[]>;
     /**

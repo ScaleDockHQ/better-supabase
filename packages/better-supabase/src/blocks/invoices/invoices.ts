@@ -509,8 +509,8 @@ export interface Invoices<F extends object = Record<never, never>>
    * block's tenant (`options.tenant`; without one the call fails with
    * `TENANT_REQUIRED`). Reads the company and contact columns.
    *
-   * @deprecated Use `page` with `filters: { subjectType, subjectId }`, which
-   * pages by keyset and takes `q`, sorts and a count (ADR 1077).
+   * A capped convenience; `page` with `filters: { subjectType, subjectId }`
+   * pages by keyset (ADR 1077).
    */
   list(input: {
     subject: RecordRef;
@@ -1051,7 +1051,6 @@ export function createInvoices<
     facets: (facets = {}) => invoiceList.facets(facets),
     count: (count = {}) => invoiceList.count(count),
     get: (invoiceId) => invoice("get_invoice", { invoice_id: invoiceId }),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: ({ subject, limit }) =>
       requireTenant(options.tenant).andThen((organizationId) =>
         call(

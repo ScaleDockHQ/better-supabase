@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated definitions list and get until 0.70 (ADR 1077). 2 findings. */
 import { describe, expect, it, vi } from "vitest";
 
 import type { BuilderStartCall } from "../../../src/blocks/workflow-editor/workflow-editor.ts";
@@ -105,11 +104,11 @@ function recordingStarter() {
 }
 
 describe("workflow editor definitions and versions", () => {
-  it("returns nothing for a definition that does not exist", async () => {
+  it("returns not_found for a definition that does not exist", async () => {
     const { transport } = fake({ workflow_definition_get: () => null });
     const builder = createWorkflowEditor({ transport });
 
-    expect(await builder.definitions.get("nope").orThrow()).toBeUndefined();
+    expect(await builder.definitions.getDefinition("nope").orNull()).toBeNull();
   });
 
   it("saves a draft with an input schema", async () => {

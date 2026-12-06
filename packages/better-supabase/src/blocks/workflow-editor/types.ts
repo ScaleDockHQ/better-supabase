@@ -514,8 +514,7 @@ export interface WorkflowEditor<F extends object = Record<never, never>> {
      * marked `optedOut` when it opted out. `subjectType` keeps the ones that
      * run on that record type.
      *
-     * @deprecated Use `page`, which searches, sorts, filters by state and
-     * pages by keyset in the database (ADR 1077).
+     * A capped convenience; `page` pages by keyset (ADR 1077).
      */
     list(input?: {
       tenant?: string | undefined;
@@ -532,8 +531,6 @@ export interface WorkflowEditor<F extends object = Record<never, never>> {
     readonly count: DefinitionList<F>["count"];
     /** One definition by id, or a `not_found` error. */
     getDefinition(id: string): AsyncResult<WorkflowDefinition<F>>;
-    /** @deprecated Use `getDefinition`, which returns `not_found` (ADR 1077). */
-    get(id: string): AsyncResult<WorkflowDefinition<F> | undefined>;
     remove(id: string): AsyncResult<boolean>;
     /**
      * Copies a system definition's (or the tenant's own) published graph into a

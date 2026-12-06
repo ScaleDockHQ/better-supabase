@@ -178,40 +178,11 @@ describe("config environments", () => {
     ).toThrow("The test environment makes the config invalid");
   });
 
-  it("names the release to upgrade with for sql.modules", async () => {
+  it("refuses a key an older release had as an unknown key", async () => {
     await writeFile(
       join(dir, "better-supabase.config.json"),
       JSON.stringify({
-        sql: { modules: ["memberships"] },
-        $production: { database: { sql: { modules: { memberships: true } } } },
-      }),
-    );
-
-    const error = await getConfig(dir).catch((error: unknown) => error);
-    expect(error).toMatchObject({
-      code: "config_invalid",
-      message: expect.stringContaining(
-        "sql.modules: moved to the top-level `blocks` key in 0.9; upgrade to 0.53 with that release first",
-      ),
-    });
-    expect(error).toMatchObject({
-      message: expect.stringContaining(
-        "$production.database.sql.modules: moved",
-      ),
-    });
-    expect(() =>
-      applyEnvironment(
-        // @ts-expect-error -- `sql.modules` is the removed 0.8 key under test.
-        { $test: { sql: { modules: ["memberships"] } } },
-        "test",
-      ),
-    ).toThrow("sql.modules: moved to the top-level `blocks` key");
-  });
-
-  it("points sql.naming at blocks.memberships.names", async () => {
-    await writeFile(
-      join(dir, "better-supabase.config.json"),
-      JSON.stringify({
+        plugins: { timestamps: true },
         database: { sql: { naming: { tenant: "workspace" } } },
       }),
     );
@@ -219,42 +190,10 @@ describe("config environments", () => {
     const error = await getConfig(dir).catch((error: unknown) => error);
     expect(error).toMatchObject({
       code: "config_invalid",
-      message: expect.stringContaining(
-        "database.sql.naming: `sql.naming.tenant` moved to `blocks.memberships.names.organization`",
-      ),
+      message: expect.stringMatching(/plugins: Invalid key/u),
     });
-  });
-
-  it("names the blocks that replace the plugins key", async () => {
-    await writeFile(
-      join(dir, "better-supabase.config.json"),
-      JSON.stringify({ plugins: { timestamps: true } }),
-    );
-
-    const error = await getConfig(dir).catch((error: unknown) => error);
     expect(error).toMatchObject({
-      code: "config_invalid",
-      message: expect.stringContaining(
-        "plugins: removed in 0.15: the updated-at, created-by, trash and memberships blocks",
-      ),
-    });
-  });
-
-  it("points a scaffold key, flat or under tooling, at defineApi", async () => {
-    await writeFile(
-      join(dir, "better-supabase.config.json"),
-      JSON.stringify({
-        scaffold: { api: { framework: "hono" } },
-        $ci: { tooling: { scaffold: { api: { framework: "next" } } } },
-      }),
-    );
-
-    const error = await getConfig(dir).catch((error: unknown) => error);
-    expect(error).toMatchObject({
-      code: "config_invalid",
-      message: expect.stringMatching(
-        /scaffold: removed in 0\.15 with `better-supabase scaffold api`[\s\S]*\$ci\.tooling\.scaffold: removed in 0\.15/u,
-      ),
+      message: expect.stringMatching(/database\.sql\.naming: Invalid key/u),
     });
   });
 
