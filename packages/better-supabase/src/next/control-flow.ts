@@ -1,3 +1,5 @@
+// Deep imports: `next/navigation.js` breaks route handlers under Turbopack
+// (vercel/next.js#86390, docs/agents/nextjs.md).
 import { forbidden } from "next/dist/client/components/forbidden.js";
 import { notFound } from "next/dist/client/components/not-found.js";
 import { unauthorized } from "next/dist/client/components/unauthorized.js";

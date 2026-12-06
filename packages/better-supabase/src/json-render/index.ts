@@ -437,6 +437,8 @@ export function validateSpec(
     }
   }
 
+  // The input spec, not `checked.data`: the catalog's parse drops `on`,
+  // `repeat`, `watch` and `state` (vercel-labs/json-render#222).
   return issues.length > 0 ? { ok: false, issues } : { ok: true, spec };
 }
 
