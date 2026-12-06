@@ -148,7 +148,7 @@ Without transitions, a record moves from any stage to any other. `setTransitions
 
 ## Paging pipelines
 
-`page` pages the organization's pipelines by keyset (ADR 1077), and `get(id)` reads one and returns a `not_found` error for an unknown id. `list` stays as a deprecated alias until 0.70. Sorts are `rank` (the default), `name` and `key`. `subjectType`, `key` and `scopeId` filter by a list of values, `q` searches the name and the key, and `subjectType` is the one facet. The organization comes from `organizationId`.
+`page` pages the organization's pipelines by keyset (ADR 1077), and `get(id)` reads one and returns a `not_found` error for an unknown id. `list` stays as the capped convenience. Sorts are `rank` (the default), `name` and `key`. `subjectType`, `key` and `scopeId` filter by a list of values, `q` searches the name and the key, and `subjectType` is the one facet. The organization comes from `organizationId`.
 
 ```ts
 const first = await pipelines
@@ -358,8 +358,7 @@ Stages can be `pipeline_stage` rows in `supabase/rows/pipelines.sql`, with the r
 subject (`deal@acme` for one brand). The value holds `key`, `name`, `category`, `probability`,
 `color` and `icon`; the outcome follows from the category the binding names. When rows exist for a
 subject, the seed inserts them in place of the config `stages`, and the rank follows `position`.
-`better-supabase db rows` writes the data migration, and `better-supabase codemod declared-rows`
-moves the stages you already have.
+`better-supabase db rows` writes the data migration.
 
 ## Default and ensure
 

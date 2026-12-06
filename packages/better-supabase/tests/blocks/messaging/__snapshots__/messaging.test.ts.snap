@@ -83,20 +83,15 @@ exports[`createMessaging > calls every function with snake_case arguments 1`] = 
     },
   ],
   [
-    "list_conversations",
+    "page_conversations",
     {
-      "kinds": [
-        "subject",
-      ],
-      "max_rows": 5,
-      "tenant": "org",
-    },
-  ],
-  [
-    "list_conversations",
-    {
-      "kinds": null,
-      "max_rows": null,
+      "filters": {
+        "kind": [
+          "subject",
+        ],
+        "limit": 5,
+        "paged": true,
+      },
       "tenant": "org",
     },
   ],

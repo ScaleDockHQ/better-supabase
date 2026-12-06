@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- the tests cover the deprecated array aliases until 0.70 (ADR 1077). 3 findings. */
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -299,8 +298,12 @@ describe.skipIf(!live)("sequences module in Postgres", () => {
 
     await session.as(member);
 
-    const [done] = await sequences
-      .enrollments({ subject: { type: "person", id: ann } })
+    const {
+      items: [done],
+    } = await sequences
+      .enrollmentPage({
+        filters: { subjectType: ["person"], subjectId: [ann] },
+      })
       .orThrow();
 
     expect(done?.status).toBe("completed");
@@ -352,8 +355,12 @@ describe.skipIf(!live)("sequences module in Postgres", () => {
 
     await session.as(member);
 
-    const [replied] = await sequences
-      .enrollments({ subject: { type: "person", id: ben } })
+    const {
+      items: [replied],
+    } = await sequences
+      .enrollmentPage({
+        filters: { subjectType: ["person"], subjectId: [ben] },
+      })
       .orThrow();
 
     expect(replied).toMatchObject({ status: "exited", exitReason: "replied" });
@@ -396,8 +403,12 @@ describe.skipIf(!live)("sequences module in Postgres", () => {
 
     await session.as(owner);
 
-    const [failed] = await owned
-      .enrollments({ subject: { type: "person", id: cat.id } })
+    const {
+      items: [failed],
+    } = await owned
+      .enrollmentPage({
+        filters: { subjectType: ["person"], subjectId: [cat.id] },
+      })
       .orThrow();
 
     expect(failed).toMatchObject({ status: "active", attempts: 1 });

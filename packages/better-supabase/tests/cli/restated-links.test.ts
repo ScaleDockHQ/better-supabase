@@ -1,9 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { runCodemod } from "../../src/cli/commands/codemod.ts";
 import { probeRestated } from "../../src/cli/restated-probe.ts";
 import { resolveConfig } from "../../src/config/index.ts";
 
@@ -88,16 +87,5 @@ describe("links the foreign keys give", () => {
     expect(
       (await probeRestated(config).catch(() => [])).map((entry) => entry.path),
     ).not.toContain("blocks.tags.on.task.links");
-  });
-
-  it("is removed from the config file by codemod config --prune", async () => {
-    const { config, file } = project(LINKS);
-
-    await runCodemod(config, { _: ["config"], prune: true }, undefined, file);
-
-    const text = readFileSync(file, "utf-8");
-
-    expect(text).not.toContain("links");
-    expect(text).toContain('table: "public.tasks"');
   });
 });

@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list method until 0.70 (ADR 1077). 4 findings. */
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -40,12 +39,25 @@ describe.skipIf(!live)("api-keys", () => {
         error: { kind: "forbidden", hint: "API_KEY_FORBIDDEN" },
       });
 
+      // A key carries only scopes its creator holds in the tenant.
+      expect(
+        await keys.create({
+          name: "Wider",
+          organizationId: organization,
+          personal: true,
+          scopes: ["members.update_role"],
+        }),
+      ).toMatchObject({
+        ok: false,
+        error: { kind: "forbidden", hint: "API_KEY_SCOPE_NOT_HELD" },
+      });
+
       const personal = await keys
         .create({
           name: "Mine",
           organizationId: organization,
           personal: true,
-          scopes: ["deals:read"],
+          scopes: ["members.read"],
         })
         .orThrow();
 

@@ -283,7 +283,7 @@ const plans = await carePlans.list("contact", clientId).orThrow();
 
 ## Paging care plans
 
-`page` pages the plans the caller can read. Sorts are `createdAt` (the default), `title`, `version`, `startsOn` and `reviewOn`. Filters are `subjectType`, `subjectId`, `status` and `archived`, the facet is `status`, and `q` searches the title. `facets` and `count` read under the same filters, and `get` returns one plan or a `not_found` error. `list` is deprecated. The SQL function is `page_care_plans`; it checks each plan's subject with the read rule of the block.
+`page` pages the plans the caller can read. Sorts are `createdAt` (the default), `title`, `version`, `startsOn` and `reviewOn`. Filters are `subjectType`, `subjectId`, `status` and `archived`, the facet is `status`, and `q` searches the title. `facets` and `count` read under the same filters, and `get` returns one plan or a `not_found` error. `list` stays as the capped convenience. The SQL function is `page_care_plans`; it checks each plan's subject with the read rule of the block.
 
 ```ts
 const page = await plans

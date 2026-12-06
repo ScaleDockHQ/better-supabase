@@ -871,24 +871,6 @@ export const AGENTS_MODULE: BlockSqlDefinition = {
   requires: ["memberships", "permissions"],
   target: "schema",
   version: 2,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Adds name, files, content_hash, latest_version and provider_refs to agent skills, and record_skill_sync.",
-      sql: (ctx) => {
-        const skills = ctx.table("skills");
-        const s = presentColumns(ctx, "skills", SKILLS);
-
-        return `alter table ${skills}
-  add column if not exists ${s.name} text,
-  add column if not exists ${s.files} jsonb not null default '[]',
-  add column if not exists ${s.contentHash} text,
-  add column if not exists ${s.latestVersion} text,
-  add column if not exists ${s.providerRefs} jsonb not null default '{}';`;
-      },
-    },
-  ],
   names: NAMES,
   build,
 };

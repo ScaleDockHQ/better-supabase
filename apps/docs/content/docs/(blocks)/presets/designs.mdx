@@ -156,9 +156,8 @@ never sets the locale, so the tax codes of `erp` follow
 ### Codes from 0.14
 
 Releases up to 0.14 wrote a separate preset code (`?preset=1...`). Reading one
-now throws an error that names `better-supabase codemod 0.15`, which turns a
-code in the config's `preset` into the name or object it holds, and a 0.14
-design file into a design with its preset inside.
+now throws an error. Write the preset's name or object in the config's
+`preset` instead.
 
 `decodeDesign` and `designOf` reject what isn't a design: an unknown key, a
 table that `tables` wouldn't accept, a column type outside a plain SQL

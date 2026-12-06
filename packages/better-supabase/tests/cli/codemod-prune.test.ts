@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  settleGroups,
-  withoutConfigPaths,
-} from "../../src/cli/codemod-prune.ts";
+import { withoutConfigPaths } from "../../src/cli/codemod-prune.ts";
 
 const CONFIG = `export default defineConfig({
   blocks: {
@@ -103,44 +100,6 @@ describe("withoutConfigPaths on shapes the text scanner missed", () => {
   });
 });
 
-describe("settleGroups", () => {
-  const groups = [
-    ["blocks.a", ["blocks.a.x"]],
-    ["blocks.b", ["blocks.b.x", "blocks.b.y"]],
-    ["blocks.c", ["blocks.c.x"]],
-    ["blocks.d", ["blocks.d.x"]],
-  ] as const;
-
-  it("keeps every group when the render never changes", async () => {
-    const calls: number[] = [];
-
-    const result = await settleGroups(groups, async (paths) => {
-      calls.push(paths.length);
-
-      return true;
-    });
-
-    expect(result.refused).toEqual([]);
-    expect(result.kept).toHaveLength(5);
-    expect(calls).toEqual([5]);
-  });
-
-  it("refuses only the groups that something still needs", async () => {
-    const result = await settleGroups(
-      groups,
-      async (paths) => !paths.includes("blocks.c.x"),
-    );
-
-    expect(result.refused).toEqual(["blocks.c"]);
-    expect(result.kept.toSorted()).toEqual([
-      "blocks.a.x",
-      "blocks.b.x",
-      "blocks.b.y",
-      "blocks.d.x",
-    ]);
-  });
-});
-
 describe("withoutConfigPaths misses", () => {
   const missed = (text: string, path: string) =>
     withoutConfigPaths(text, [path]).missed;
@@ -172,20 +131,5 @@ describe("withoutConfigPaths misses", () => {
       withoutConfigPaths("export default defineConfig({ a: 1, b: 2 })", ["b"])
         .text,
     ).toBe("export default defineConfig({ a: 1 })");
-  });
-});
-
-describe("settleGroups with nothing to settle", () => {
-  it("renders nothing for no groups", async () => {
-    let renders = 0;
-
-    expect(
-      await settleGroups([], async () => {
-        renders += 1;
-
-        return true;
-      }),
-    ).toEqual({ kept: [], refused: [] });
-    expect(renders).toBe(0);
   });
 });

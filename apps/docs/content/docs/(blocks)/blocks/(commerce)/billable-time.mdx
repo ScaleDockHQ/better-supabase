@@ -91,7 +91,7 @@ currency. Project costing values time at the cost of the rate that applies.
 | ---------------------------------- | ---------------------------------------------------------- |
 | `setRate(input)`                   | the rate                                                   |
 | `deleteRate(rateId)`               | the deleted rate                                           |
-| `listRates({ userId, subject })`   | the rate card                                              |
+| `ratePage(options)`                | one page of the rate card                                  |
 | `rateFor({ userId, subject, on })` | the rate that applies, or `null`                           |
 | `unbilled(query)`                  | the lines, one total per currency, and the unrated entries |
 | `invoice(input)`                   | the draft invoice's id, its total and the billed entry ids |
@@ -243,7 +243,7 @@ Materials are not part of it: stock movements are costed on the ledger.
 
 ## Paging the rate card
 
-`ratePage` pages the rate card by effective date, newest first, and `getRate(id)` reads one entry or returns a `not_found` error (ADR 1077). `listRates` stays as a deprecated alias until 0.70. Sorts are `effectiveFrom` and `rate`, filters are `userId`, `subjectType`, `subjectId` and `currency`, and the facets are `currency` and `subjectType`.
+`ratePage` pages the rate card by effective date, newest first, and `getRate(id)` reads one entry or returns a `not_found` error (ADR 1077). Sorts are `effectiveFrom` and `rate`, filters are `userId`, `subjectType`, `subjectId` and `currency`, and the facets are `currency` and `subjectType`.
 
 ```ts
 const first = await billableTime

@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated methods until 0.70 (ADR 1077). 3 findings. */
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 
@@ -108,7 +107,10 @@ describe("createObservations", () => {
         criticalHigh: 7,
       }),
       archive_observation_definition: () => ({ ...DEFINITION, archivedAt: AT }),
-      list_observation_definitions: () => [DEFINITION],
+      page_observation_definitions: () => ({
+        items: [DEFINITION],
+        hasMore: false,
+      }),
     });
 
     const observations = createObservations({ transport: t });
@@ -129,8 +131,11 @@ describe("createObservations", () => {
 
     const archived = await observations.archiveDefinition("d1").orThrow();
 
-    const listed = await observations
-      .definitions({ organizationId: "org-1", includeArchived: true })
+    const { items: listed } = await observations
+      .pageDefinitions({
+        organizationId: "org-1",
+        filters: { archived: ["true"] },
+      })
       .orThrow();
 
     expect(saved).toMatchObject({
@@ -154,7 +159,7 @@ describe("createObservations", () => {
       },
       { key: "diastolic", code: "8462-4", optional: false },
     ]);
-    expect(t.calls).toEqual([
+    expect(t.calls.slice(0, 2)).toEqual([
       [
         "upsert_observation_definition",
         {
@@ -170,10 +175,6 @@ describe("createObservations", () => {
         },
       ],
       ["archive_observation_definition", { definition_id: "d1" }],
-      [
-        "list_observation_definitions",
-        { tenant: "org-1", include_archived: true },
-      ],
     ]);
   });
 

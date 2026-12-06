@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated methods until 0.70 (ADR 1077). 3 findings. */
 import { describe, expect, it } from "vitest";
 
 import {
@@ -190,7 +189,7 @@ describe("createInbox", () => {
       .orThrow();
 
     expect(listed?.lastMessageAt?.toString()).toBe(AT);
-    expect(await inbox.conversations.get("c1").orThrow()).toBeNull();
+    expect(await inbox.conversations.getConversation("c1").orNull()).toBeNull();
     expect(
       (
         await inbox.conversations
@@ -407,7 +406,7 @@ describe("createInbox", () => {
   it("returns errors as values", async () => {
     const { transport } = fakeTransport({});
     const inbox = createInbox({ transport });
-    const result = await inbox.conversations.get("c1");
+    const result = await inbox.conversations.getConversation("c1");
     expect(result.ok).toBe(false);
   });
 

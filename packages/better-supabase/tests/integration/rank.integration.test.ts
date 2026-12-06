@@ -8,7 +8,6 @@ import type { BlockSqlLayout } from "../../src/sql/module-types.ts";
 import { rankBetween } from "../../src/core/rank-keys.ts";
 import { rankAfter } from "../../src/sql/rank-sql.ts";
 import { renderBlocks } from "../../src/sql/render.ts";
-import { upgradePlan } from "../../src/sql/upgrade.ts";
 import VECTORS from "../core/fixtures/rank-vectors.json" with { type: "json" };
 import { dbUrl, reachable } from "./block-session.ts";
 
@@ -348,43 +347,5 @@ describe.skipIf(!live)("rank keys in Postgres", () => {
         [ACME],
       ),
     ).toEqual(["tier", "size"]);
-  });
-
-  it("backfills rank keys in position order on upgrade", async () => {
-    await client.query(`create schema rank_up;
-create table rank_up.tags (
-  id uuid primary key default gen_random_uuid(),
-  tenant_id uuid not null,
-  kind text not null,
-  name text not null,
-  slug text not null,
-  color text,
-  description text,
-  position integer not null default 0,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-insert into rank_up.tags (tenant_id, kind, name, slug, position) values
-  ('${ACME}', 'deal', 'b', 'b', 2), ('${ACME}', 'deal', 'a', 'a', 1),
-  ('${ACME}', 'deal', 'c', 'c', 2), ('${ACME}', 'note', 'z', 'z', 0);`);
-
-    const [plan] = upgradePlan([{ module: "tags", version: 1 }], {
-      modules: { tags: { schema: "rank_up" } },
-    });
-
-    for (const step of plan!.steps) {
-      await client.query(step.sql);
-    }
-
-    const { rows } = await client.query<{ name: string; rank: string }>(
-      `select name, rank from rank_up.tags order by kind, rank collate "C"`,
-    );
-
-    expect(rows).toEqual([
-      { name: "a", rank: "0001V" },
-      { name: "b", rank: "0002V" },
-      { name: "c", rank: "0003V" },
-      { name: "z", rank: "0001V" },
-    ]);
   });
 });

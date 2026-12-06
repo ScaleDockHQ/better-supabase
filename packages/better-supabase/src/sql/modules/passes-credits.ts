@@ -3,7 +3,6 @@ import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { MOVING_REASON } from "./bookings-series.ts";
-import { ledgerRebalance, ledgerTables } from "./ledger.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 /**
@@ -236,58 +235,6 @@ end;
 $$;
 ${userGrant(`${fn("list_pass_credits")}(uuid)`)}
 `;
-}
-
-/** Copies `pass_credit_entries` onto the ledger, keeping each row's id. */
-export function creditsUpgrade(ctx: BlockSqlContext): string {
-  if (!creditsOn(ctx)) {
-    return "";
-  }
-
-  const { ledger, la, read } = creditLedger(ctx);
-  const accounts = ledger.table("accounts");
-  const lt = (column: string): string => ledger.col("transactions", column);
-  const le = (column: string): string => ledger.col("entries", column);
-  const passes = ctx.table("passes");
-  const p = (column: string): string => ctx.col("passes", column);
-  const old = `${ctx.schema}.pass_credit_entries`;
-  // The old table took the tenant column the block names on its other tables.
-  const mt = ctx.col("passes", "tenant");
-  const bookings = ctx.of("bookings").table("bookings");
-
-  return `${ledgerTables(ledger)}
-do $upgrade$
-begin
-  if to_regclass('${ctx.schemaName}.pass_credit_entries') is null then
-    return;
-  end if;
-  insert into ${accounts} (${la("tenant")}, ${la("kind")}, ${la("code")}, ${la("name")}, ${la("unit")}, ${la("scale")}, ${la("holderType")}, ${la("holderId")}, ${la("owner")}, ${la("allowNegative")}, ${la("readPermission")}, ${la("managedBy")}, ${la("metadata")})
-  select distinct m.${mt}, 'pass_credits', ${passCode("m.pass_id")}, 'Pass credits', 'credit', 0, 'passes', m.pass_id::text, x.${p("holderUser")}, true, ${read}, 'passes',
-    jsonb_build_object('passId', m.pass_id)
-  from ${old} m join ${passes} x on x.${p("id")} = m.pass_id
-  on conflict do nothing;
-  insert into ${accounts} (${la("tenant")}, ${la("kind")}, ${la("code")}, ${la("name")}, ${la("unit")}, ${la("scale")}, ${la("allowNegative")}, ${la("readPermission")}, ${la("managedBy")})
-  select distinct m.${mt}, 'pass_credits_pool', ${POOL_CODE}, 'Pass credits pool', 'credit', 0, true, ${read}, 'passes'
-  from ${old} m
-  on conflict do nothing;
-  insert into ${ledger.table("transactions")} (${lt("id")}, ${lt("tenant")}, ${lt("kind")}, ${lt("referenceType")}, ${lt("referenceId")}, ${lt("key")}, ${lt("metadata")}, ${lt("effectiveAt")}, ${lt("actor")}, ${lt("createdAt")})
-  select m.id, m.${mt}, case when m.reason = 'booking' then 'pass.credit_used' else 'pass.credit_refunded' end,
-    case when m.booking_id is not null then 'bookings' end, m.booking_id::text,
-    case when m.booking_id is not null then 'pass-credit:' || m.booking_id::text || ':' || m.reason end,
-    jsonb_build_object('passId', m.pass_id, 'reason', m.reason), m.created_at, m.created_by, m.created_at
-  from ${old} m
-  on conflict do nothing;
-  insert into ${ledger.table("entries")} (${le("tenant")}, ${le("transaction")}, ${le("account")}, ${le("amount")}, ${le("unit")}, ${le("createdAt")})
-  select m.${mt}, m.id, x.${la("id")}, m.delta, 'credit', m.created_at
-  from ${old} m join ${accounts} x on x.${la("tenant")} = m.${mt} and x.${la("code")} = ${passCode("m.pass_id")}
-  union all
-  select m.${mt}, m.id, x.${la("id")}, -m.delta, 'credit', m.created_at
-  from ${old} m join ${accounts} x on x.${la("tenant")} = m.${mt} and x.${la("code")} = ${POOL_CODE};
-  ${ledgerRebalance(ledger)}
-  drop trigger if exists pass_credit_entries_refund on ${bookings};
-  drop table ${old};
-end;
-$upgrade$;`;
 }
 
 export function creditsContract(): readonly BlockSqlContractFunction[] {

@@ -193,25 +193,10 @@ const STATE_COLUMNS: readonly (readonly [string, (ident: string) => string])[] =
   ];
 
 /**
- * Adds the run state columns to an enrollments table created before they
- * existed, so an upgrade can write them before this module renders.
- */
-export function enrollmentStateColumns(ctx: BlockSqlContext): string {
-  const enrollments = ctx.table("enrollments");
-
-  return STATE_COLUMNS.filter(([column]) => ctx.has("enrollments", column))
-    .map(
-      ([column, definition]) =>
-        `alter table ${enrollments} add column if not exists ${definition(ctx.col("enrollments", column))};`,
-    )
-    .join("\n");
-}
-
-/**
  * The enrollments tables, their indexes and read policies. The onboarding
  * upgrade writes them too, so its rows can move before this module renders.
  */
-export function enrollmentTables(ctx: BlockSqlContext): string {
+function enrollmentTables(ctx: BlockSqlContext): string {
   if (!ctx.manages) {
     return "";
   }

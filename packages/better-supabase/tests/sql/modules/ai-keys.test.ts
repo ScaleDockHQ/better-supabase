@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
 
 import { moduleBody } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 import { unnamedChecks } from "../unnamed-checks.ts";
 
 const body = (modules: AnyBlocksConfig = {}) =>
@@ -56,19 +55,5 @@ describe("ai-keys module", () => {
     expect(() => body({ "ai-keys": { options: { pollEvery: -1 } } })).toThrow(
       /pollEvery/,
     );
-  });
-
-  it("stops the upgrade while sandboxes have no ai-chat to move to", () => {
-    const [alone] = upgradePlan([{ module: "ai-keys", version: 1 }]);
-    expect(alone!.steps[0]!.sql).toContain(
-      "ai_sandboxes moved to the ai-chat module",
-    );
-
-    const withChat = upgradePlan([
-      { module: "ai-chat", version: 2 },
-      { module: "ai-keys", version: 1 },
-    ]).find((plan) => plan.module === "ai-keys");
-
-    expect(withChat!.steps[0]!.sql).toBe("");
   });
 });

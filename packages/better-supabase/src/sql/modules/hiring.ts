@@ -232,15 +232,6 @@ const NAMES: BlockSqlNames = {
       optional: ["tenant", "notes"],
     },
   },
-  migrations: [
-    {
-      from: 1,
-      description:
-        "The jobs table is job_openings, so it doesn't read as the queue block's jobs.",
-      table: "jobs",
-      was: "jobs",
-    },
-  ],
 };
 
 function build(ctx: BlockSqlContext): string {

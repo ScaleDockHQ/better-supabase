@@ -306,8 +306,7 @@ export interface Inbox {
     /**
      * Open conversations by default.
      *
-     * @deprecated Use `page`, which pages by keyset and takes `q`, sorts, array
-     * filters and a count (ADR 1077).
+     * A capped convenience; `page` pages by keyset (ADR 1077).
      */
     list(input: {
       tenant: string | null;
@@ -321,8 +320,6 @@ export interface Inbox {
     readonly page: ConversationList["page"];
     readonly facets: ConversationList["facets"];
     readonly count: ConversationList["count"];
-    /** @deprecated Use `getConversation`, which returns `not_found` (ADR 1077). */
-    get(conversationId: string): AsyncResult<Conversation | null>;
     /** One conversation by id, or a `not_found` error. */
     getConversation(conversationId: string): AsyncResult<Conversation>;
     assign(input: {
@@ -868,7 +865,6 @@ export function createInbox(options: InboxOptions): Inbox {
         ).andThen((row) =>
           foundOrNotFound("conversation", row, conversationId),
         ),
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
       list: ({ tenant, filter = {} }) =>
         call(
           "list_inbox_conversations",
@@ -886,11 +882,6 @@ export function createInbox(options: InboxOptions): Inbox {
             }),
           },
           conversationsOf,
-        ),
-      // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-      get: (conversationId) =>
-        call("get_conversation", { conversation: conversationId }, (value) =>
-          value === null ? null : conversationOf(value),
         ),
       assign: ({ conversationId, to }) =>
         call(

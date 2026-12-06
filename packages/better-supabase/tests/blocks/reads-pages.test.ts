@@ -126,7 +126,10 @@ describe("qualifications.matrix", () => {
 
   it("gives each holder one cell per type", async () => {
     const t = fieldsTransport({
-      list_qualification_types: () => [type("forklift"), type("first_aid")],
+      page_qualification_types: () => ({
+        items: [type("forklift"), type("first_aid")],
+        hasMore: false,
+      }),
       qualification_gaps: () => [
         {
           holderType: "member",

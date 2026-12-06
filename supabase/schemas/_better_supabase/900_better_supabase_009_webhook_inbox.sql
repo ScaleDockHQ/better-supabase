@@ -1,6 +1,6 @@
 -- better-supabase module: webhook-inbox
 -- @bsb-block webhook-inbox@11 managed
--- @bsb-hash sha256:8f34e5926e56419600324506a11e47b50a9cdb99508acad0ddcc083513ce2dc0
+-- @bsb-hash sha256:88d607de4730650c427bef7fcfdbbaa287baa7916daf66770e54bb6ac7f06d58
 -- Stores verified webhooks once per message id, per tenant when given, then processes them with leases, retries and checkpoints, in its own table or one of the app's.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -45,10 +45,6 @@ create index webhook_inbox_dead_idx
 alter table better_supabase.webhook_inbox enable row level security;
 revoke all on better_supabase.webhook_inbox from public, anon, authenticated;
 grant all on better_supabase.webhook_inbox to service_role;
-
--- The signatures before messages had a tenant, before a source set its
--- attempts, and before the attempt was the lease token.
-
 
 -- { id, duplicate }: duplicate = true when the source and tenant saw the
 -- message id before (the sender retried). max_attempts is the source's

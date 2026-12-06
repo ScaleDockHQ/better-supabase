@@ -14,7 +14,6 @@ import {
   schemaPreamble,
   SERVICE_CALLER,
 } from "../shared.ts";
-import { enrollmentTables } from "./enrollments.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 const NAMES: BlockSqlNames = { options: ["checklists"], tables: {} };
@@ -411,62 +410,6 @@ create trigger ${trigger} after insert on ${events}
   execute function ${ctx.fn("onboarding_from_event")}();`;
 }
 
-/**
- * Moves the completed steps of version 1 (onboarding_progress) onto
- * enrollments: one enrollment per checklist and subject with the checklist's
- * configured steps, then drops the table.
- */
-function enrollmentsUpgrade(ctx: BlockSqlContext): string {
-  if (ctx.mode === "custom") {
-    return "";
-  }
-
-  const enrolled = enrollmentsOf(ctx);
-  const enrollments = enrolled.table("enrollments");
-  const steps = enrolled.table("steps");
-  const e = (column: string): string => enrolled.col("enrollments", column);
-  const s = (column: string): string => enrolled.col("steps", column);
-  const old = `${ctx.schema}.onboarding_progress`;
-  const lists = checklistRows(checklistSteps(ctx));
-
-  const subjectType =
-    "case when x.organization_id is null then 'user' else 'organization' end";
-
-  const subjectId = "coalesce(x.organization_id::text, x.user_id::text)";
-  const count = `(select count(*)::integer from ${steps} y where y.${s("enrollment")} = x.${e("id")} and y.${s("step")} = any(x.${e("steps")}))`;
-  const done = `(${count} >= cardinality(x.${e("steps")}) and cardinality(x.${e("steps")}) > 0)`;
-
-  return `${enrollmentTables(enrolled)}
-do $upgrade$
-begin
-  if to_regclass(${sqlString(`${ctx.schemaName}.onboarding_progress`)}) is null then
-    return;
-  end if;
-  insert into ${enrollments} (${e("tenant")}, ${e("program")}, ${e("subjectType")}, ${e("subjectId")}, ${e("user")}, ${e("steps")}, ${e("enrolledAt")})
-  select x.organization_id, ${sqlString(PROGRAM)} || x.checklist, ${subjectType}, ${subjectId}, x.user_id,
-    coalesce(c.steps, array_agg(distinct x.step order by x.step)), min(x.completed_at)
-  from ${old} x
-  left join (${lists}) as c(checklist, scope, steps) on c.checklist = x.checklist
-  group by x.organization_id, x.user_id, x.checklist, c.steps
-  on conflict do nothing;
-  insert into ${steps} (${s("enrollment")}, ${s("tenant")}, ${s("step")}, ${s("completedBy")}, ${s("completedAt")})
-  select y.${e("id")}, x.organization_id, x.step, x.completed_by, x.completed_at
-  from ${old} x
-  join ${enrollments} y on y.${e("tenant")} is not distinct from x.organization_id
-    and y.${e("program")} = ${sqlString(PROGRAM)} || x.checklist
-    and y.${e("subjectType")} = ${subjectType}
-    and y.${e("subjectId")} = ${subjectId}
-  on conflict do nothing;
-  update ${enrollments} x
-  set ${e("completedSteps")} = ${count},
-    ${e("status")} = ${enrolled.cast("enrollments", "status", `case when ${done} then 'completed' else 'active' end`)},
-    ${e("completedAt")} = case when ${done} then (select max(y.${s("completedAt")}) from ${steps} y where y.${s("enrollment")} = x.${e("id")}) end
-  where x.${e("program")} like ${sqlString(`${PROGRAM}%`)};
-  drop table ${old};
-end;
-$upgrade$;`;
-}
-
 function contract(): readonly BlockSqlContractFunction[] {
   return [
     { name: "onboarding_progress", args: ["text", "{id}"], returns: "jsonb" },
@@ -494,14 +437,6 @@ export const ONBOARDING: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 2,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Onboarding checklists run on enrollments: each checklist and subject becomes an enrollment in the program onboarding:<checklist> with its completed steps, and onboarding_progress is dropped.",
-      sql: enrollmentsUpgrade,
-    },
-  ],
   names: NAMES,
   contract,
   build,

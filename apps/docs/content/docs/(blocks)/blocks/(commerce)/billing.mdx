@@ -594,27 +594,26 @@ const proration = await subscriptions
 
 ## Stripe Sync Engine versions
 
-The block reads the tables of Stripe Sync Engine 1.0.32
+The block reads the tables of Stripe Sync Engine 1.x, pinned to 1.0.32
 ([`@stripe/sync-engine`](https://github.com/stripe/sync-engine),
-`SPEC_PINS.stripeSyncEngine`) and of 0.48 (`@supabase/stripe-sync-engine`),
-whose table shapes differ:
+`SPEC_PINS.stripeSyncEngine`). Since 0.95 it no longer reads the tables of 0.48
+(`@supabase/stripe-sync-engine`): move the engine to 1.x before you upgrade
+better-supabase. On 0.48 tables the block's SQL fails with `column
+"_raw_data" does not exist`.
 
-|                                                 | 0.48                                               | 1.x                                                                                                         |
-| ----------------------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Stripe object                                   | one column per field, from the engine's migrations | `_raw_data` (`jsonb`), plus a generated column per field of the Stripe API version the tables were made for |
-| Epoch seconds (`created`, `current_period_end`) | `integer`, which ends in 2038                      | `bigint`                                                                                                    |
-| `subscription_items.price`                      | the price id (`text`)                              | the price id as a JSON string (`jsonb`)                                                                     |
-| Sync metadata                                   | `updated_at`, `last_synced_at`                     | `_updated_at`, `_last_synced_at`, `_account_id`                                                             |
-
-Every read turns a row into one Stripe object: the `_raw_data` object with the
-row's columns over it. A field that 1.x has no column for, such as
+1.x keeps each Stripe object in `_raw_data` (`jsonb`) and adds a generated
+column per field of the Stripe API version the tables were made for, with
+epoch seconds as `bigint`, objects as `jsonb`, and expandable references as
+the id. Every read turns a row into one Stripe object: the `_raw_data` object
+with the row's columns over it. A field that has no column, such as
 `current_period_end` on items or `parent` on invoices under Stripe API
 versions from `2025-03-31`, still reaches the result, and
 `billing_platform_invoices()` takes the invoice's subscription from
 `parent.subscription_details` when the invoice has no `subscription`. Rows
-returned as stored carry the 1.x metadata columns but not `_raw_data`. Both
-versions mark a subscription item removed from its subscription `deleted`
-instead of deleting it; the reads skip those items.
+returned as stored carry the metadata columns (`_updated_at`,
+`_last_synced_at`, `_account_id`) but not `_raw_data`. The engine marks a
+subscription item removed from its subscription `deleted` instead of deleting
+it; the reads skip those items.
 
 To move an app's engine from 0.48 to 1.x:
 
@@ -640,6 +639,7 @@ To move an app's engine from 0.48 to 1.x:
    `sync.webhook.getSupportedEventTypes()`: the `SUPPORTED_WEBHOOK_EVENTS`
    export is `undefined` at run time in 1.0.32
    ([stripe/sync-engine#358](https://github.com/stripe/sync-engine/issues/358)).
+6. Upgrade better-supabase.
 
 1.0.32 also keeps the older state when two events for one object arrive in
 the same second
@@ -651,7 +651,9 @@ shape, so read the 1.0.32 tarball, not `dev`, when checking what the engine
 writes.
 
 [ADR 1272](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1272-stripe-sync-engine-1x.md)
-records what changed and why.
+records the move to 1.x, and
+[ADR 1282](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1282-stripe-sync-engine-1x-only.md)
+the end of 0.48 support.
 
 ## Subscriptions without the Sync Engine
 

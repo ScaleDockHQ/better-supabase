@@ -143,7 +143,7 @@ report is submitted; a rejected report can be edited and submitted again.
 | `saveCategory(input)`                | the category, created or updated by key                                                                            |
 | `archiveCategory(categoryId)`        | the archived category                                                                                              |
 | `restoreCategory(categoryId)`        | the restored category (records `expense_category.restored`; `archiveCategory` records `expense_category.archived`) |
-| `categories({ includeArchived })`    | categories                                                                                                         |
+| `categoryPage(options)`              | a keyset page of categories                                                                                        |
 | `create(input)`                      | the caller's draft report                                                                                          |
 | `addLine(reportId, line)`            | the line                                                                                                           |
 | `updateLine(lineId, update)`         | the line                                                                                                           |
@@ -232,20 +232,20 @@ blocks: {
 
 An expense belongs to a member (`user`), or with `options.owner: "employee"` to an employee of the [employees block](/docs/blocks/employees), who may have no account. Its state lives in a `status` column (`draft`, `submitted`, `approved`, `rejected` or `reimbursed`, which may be an enum), or in the `approvedAt` and `rejectedAt` timestamps next to `submittedAt` and `reimbursedAt`. `category`, `description`, `merchant`, `decidedBy`, `decidedAt`, `decisionNote`, `reimbursedBy`, `reimbursement` and `createdBy` are optional.
 
-| Method                                    | Who                                                                                                                                                                                                                           |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `createExpense(input)`                    | the owner with `expenses.submit`, their manager, or `expenses.manage`; takes `employeeId`                                                                                                                                     |
-| `updateExpense(id, update)`               | the same, while the expense is a draft or rejected; a key left out keeps its value, `null` clears `categoryId`, `description` or `merchant`, and `fields` sets extra columns                                                  |
-| `submitExpense(id)`                       | the same, for a draft expense; only the owner resubmits a rejected one, unless the owner has no account                                                                                                                       |
-| `withdrawExpense(id)`                     | the same, for a submitted expense, which goes back to draft                                                                                                                                                                   |
-| `purgeExpense(id)`                        | the same, for a draft expense                                                                                                                                                                                                 |
-| `decideExpense(id, { approved, note? })`  | the service role, or `expenses.approve` for a submitted expense the caller neither owns nor created, unless nobody else can decide it or `selfDecideWhenTopOfChain` lets the owner decide                                     |
-| `reopenExpense({ expenseId, reason })`    | a decider who is neither the owner nor the creator (unless nobody else can decide, or `selfDecideWhenTopOfChain` lets the owner decide), for an approved expense that isn't reimbursed or invoiced; it goes back to submitted |
-| `reimburseExpense(id, { reference? })`    | the service role or `expenses.manage`, for an approved expense                                                                                                                                                                |
-| `reverseExpenseReimbursement(...)`        | the reimburse key, with `{ expenseId, reason }`, for a reimbursed expense, which goes back to approved                                                                                                                        |
-| `expenseSelfDecides(id)`                  | whether the caller decides the expense as its owner or creator, for a UI that shows the rule                                                                                                                                  |
-| `expenseSelfDecidesMany(ids)`             | the ids among `ids` the caller decides as owner or creator, in one call for a list                                                                                                                                            |
-| `getExpense(id)`, `listExpenses(options)` | the owner, their manager, or `expenses.read`; `listExpenses` takes `status`, `userId`, `employeeId` and `everyone`                                                                                                            |
+| Method                                   | Who                                                                                                                                                                                                                           |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createExpense(input)`                   | the owner with `expenses.submit`, their manager, or `expenses.manage`; takes `employeeId`                                                                                                                                     |
+| `updateExpense(id, update)`              | the same, while the expense is a draft or rejected; a key left out keeps its value, `null` clears `categoryId`, `description` or `merchant`, and `fields` sets extra columns                                                  |
+| `submitExpense(id)`                      | the same, for a draft expense; only the owner resubmits a rejected one, unless the owner has no account                                                                                                                       |
+| `withdrawExpense(id)`                    | the same, for a submitted expense, which goes back to draft                                                                                                                                                                   |
+| `purgeExpense(id)`                       | the same, for a draft expense                                                                                                                                                                                                 |
+| `decideExpense(id, { approved, note? })` | the service role, or `expenses.approve` for a submitted expense the caller neither owns nor created, unless nobody else can decide it or `selfDecideWhenTopOfChain` lets the owner decide                                     |
+| `reopenExpense({ expenseId, reason })`   | a decider who is neither the owner nor the creator (unless nobody else can decide, or `selfDecideWhenTopOfChain` lets the owner decide), for an approved expense that isn't reimbursed or invoiced; it goes back to submitted |
+| `reimburseExpense(id, { reference? })`   | the service role or `expenses.manage`, for an approved expense                                                                                                                                                                |
+| `reverseExpenseReimbursement(...)`       | the reimburse key, with `{ expenseId, reason }`, for a reimbursed expense, which goes back to approved                                                                                                                        |
+| `expenseSelfDecides(id)`                 | whether the caller decides the expense as its owner or creator, for a UI that shows the rule                                                                                                                                  |
+| `expenseSelfDecidesMany(ids)`            | the ids among `ids` the caller decides as owner or creator, in one call for a list                                                                                                                                            |
+| `getExpense(id)`, `expensePage(options)` | the owner, their manager, or `expenses.read`; `expensePage` filters on `userId`, `status`, `currency`, `categoryId` and `mine`                                                                                                |
 
 Amounts are `Money` in minor units. Each change records `expense.created`, `expense.submitted`, `expense.approved`, `expense.rejected`, `expense.reimbursed`, `expense.reopened`, `expense.reimbursement_reversed`, `expense.withdrawn` or `expense.purged`. `purgeExpense` removes a draft expense for good; a rejected or reimbursed expense is a record of what was claimed, so it stays and its status is the archive. Extra columns (`options.extraColumns`) are written in the insert itself, so a `not null` column without a default or a check across columns holds from the first write.
 
@@ -295,7 +295,7 @@ $$;
 
 A state conflict, such as deciding an expense that is already decided, fails with SQLSTATE `PT409`: PostgREST answers HTTP 409, and the typed client returns a `conflict` error with the hint (see [Errors](#errors)).
 
-With `options.companyExpenses: true`, `createExpense({ company: true, ... })` records an expense of the organization itself, without a member or employee. It needs `expenses.manage` (or the service role), and the owner column must allow null; the block's own table does. `listExpenses({ everyone: true })` returns them with the rest.
+With `options.companyExpenses: true`, `createExpense({ company: true, ... })` records an expense of the organization itself, without a member or employee. It needs `expenses.manage` (or the service role), and the owner column must allow null; the block's own table does. `expensePage()` returns them with the rest to a caller with `expenses.read`.
 
 ### Approvals for expenses without reports
 
@@ -406,7 +406,7 @@ alter table "better_supabase"."expense_reports" add column "project_code" text;
 
 ## Paging categories, reports and expenses
 
-`categoryPage`, `reportPage` and, when reports are off, `expensePage` page by keyset (ADR 1077). `categories`, `list` and `listExpenses` stay as deprecated aliases until 0.70. Category filters are `currency` and `archived`. Report filters are `userId`, `status`, `currency` and `mine` (`["true"]` limits a member with `expenses.read` to their own reports), and `q` searches the title. Expense filters add `categoryId`, and `q` searches the description and merchant.
+`categoryPage`, `reportPage` and, when reports are off, `expensePage` page by keyset (ADR 1077). `list` stays as the capped convenience for reports. Category filters are `currency` and `archived`. Report filters are `userId`, `status`, `currency` and `mine` (`["true"]` limits a member with `expenses.read` to their own reports), and `q` searches the title. Expense filters add `categoryId`, and `q` searches the description and merchant.
 
 ```ts
 const reports = await expenses

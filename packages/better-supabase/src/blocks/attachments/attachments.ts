@@ -396,8 +396,7 @@ export interface Attachments<F extends object = Record<never, never>> {
   /**
    * The files of `subject`, or every file of the tenant without one.
    *
-   * @deprecated Use `attachmentPage`, which pages by keyset and takes `q`,
-   * sorts, array filters and a count (ADR 1077).
+   * A capped convenience; `attachmentPage` pages by keyset (ADR 1077).
    */
   list(subject?: RecordRef | null): AsyncResult<readonly (Attachment & F)[]>;
   /**
@@ -955,7 +954,6 @@ export function createAttachments<
     upload,
     confirm,
     get: find,
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: (subject) =>
       tenantOf(subject).andThen((organizationId) =>
         call(

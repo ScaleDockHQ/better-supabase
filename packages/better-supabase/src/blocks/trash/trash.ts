@@ -116,7 +116,7 @@ export interface Trash<F extends object = Record<never, never>> {
   /**
    * Newest first, one entry per batch.
    *
-   * @deprecated Use `page` (ADR 1077).
+   * A capped convenience; `page` pages by keyset (ADR 1077).
    */
   list(
     input: { organizationId: string } & TrashListOptions,
@@ -213,7 +213,6 @@ export function createTrash<S extends StandardSchemaV1 | undefined = undefined>(
       call("restore_trash", { item_id: id }, (value) =>
         batchOf(value, "restore_trash"),
       ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated method stays an alias until 0.70 (ADR 1077)
     list: ({ organizationId, ...page }) =>
       call(
         "list_trash",

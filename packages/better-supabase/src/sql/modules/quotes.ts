@@ -698,20 +698,6 @@ export const QUOTES: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 3,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "With catalog, set_quote_lines prices a line that names a product variant and has no unitAmount from the catalog, in the quote's currency, and titles it when it has no description.",
-      sql: () => "",
-    },
-    {
-      from: 2,
-      description:
-        "A quote is one working copy: send_quote publishes an immutable snapshot to quote_versions and revise_quote reopens the same quote at the next revision, so supersedes_id goes and an accepted quote can't be revised (QUOTE_ACCEPTED). Quotes gain prices_include_tax, a document discount (discount_bps, discount_amount), a deposit (deposit_bps, deposit_due) and the answer's user, address and browser; lines gain section, optional and selected; quote_tax_lines keeps the tax per rate. decide_quote and respond_to_quote take the selected optional lines, and portal_quote and respond_to_portal_quote serve signed-in guests. Earlier revisions made before the upgrade stay as their own quotes.",
-      sql: () => "",
-    },
-  ],
   names: NAMES,
   contract,
   build,

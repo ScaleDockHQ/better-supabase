@@ -107,8 +107,8 @@ export interface AiBatches {
       readonly metadata?: Readonly<Record<string, unknown>>;
     },
   ): AsyncResult<AiBatch>;
-  /** The stored batch, as the caller. */
-  status(batchId: string): AsyncResult<AiBatch | undefined>;
+  /** The stored batch, as the caller, or a `not_found` error. */
+  status(batchId: string): AsyncResult<AiBatch>;
   /** The stored results, as the caller, after the `requestId` in `cursor`. */
   results(
     batchId: string,
@@ -422,8 +422,7 @@ export function aiBatches(options: AiBatchesOptions): AiBatches {
         }),
       );
     },
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias stays in use until 0.70 (ADR 1077)
-    status: (batchId) => store.get(batchId),
+    status: (batchId) => store.getBatch(batchId),
     results: (batchId, resultOptions) =>
       store.items({ batchId, ...resultOptions }),
     refresh,

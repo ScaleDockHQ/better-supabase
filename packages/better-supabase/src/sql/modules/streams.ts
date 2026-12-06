@@ -537,28 +537,6 @@ export const STREAMS: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 3,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Chunks are bytea: stream_append takes bytea[] and stream_read returns base64 text, so binary frames survive.",
-      sql: (ctx) => `do $bsb$
-begin
-  if (select a.atttypid from pg_attribute a where a.attrelid = ${sqlString(ctx.table("chunks"))}::regclass and a.attname = ${sqlString(ctx.col("chunks", "data").replaceAll('"', ""))}) = 'text'::regtype then
-    alter table ${ctx.table("chunks")} alter column ${ctx.col("chunks", "data")} type bytea using convert_to(${ctx.col("chunks", "data")}, 'UTF8');
-  end if;
-end
-$bsb$;
-drop function if exists ${ctx.fn("stream_append")}(text, integer, text[]);`,
-    },
-    {
-      from: 2,
-      description:
-        "Adds stream_entries and the stream_kv_get, stream_kv_set, stream_kv_incr and stream_kv_publish functions for postgresPublisher, and the purgeSchedule option; purge_streams also clears expired keys.",
-      sql: () =>
-        "-- Version 3 only adds objects; the module file below creates them.",
-    },
-  ],
   names: NAMES,
   contract,
   build,

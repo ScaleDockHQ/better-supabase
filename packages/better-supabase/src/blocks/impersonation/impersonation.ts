@@ -90,8 +90,7 @@ export interface Impersonation {
   /**
    * Sessions, newest first, for staff with the read permission.
    *
-   * @deprecated Use `sessionPage`, which pages by keyset and takes sorts, array
-   * filters and a count (ADR 1077).
+   * A capped convenience; `sessionPage` pages by keyset (ADR 1077).
    */
   list(filter?: {
     readonly adminId?: string;
@@ -246,7 +245,6 @@ export function createImpersonation(
         (value) => value === true,
       ),
 
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: (filter = {}) =>
       call(
         "list_support_sessions",

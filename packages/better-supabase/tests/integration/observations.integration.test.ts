@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 4 findings. */
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -128,8 +127,8 @@ describe.skipIf(!live)("observations", () => {
 
       await s.asRole(nurse);
 
-      const definitions = await observations
-        .definitions({ organizationId: org })
+      const { items: definitions } = await observations
+        .pageDefinitions({ organizationId: org, limit: 200 })
         .orThrow();
 
       expect(definitions.map((d) => d.key)).toContain("blood_pressure");

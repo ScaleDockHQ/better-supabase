@@ -40,7 +40,6 @@ export async function getAgentActivity(slug: string): Promise<AgentActivity> {
   }
 
   const { items: chats } = await aiChat(supabase)
-    // oxlint-disable-next-line typescript/no-deprecated -- the chat list pages by cursor; one window is enough to find an agent's chats
     .chats.list({ organizationId, limit: CHAT_WINDOW })
     .orThrow();
 

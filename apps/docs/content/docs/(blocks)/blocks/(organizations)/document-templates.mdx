@@ -113,7 +113,7 @@ A new organization gets a `letterhead` text block in the languages that have one
 
 ## Paging templates
 
-`listTemplates` is deprecated. `templatePage` pages the organization's templates by keyset (ADR 1077). Sorts are `name` (the default) and `updatedAt`, newest first. Filters are `documentType`, `legalEntityId`, `language` and `active`, each a list of values, and `q` searches the name, document type and body. `templateFacets` counts `documentType`, `active` and `language`, and `templateCount` returns `{ value, exact }`.
+`templatePage` pages the organization's templates by keyset (ADR 1077). Sorts are `name` (the default) and `updatedAt`, newest first. Filters are `documentType`, `legalEntityId`, `language` and `active`, each a list of values, and `q` searches the name, document type and body. `templateFacets` counts `documentType`, `active` and `language`, and `templateCount` returns `{ value, exact }`.
 
 ```ts
 const first = await templates

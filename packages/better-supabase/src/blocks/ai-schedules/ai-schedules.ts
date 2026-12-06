@@ -242,8 +242,7 @@ export interface AiSchedules<F extends object = Record<never, never>> {
    * The caller's tasks, or every task in the tenant with `all` and
    * `ai_schedules.manage`.
    *
-   * @deprecated Use `page`, which pages by keyset and takes `q`, sorts, array
-   * filters and a count (ADR 1077).
+   * A capped convenience; `page` pages by keyset (ADR 1077).
    */
   list(
     input: { organizationId: string } & {
@@ -659,7 +658,6 @@ export function createAiSchedules<
       save(organizationId, taskId, { enabled: true }, undefined),
     remove: (taskId) =>
       call("delete_ai_task", { id: taskId }, (value) => value === true),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: ({ organizationId, limit, ...listOptions }) =>
       call(
         "list_ai_tasks",

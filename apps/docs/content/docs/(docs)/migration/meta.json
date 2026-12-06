@@ -1,19 +1,4 @@
 {
   "title": "Upgrading",
-  "pages": [
-    "index",
-    "existing-apps",
-    "0.53-to-0.54",
-    "0.57-to-0.58",
-    "0.66-to-0.67",
-    "0.79-to-0.80",
-    "0.80-to-0.81",
-    "0.82-to-0.85",
-    "0.82-to-0.83",
-    "0.84-to-0.85",
-    "0.85-to-0.86",
-    "0.87-to-0.88",
-    "supabase-js",
-    "supabase-cache-helpers"
-  ]
+  "pages": ["index", "existing-apps", "supabase-js", "supabase-cache-helpers"]
 }

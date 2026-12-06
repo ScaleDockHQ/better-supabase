@@ -97,11 +97,11 @@ await db.contacts
   })
   .orThrow();
 const suppliers = await db.contacts
-  .listCompanies(organizationId, { role: "supplier" })
+  .companyPage({ organizationId, filters: { role: ["supplier"] } })
   .orThrow();
 ```
 
-`saveCompany` and `savePerson` also take the commercial terms: `customerTermsId` and `supplierTermsId` (a [payment term](#payment-terms)), `creditLimit`, an amount in minor units with its currency (`PARTY_TERMS_INVALID` otherwise), and `creditBlock`. `null` clears any of them. A returned record carries `roles`, `customerTermsId`, `supplierTermsId`, `creditLimit`, `creditBlock`, `language` and `supplierStatus`. `listCompanies` and `listPeople` filter on one `role` and on a `supplierStatus`.
+`saveCompany` and `savePerson` also take the commercial terms: `customerTermsId` and `supplierTermsId` (a [payment term](#payment-terms)), `creditLimit`, an amount in minor units with its currency (`PARTY_TERMS_INVALID` otherwise), and `creditBlock`. `null` clears any of them. A returned record carries `roles`, `customerTermsId`, `supplierTermsId`, `creditLimit`, `creditBlock`, `language` and `supplierStatus`. `companyPage` and `personPage` filter on `role` and `supplierStatus`.
 
 `creditBlock` is `none`, `soft` or `hard`, and a party without one counts as `hard`. Over the credit limit, `hard` makes `issue` on a sales invoice and `place` on an order fail with `INVOICE_CREDIT_LIMIT_EXCEEDED` or `ORDER_CREDIT_LIMIT_EXCEEDED`, `soft` lets the call through and returns the overage in the result's `warnings`, and `none` skips the check. A caller with `orders.override_credit` and the service role skip it too.
 
@@ -136,9 +136,9 @@ await db.contacts
   .setSupplierStatus(acme.id, "conditional", "Certificate renewal pending")
   .orThrow();
 const approved = await db.contacts
-  .listCompanies(organizationId, {
-    role: "supplier",
-    supplierStatus: "approved",
+  .companyPage({
+    organizationId,
+    filters: { role: ["supplier"], supplierStatus: ["approved"] },
   })
   .orThrow();
 ```
@@ -156,17 +156,17 @@ await db.contacts
 
 ## Search and pages
 
-`getCompany(id)` and `getPerson(id)` read one active record by id and return `null` when it is archived, missing or hidden from the caller, in one call instead of paging a list.
+`companyById(id)` and `personById(id)` read one active record by id and return a `not_found` error when it is archived, missing or hidden from the caller, in one call instead of paging a list.
 
-`listCompanies` and `listPeople` return the active records by name, 50 per page (at most 200). `search` matches the name and the domain or email, and `lifecycle` and `ownerId` filter. Pass the page's `next` as `cursor` for the next page:
+`companyPage` and `personPage` return the active records by name, 50 per page (at most 200). `q` matches the name and the domain or email, and `filters` takes `lifecycle`, `ownerId`, `role` and `supplierStatus`. Pass the page's `nextCursor` as `after` for the next page:
 
 ```ts
 const page = await parties
-  .listPeople(organizationId, { search: "acme", limit: 25 })
+  .personPage({ organizationId, q: "acme", limit: 25 })
   .orThrow();
-const more = page.next
+const more = page.nextCursor
   ? await parties
-      .listPeople(organizationId, { search: "acme", cursor: page.next })
+      .personPage({ organizationId, q: "acme", after: page.nextCursor })
       .orThrow()
   : undefined;
 ```
@@ -175,7 +175,7 @@ The lists, `peopleOf` and the tables all run as the caller: a member reads the o
 
 ## Paging companies and people
 
-`companyPage` and `personPage` page the active records by keyset (ADR 1077), and `companyById` and `personById` read one record and return a `not_found` error for an unknown id. `listCompanies`, `listPeople`, `getCompany` and `getPerson` stay as deprecated aliases until 0.70. Sorts are `name` (the default), `createdAt` and `updatedAt`. `lifecycle`, `ownerId`, `role` and `supplierStatus` filter by a list of values. `q` searches the name and the domain for companies, and the name and the email for people. The facets are `lifecycle`, `ownerId` and `supplierStatus`, and `companyFacets`, `companyCount`, `personFacets` and `personCount` answer under the same filters. The organization comes from `organizationId`.
+`companyPage` and `personPage` page the active records by keyset (ADR 1077), and `companyById` and `personById` read one record and return a `not_found` error for an unknown id. Sorts are `name` (the default), `createdAt` and `updatedAt`. `lifecycle`, `ownerId`, `role` and `supplierStatus` filter by a list of values. `q` searches the name and the domain for companies, and the name and the email for people. The facets are `lifecycle`, `ownerId` and `supplierStatus`, and `companyFacets`, `companyCount`, `personFacets` and `personCount` answer under the same filters. The organization comes from `organizationId`.
 
 ```ts
 const first = await parties
@@ -333,7 +333,7 @@ import {
 } from "better-supabase/blocks/contacts";
 
 export async function GET() {
-  const people = await db.contacts.listPeople(organizationId).orThrow();
+  const people = await db.contacts.personPage({ organizationId }).orThrow();
 
   return vcardResponse(vcardFile(personVCard(people.items[0]!)));
 }
@@ -369,7 +369,7 @@ The module calls `before_company_save(tenant, company uuid, attrs jsonb)`, `afte
 
 ## Wire it to ReUI
 
-The ReUI CRM Contacts Directory reads `listPeople` for its grid, with the Filters `search` and lifecycle values passed through, and its bulk owner action calls `savePerson` with `ownerId` per selected row (or the [bulk](/docs/blocks/bulk-actions) block for many at once). Its CSV import maps rows to `savePerson`, and an email that is taken points at the existing record.
+The ReUI CRM Contacts Directory reads `personPage` for its grid, with the Filters `q` and lifecycle values passed through, and its bulk owner action calls `savePerson` with `ownerId` per selected row (or the [bulk](/docs/blocks/bulk-actions) block for many at once). Its CSV import maps rows to `savePerson`, and an email that is taken points at the existing record.
 
 ## Errors
 

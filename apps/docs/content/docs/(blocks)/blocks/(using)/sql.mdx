@@ -173,8 +173,7 @@ the file that already alters the table, beside its checks and comments, or in
 `<table>.ext.sql` next to your schema files when none does. `upgrade` never
 rewrites a file without a `@bsb-block` line, and the CLI reads the type text
 after the column name, so `text not null default 'en'` gives the field its
-default. The `extraColumns` options this replaces were removed:
-`better-supabase codemod extra-columns` moves them into your files. On a table you create yourself and map a block over, the columns the block
+default. On a table you create yourself and map a block over, the columns the block
 takes as fields are the ones its table comment lists: `comment on table ... is
 '@bsb fields plan, seats'`.
 
@@ -579,9 +578,7 @@ table. Tables the app doesn't have are created as usual. Most block tables can
 run this way, and an optional column can still map to `null` to turn its
 feature off.
 
-There is no setting for this. An `ownership: "adopt"` left from an older
-version fails config validation until you delete it or run
-[`better-supabase codemod`](/docs/cli/codemod). The block's policies and
+There is no setting for this. The block's policies and
 triggers on your table are named `bsb_<table>_<command>` and `bsb_<name>`,
 and it never recreates your table or revokes your grants.
 [Your own schemas](/docs/blocks/own-schemas) explains what the CLI detects,
@@ -1914,8 +1911,8 @@ update the package:
 better-supabase upgrade
 ```
 
-It reads the version from each file's `@bsb-block` line (a file without one,
-written before the line existed, counts as version 1). It then writes the
+It reads the version from each file's `@bsb-block` line (a file without one
+counts as version 1). It then writes the
 forward steps into a migration in the `migrations` folder next to your
 `config.toml` and rewrites the module files. Under pg-delta that migration is
 `<timestamp>_better_supabase_reviewed_upgrade_<hash>.sql`, marked
@@ -1929,6 +1926,22 @@ file is stale or a data statement is in no data migration, and `--dry-run` lists
 files a module writes for your tables (the audit tests, say) carry no module
 version; `upgrade --check` keeps them current, and `upgrade` leaves them
 out.
+
+Upgrades start at better-supabase 0.95. This release carries no forward step
+for a module version older than the one 0.95 shipped, so when an installed
+module is older, `upgrade` and `upgrade --check` exit 1 with `config_invalid`,
+name each such module, and write nothing. Upgrade to 0.95 first with that
+release's CLI, create and apply its migrations as for any upgrade, then run
+`upgrade` with this release:
+
+```bash
+npx better-supabase@0.95 upgrade
+npx better-supabase upgrade
+```
+
+`UPGRADE_FLOOR_RELEASE` and `upgradeFloor(module)` from
+`better-supabase/sql` give the release and each module's version in it, and
+`upgradePlan` throws an `UpgradeFloorError` for a module below it.
 
 A renamed function, table or claim keeps working for at least one minor
 version. The module file keeps a wrapper under the old name (a view for a
@@ -2129,14 +2142,11 @@ exists` before it.
 
 Every policy a block module generates is named `bsb_<name>`, shortened with a
 hash when the name passes 63 bytes. `bsbPolicyName()` returns the name a
-generated policy carries for the name a module wrote, and `codemod naming`
-uses it to write one `alter policy ... rename to` for each policy of an
-installed block, so no row moves.
+generated policy carries for the name a module wrote.
 
 Checks follow the same rule. A check a block adds is named
 `bsb_<table>_<column>_check` (`bsb_<table>_check` when it reads several
-columns), and `codemod naming` renames the checks of an installed block with
-one loop over the catalog.
+columns).
 
 ### The rule DSL
 

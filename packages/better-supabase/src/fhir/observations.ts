@@ -97,7 +97,7 @@ export interface FhirObservationDefinition extends Partial<
 
 export interface FhirObservationOptions extends FhirSubjectOptions {
   /**
-   * The observation's definition (`db.observations.definitions()`), for its
+   * The observation's definition (`db.observations.pageDefinitions()`), for its
    * code, its component codes and its reference range. Without it the code is
    * the definition's title only.
    */
@@ -354,7 +354,7 @@ export type FhirImportDefinition = Pick<
 export interface FhirObservationImportOptions {
   /** The subject type the observations are recorded on, such as `client`. */
   readonly subjectType: string;
-  /** The definitions to match codes against: `db.observations.definitions()`. */
+  /** The definitions to match codes against, from `pageDefinitions()`. */
   readonly definitions: readonly FhirImportDefinition[];
   /** The record id. Default: the id in `subject.reference`. */
   readonly subjectId?: string;

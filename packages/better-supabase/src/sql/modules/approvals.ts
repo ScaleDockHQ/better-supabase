@@ -62,7 +62,6 @@ import {
   approvalsTenantContract,
   approvalsTenantSql,
   consumedCheck,
-  consumedUpgrade,
   managerMatch,
   managerOf,
   platformPoliciesOn,
@@ -1746,50 +1745,6 @@ export const APPROVALS: BlockSqlDefinition = {
   modes: ["managed", "custom"],
   version: 8,
   names: APPROVALS_NAMES,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Adds approval_items and the item functions; decide_approval refuses a request that has items.",
-      sql: () => "",
-    },
-    {
-      from: 2,
-      description:
-        "Adds approval_eligible_ids(tenant), the set of pending requests the caller may decide; list_approvals reads it once per statement.",
-      sql: () => "",
-    },
-    {
-      from: 3,
-      description:
-        "Adds approval_eligible(approval_requests) and approval_fact, which reads the caller's permission, role, team and manager approvals once per statement.",
-      sql: () => "",
-    },
-    {
-      from: 4,
-      description:
-        "approval_eligible_ids(tenant) joins the pending requests against the caller's approvals in one statement and no longer calls approval_eligible per request.",
-      sql: () => "",
-    },
-    {
-      from: 5,
-      description:
-        "consume_approval moves a request to the new consumed status. Requests used before keep consumed_at with status approved; the upgrade sets them to consumed and adds a check that consumed_at is set exactly when the status is consumed.",
-      sql: consumedUpgrade,
-    },
-    {
-      from: 6,
-      description:
-        "Adds approval_eligible_ids_in(tenants, outside), the set form for the caller's member tenants (or the tenants passed) in one call, and for the requests outside them; approval_eligible_ids(tenant) calls it. Each permission is checked once through tenant_ids_with, and a block's selfDecides runs only for the caller's own requests.",
-      sql: () => "",
-    },
-    {
-      from: 7,
-      description:
-        "approval_eligible_ids_in asks a block's decides once per subject type through its set form (options.deciderMany in leave, expenses and time entries), and the provider's isApprover once per distinct set of arguments, or once in all through the new isApproverMany template, only for the requests nothing else lets the caller decide.",
-      sql: () => "",
-    },
-  ],
   contract,
   build,
   tests: approvalTests,

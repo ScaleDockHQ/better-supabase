@@ -576,7 +576,7 @@ const { id: serviceId } = await bookings
 
 ## Paging bookings
 
-`page` already reads free slots, so the booking list uses `pageBookings`, `bookingFacets`, `countBookings` and `getBooking`. Sorts are `startsAt` (the default), `createdAt` and `customerName`. Filters are `status`, `resourceId`, `serviceId`, `customerId`, `from`, `to` and `archived`, facets are `status` and `resourceId`, and `q` searches the customer name and email. `getBooking(bookingId)` returns one booking or a `not_found` error. Resources and services are not entities of the block, so they have no page. `list` is deprecated. The SQL functions are `page_bookings` and `get_booking`.
+`page` already reads free slots, so the booking list uses `pageBookings`, `bookingFacets`, `countBookings` and `getBooking`. Sorts are `startsAt` (the default), `createdAt` and `customerName`. Filters are `status`, `resourceId`, `serviceId`, `customerId`, `from`, `to` and `archived`, facets are `status` and `resourceId`, and `q` searches the customer name and email. `getBooking(bookingId)` returns one booking or a `not_found` error. Resources and services are not entities of the block, so they have no page. `list` stays as the capped convenience. The SQL functions are `page_bookings` and `get_booking`.
 
 ```ts
 const page = await bookings

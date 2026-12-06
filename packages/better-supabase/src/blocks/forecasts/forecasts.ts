@@ -115,8 +115,7 @@ export interface Forecasts {
   /**
    * Snapshots, newest first, of one pipeline or period when given.
    *
-   * @deprecated Use `page`, which pages by keyset and takes sorts, array
-   * filters and a count (ADR 1077).
+   * A capped convenience; `page` pages by keyset (ADR 1077).
    */
   list(input: {
     organizationId: string;
@@ -296,7 +295,6 @@ export function createForecasts(options: ForecastsOptions): Forecasts {
     page: snapshots.page,
     facets: snapshots.facets,
     count: snapshots.count,
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: ({ organizationId, filter = {} }) =>
       call(
         "forecast_snapshots",

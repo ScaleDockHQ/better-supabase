@@ -97,7 +97,7 @@ const { token } = await keys
     name: "Warehouse sync",
     organizationId,
     kind: "export",
-    scopes: ["deals:read"],
+    scopes: ["deals.read"],
   })
   .orThrow();
 ```
@@ -227,7 +227,7 @@ export const bsb = createHono(betterSupabase, {
 
 app.use(
   "/api/deals/*",
-  bsb.middleware({ allow: ["user", "apiKey"], scopes: ["deals:read"] }),
+  bsb.middleware({ allow: ["user", "apiKey"], scopes: ["deals.read"] }),
 );
 ```
 
@@ -257,7 +257,7 @@ with these claims and the key's tenant as `better_supabase.tenant`:
     "id": "…",
     "name": "CI",
     "organization_id": "…",
-    "scopes": ["deals:read"]
+    "scopes": ["deals.read"]
   }
 }
 ```
@@ -360,13 +360,13 @@ tenant key has no user, so give it its own policy:
 create policy deals_read_with_key on public.deals for select to authenticated
   using (
     organization_id = (select better_supabase.api_key_tenant())
-    and (select better_supabase.has_scope('deals:read'))
+    and (select better_supabase.has_scope('deals.read'))
   );
 ```
 
 ## Paging keys
 
-`keyPage` pages by keyset (ADR 1077), with `keyFacets` and `keyCount`. `list` stays as a deprecated alias until 0.70. Without an `organizationId` the page lists the caller's personal keys. With one it lists the tenant's keys for its managers and the caller's own keys for everyone else. Filters are `userId` and `revoked` (`["true"]` or `["false"]`), `q` searches the name and the prefix, and the sorts are `createdAt`, `name`, `expiresAt` and `lastUsedAt`. Your own fields are read on every row. There is no `get`, because the secret hash never leaves the database and a key is read through `verify`.
+`keyPage` pages by keyset (ADR 1077), with `keyFacets` and `keyCount`. `list` stays as the capped convenience. Without an `organizationId` the page lists the caller's personal keys. With one it lists the tenant's keys for its managers and the caller's own keys for everyone else. Filters are `userId` and `revoked` (`["true"]` or `["false"]`), `q` searches the name and the prefix, and the sorts are `createdAt`, `name`, `expiresAt` and `lastUsedAt`. Your own fields are read on every row. There is no `get`, because the secret hash never leaves the database and a key is read through `verify`.
 
 ```ts
 const active = await apiKeys
@@ -404,8 +404,70 @@ created before this check gets nothing from it.
 An API key, OAuth client or agent (a JWT with `api_key`, `client_id` or
 `act`) that may create keys only gives a new or rotated key the scopes it
 holds itself: the key's own scopes (or any under `*`), or the permission keys
-its OAuth scopes map to. Anything broader fails with `API_KEY_FORBIDDEN`. A
-signed-in user's own session is not limited this way.
+its OAuth scopes map to. Anything broader fails with `API_KEY_FORBIDDEN`.
+
+### A key carries only what its creator holds
+
+`create_api_key` and `rotate_api_key` refuse a scope the caller does not hold
+in the key's tenant with `API_KEY_SCOPE_NOT_HELD` (SQLSTATE `42501`), for a
+signed-in user as well as for a token. `api_keys.manage` lets a member manage
+keys, not hand out more than they hold: a member with only that permission
+can't create or rotate a tenant key with `members.update_role`, because a
+server route that trusts a tenant key's scopes would honor it.
+
+- A scope must be a permission key the caller holds, checked with `can()`. A
+  name that is no permission key, such as `deals:read`, is held by nobody, so
+  only the service role can give a key one.
+- `*` and `prefix.*` need every permission key they stand for (the
+  interactive-only ones aside). A caller who lacks one of them gets the error;
+  the key is never narrowed to what they hold. Under the provider access model
+  without a permission catalog, a pattern is always refused.
+- A personal key without a tenant acts in every tenant of its user, so each
+  scope must be held in every one of them.
+- Rotating copies the old key's scopes, so the caller who rotates must hold
+  them too.
+- The service role is not checked. A server route that creates keys for a
+  caller checks what that caller holds first.
+
+#### Keys created before this check
+
+The check runs when a key is created or rotated; stored keys keep their
+scopes. Before 0.98 a signed-in manager could give a key any scope, so list
+the active tenant keys with a scope their creator (or, for a personal key,
+its user) does not hold in the key's tenant, then revoke each one or rotate it
+from the service role with the scopes it should have. Run it as the
+database owner:
+
+```sql
+select k.id, k.name, k.tenant_id, coalesce(k.user_id, k.created_by) as holder, s.scope
+from better_supabase.api_keys k
+cross join lateral unnest(k.scopes) s(scope)
+where k.tenant_id is not null
+  and (k.revoked_at is null or k.revoked_at > now())
+  and (k.expires_at is null or k.expires_at > now())
+  and (
+    coalesce(k.user_id, k.created_by) is null
+    or not exists (
+      select 1 from better_supabase.permissions p
+      where better_supabase.permission_matches(s.scope, p.key)
+        and not better_supabase.interactive_only(p.key)
+    )
+    or exists (
+      select 1 from better_supabase.permissions p
+      where better_supabase.permission_matches(s.scope, p.key)
+        and not better_supabase.interactive_only(p.key)
+        and not coalesce(better_supabase.can_user(coalesce(k.user_id, k.created_by), 'tenant', k.tenant_id, p.key), false)
+    )
+  )
+order by k.tenant_id, k.name;
+```
+
+A key without `created_by` (the service role made it, or the column was
+added later) is listed for review. The upgrade doesn't run this query or
+change any key: the creator's permissions today can differ from when the key
+was made, and only you can tell which keys are still meant to have their
+scopes. Under the provider access model, read the keys from your provider's
+catalog in place of `better_supabase.permissions`.
 
 ## Scopes narrow permissions
 
@@ -515,7 +577,7 @@ const { key, token } = await keys
   .create({
     name: "CI",
     organizationId,
-    scopes: ["deals:read"],
+    scopes: ["deals.read"],
     expiresAt: Temporal.Now.instant().add({ hours: 24 * 90 }),
     rateLimit: 600, // requests per minute
   })

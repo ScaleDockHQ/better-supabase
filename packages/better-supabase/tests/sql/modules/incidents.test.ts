@@ -124,10 +124,5 @@ describe("incidents module", () => {
       expect(sqlOf()).not.toContain("remind_at");
       expect(withReminders()).toMatch(/insert into "[a-z_]+"\."reminders"/);
     });
-
-    it("bumps the version with an upgrade from 3", () => {
-      expect(INCIDENTS.version).toBe(4);
-      expect(INCIDENTS.upgrades?.some((step) => step.from === 3)).toBe(true);
-    });
   });
 });

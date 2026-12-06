@@ -211,10 +211,7 @@ export interface ReminderEntry {
   readonly remindAt?: Temporal.Instant;
 }
 
-/**
- * One of the caller's reminders with the subject it is on, from
- * `listForCaller`.
- */
+/** One of the caller's reminders with the subject it is on, from `page`. */
 export interface CallerReminderEntry extends ReminderEntry {
   readonly subject: RecordRef;
 }
@@ -243,23 +240,13 @@ export interface Reminders<F extends object = Record<never, never>> {
    * The caller's reminders on `subject`, the earliest before the occurrence
    * first.
    *
-   * @deprecated Use `page` with `filters: { subjectType, subjectId }`, which
-   * pages by keyset and takes sorts and a count (ADR 1077).
+   * A capped convenience; `page` with `filters: { subjectType, subjectId }`
+   * pages by keyset (ADR 1077).
    */
   list(
     subject: RecordRef,
     options?: { readonly limit?: number },
   ): AsyncResult<readonly ReminderEntry[]>;
-  /**
-   * Every reminder the caller set in the tenant, on any subject, the earliest
-   * before the occurrence first.
-   *
-   * @deprecated Use `page`, which pages by keyset and takes sorts, array
-   * filters and a count (ADR 1077).
-   */
-  listForCaller(options?: {
-    readonly limit?: number;
-  }): AsyncResult<readonly CallerReminderEntry[]>;
   /**
    * One keyset page of the caller's reminders in the tenant, the earliest
    * before the occurrence first. `filters` takes `subjectType`, `subjectId` and
@@ -642,7 +629,6 @@ export function createReminders<
           ? undefined
           : callerEntryOf(recordOf(value, "get_my_reminder")),
       ).andThen((row) => foundOrNotFound("reminder", row, reminderId)),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: (subject, options) =>
       tenant().andThen((organizationId) =>
         call(
@@ -661,26 +647,6 @@ export function createReminders<
                 ? {}
                 : { remindAt: instantOf(row["remindAt"]) }),
             })),
-        ).map((rows) =>
-          options?.limit === undefined ? rows : rows.slice(0, options.limit),
-        ),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    listForCaller: (options) =>
-      tenant().andThen((organizationId) =>
-        call("list_my_reminders", { tenant: organizationId }, (value) =>
-          recordsOf(value, "list_my_reminders").map((row) => ({
-            id: textOf(row["id"]),
-            subject: {
-              type: textOf(row["subjectType"]),
-              id: textOf(row["subjectId"]),
-            },
-            method: textOf(row["method"]),
-            offsetMinutes: Number(row["offsetMinutes"]),
-            ...(row["remindAt"] === undefined || row["remindAt"] === null
-              ? {}
-              : { remindAt: instantOf(row["remindAt"]) }),
-          })),
         ).map((rows) =>
           options?.limit === undefined ? rows : rows.slice(0, options.limit),
         ),

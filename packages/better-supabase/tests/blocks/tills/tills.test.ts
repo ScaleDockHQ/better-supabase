@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated array method until 0.70 (ADR 1077). 1 finding. */
 import { describe, expect, it } from "vitest";
 
 import {
@@ -71,11 +70,10 @@ const validate = (
 ) => schema["~standard"].validate(value) as { issues?: unknown[] };
 
 describe("createTills", () => {
-  it("creates, updates and lists tills", async () => {
+  it("creates and updates tills", async () => {
     const t = fieldsTransport({
       create_till: () => TILL,
       update_till: () => ({ ...TILL, archivedAt: AT }),
-      list_tills: () => [TILL],
     });
 
     const tills = createTills({ transport: t, tenant: "org-1" });
@@ -88,13 +86,10 @@ describe("createTills", () => {
       .updateTill({ tillId: "t1", input: { archived: true } })
       .orThrow();
 
-    const listed = await tills.listTills({ includeArchived: true }).orThrow();
-
     expect(created).toMatchObject({ name: "Front", accountId: "a1" });
     expect(archived.archivedAt?.toString()).toBe(
       temporal().Instant.from(AT).toString(),
     );
-    expect(listed).toHaveLength(1);
     expect(t.calls).toEqual([
       [
         "create_till",
@@ -104,10 +99,6 @@ describe("createTills", () => {
         },
       ],
       ["update_till", { till_id: "t1", input: { archived: true } }],
-      [
-        "list_tills",
-        { tenant: "org-1", filters: { archived: true, limit: 200 } },
-      ],
     ]);
   });
 

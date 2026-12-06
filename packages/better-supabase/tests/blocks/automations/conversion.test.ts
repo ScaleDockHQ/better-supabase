@@ -245,7 +245,7 @@ function conversation(fields: Partial<Conversation>): Conversation {
 }
 
 describe("taskFromConversationAction", () => {
-  function setup(found: Result<Conversation | null>, assign?: boolean) {
+  function setup(found: Result<Conversation>, assign?: boolean) {
     const create = vi.fn(
       async (_tenant: string, input: { readonly title: string }) =>
         ok({ id: "task1", ...input }),
@@ -255,7 +255,7 @@ describe("taskFromConversationAction", () => {
       ...(assign === undefined ? {} : { assign }),
       clients: () => ({
         relations: relations(),
-        inbox: { conversations: { get: async () => found } },
+        inbox: { conversations: { getConversation: async () => found } },
         // SAFETY: the action reads only the created task's id.
         tasks: { create } as never,
       }),
@@ -310,11 +310,6 @@ describe("taskFromConversationAction", () => {
   });
 
   it("fails for a missing conversation", async () => {
-    expect(await setup(ok(null)).action.run(call())).toMatchObject({
-      ok: false,
-      error: { kind: "not_found" },
-    });
-
     const failure = err(dbError("not_found", "gone"));
 
     expect(await setup(failure).action.run(call())).toEqual(failure);
@@ -327,7 +322,9 @@ describe("taskFromConversationAction", () => {
       map: () => ({ title: "Mapped" }),
       clients: () => ({
         relations: relations(),
-        inbox: { conversations: { get: async () => ok(conversation({})) } },
+        inbox: {
+          conversations: { getConversation: async () => ok(conversation({})) },
+        },
         tasks: { create: async () => failure },
       }),
     });

@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- the tests cover the deprecated list alias until 0.70 (ADR 1077). 1 finding. */
 import { describe, expect, it, vi } from "vitest";
 
 import type {

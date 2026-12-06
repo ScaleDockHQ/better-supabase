@@ -284,7 +284,7 @@ on conflict (name) do update
 -- ==== permissions
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:d0f049764e666eacf95fa47388ce98d9b543a668f9ca49300fb54210cf426d93
+-- @bsb-hash sha256:b61f3e809dc85ec67896aaeec6807627020aac5518a0539e0d190ac59f1ec606
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -387,8 +387,6 @@ $$;
 -- without the key, an API key (api_key) or a delegated token whose scopes
 -- don't map to it. An API key without scopes holds no permission. True
 -- for every other token, the service role included.
--- 0.14 named the cap bs_permission_cap; 0.15 still reads it when the new
--- claim is missing, so a cap from an older runAs keeps narrowing.
 create or replace function better_supabase.cap_allows(permission text)
 returns boolean
 language sql
@@ -432,7 +430,7 @@ as $$
   end
   from (select auth.jwt() as jwt) as token
   cross join lateral (
-    select coalesce(jwt -> 'bsb_permission_cap', jwt -> 'bs_permission_cap') as cap
+    select jwt -> 'bsb_permission_cap' as cap
   ) as capped
 $$;
 
@@ -2444,7 +2442,7 @@ on conflict (name) do update
 -- ==== invitations
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:7efcb289b281aa44ff93a79a2ecc05b9920fa808d077f8d95d1ee81db1c327c0
+-- @bsb-hash sha256:f05c422ecfe2899051c6eed0d8cdc17ab01f859a9faa10920082c88395e8267a
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2637,8 +2635,6 @@ begin
   ) || "better_supabase"."invitation_extra"(created."id"));
 end;
 $$;
-
--- The 0.4 signature: returns the token only.
 
 create or replace function "better_supabase"."create_invitation"(
   organization uuid,

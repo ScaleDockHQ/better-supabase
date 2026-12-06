@@ -35,19 +35,6 @@ export const EVENT_KEYS = (id: string): readonly BatchArgument[] => [
   ["summary_params", "jsonb"],
 ];
 
-export const PREVIOUS_EVENT_ARGS = (id: string): readonly string[] => [
-  `text, text, text, text, text, text, ${id}, jsonb, text, jsonb, uuid, text, text, text`,
-  `text, text, text, text, text, text, ${id}, jsonb, text, jsonb, uuid, text, text, text, text, text, inet, text, text`,
-  `text, text, text, text, text, text, ${id}, jsonb, text, jsonb, uuid, text, text, text, text, text, inet, text, text, text, text`,
-  `text, text, text, text, text, text, ${id}, jsonb, text, jsonb, uuid, text, text, text, text, text, inet, text, text, text, text, uuid, uuid, text`,
-];
-
-/** `audit_event_trusted`'s signatures before the current one. */
-export const PREVIOUS_TRUSTED_ARGS = (id: string): readonly string[] => [
-  `text, text, text, text, text, text, ${id}, jsonb, text, jsonb, uuid, text, text, text, text, text, inet, text, text, text, text`,
-  `text, text, text, text, text, text, ${id}, jsonb, text, jsonb, uuid, text, text, text, text, text, inet, text, text, text, text, uuid, uuid, text`,
-];
-
 /** The audit functions other modules and the TypeScript side call. */
 export const AUDIT_CONTRACT: readonly BlockSqlContractFunction[] = [
   {

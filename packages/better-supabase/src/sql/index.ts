@@ -5,11 +5,7 @@ export {
   renderBlocks,
 } from "./render.ts";
 
-export {
-  LEGACY_OPTION,
-  legacyOptionTables,
-  legacyOptionTarget,
-} from "./legacy-options.ts";
+export { legacyOptionTables, legacyOptionTarget } from "./legacy-options.ts";
 
 export { unusedDeclaredColumns, type UnusedColumn } from "./unused-columns.ts";
 
@@ -20,6 +16,13 @@ export { moduleContext, redundantNulls } from "./module-context.ts";
 export { isBlockSqlIdType, moduleIdType, MODULE_ID_TYPES } from "./context.ts";
 
 export { moduleDeprecations, upgradePlan } from "./upgrade.ts";
+
+export {
+  UPGRADE_FLOOR_RELEASE,
+  UPGRADE_FLOOR_VERSIONS,
+  UpgradeFloorError,
+  upgradeFloor,
+} from "./upgrade-floor.ts";
 
 export {
   moduleRenderStats,
@@ -89,6 +92,8 @@ export { BLOCK_OPTION_SCHEMAS } from "../blocks/options-registry.ts";
 export type { BlockOptionsRegistry } from "../blocks/options-registry.ts";
 
 export type { InstalledBlock, BlockSqlUpgradePlan } from "./upgrade.ts";
+
+export type { BelowUpgradeFloor } from "./upgrade-floor.ts";
 
 export type { EntityRenamePlan, EntityRenameStep } from "./entity-upgrade.ts";
 

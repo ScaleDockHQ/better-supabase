@@ -10,24 +10,29 @@ import {
 } from "../../src/sql/markers.ts";
 
 describe("block file markers", () => {
-  it("reads the @bsb-block line and the @bs-module line of 0.14 files", () => {
+  it("reads the @bsb-block line and no longer the @bs-module line of 0.14 files", () => {
     expect(moduleFileVersion("-- x\n-- @bsb-block tags@3 managed\n")).toEqual({
       module: "tags",
       version: 3,
     });
-    expect(moduleFileVersion("-- x\n-- @bs-module tags@2 adopt\n")).toEqual({
-      module: "tags",
-      version: 2,
-    });
+    expect(
+      moduleFileVersion("-- x\n-- @bs-module tags@2 adopt\n"),
+    ).toBeUndefined();
   });
 
-  it("recognizes data files in both forms", () => {
+  it("reads the instance's block as written, without translating former block names", () => {
+    expect(
+      moduleFileVersion("-- @bsb-block hours@3 managed time-tracking\n"),
+    ).toEqual({ module: "hours", block: "time-tracking", version: 3 });
+  });
+
+  it("recognizes data files", () => {
     expect(isModuleDataFile("-- @bsb-block-data tags\n")).toBe(true);
-    expect(isModuleDataFile("-- @bs-module-data tags\n")).toBe(true);
+    expect(isModuleDataFile("-- @bs-module-data tags\n")).toBe(false);
     expect(isModuleDataFile("-- @bsb-block tags@1 managed\n")).toBe(false);
   });
 
-  it("writes @bsb-names and reads both forms of the names line", () => {
+  it("writes and reads the @bsb-names line", () => {
     const line = entitiesMarker("tasks", [
       { key: "work_item", singular: "task", plural: "tasks" },
     ]);
@@ -35,12 +40,7 @@ describe("block file markers", () => {
     expect(line).toBe("-- @bsb-names tasks work_item=task/tasks");
     expect(
       entityMarkers(`${line!}\n-- @bs-entities parties party=contact/contacts`),
-    ).toEqual(
-      new Map([
-        ["tasks", "work_item=task/tasks"],
-        ["parties", "party=contact/contacts"],
-      ]),
-    );
+    ).toEqual(new Map([["tasks", "work_item=task/tasks"]]));
   });
 });
 

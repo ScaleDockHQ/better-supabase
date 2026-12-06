@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { customContracts, renderBlocks } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 import { unnamedChecks } from "../unnamed-checks.ts";
 
 type Layout = Parameters<typeof renderBlocks>[1];
@@ -192,26 +191,6 @@ describe("time-entries module", () => {
       `round(sum(extract(epoch from coalesce(y."ended_at", now()) - y."started_at") * y."rate" / 3600))::bigint as amount`,
     );
     expect(unnamedChecks(sql)).toContain(`group by y."rate_currency"`);
-  });
-
-  it("upgrades a numeric rate to minor units", () => {
-    const plan = upgradePlan([
-      { module: "approvals", version: 99 },
-      { module: "time-entries", version: 1 },
-    ]).find((entry) => entry.module === "time-entries");
-
-    expect(plan?.to).toBe(4);
-    const sql = plan?.steps[0]?.sql ?? "";
-    expect(unnamedChecks(sql)).toContain(
-      `alter table "better_supabase"."time_entries" add column if not exists "rate_currency" text;`,
-    );
-    expect(unnamedChecks(sql)).toContain(
-      `alter column "rate" type bigint using round("rate" * 100)::bigint;`,
-    );
-    expect(unnamedChecks(sql)).toContain("data_type = 'numeric'");
-    expect(unnamedChecks(sql)).toContain(
-      "time_entries_rate_needs_currency_check",
-    );
   });
 
   it("needs the approvals tables", () => {

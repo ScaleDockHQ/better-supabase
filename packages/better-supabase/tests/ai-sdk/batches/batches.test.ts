@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- the fake store implements the deprecated batch methods until 0.70 (ADR 1077). 2 findings. */
 import type { Experimental_BatchItemResult } from "ai";
 
 import { describe, expect, it, vi } from "vitest";
@@ -74,7 +73,6 @@ function fakeStore(due: AiBatch[] = []) {
 
       return AsyncResult.ok(current);
     },
-    get: () => AsyncResult.ok(current),
     getBatch: () => AsyncResult.ok(current),
     list: () => AsyncResult.ok([current]),
     page: () =>
@@ -392,7 +390,7 @@ describe("aiBatches", () => {
       api: { cancel },
     });
 
-    expect((await batches.status("b1").orThrow())?.id).toBe("b1");
+    expect((await batches.status("b1").orThrow()).id).toBe("b1");
     expect(await batches.results("b1", { limit: 10 }).orThrow()).toEqual([]);
     expect((await batches.cancel(batch()).orThrow()).status).toBe("cancelled");
     expect(cancel).toHaveBeenCalledWith({ batch: REF });

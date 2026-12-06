@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
 import type { BlockSqlLayout } from "../../../src/sql/module-types.ts";
 
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 import { ownTablesOf } from "../../fixtures/own-tables.ts";
 import { renderBlocks } from "../app-columns.ts";
 
@@ -71,21 +70,6 @@ describe("tags module", () => {
 
     expect(sql).not.toContain("rank_tag");
     expect(sql).not.toContain(`"rank"`);
-  });
-
-  it("backfills rank keys in position order when upgrading from version 1", () => {
-    const [plan] = upgradePlan([{ module: "tags", version: 1 }]);
-    expect(plan).toMatchObject({ module: "tags", from: 1, to: 2 });
-    const sql = plan!.steps[0]!.sql;
-    expect(sql).toContain(
-      `alter table "better_supabase"."tags" add column if not exists "rank" text collate "C";`,
-    );
-    expect(sql).toContain(
-      `row_number() over (partition by "tenant_id", "kind" order by position, "name", "id") as nth`,
-    );
-    expect(sql).toContain(
-      `alter table "better_supabase"."tags" drop column if exists position;`,
-    );
   });
 
   it("limits a subject to its kinds and links rows with tenant and time", () => {
@@ -157,15 +141,6 @@ describe("tags module", () => {
     expect(sqlOf({ modules: { tags: { mode: "custom" } } })).not.toContain(
       "create_tag",
     );
-  });
-
-  it("skips the rank upgrade on the app's tags table", () => {
-    const [plan] = upgradePlan(
-      [{ module: "tags", version: 1 }],
-      overApp({ tags: { tables: { tags: "public.labels", taggings: null } } }),
-    );
-
-    expect(plan?.steps.map((step) => step.sql).join("")).toBe("");
   });
 
   it("checks create, update and delete with their own keys, falling back to manage", () => {

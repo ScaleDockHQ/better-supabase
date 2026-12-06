@@ -84,8 +84,7 @@ export interface OptionSets {
   /**
    * The organization's active sets of a subject type, with their items.
    *
-   * @deprecated Use `setPage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
+   * A capped convenience; `setPage` pages by keyset (ADR 1077).
    */
   list(input: {
     organizationId: string;
@@ -225,7 +224,6 @@ export function createOptionSets(options: OptionSetsOptions): OptionSets {
     setCount: (count) => setList.count(count),
     getSet: (optionSetId) =>
       call("get_option_set", { option_set_id: optionSetId }, setOf),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: ({ organizationId, subjectType, field }) =>
       call(
         "list_option_sets",

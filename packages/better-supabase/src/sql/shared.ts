@@ -327,40 +327,6 @@ export function columnRef(
   };
 }
 
-const QUOTED_IDENT = /^"(.*)"$/s;
-
-/**
- * Replaces the check constraints on one column of a table a module created
- * earlier: `create table if not exists` never changes an inline check, and its
- * generated name follows the table's configured name. For upgrade steps.
- * `column` is a quoted identifier; the catalog stores the bare name.
- */
-export function replaceColumnCheck(check: {
-  readonly table: string;
-  readonly column: string;
-  readonly name: string;
-  readonly expression: string;
-}): string {
-  const column =
-    QUOTED_IDENT.exec(check.column)?.[1]?.replaceAll('""', '"') ?? check.column;
-
-  return `do $$
-declare
-  v_name name;
-begin
-  for v_name in
-    select c.conname from pg_catalog.pg_constraint c
-    join pg_catalog.pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
-    where c.conrelid = ${sqlString(check.table)}::regclass and c.contype = 'c'
-      and cardinality(c.conkey) = 1 and a.attname = ${sqlString(column)}
-  loop
-    execute format('alter table %s drop constraint %I', ${sqlString(check.table)}, v_name);
-  end loop;
-end;
-$$;
-alter table ${check.table} add constraint ${sqlIdent(check.name)} check (${check.expression});`;
-}
-
 /**
  * Adds a foreign key to a table a module created earlier: `create table` can't
  * add it to a table that already exists, and the referenced table can come from
@@ -464,79 +430,6 @@ export function tenantIdKey(ctx: BlockSqlContext, logical: string): string {
   return ctx.owns(logical)
     ? `\ncreate unique index if not exists ${sqlIdent(`bsb_${ctx.tableName(logical).name}_tenant_id_key`)} on ${ctx.table(logical)} (${ctx.col(logical, "tenant")}, ${ctx.col(logical, "id")});`
     : "";
-}
-
-/**
- * Upgrade-step renames for a module table in `schema`. Each runs only while the
- * old name exists and the new one doesn't, so a step can run again.
- */
-export interface BlockSqlRenames {
-  readonly schema: string;
-  /** The table's current name; `table` in `tables` renames it first. */
-  readonly table: string;
-  readonly tables?: readonly (readonly [from: string, to: string])[];
-  readonly columns?: readonly (readonly [from: string, to: string])[];
-  readonly indexes?: readonly (readonly [from: string, to: string])[];
-  readonly functions?: readonly (readonly [
-    from: string,
-    to: string,
-    args: string,
-  ])[];
-}
-
-export function renameSql(renames: BlockSqlRenames): string {
-  const schema = sqlString(renames.schema);
-
-  const q = (name: string): string =>
-    `${sqlIdent(renames.schema)}.${sqlIdent(name)}`;
-
-  const lines: string[] = [];
-  let table = renames.table;
-
-  for (const [from, to] of renames.tables ?? []) {
-    lines.push(`  if to_regclass(${sqlString(`${renames.schema}.${from}`)}) is not null
-    and (select c.relkind from pg_class c where c.oid = to_regclass(${sqlString(`${renames.schema}.${from}`)})) in ('r', 'p')
-    and to_regclass(${sqlString(`${renames.schema}.${to}`)}) is null then
-    alter table ${q(from)} rename to ${sqlIdent(to)};
-  end if;`);
-
-    if (from === table) {
-      table = to;
-    }
-  }
-
-  for (const [from, to] of renames.columns ?? []) {
-    lines.push(`  if exists (select 1 from information_schema.columns c
-      where c.table_schema = ${schema} and c.table_name = ${sqlString(table)} and c.column_name = ${sqlString(from)})
-    and not exists (select 1 from information_schema.columns c
-      where c.table_schema = ${schema} and c.table_name = ${sqlString(table)} and c.column_name = ${sqlString(to)}) then
-    alter table ${q(table)} rename column ${sqlIdent(from)} to ${sqlIdent(to)};
-  end if;`);
-  }
-
-  for (const [from, to] of renames.indexes ?? []) {
-    lines.push(`  if to_regclass(${sqlString(`${renames.schema}.${from}`)}) is not null
-    and to_regclass(${sqlString(`${renames.schema}.${to}`)}) is null then
-    alter index ${q(from)} rename to ${sqlIdent(to)};
-  end if;`);
-  }
-
-  for (const [from, to, args] of renames.functions ?? []) {
-    lines.push(`  if to_regprocedure(${sqlString(`${renames.schema}.${from}(${args})`)}) is not null
-    and to_regprocedure(${sqlString(`${renames.schema}.${to}(${args})`)}) is null then
-    alter function ${q(from)}(${args}) rename to ${sqlIdent(to)};
-  end if;`);
-  }
-
-  if (lines.length === 0) {
-    return "";
-  }
-
-  return `do $$
-begin
-${lines.join("\n")}
-end;
-$$;`;
 }
 
 /**

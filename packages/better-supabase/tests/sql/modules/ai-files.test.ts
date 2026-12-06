@@ -7,7 +7,6 @@ import {
   moduleBody,
   renderBlocks,
 } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 
 const body = (modules: AnyBlocksConfig = {}) =>
   moduleBody("ai-files", { modules })!;
@@ -59,21 +58,6 @@ describe("ai-files module", () => {
       `create policy bsb_versions_ai_documents on "better_supabase"."versions" as restrictive`,
     );
     expect(sql).toContain(`and v_subject_type <> 'ai_document'`);
-  });
-
-  it("moves version 1 document versions onto the versions table", () => {
-    const [plan] = upgradePlan([{ module: "ai-files", version: 1 }]);
-    const sql = plan?.steps.map((step) => step.sql).join("\n") ?? "";
-
-    expect(sql).toContain(
-      `create table if not exists "better_supabase"."versions" (`,
-    );
-    expect(sql).toContain(
-      `select doc."tenant_id", 'ai_document', x.document_id::text, x.version`,
-    );
-    expect(sql).toContain(
-      `drop table "better_supabase"."ai_document_versions" cascade;`,
-    );
   });
 
   it("only accepts the upload a pending record of the caller expects", () => {

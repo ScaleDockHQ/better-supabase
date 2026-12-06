@@ -190,15 +190,6 @@ export interface Tills {
     input: TillUpdate;
   }): AsyncResultType<Till>;
   /**
-   * Tills by name, at most 200; archived ones only with `includeArchived`.
-   *
-   * @deprecated Use `tillPage`, which pages by keyset and takes `q`, `sort`
-   * and array filters. The alias stays until 0.70 (ADR 1077).
-   */
-  listTills(options?: {
-    readonly includeArchived?: boolean;
-  }): AsyncResultType<readonly Till[]>;
-  /**
    * One keyset page of tills, by name unless `sort` says otherwise, with
    * `hasMore` and a `nextCursor` to pass as `after`.
    */
@@ -463,21 +454,6 @@ export function createTills(options: TillsOptions): Tills {
         "update_till",
         { till_id: tillId, input: definedOf(input) },
         (value) => tillOf(value, "update_till"),
-      ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    listTills: (list = {}) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "list_tills",
-          {
-            tenant: organizationId,
-            filters: { archived: list.includeArchived === true, limit: 200 },
-          },
-          (value) =>
-            recordsOf(value, "list_tills").map((row) =>
-              tillOf(row, "list_tills"),
-            ),
-        ),
       ),
     tillPage: tillRows.page,
     tillFacets: tillRows.facets,

@@ -20,6 +20,7 @@ import {
   PRELUDE_MODULE,
   sameBlockFile,
   SQL_MODULES,
+  UpgradeFloorError,
   upgradePlan,
 } from "../../sql/index.ts";
 import { changeLines } from "../core/files.ts";
@@ -114,7 +115,24 @@ export async function upgrade(
     };
   }
 
-  const plan = upgradePlan(installed, sqlLayout);
+  let plan: ReturnType<typeof upgradePlan>;
+
+  try {
+    plan = upgradePlan(installed, sqlLayout);
+  } catch (error) {
+    // Below the floor the steps are gone, so a plan would be incomplete.
+    if (error instanceof UpgradeFloorError) {
+      return {
+        code: 1,
+        errorCode: "config_invalid",
+        error: error.message,
+        data: { belowFloor: error.modules },
+      };
+    }
+
+    throw error;
+  }
+
   const renamed = [...new Set(renames.steps.map((step) => step.module))];
 
   const problems = await moduleFileProblems(
@@ -271,7 +289,6 @@ interface Installed {
   readonly text: string;
   /** The installed files with their paths; empty for a migration. */
   readonly files: readonly { readonly path: string; readonly text: string }[];
-  /** Files a block wrote under its 0.14 name, which `upgrade` removes. */
 }
 
 /** The installed versions from the module files in `sql.dir`. */

@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 1 finding. */
 import { describe, expect, it } from "vitest";
 
 import {
@@ -135,7 +134,7 @@ describe("createBillableTime", () => {
   it("leaves out what an organization rate doesn't have", async () => {
     const fake = fakeTransport({
       delete_time_rate: ORG_RATE,
-      list_time_rates: [ORG_RATE],
+      page_time_rates: { items: [ORG_RATE] },
     });
 
     const time = createBillableTime({
@@ -144,7 +143,7 @@ describe("createBillableTime", () => {
     });
 
     const rate = await time.deleteRate("r2").orThrow();
-    const listed = await time.listRates({ pageSize: 10 }).orThrow();
+    const listed = await time.ratePage({ limit: 10 }).orThrow();
 
     expect(Object.keys(rate).toSorted()).toEqual([
       "createdAt",
@@ -153,18 +152,12 @@ describe("createBillableTime", () => {
       "organizationId",
       "rate",
     ]);
-    expect(listed).toHaveLength(1);
+    expect(listed.items).toHaveLength(1);
     expect(fake.calls).toEqual([
       ["delete_time_rate", { rate_id: "r2" }],
       [
-        "list_time_rates",
-        {
-          tenant: "org-1",
-          user_id: null,
-          subject_type: null,
-          subject_id: null,
-          page_size: 10,
-        },
+        "page_time_rates",
+        { tenant: "org-1", filters: { limit: 10, paged: true } },
       ],
     ]);
   });

@@ -283,19 +283,10 @@ export interface Dispatch<F extends object = Record<never, never>> {
     note?: string | undefined;
   }): AsyncResult<WorkOrder<F>>;
   /**
-   * `null` when it doesn't exist or the caller can't read it.
-   *
-   * Deprecated in favor of `getOrNotFound`, which follows the block list
-   * contract (ADR 1077) with a `not_found` error. `get` keeps returning `null`
-   * under apiVersion 1. (No `@deprecated` tag: the repo lints every use of
-   * one.)
-   */
-  get(id: string): AsyncResult<WorkOrder<F> | null>;
-  /**
    * The work order, or a `not_found` error (`DISPATCH_NOT_FOUND`) when it
-   * doesn't exist or the caller can't read it.
+   * doesn't exist or the caller can't read it (ADR 1077).
    */
-  getOrNotFound(id: string): AsyncResult<WorkOrder<F>>;
+  get(id: string): AsyncResult<WorkOrder<F>>;
   list(options?: WorkOrderListOptions): AsyncResult<readonly WorkOrder<F>[]>;
   /**
    * One keyset page of work orders, in the order of `sort` (newest first by
@@ -510,14 +501,6 @@ export function createDispatch<
         one("set_work_order_status"),
       ).andThen(fields.row),
     get: (id) =>
-      call("get_work_order", { work_order_id: id }, (value) =>
-        value === null || value === undefined
-          ? null
-          : workOrderOf(value, "get_work_order"),
-      ).andThen((found) =>
-        found === null ? AsyncResult.ok(null) : fields.row(found),
-      ),
-    getOrNotFound: (id) =>
       call("get_work_order", { work_order_id: id }, (value) =>
         value === null || value === undefined
           ? null

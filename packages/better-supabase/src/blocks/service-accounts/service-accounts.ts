@@ -186,8 +186,7 @@ export interface ServiceAccounts<F extends object = Record<never, never>> {
   /**
    * The organization's principals, through the read policy.
    *
-   * @deprecated Use `principalPage`, which pages by keyset and takes `q`,
-   * sorts, array filters and a count (ADR 1077).
+   * A capped convenience; `principalPage` pages by keyset (ADR 1077).
    */
   readonly list: (
     organizationId: string,
@@ -332,7 +331,6 @@ export function createServiceAccounts<
       call("default_service_principal", { tenant: organizationId }, (value) =>
         nullableText(value),
       ),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: (organizationId, options) =>
       call("service_principals_list", { tenant: organizationId }, (value) => {
         const rows = recordsOf(value, "service_principals_list").map(

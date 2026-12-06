@@ -1,6 +1,6 @@
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:65cfc66f44d3da839e2a25542b1aa77d815f975bb3459c96056aa4555502f1ee
+-- @bsb-hash sha256:cffaed2417431ff52e975236965ba4a1ff3a5a765a974d3fc53e7d341ef60300
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -159,7 +159,7 @@ begin
     )
     from stripe.subscriptions s
     join stripe.subscription_items i on i.subscription = s.id
-    cross join lateral (select (coalesce(to_jsonb(i.*) -> '_raw_data', '{}'::jsonb) || (to_jsonb(i.*) - '_raw_data')) as item) r
+    cross join lateral (select (i._raw_data || (to_jsonb(i.*) - '_raw_data')) as item) r
     where s.customer = $1
       and s.status in ('active', 'trialing', 'past_due')
       and not coalesce((r.item ->> 'deleted')::boolean, false)
@@ -215,13 +215,13 @@ as $$
 declare
   items text := case when to_regclass('stripe.subscription_items') is null
     then 'left join lateral (select null::jsonb as item) it on true'
-    else 'left join lateral (select r.item from stripe.subscription_items i cross join lateral (select (coalesce(to_jsonb(i.*) -> ''_raw_data'', ''{}''::jsonb) || (to_jsonb(i.*) - ''_raw_data'')) as item) r where i.subscription = s.id and not coalesce((r.item ->> ''deleted'')::boolean, false) order by i.created nulls last limit 1) it on true' end;
+    else 'left join lateral (select r.item from stripe.subscription_items i cross join lateral (select (i._raw_data || (to_jsonb(i.*) - ''_raw_data'')) as item) r where i.subscription = s.id and not coalesce((r.item ->> ''deleted'')::boolean, false) order by i.created nulls last limit 1) it on true' end;
   prices text := case when to_regclass('stripe.prices') is null
     then 'left join lateral (select null::jsonb as price_row) pr on true'
-    else 'left join lateral (select (coalesce(to_jsonb(p.*) -> ''_raw_data'', ''{}''::jsonb) || (to_jsonb(p.*) - ''_raw_data'')) as price_row from stripe.prices p where p.id = coalesce(it.item -> ''price'' ->> ''id'', it.item ->> ''price'')) pr on true' end;
+    else 'left join lateral (select (p._raw_data || (to_jsonb(p.*) - ''_raw_data'')) as price_row from stripe.prices p where p.id = coalesce(it.item -> ''price'' ->> ''id'', it.item ->> ''price'')) pr on true' end;
   customers text := case when to_regclass('stripe.customers') is null
     then 'left join lateral (select null::jsonb as customer_row) cu on true'
-    else 'left join lateral (select (coalesce(to_jsonb(k.*) -> ''_raw_data'', ''{}''::jsonb) || (to_jsonb(k.*) - ''_raw_data'')) as customer_row from stripe.customers k where k.id = b."stripe_customer_id"::text) cu on true' end;
+    else 'left join lateral (select (k._raw_data || (to_jsonb(k.*) - ''_raw_data'')) as customer_row from stripe.customers k where k.id = b."stripe_customer_id"::text) cu on true' end;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (select coalesce(better_supabase.is_platform('billing.read'), false))) then
     raise exception 'Not allowed to read every tenant''s billing' using errcode = '42501', hint = 'BILLING_FORBIDDEN';
@@ -250,7 +250,7 @@ begin
         (case jsonb_typeof(x.row -> 'created') when 'number' then to_timestamp((x.row -> 'created')::text::double precision) when 'string' then (x.row -> 'created' #>> '{}')::timestamptz end) as created
       from "better_supabase"."billing_customers" b
       join stripe.subscriptions s on s.customer = b."stripe_customer_id"
-      cross join lateral (select (coalesce(to_jsonb(s.*) -> '_raw_data', '{}'::jsonb) || (to_jsonb(s.*) - '_raw_data')) as row) x
+      cross join lateral (select (s._raw_data || (to_jsonb(s.*) - '_raw_data')) as row) x
       %s
       %s
       %s
@@ -290,7 +290,7 @@ as $$
 declare
   customers text := case when to_regclass('stripe.customers') is null
     then 'left join lateral (select null::jsonb as customer_row) cu on true'
-    else 'left join lateral (select (coalesce(to_jsonb(k.*) -> ''_raw_data'', ''{}''::jsonb) || (to_jsonb(k.*) - ''_raw_data'')) as customer_row from stripe.customers k where k.id = b."stripe_customer_id"::text) cu on true' end;
+    else 'left join lateral (select (k._raw_data || (to_jsonb(k.*) - ''_raw_data'')) as customer_row from stripe.customers k where k.id = b."stripe_customer_id"::text) cu on true' end;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (select coalesce(better_supabase.is_platform('billing.read'), false))) then
     raise exception 'Not allowed to read every tenant''s billing' using errcode = '42501', hint = 'BILLING_FORBIDDEN';
@@ -313,10 +313,10 @@ begin
       coalesce(x.row ->> 'customer_email', cu.customer_row ->> 'email'),
       coalesce(x.row ->> 'customer_name', cu.customer_row ->> 'name'),
       (case jsonb_typeof(x.row -> 'created') when 'number' then to_timestamp((x.row -> 'created')::text::double precision) when 'string' then (x.row -> 'created' #>> '{}')::timestamptz end),
-      coalesce((case jsonb_typeof(x.row -> 'updated_at') when 'number' then to_timestamp((x.row -> 'updated_at')::text::double precision) when 'string' then (x.row -> 'updated_at' #>> '{}')::timestamptz end), (case jsonb_typeof(x.row -> '_updated_at') when 'number' then to_timestamp((x.row -> '_updated_at')::text::double precision) when 'string' then (x.row -> '_updated_at' #>> '{}')::timestamptz end))
+      (case jsonb_typeof(x.row -> '_updated_at') when 'number' then to_timestamp((x.row -> '_updated_at')::text::double precision) when 'string' then (x.row -> '_updated_at' #>> '{}')::timestamptz end)
     from "better_supabase"."billing_customers" b
     join stripe.invoices v on v.customer = b."stripe_customer_id"
-    cross join lateral (select (coalesce(to_jsonb(v.*) -> '_raw_data', '{}'::jsonb) || (to_jsonb(v.*) - '_raw_data')) as row) x
+    cross join lateral (select (v._raw_data || (to_jsonb(v.*) - '_raw_data')) as row) x
     %s
   $q$, customers);
 end;
@@ -340,7 +340,7 @@ as $$
 declare
   customers text := case when to_regclass('stripe.customers') is null
     then 'left join lateral (select null::jsonb as customer_row) cu on true'
-    else 'left join lateral (select (coalesce(to_jsonb(k.*) -> ''_raw_data'', ''{}''::jsonb) || (to_jsonb(k.*) - ''_raw_data'')) as customer_row from stripe.customers k where k.id = b."stripe_customer_id"::text) cu on true' end;
+    else 'left join lateral (select (k._raw_data || (to_jsonb(k.*) - ''_raw_data'')) as customer_row from stripe.customers k where k.id = b."stripe_customer_id"::text) cu on true' end;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (select coalesce(better_supabase.is_platform('billing.read'), false))) then
     raise exception 'Not allowed to read every tenant''s billing' using errcode = '42501', hint = 'BILLING_FORBIDDEN';
@@ -402,7 +402,7 @@ begin
   end if;
   execute format(
     'select coalesce(jsonb_agg(r.row), ''[]''::jsonb) from (
-       select (coalesce(to_jsonb(x.*) -> ''_raw_data'', ''{}''::jsonb) || (to_jsonb(x.*) - ''_raw_data'')) as row from stripe.%I x where %s = $1 order by x.created desc nulls last limit $2
+       select (x._raw_data || (to_jsonb(x.*) - ''_raw_data'')) as row from stripe.%I x where %s = $1 order by x.created desc nulls last limit $2
      ) r',
     billing_stripe_rows.source,
     case when billing_stripe_rows.source = 'customers' then 'x.id' else 'x.customer' end
@@ -485,10 +485,10 @@ begin
     return null;
   end if;
   execute $q$
-    select (coalesce(to_jsonb(s.*) -> '_raw_data', '{}'::jsonb) || (to_jsonb(s.*) - '_raw_data')) || jsonb_build_object('items', coalesce((
+    select (s._raw_data || (to_jsonb(s.*) - '_raw_data')) || jsonb_build_object('items', coalesce((
       select jsonb_agg(r.item order by i.created nulls last)
       from stripe.subscription_items i
-      cross join lateral (select (coalesce(to_jsonb(i.*) -> '_raw_data', '{}'::jsonb) || (to_jsonb(i.*) - '_raw_data')) as item) r
+      cross join lateral (select (i._raw_data || (to_jsonb(i.*) - '_raw_data')) as item) r
       where i.subscription = s.id and not coalesce((r.item ->> 'deleted')::boolean, false)
     ), '[]'::jsonb))
     from stripe.subscriptions s
@@ -540,15 +540,15 @@ begin
     from (
       select * from (
         select distinct on (b."tenant_id") b."tenant_id"::text as tenant, b."stripe_customer_id" as customer, s.created,
-          (coalesce(to_jsonb(s.*) -> '_raw_data', '{}'::jsonb) || (to_jsonb(s.*) - '_raw_data')) || jsonb_build_object('items', coalesce((
+          (s._raw_data || (to_jsonb(s.*) - '_raw_data')) || jsonb_build_object('items', coalesce((
       select jsonb_agg(r.item order by i.created nulls last)
       from stripe.subscription_items i
-      cross join lateral (select (coalesce(to_jsonb(i.*) -> '_raw_data', '{}'::jsonb) || (to_jsonb(i.*) - '_raw_data')) as item) r
+      cross join lateral (select (i._raw_data || (to_jsonb(i.*) - '_raw_data')) as item) r
       where i.subscription = s.id and not coalesce((r.item ->> 'deleted')::boolean, false)
     ), '[]'::jsonb)) as subscription
         from "better_supabase"."billing_customers" b
         join stripe.subscriptions s on s.customer = b."stripe_customer_id"
-        where ($1::text is null or s.status::text = $1)
+        where ($1::text is null or s.status = $1)
           and ($3::bigint is null or s.created < $3)
         order by b."tenant_id", s.created desc nulls last
       ) r
@@ -581,10 +581,10 @@ begin
   execute $q$
     select coalesce(jsonb_agg(jsonb_build_object('tenant', p.tenant, 'customer', p.customer, 'invoice', p.invoice) order by p.created desc nulls last), '[]'::jsonb)
     from (
-      select b."tenant_id"::text as tenant, b."stripe_customer_id" as customer, x.created, (coalesce(to_jsonb(x.*) -> '_raw_data', '{}'::jsonb) || (to_jsonb(x.*) - '_raw_data')) as invoice
+      select b."tenant_id"::text as tenant, b."stripe_customer_id" as customer, x.created, (x._raw_data || (to_jsonb(x.*) - '_raw_data')) as invoice
       from "better_supabase"."billing_customers" b
       join stripe.invoices x on x.customer = b."stripe_customer_id"
-      where ($1::text is null or x.status::text = $1)
+      where ($1::text is null or x.status = $1)
         and ($3::bigint is null or x.created < $3)
       order by x.created desc nulls last
       limit greatest(1, least(coalesce($2, 100), 500))

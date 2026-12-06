@@ -1,3 +1,4 @@
+import type { ResolvedConfig } from "../../config/index.ts";
 import type {
   BlockSqlNames,
   DataExportPlan,
@@ -32,7 +33,6 @@ import {
   primeAdoption,
 } from "../adopted-columns.ts";
 import { checkValues, declaredCheckValues } from "../check-values.ts";
-import { tenantEntries } from "../codemod-config.ts";
 import { notNullTag } from "../gen/model-functions.ts";
 import { configFor } from "../gen/shared.ts";
 import { isRecord } from "../guards.ts";
@@ -40,7 +40,6 @@ import { primeSchemaTexts } from "../sql-facts.ts";
 import { writtenValues } from "../written-values.ts";
 import { appTablesWithoutPolicies } from "./app-table-policies.ts";
 import { adoptionContext, appTablesOf, appViewsOf } from "./app-tables.ts";
-import { shadowedBlockColumns, staleRenameKeys } from "./column-renames.ts";
 import {
   blockColumnsOnOwnedTables,
   duplicatedBlockObjects,
@@ -97,6 +96,37 @@ function updatePolicyReadKeys(context: DoctorContext): FindingInput[] {
           message: `Policy "${policy}" on ${qualified(table)} lets a caller update rows with the read permission "${key}". Every column of the row is writable for it. Check a write permission there, and guard the columns that need another one with columnGroups.`,
           target: `${qualified(table)}.${policy}`,
         })),
+  );
+}
+
+/** The `columns.<table>.tenant` entries that repeat `sql.tenantColumn`. */
+function tenantEntries(
+  config: Pick<ResolvedConfig, "blocks" | "sql">,
+): {
+  readonly block: string;
+  readonly table: string;
+  readonly column: string;
+  readonly why: string;
+}[] {
+  const tenant = config.sql.tenantColumn;
+
+  if (tenant === undefined) {
+    return [];
+  }
+
+  return Object.entries(config.blocks).flatMap(([block, entry]) =>
+    Object.entries(entry?.columns ?? {}).flatMap(([table, columns]) =>
+      columns?.["tenant"] === tenant
+        ? [
+            {
+              block,
+              table,
+              column: "tenant",
+              why: `repeats sql.tenantColumn "${tenant}"`,
+            },
+          ]
+        : [],
+    ),
   );
 }
 
@@ -372,7 +402,7 @@ export const ADOPTION_RULES: readonly Rule[] = [
     severity: "error",
     title: "A columns entry the render refuses",
     description:
-      "`blocks.<name>.columns.<table>.<column>` is `null` for an optional column the view the block runs over lacks anyway, or `columns.<table>.tenant` repeats `sql.tenantColumn`. The block leaves out a column its view lacks, and `sql.tenantColumn` fills every tenant column, so the entry says nothing and the render refuses it. Run `better-supabase codemod config` to remove the entries. A `null` for a column the view has, or for a table you own, is fine.",
+      "`blocks.<name>.columns.<table>.<column>` is `null` for an optional column the view the block runs over lacks anyway, or `columns.<table>.tenant` repeats `sql.tenantColumn`. The block leaves out a column its view lacks, and `sql.tenantColumn` fills every tenant column, so the entry says nothing and the render refuses it. Remove the entries. A `null` for a column the view has, or for a table you own, is fine.",
     check: (context) => {
       const views = appViewsOf(context);
 
@@ -392,7 +422,7 @@ export const ADOPTION_RULES: readonly Rule[] = [
 
       return [...nulls, ...tenantEntries(context.config)].map(
         (entry): FindingInput => ({
-          message: `blocks.${entry.block}.columns.${entry.table}.${entry.column}: ${entry.why}. Run \`better-supabase codemod config\` to remove it.`,
+          message: `blocks.${entry.block}.columns.${entry.table}.${entry.column}: ${entry.why}. Remove it.`,
           target: `blocks.${entry.block}.columns.${entry.table}.${entry.column}`,
         }),
       );
@@ -426,7 +456,7 @@ export const ADOPTION_RULES: readonly Rule[] = [
     severity: "warning",
     title: "A block adds a required column to a table your files create",
     description:
-      "A block runs over a table the app creates and needs a required column that the app's schema files don't declare, so it adds the column with `add column if not exists`. Run `better-supabase codemod owned-columns` to declare the column in your schema files. Optional columns are never added to such a table: the feature that needs one stays off until you declare the column.",
+      "A block runs over a table the app creates and needs a required column that the app's schema files don't declare, so it adds the column with `add column if not exists`. Declare the column in your schema files. Optional columns are never added to such a table: the feature that needs one stays off until you declare the column.",
     check: blockColumnsOnOwnedTables,
   },
   {
@@ -444,23 +474,6 @@ export const ADOPTION_RULES: readonly Rule[] = [
     description:
       "A block creates a trigger that keeps `updated_at` current on a table where your files already call `track_updated_at()`, Blocks leave their own trigger out of a table whose files call it, so the finding appears only for a trigger the block still adds, and both then run on every write. Keep one of them.",
     check: (context) => duplicatedBlockObjects(context, "trigger"),
-  },
-  {
-    code: "BS625",
-    severity: "warning",
-    title: "A block-columns file adds a column you pinned to an old name",
-    description:
-      "A `*.block-columns.sql` file adds a column under its 0.58 name, and `blocks.<name>.columns` pins that column to the name your table already has. Applying the file adds a second column beside the one the pin keeps. Delete the `add column` line, or drop the pin after you rename the column.",
-    check: (context) =>
-      shadowedBlockColumns(context.config, context.sqlFiles ?? []),
-  },
-  {
-    code: "BS626",
-    severity: "warning",
-    title: "SQL still names a column 0.58 renamed",
-    description:
-      "An `audit` `ignore` or `redact` list (a `better_supabase.audit()` call or the JSON argument of an `audit_row_change()` trigger), or a `->> '...'` key in your own SQL, still uses a column name this release renamed. `codemod naming` rewrites the `audit()` lists. Update a JSON key that a block function used to return, such as `purge_after`, to the name in the 0.58 guide. `organization_id` in your own JSON is left alone.",
-    check: (context) => staleRenameKeys(context.sqlFiles ?? []),
   },
   {
     code: "BS631",

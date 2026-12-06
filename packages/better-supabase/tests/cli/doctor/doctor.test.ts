@@ -3046,6 +3046,8 @@ describe("doctor command", () => {
   });
 
   it("documents every check", async () => {
+    const RETIRED_CODES = ["BS239", "BS260", "BS426", "BS625", "BS626"];
+
     const docs = await readFile(
       new URL(
         "../../../../../apps/docs/content/docs/(reference)/cli/doctor.mdx",
@@ -3054,7 +3056,7 @@ describe("doctor command", () => {
       "utf-8",
     );
 
-    for (const code of [...RULE_CODES, "BS239", "BS426"]) {
+    for (const code of [...RULE_CODES, ...RETIRED_CODES]) {
       expect(docs).toContain(`### ${code}`);
     }
 
@@ -3072,7 +3074,7 @@ describe("doctor command", () => {
     };
 
     // A retired code stays in the schema so an old report still validates.
-    const RETIRED = ["BS239", "BS426"];
+    const RETIRED = RETIRED_CODES;
 
     expect(
       schema.properties.findings.items.properties.code.enum.toSorted(),

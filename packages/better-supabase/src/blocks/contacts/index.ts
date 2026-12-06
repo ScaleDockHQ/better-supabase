@@ -8,7 +8,6 @@ export {
   type Party,
   type PartyCursor,
   type PartyListOptions,
-  type PartyPage,
   type Person,
   type PersonMode,
   type PersonIdentity,

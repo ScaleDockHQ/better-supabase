@@ -286,6 +286,10 @@
     "message": "A revoked API key cannot be rotated"
   },
   {
+    "code": "API_KEY_SCOPE_NOT_HELD",
+    "message": "A key may only carry scopes its creator holds in its tenant"
+  },
+  {
     "code": "API_KEY_SCOPE_UNKNOWN",
     "message": "A scope is not one of blocks.api-keys.options.scopes"
   },

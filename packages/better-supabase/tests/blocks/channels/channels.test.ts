@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated methods until 0.70 (ADR 1077). 7 findings. */
 import { describe, expect, it } from "vitest";
 
 import {
@@ -92,8 +91,8 @@ describe("createChannels", () => {
     ).toBe(2);
     expect(await channels.list().orThrow()).toHaveLength(1);
     await channels.list({ browse: true, includeArchived: true }).orThrow();
-    expect((await channels.get("c1").orThrow())?.name).toBe("general");
-    expect(await channels.get("nope").orThrow()).toBeUndefined();
+    expect((await channels.getChannel("c1").orThrow()).name).toBe("general");
+    expect((await channels.getChannel("nope")).error?.kind).toBe("not_found");
     expect(await channels.find("General").orThrow()).toBeUndefined();
     expect(
       await channels.list({ on: { type: "customer", id: "cu1" } }).orThrow(),
@@ -126,7 +125,7 @@ describe("createChannels", () => {
     });
 
     const channels = createChannels({ transport, tenant: "org" });
-    const channel = await channels.get("c1").orThrow();
+    const channel = await channels.getChannel("c1").orThrow();
 
     expect(channel).toMatchObject({
       subject: undefined,

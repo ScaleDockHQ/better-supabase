@@ -115,7 +115,7 @@ yourself.
 
 A calendar page needs the calendars, the events of the visible month, the next
 events and the reminders on them. `bootstrap` reads all of it in one database
-call, where `listCalendars`, `occurrences` and one reminders read per event make
+call, where `pageCalendars`, `occurrences` and one reminders read per event make
 several:
 
 ```ts
@@ -570,8 +570,8 @@ await calendar.removeAttendeeById(attendeeId).orThrow();
 ## Calendar details
 
 `options.calendarDetails` adds `description`, `rank` and `is_default` to the
-calendars table. `createCalendar` takes them, `listCalendars` returns them
-ordered by `rank`, and `updateCalendar(id, attributes)` changes the name, time
+calendars table. `createCalendar` takes them, `pageCalendars` returns them
+and `bootstrap` orders its calendars by `rank`, and `updateCalendar(id, attributes)` changes the name, time
 zone, color, details and, with `options.access`, the visibility. Setting
 `isDefault` clears it on the owner's other calendars. `calendar.updated` is
 recorded.
@@ -819,7 +819,7 @@ parsed. A column the module already uses is refused. See
 
 A column you add to the calendars table does the same: `createCalendar(organizationId, name, { fields })` writes
 them (one that is `not null` without a `default` inside the insert), and
-`listCalendars` returns them under `fields`.
+`pageCalendars` returns them under `fields`.
 
 ```ts
 const client = createCalendar({
@@ -859,7 +859,7 @@ const week = await calendar
 
 ## Paging events and calendars
 
-`page` pages the stored events the caller can read, and `pageCalendars({ organizationId })` pages the calendars. The event page returns the stored rows: a series and its overrides stay unexpanded, so use `events` and `occurrences` when you need each occurrence. Event sorts are `startsAt`, `title` and `updatedAt`. Event filters are `calendarId`, `status`, `subjectType`, `subjectId`, `from` and `to` (an instant), facets are `status` and `calendarId`, and `q` searches the title and the location. Calendars sort by `name`, filter and facet by `ownerType`, and `q` searches the name. `facets`, `count` and `getEvent` serve events; `calendarFacets`, `countCalendars` and `getCalendar` serve calendars. Both gets return a `not_found` error for a missing row. `listCalendars` is deprecated.
+`page` pages the stored events the caller can read, and `pageCalendars({ organizationId })` pages the calendars. The event page returns the stored rows: a series and its overrides stay unexpanded, so use `events` and `occurrences` when you need each occurrence. Event sorts are `startsAt`, `title` and `updatedAt`. Event filters are `calendarId`, `status`, `subjectType`, `subjectId`, `from` and `to` (an instant), facets are `status` and `calendarId`, and `q` searches the title and the location. Calendars sort by `name`, filter and facet by `ownerType`, and `q` searches the name. `facets`, `count` and `getEvent` serve events; `calendarFacets`, `countCalendars` and `getCalendar` serve calendars. Both gets return a `not_found` error for a missing row.
 
 ```ts
 const page = await calendar

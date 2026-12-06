@@ -31,7 +31,7 @@ export async function blockColumnsOnOwnedTables(
 
   return ownedColumns(rendered, app, context.config.schemas).map(
     (entry): FindingInput => ({
-      message: `${entry.table}.${entry.column} is added by a block to a table your files create, and your files don't declare it. Blocks leave such columns out and turn the feature that needs them off. Run \`better-supabase codemod owned-columns\` to declare it in your schema files.`,
+      message: `${entry.table}.${entry.column} is added by a block to a table your files create, and your files don't declare it. Blocks leave such columns out and turn the feature that needs them off. Declare it in your schema files.`,
       target: `${entry.table}.${entry.column}`,
     }),
   );

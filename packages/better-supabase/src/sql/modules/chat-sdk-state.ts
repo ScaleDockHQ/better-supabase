@@ -730,21 +730,6 @@ export const CHAT_SDK_STATE: BlockSqlDefinition = {
   modes: ["managed", "custom"],
   version: 2,
   names: NAMES,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "Every ttl_ms is a bigint, so a 30-day TTL fits; append and enqueue serialize on an advisory lock before they trim; an append without a TTL keeps the list's expiry; chat_state_delete also clears a list; dequeue returns expired entries for the SDK to report.",
-      sql: () =>
-        [
-          "drop function if exists better_supabase.chat_state_acquire_lock(text, text, text, integer);",
-          "drop function if exists better_supabase.chat_state_extend_lock(text, text, text, integer);",
-          "drop function if exists better_supabase.chat_state_set(text, text, jsonb, integer);",
-          "drop function if exists better_supabase.chat_state_set_if_not_exists(text, text, jsonb, integer);",
-          "drop function if exists better_supabase.chat_state_append_to_list(text, text, jsonb, integer, integer);",
-        ].join("\n"),
-    },
-  ],
   contract,
   build,
 };

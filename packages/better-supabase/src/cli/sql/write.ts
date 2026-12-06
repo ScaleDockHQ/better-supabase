@@ -43,8 +43,7 @@ import {
 import { orphanedBlockFiles } from "./orphans.ts";
 import { cacheOf, renderBlocksCached } from "./render-cache.ts";
 
-const MODULE_TEST_MARKER =
-  /^-- @(?:bsb-block-test|bs-module-test) ([a-z0-9-]+)$/m;
+const MODULE_TEST_MARKER = /^-- @bsb-block-test ([a-z0-9-]+)$/m;
 
 /**
  * Test files a SQL module wrote for an earlier layout (a table that is no
@@ -113,9 +112,7 @@ async function staleAppTablesSchema(
     () => "",
   );
 
-  return text
-    .split("\n")
-    .some((line) => line === APP_TABLES_MARKER || line === "-- @bs-app-tables")
+  return text.split("\n").some((line) => line === APP_TABLES_MARKER)
     ? [path]
     : [];
 }

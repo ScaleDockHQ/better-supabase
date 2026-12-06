@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated list methods until 0.70 (ADR 1077). 5 findings. */
 import { describe, expect, it, vi } from "vitest";
 
 import type { FilterQuery } from "../../../src/list/filter-query.ts";
@@ -94,10 +93,10 @@ describe("createSegments", () => {
       subject_type: "company",
     });
 
-    const got = await segments.get("s1").orThrow();
+    const got = await segments.getSegment("s1").orThrow();
 
-    expect(got?.description).toBe("Software");
-    expect(got?.refreshedAt?.toString()).toBe(AT);
+    expect(got.description).toBe("Software");
+    expect(got.refreshedAt?.toString()).toBe(AT);
 
     const members = await segments.members({ segmentId: "s1" }).orThrow();
 
@@ -147,17 +146,17 @@ describe("createSegments", () => {
     );
   });
 
-  it("returns undefined for a missing segment", async () => {
+  it("returns not_found for a missing segment", async () => {
     const { transport } = fakeTransport({ segment_get: null });
     const segments = createSegments({ transport, schema: "api" });
 
-    expect(await segments.get("s9").orThrow()).toBeUndefined();
+    expect((await segments.getSegment("s9")).error?.kind).toBe("not_found");
 
     const { transport: empty } = fakeTransport({ segment_get: undefined });
 
     expect(
-      await createSegments({ transport: empty }).get("s9").orThrow(),
-    ).toBeUndefined();
+      await createSegments({ transport: empty }).getSegment("s9").orNull(),
+    ).toBeNull();
   });
 
   it("logs failed calls through the hooks", async () => {

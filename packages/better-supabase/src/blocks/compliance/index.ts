@@ -18,10 +18,8 @@ export {
   type OscalProfileResult,
   type EvidenceTask,
   type EvidenceTaskInput,
-  type EvidenceTaskListOptions,
   type Policy,
   type PolicyInput,
-  type PolicyListOptions,
 } from "./compliance.ts";
 
 export {

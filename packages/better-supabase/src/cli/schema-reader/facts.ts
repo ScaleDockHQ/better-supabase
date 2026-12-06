@@ -312,7 +312,7 @@ export interface FileFacts {
   readonly declared: readonly DeclaredFact[];
   readonly calls: readonly CallFact[];
   readonly audits: readonly AuditFact[];
-  /** The file starts a generated module (`-- @bsb-block` or `-- @bs-module`). */
+  /** The file starts a generated module (`-- @bsb-block`). */
   readonly module: boolean;
   /** The module a marker comment names (`-- @bsb-block name@3`), if any. */
   readonly moduleName?: string;

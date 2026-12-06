@@ -8,7 +8,6 @@ import {
   moduleBody,
   renderBlocks,
 } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 import { moduleProvider } from "../../fixtures/authorization-provider.ts";
 import { ownTablesOf } from "../../fixtures/own-tables.ts";
 import { unnamedChecks } from "../unnamed-checks.ts";
@@ -328,15 +327,7 @@ describe("webhooks module", () => {
   });
 
   describe("format", () => {
-    const upgrade = (modules: AnyBlocksConfig = {}) =>
-      upgradePlan([{ module: "webhooks", version: 2 }], {
-        modules,
-        ownTables: ownTablesOf(modules),
-      })[0]!
-        .steps.map((step) => step.sql)
-        .join("\n");
-
-    it("defaults new endpoints to defaultFormat and keeps old ones on standard", () => {
+    it("defaults new endpoints to defaultFormat", () => {
       expect(unnamedChecks(body())).toContain(
         `"format" text not null default 'cloudevents' check ("format" ~ '^[a-z][a-z0-9-]{0,39}$')`,
       );
@@ -351,15 +342,10 @@ describe("webhooks module", () => {
       expect(standard).toContain(
         `alter column "format" set default 'standard';`,
       );
-
-      expect(upgrade()).toContain(
-        `alter table "better_supabase"."webhook_endpoints" add column if not exists "format" text not null default 'standard'`,
-      );
     });
 
     it("sets the default on a mapped column of the app's table only, and refuses a bad format", () => {
       expect(overApp(CENTRAKIT)).not.toContain("set default");
-      expect(upgrade(CENTRAKIT)).not.toContain("format");
 
       const mapped = overApp({
         webhooks: {

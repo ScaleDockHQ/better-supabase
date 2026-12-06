@@ -75,7 +75,7 @@ class FakeLedger {
     }));
 
     return {
-      accounts: () => ok(accounts),
+      accountPage: () => ok({ items: accounts, nextCursor: null }),
       journalListing: () =>
         ok({
           journals: this.rows("accounting_journal").map(([code, journal]) => ({
@@ -149,11 +149,11 @@ async function trialBalance(source: AuditLedgerSource) {
     fiscalYear: 2026,
   });
 
-  const accounts = await source.accounts({ organizationId: "org" });
+  const accounts = await source.accountPage({ organizationId: "org" });
 
   const codes = new Map(
     accounts.ok
-      ? accounts.data.map((account) => [account.id, account.code])
+      ? accounts.data.items.map((account) => [account.id, account.code])
       : [],
   );
 
@@ -170,30 +170,33 @@ function seeded(): AuditLedgerSource {
   const date = (value: string) => Temporal.PlainDate.from(value);
 
   return {
-    accounts: () =>
-      ok([
-        {
-          id: "a1",
-          code: "1000",
-          name: "Bank",
-          type: "asset" as const,
-          active: true,
-        },
-        {
-          id: "a2",
-          code: "2000",
-          name: "Equity",
-          type: "equity" as const,
-          active: true,
-        },
-        {
-          id: "a3",
-          code: "4000",
-          name: "Sales",
-          type: "income" as const,
-          active: true,
-        },
-      ]),
+    accountPage: () =>
+      ok({
+        items: [
+          {
+            id: "a1",
+            code: "1000",
+            name: "Bank",
+            type: "asset" as const,
+            active: true,
+          },
+          {
+            id: "a2",
+            code: "2000",
+            name: "Equity",
+            type: "equity" as const,
+            active: true,
+          },
+          {
+            id: "a3",
+            code: "4000",
+            name: "Sales",
+            type: "income" as const,
+            active: true,
+          },
+        ],
+        nextCursor: null,
+      }),
     journalListing: () =>
       ok({
         journals: [

@@ -338,7 +338,7 @@ export interface CarePlans<F extends object = Record<never, never>> {
   /**
    * A client's plans, the newest version first.
    *
-   * @deprecated Use `page` (ADR 1077).
+   * A capped convenience; `page` pages by keyset (ADR 1077).
    */
   list(
     input: { subjectType: string; subjectId: string } & {
@@ -738,7 +738,6 @@ export function createCarePlans<
       call("get_care_plans", { plan_ids: planIds }, (value) =>
         recordsOf(value, "get_care_plans").map(plan("get_care_plans")),
       ).andThen(fields.rows),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: ({ subjectType, subjectId, limit, ...list }) =>
       call(
         "list_care_plans",

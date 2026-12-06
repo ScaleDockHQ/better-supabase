@@ -119,7 +119,7 @@ const NAMES: BlockSqlNames = {
  * The acknowledgements tables, also run by the compliance upgrade that moves
  * policy acknowledgements here before the module files.
  */
-export function acknowledgementTables(ctx: BlockSqlContext): string {
+function acknowledgementTables(ctx: BlockSqlContext): string {
   const assignments = ctx.table("assignments");
   const acks = ctx.table("acknowledgements");
   const notices = ctx.table("notices");

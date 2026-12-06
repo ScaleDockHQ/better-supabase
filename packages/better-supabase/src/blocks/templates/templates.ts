@@ -251,8 +251,7 @@ export interface Templates<F extends object = Record<never, never>> {
    * The organization's templates and the system ones (only those with `null`),
    * defaults first.
    *
-   * @deprecated Use `templatePage`, which pages by keyset and takes `q`, sorts,
-   * array filters and a count (ADR 1077).
+   * A capped convenience; `templatePage` pages by keyset (ADR 1077).
    */
   list(input: {
     organizationId: string | null;
@@ -741,7 +740,6 @@ export function createTemplates<
           (value) => templateOf(recordOf(value, "upsert_template")),
         ).andThen(fields.row);
       }),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
     list: ({ organizationId, filter = {} }) =>
       call(
         "templates_list",

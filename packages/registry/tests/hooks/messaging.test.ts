@@ -19,7 +19,12 @@ const rpc = vi.hoisted(() => {
       rpc: async (fn: string, args: unknown) => {
         calls.push({ schema, fn, args });
 
-        return { data: [], error: null };
+        return {
+          data: fn.startsWith("page_")
+            ? { items: [], hasMore: false, nextCursor: null }
+            : [],
+          error: null,
+        };
       },
     }),
   };

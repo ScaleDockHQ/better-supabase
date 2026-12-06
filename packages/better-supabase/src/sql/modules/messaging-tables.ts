@@ -283,28 +283,6 @@ ${lock("summaries")}`,
   };
 }
 
-/**
- * The tables and their indexes, without policies, functions or triggers, for an
- * upgrade step that fills them before the module file runs.
- */
-export function messagingTableDdl(q: MessagingSql): string {
-  if (!q.ctx.manages) {
-    return "";
-  }
-
-  const ddl = tableDdl(q);
-
-  return [
-    ddl.conversations,
-    ddl.members,
-    ddl.messages,
-    ddl.edits,
-    ddl.reads,
-    ddl.recordMentions,
-    ddl.summaries,
-  ].join("\n\n");
-}
-
 /** The tables, their policies and the thread and read triggers. */
 export function messagingTables(q: MessagingSql): string {
   if (!q.ctx.manages) {

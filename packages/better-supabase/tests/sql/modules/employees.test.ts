@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { SQL_MODULES } from "../../../src/sql/registry.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 import { ownTablesOf } from "../../fixtures/own-tables.ts";
 import { renderBlocks } from "../app-columns.ts";
 
@@ -197,20 +196,6 @@ describe("employees module", () => {
       'create trigger bsb_time_entries_employee_sync after insert or update of "user_id" on "better_supabase"."employees"',
     );
     expect(sql).not.toMatch(/^update /m);
-
-    const plan = upgradePlan([
-      { module: "approvals", version: 99 },
-      { module: "time-entries", version: 99 },
-      { module: "employees", version: 1 },
-    ]).find((entry) => entry.module === "employees");
-
-    const upgrade = plan?.steps[0]?.sql ?? "";
-    expect(upgrade).toContain(
-      'alter table "better_supabase"."time_entries" disable trigger bsb_time_entry_guard;',
-    );
-    expect(upgrade).toContain(
-      'update "better_supabase"."time_entries" t set employee_id',
-    );
   });
 
   it("puts the employee's user on every employee event", () => {

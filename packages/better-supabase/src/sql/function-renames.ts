@@ -3,7 +3,7 @@
  * page: `save_` became `upsert_`, `add_` became `create_`, `remove_` became
  * `delete_`, and `load_` and `read_` became `get_` (ADR 1251). The module is
  * the SQL module that owns the function. Doctor reports app SQL that still
- * calls an old name, and `codemod naming` rewrites it.
+ * calls an old name.
  */
 export type SqlFunctionRename = readonly [
   module: string,

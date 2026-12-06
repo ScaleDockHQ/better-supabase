@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-deprecated -- these tests cover the deprecated array method until 0.70 (ADR 1077). 3 findings. */
 import { describe, expect, it } from "vitest";
 
 import { createDocumentTemplates } from "../../../src/blocks/document-templates/index.ts";
@@ -71,8 +70,7 @@ describe("createDocumentTemplates with every option set", () => {
   };
 
   it("passes filters, names and entities through", async () => {
-    const { t, templates } = make({
-      list_document_templates: () => [row()],
+    const { templates } = make({
       get_document_template: () => row(),
       set_document_template_active: () => row({ active: true }),
       list_document_text_blocks: () => [block],
@@ -80,16 +78,6 @@ describe("createDocumentTemplates with every option set", () => {
       upsert_document_template: () => row(),
     });
 
-    const listed = await templates
-      .listTemplates({
-        documentType: "quote",
-        legalEntityId: "le1",
-        activeOnly: true,
-      })
-      .orThrow();
-
-    expect(listed[0]?.documentType).toBe("quote");
-    expect(await templates.listTemplates().orThrow()).toHaveLength(1);
     expect((await templates.getTemplate("t1").orThrow()).name).toBe("letter");
     expect(
       (await templates.setTemplateActive({ id: "t1", active: true }).orThrow())
@@ -120,15 +108,6 @@ describe("createDocumentTemplates with every option set", () => {
         active: false,
       })
       .orThrow();
-
-    expect(
-      t.calls.find(([fn]) => fn === "list_document_templates")?.[1],
-    ).toEqual({
-      tenant: "org-1",
-      document_type: "quote",
-      legal_entity_id: "le1",
-      active_only: true,
-    });
   });
 
   it("resolves with names and reads every source and type", async () => {
@@ -258,7 +237,7 @@ describe("createDocumentTemplates with every option set", () => {
       transport: fieldsTransport({}),
     });
 
-    const result = await templates.listTemplates();
+    const result = await templates.listTextBlocks();
 
     expect(result.ok).toBe(false);
   });

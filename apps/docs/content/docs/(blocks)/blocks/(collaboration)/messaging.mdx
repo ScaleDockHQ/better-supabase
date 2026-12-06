@@ -91,13 +91,13 @@ import { useMessaging } from "@/lib/supabase/hooks";
 const rows = useMessaging({ limit: 50 });
 ```
 
-`conversations()` lists the caller's conversations, newest message first, with
-their unread and mention counts. `unreadCounts()` returns the counts alone for
+`conversationPage()` lists the caller's conversations, newest message first,
+with their unread and mention counts. `unreadCounts()` returns the counts alone for
 a sidebar badge, and `markRead` moves the caller's read marker.
 
 ## Paging conversations
 
-`conversationPage` pages the caller's conversations by keyset (ADR 1077), with `conversationFacets` and `conversationCount`, and `getConversation` returns a `not_found` error for an unknown id. The list takes `q`, sorts and array filters like every block list, and `conversation.list` keeps working and is deprecated. Messages stay on `messages.list`, which reads a thread in order with a `limit`, and `get` on a message keeps its optional result. A cursor belongs to the sort it came from, so start again from the first page when `sort` changes. A sort, filter, facet or text the entity does not declare returns an `invalid_input` error. [Block lists](/docs/extending/block-lists) describes the options every block list shares.
+`conversationPage` pages the caller's conversations by keyset (ADR 1077), with `conversationFacets` and `conversationCount`, and `getConversation` returns a `not_found` error for an unknown id. The list takes `q`, sorts and array filters like every block list. Messages stay on `messages.list`, which reads a thread in order with a `limit`, and `get` on a message keeps its optional result. A cursor belongs to the sort it came from, so start again from the first page when `sort` changes. A sort, filter, facet or text the entity does not declare returns an `invalid_input` error. [Block lists](/docs/extending/block-lists) describes the options every block list shares.
 
 ## Messages and threads
 
@@ -168,8 +168,8 @@ kind comes from the session: `agent` for a token with an `act` claim of that
 kind, `service` for the service role, `system` without a user and `user`
 otherwise. The label never grants access. `message.sent` and the other message
 events carry `actorKind` and `actorName`, which is where the timeline and the
-comments read them. An app table gets the two columns through the block-columns
-file that `codemod owned-columns` writes, like any other optional column.
+comments read them. An app table gets the two columns when your schema files
+declare them, like any other optional column.
 Comments take the same `actor` on `create`.
 
 ## Record mentions

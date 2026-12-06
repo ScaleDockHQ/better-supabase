@@ -124,97 +124,10 @@ const LOADERS: readonly (readonly [string, Loader])[] = [
     () => import("./commands/skills.ts").then((m) => m.skillsInstallCommand),
   ],
   [
-    "codemod naming",
-    () =>
-      import("./commands/codemod.ts").then((m) => m.codemodCommand("naming")),
-  ],
-  [
-    "codemod record-types",
-    () =>
-      import("./commands/codemod.ts").then((m) =>
-        m.codemodCommand("record-types"),
-      ),
-  ],
-  [
-    "codemod table-tags",
-    () =>
-      import("./commands/codemod.ts").then((m) =>
-        m.codemodCommand("table-tags"),
-      ),
-  ],
-  [
     "codemod adopt-names",
     () =>
       import("./commands/codemod.ts").then((m) =>
         m.codemodCommand("adopt-names"),
-      ),
-  ],
-  [
-    "codemod declared-rows",
-    () =>
-      import("./commands/codemod.ts").then((m) =>
-        m.codemodCommand("declared-rows"),
-      ),
-  ],
-  [
-    "codemod doctor-baseline",
-    () =>
-      import("./commands/codemod.ts").then((m) =>
-        m.codemodCommand("doctor-baseline"),
-      ),
-  ],
-  [
-    "codemod extra-columns",
-    () =>
-      import("./commands/codemod.ts").then((m) =>
-        m.codemodCommand("extra-columns"),
-      ),
-  ],
-  [
-    "codemod owned-columns",
-    () =>
-      import("./commands/codemod.ts").then((m) =>
-        m.codemodCommand("owned-columns"),
-      ),
-  ],
-  [
-    "codemod config",
-    () =>
-      import("./commands/codemod.ts").then((m) => m.codemodCommand("config")),
-  ],
-  [
-    "codemod blocks-list",
-    () =>
-      import("./commands/codemod.ts").then((m) =>
-        m.codemodCommand("blocks-list"),
-      ),
-  ],
-  [
-    "codemod table-modules",
-    () =>
-      import("./commands/codemod.ts").then((m) =>
-        m.codemodCommand("table-modules"),
-      ),
-  ],
-  [
-    "codemod account-calls",
-    () =>
-      import("./commands/codemod.ts").then((m) =>
-        m.codemodCommand("account-calls"),
-      ),
-  ],
-  [
-    "codemod server-imports",
-    () =>
-      import("./commands/codemod.ts").then((m) =>
-        m.codemodCommand("server-imports"),
-      ),
-  ],
-  [
-    "codemod generators",
-    () =>
-      import("./commands/codemod.ts").then((m) =>
-        m.codemodCommand("generators"),
       ),
   ],
   [

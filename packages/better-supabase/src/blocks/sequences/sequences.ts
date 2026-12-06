@@ -26,7 +26,6 @@ import {
   blockCall,
   enumOrThrow,
   errorText,
-  instantArg,
   isRecord,
   optionalInstant,
   optionalText,
@@ -183,17 +182,6 @@ export interface SequenceEnrollInput {
   >;
 }
 
-/** What `enrollments` filters on. */
-export interface SequenceEnrollmentsFilter {
-  readonly sequenceId?: string;
-  readonly subject?: RecordRef;
-  readonly status?: SequenceEnrollmentStatus;
-  /** 1 to 200. Default 50. */
-  readonly limit?: number;
-  /** The `createdAt` of the last row of the previous page. */
-  readonly before?: Temporal.Instant;
-}
-
 /** What one `runDue` call did. */
 export interface SequenceRunReport {
   /** Wait and task steps finished. */
@@ -255,13 +243,6 @@ export interface Sequences {
   enrollmentCount(options?: CountOptions & TenantOption): AsyncResult<Count>;
   /** One recipient's run by id, or a `not_found` error. */
   getEnrollment(enrollmentId: string): AsyncResult<SequenceEnrollment>;
-  /**
-   * @deprecated Use `enrollmentPage`, which pages by keyset and takes `q`, sorts, array
-   * filters and a count (ADR 1077).
-   */
-  enrollments(
-    filter?: SequenceEnrollmentsFilter,
-  ): AsyncResult<readonly SequenceEnrollment[]>;
   /**
    * Runs the due steps as the service role and sends the due emails through the
    * `mailer` port. Call it from a cron route or a job every few minutes.
@@ -640,28 +621,6 @@ export function createSequences(options: SequencesOptions): Sequences {
     pause: (enrollmentId) => change(enrollmentId, "pause"),
     resume: (enrollmentId) => change(enrollmentId, "resume"),
     exit: (enrollmentId) => change(enrollmentId, "exit"),
-    // oxlint-disable-next-line typescript/no-deprecated -- the deprecated alias is still implemented until 0.70 (ADR 1077)
-    enrollments: (filter = {}) =>
-      tenant().andThen((organizationId) =>
-        call(
-          "list_sequence_enrollments",
-          {
-            tenant: organizationId,
-            filter: definedOf({
-              sequence: filter.sequenceId,
-              subjectType: filter.subject?.type,
-              subjectId: filter.subject?.id,
-              status: filter.status,
-              limit: filter.limit,
-              before: instantArg(filter.before),
-            }),
-          },
-          (value) =>
-            recordsOf(value, "list_sequence_enrollments").map(
-              enrollment("list_sequence_enrollments"),
-            ),
-        ),
-      ),
     runDue: (run = {}) =>
       service(
         "run_due_sequences",

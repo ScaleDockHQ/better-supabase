@@ -839,20 +839,6 @@ export const TRASH: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 3,
-  upgrades: [
-    {
-      from: 1,
-      description:
-        "purge_expired_trash skips batches under a data-lifecycle legal hold.",
-      sql: () => "",
-    },
-    {
-      from: 2,
-      description:
-        "Subjects can name a held column: a batch with a held subject stays in the trash, purge_trash raises TRASH_HELD, and purge_expired_trash skips it.",
-      sql: () => "",
-    },
-  ],
   names: NAMES,
   contract,
   build,

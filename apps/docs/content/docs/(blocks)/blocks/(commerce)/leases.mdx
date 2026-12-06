@@ -184,10 +184,7 @@ alter table "better_supabase"."leases" add column "lease_id" uuid;
 Its tables are `maintenance_requests`, `maintenance_request_comments` and the
 other tasks tables, its client is `maintenanceBlock`, and its events are
 `maintenance_request.*`. Leases version 2 dropped its own
-`maintenance_requests` table and functions; the upgrade renames the table to
-`maintenance_requests_legacy` so the instance can take the name. Copy the rows
-you keep into the instance before you generate the next schema migration,
-which drops the legacy table.
+`maintenance_requests` table and functions, so the instance takes the name.
 
 ## Section
 
@@ -221,7 +218,7 @@ record.
 
 ## Paging a list
 
-`list` stays as the capped convenience list, with `pageSize` as its limit, and is deprecated in favor of `leasePage` (ADR 1077).
+`list` stays as the capped convenience list, with `pageSize` as its limit; `leasePage` pages by keyset (ADR 1077).
 
 `leasePage` pages leases (ADR 0749). Sorts are `startsOn`, `endsOn` and `createdAt`, and the default order is `startsOn`, latest first. Filters are `status`, `unitId`, `partyType` and `partyId`, facets are `status` and `unitId`, and `q` searches the lease title. Each filter takes a list of values and a row matches any of them. `leaseFacets` counts the values of each facet under the same filters, and `leaseCount` returns `{ value, exact }`.
 

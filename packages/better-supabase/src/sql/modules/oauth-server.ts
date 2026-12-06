@@ -228,11 +228,6 @@ function build(ctx: BlockSqlContext): string {
     ? `, ${gc("updatedAt")} = now()`
     : "";
 
-  const legacy = (table: string, logical: string): string =>
-    ctx.owns(table) && has(table, logical)
-      ? `alter table ${ctx.table(table)} add column if not exists ${ctx.col(table, logical)} text[] not null default '{}';\n`
-      : "";
-
   const ownKey = (table: string, name: string, column: string): string =>
     ctx.owns(table)
       ? ""
@@ -305,7 +300,7 @@ ${line("grants", "updatedAt", () => "timestamptz not null default now()")}  ${gc
 );
 create unique index if not exists oauth_grants_active_idx on ${grants} (${gc("userId")}, ${gc("clientId")}) where ${gc("revokedAt")} is null;
 create index if not exists oauth_grants_client_idx on ${grants} (${gc("clientId")});
-${legacy("grants", "resource")}create index if not exists oauth_grants_user_idx on ${grants} (${gc("userId")});
+create index if not exists oauth_grants_user_idx on ${grants} (${gc("userId")});
 ${lockTable(grants)}
 
 create table if not exists ${codes} (
@@ -323,7 +318,7 @@ ${line("codes", "nonce", () => "text")}  ${ac("expiresAt")} timestamptz not null
 create index if not exists oauth_authorization_codes_expires_idx on ${codes} (${ac("expiresAt")});
 create index if not exists oauth_authorization_codes_grant_idx on ${codes} (${ac("grantId")});
 create index if not exists oauth_authorization_codes_client_idx on ${codes} (${ac("clientId")});
-${legacy("codes", "resource")}create index if not exists oauth_authorization_codes_user_idx on ${codes} (${ac("userId")});
+create index if not exists oauth_authorization_codes_user_idx on ${codes} (${ac("userId")});
 ${lockTable(codes)}
 
 create table if not exists ${devices} (
@@ -345,7 +340,7 @@ create unique index if not exists oauth_device_codes_user_code_idx on ${devices}
 create index if not exists oauth_device_codes_expires_idx on ${devices} (${dc("expiresAt")});
 create index if not exists oauth_device_codes_grant_idx on ${devices} (${dc("grantId")});
 create index if not exists oauth_device_codes_client_idx on ${devices} (${dc("clientId")});
-${legacy("devices", "resource")}create index if not exists oauth_device_codes_user_idx on ${devices} (${dc("userId")});
+create index if not exists oauth_device_codes_user_idx on ${devices} (${dc("userId")});
 ${lockTable(devices)}
 
 create table if not exists ${revocations} (

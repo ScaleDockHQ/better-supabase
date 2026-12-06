@@ -7,7 +7,6 @@ import {
   moduleTopics,
   renderBlocks,
 } from "../../../src/sql/render.ts";
-import { upgradePlan } from "../../../src/sql/upgrade.ts";
 import { unnamedChecks } from "../unnamed-checks.ts";
 
 const body = (modules: AnyBlocksConfig = {}) =>
@@ -126,21 +125,6 @@ describe("ai-chat module", () => {
     expect(() =>
       body({ "ai-chat": { options: { sandboxIdleAfter: 0 } } }),
     ).toThrow(/sandboxIdleAfter/);
-  });
-
-  it("upgrades run states and moves harness sandboxes from version 1", () => {
-    const [plan] = upgradePlan([{ module: "ai-chat", version: 1 }]);
-    expect(plan!.to).toBe(6);
-    const sql = plan!.steps.map((step) => step.sql).join("\n");
-    expect(sql).toContain("when 'error' then 'failed' else 'cancelled' end");
-    expect(sql).toContain("a.attname = 'status'");
-    expect(sql).toContain(
-      'create table if not exists "better_supabase"."ai_sandboxes" (',
-    );
-    expect(sql.indexOf('add column if not exists "harness_id"')).toBeLessThan(
-      sql.indexOf("ai_sandboxes_harness_idx"),
-    );
-    expect(sql).toContain("drop column sandbox_id");
   });
 
   it("checks the default permission keys and takes overrides", () => {

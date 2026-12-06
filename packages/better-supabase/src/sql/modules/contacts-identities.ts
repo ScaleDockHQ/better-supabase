@@ -10,21 +10,6 @@ import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 export const EMAIL_PATTERN = "'^[^@[:space:]]+@[^@[:space:]]+$'";
 
 /**
- * The people columns contacts 0.47 added for the inbox, as `alter table`s an
- * upgrade runs before the module file.
- */
-export function peopleInboxColumns(ctx: BlockSqlContext): string {
-  const t = ctx.table("people");
-
-  const column = (logical: string, definition: string): string =>
-    ctx.has("people", logical)
-      ? `\nalter table ${t} add column if not exists ${ctx.col("people", logical)} ${definition};`
-      : "";
-
-  return `${column("avatarUrl", "text")}${column("metadata", "jsonb not null default '{}'::jsonb")}`;
-}
-
-/**
  * The person_identities table: the addresses a person has on a channel (an
  * email address, a WhatsApp number). One address on a channel belongs to one
  * person of an organization.

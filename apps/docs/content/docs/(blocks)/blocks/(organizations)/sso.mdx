@@ -302,7 +302,7 @@ the [data lifecycle](/docs/blocks/data-lifecycle) block, for a periodic job.
 
 ## Paging domains and providers
 
-`domainPage` and `providerPage` page by keyset (ADR 1077), each with facets and a count, and `getDomain(id)` returns one domain, or a `not_found` error. `domains` and `providers` stay as deprecated aliases until 0.70. Domain filters are `verified`, `enforceSso` and `autoJoinRole`, `q` searches the domain name, and the sorts are `domain` and `verifiedAt`. Provider filters are `type` and the sort is `createdAt`. Providers have no `get`, because a provider is read by the email address it serves.
+`domainPage` and `providerPage` page by keyset (ADR 1077), each with facets and a count, and `getDomain(id)` returns one domain, or a `not_found` error. Domain filters are `verified`, `enforceSso` and `autoJoinRole`, `q` searches the domain name, and the sorts are `domain` and `verifiedAt`. Provider filters are `type` and the sort is `createdAt`. Providers have no `get`, because a provider is read by the email address it serves.
 
 ```ts
 const pending = await sso
@@ -347,7 +347,7 @@ const domain = await sso.addDomain(organizationId, "acme.com").orThrow();
 // Show domain.record: a TXT record the customer adds to their DNS.
 // { type: "TXT", name: "_better-supabase.acme.com", value: "better-supabase-domain-verification=…" }
 
-await sso.domains(organizationId);
+await sso.domainPage({ organizationId });
 await sso.updateDomain(domain.id, { autoJoinRole: "member", enforceSso: true });
 await sso.removeDomain(domain.id);
 ```
