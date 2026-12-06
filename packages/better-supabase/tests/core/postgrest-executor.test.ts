@@ -463,6 +463,65 @@ describe("postgrestExecutor request options", () => {
   );
 });
 
+describe("postgrestExecutor retries and aborts", () => {
+  const betterSupabase = createSupabase(schema);
+
+  function recordingClient(retried: string[]): PostgrestClientLike {
+    const builder = (kind: string): object => {
+      const self: object = Object.assign(
+        Promise.resolve({ data: [], error: null, count: 0 }),
+        {
+          select: () => self,
+          insert: () => builder("insert"),
+          update: () => builder("update"),
+          delete: () => builder("delete"),
+          filter: () => self,
+          order: () => self,
+          limit: () => self,
+          abortSignal: () => self,
+          retry: () => {
+            retried.push(kind);
+
+            return self;
+          },
+        },
+      );
+
+      return self;
+    };
+
+    return { from: () => builder("select") };
+  }
+
+  it("passes retry to reads and never to writes", async () => {
+    const retried: string[] = [];
+    const db = betterSupabase.connect(recordingClient(retried));
+
+    await db.tags.list({ retry: true });
+    await db.tags.update({ where: { name: "a" } }, { name: "b" }, {
+      retry: true,
+    } as never);
+    await db.tags.delete({ where: { name: "a" } }, { retry: true } as never);
+
+    expect(retried).toEqual(["select"]);
+  });
+
+  it("reports a caller's AbortSignal.timeout() as a timeout", async () => {
+    const { client } = capturingClient();
+    const db = betterSupabase.connect(client);
+
+    const signal = AbortSignal.abort(
+      new DOMException("signal timed out", "TimeoutError"),
+    );
+
+    const timedOut = await db.tags.list({ signal });
+    const aborted = await db.tags.list({ signal: AbortSignal.abort() });
+
+    expect(timedOut.ok ? undefined : timedOut.error.kind).toBe("timeout");
+    expect(aborted.ok ? undefined : aborted.error.kind).toBe("aborted");
+  });
+});
+
 describe("resolveUrlLengthLimit", () => {
   // SAFETY: only the urlLengthLimit fields are read.
   const client = (fields: object) => fields as unknown as PostgrestClientLike;

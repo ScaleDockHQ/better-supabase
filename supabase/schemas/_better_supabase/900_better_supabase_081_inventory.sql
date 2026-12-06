@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:8bfb506b25cbd4b3d27677ffe72f0af5e23c9a8fae566b5c56aed813734e9987
+-- @bsb-hash sha256:ccff51c2cf1794fd9f21bae448182cc9d8f063f9c1d2e1afc0c7cea21b38301f
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5682,6 +5682,18 @@ create policy bsb_tenant_scope_update on "better_supabase"."stock_count_lines" a
 create policy bsb_tenant_scope_delete on "better_supabase"."stock_count_lines" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "stock_reservations_tenant_idx" on "better_supabase"."stock_reservations" ("tenant_id");
+create index "stock_transfers_tenant_idx" on "better_supabase"."stock_transfers" ("tenant_id");
+create index "stock_transfer_lines_tenant_idx" on "better_supabase"."stock_transfer_lines" ("tenant_id");
+create index "purchase_order_lines_tenant_idx" on "better_supabase"."purchase_order_lines" ("tenant_id");
+create index "purchase_order_tax_lines_tenant_idx" on "better_supabase"."purchase_order_tax_lines" ("tenant_id");
+create index "purchase_requisition_lines_tenant_idx" on "better_supabase"."purchase_requisition_lines" ("tenant_id");
+create index "inventory_receipts_tenant_idx" on "better_supabase"."inventory_receipts" ("tenant_id");
+create index "inventory_receipt_lines_tenant_idx" on "better_supabase"."inventory_receipt_lines" ("tenant_id");
+create index "stock_count_lines_tenant_idx" on "better_supabase"."stock_count_lines" ("tenant_id");
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.inventory_locations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inventory_location","event_prefix":"inventory_location"}');

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:45c27607f049cb3c84ec72364153c8e429130b248c75513a677e0427f222a1c5
+-- @bsb-hash sha256:5447786ded249f0cd76f1051255e4ef8a2a2c313d8e2001ba7a8667f7af76498
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1055,6 +1055,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."pipeline_stage_histo
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "pipeline_stages_tenant_idx" on "better_supabase"."pipeline_stages" ("tenant_id");
+create index "pipeline_transitions_tenant_idx" on "better_supabase"."pipeline_transitions" ("tenant_id");
+create index "pipeline_stage_history_tenant_idx" on "better_supabase"."pipeline_stage_history" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block-data pipelines
@@ -1072,7 +1078,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:80e4d85559850d0419f6a889c86f95b023f189127341a6760603e7dc3b6c2bad
+-- @bsb-hash sha256:05dc9413eeda06e432bb02e2c295cd1143ff2e46bcdb04a54e5628a4c2fbd0c6
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3025,6 +3031,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."pipeline_stage_histo
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "pipeline_stages_tenant_idx" on "better_supabase"."pipeline_stages" ("tenant_id");
+create index "pipeline_transitions_tenant_idx" on "better_supabase"."pipeline_transitions" ("tenant_id");
+create index "pipeline_stage_history_tenant_idx" on "better_supabase"."pipeline_stage_history" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.pipelines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pipeline","event_prefix":"pipeline","archive_column":"archived_at"}');
 
@@ -3045,7 +3057,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:eaac909fdada68997147248a8d3cb7bdf296b0dccb963fb2e482fb458646d395
+-- @bsb-hash sha256:4a36d22c50cce9ac92f1de6619c680760e7227e239b6352cbcd62f17773e1768
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4104,6 +4116,12 @@ create policy bsb_tenant_scope_delete on "app_private"."pipeline_stage_history" 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "pipeline_stages_tenant_idx" on "app_private"."pipeline_stages" ("tenant_id");
+create index "pipeline_transitions_tenant_idx" on "app_private"."pipeline_transitions" ("tenant_id");
+create index "pipeline_stage_history_tenant_idx" on "app_private"."pipeline_stage_history" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block-data pipelines
@@ -4121,7 +4139,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:7d80f66b3ccfe5588b2b57fb3a547efd5d53e6e0045b46503554725ac3512bb0
+-- @bsb-hash sha256:d55fd193d3008d4b15e8290d58efddc8b0b76dba1b7d0643e4de7b9dbd935784
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5175,6 +5193,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."pipeline_stage_histo
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "pipeline_stages_tenant_idx" on "better_supabase"."pipeline_stages" ("tenant_id");
+create index "pipeline_transitions_tenant_idx" on "better_supabase"."pipeline_transitions" ("tenant_id");
+create index "pipeline_stage_history_tenant_idx" on "better_supabase"."pipeline_stage_history" ("tenant_id");
+
 -- blocks.pipelines.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5337,7 +5361,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:0eec3008ed0333c7d7d3982ad724f918b6a8a3e096c0cede16e78a314cb68572
+-- @bsb-hash sha256:3817733a7cf70cb5efbdadaeadd07f3a2c64cc520f446d67d9b307d9b5c4b944
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6384,6 +6408,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."pipeline_stage_histo
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "pipeline_stages_tenant_idx" on "better_supabase"."pipeline_stages" ("tenant_id");
+create index if not exists "pipeline_transitions_tenant_idx" on "better_supabase"."pipeline_transitions" ("tenant_id");
+create index if not exists "pipeline_stage_history_tenant_idx" on "better_supabase"."pipeline_stage_history" ("tenant_id");
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block-data pipelines
@@ -6401,7 +6431,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:b2e2c35a57ad33c1eef45c1266bb4639ddb9d85b6190c566c58515a6678bde68
+-- @bsb-hash sha256:8f240c44e2a2f5fa8b723df52a58c7de88991f3f78355a6a34f44ed541ee8e99
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7454,6 +7484,12 @@ create policy bsb_tenant_scope_update on "better_supabase"."pipeline_stage_histo
 create policy bsb_tenant_scope_delete on "better_supabase"."pipeline_stage_history" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "pipeline_stages_tenant_idx" on "better_supabase"."pipeline_stages" ("org_id");
+create index "pipeline_transitions_tenant_idx" on "better_supabase"."pipeline_transitions" ("org_id");
+create index "pipeline_stage_history_tenant_idx" on "better_supabase"."pipeline_stage_history" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines

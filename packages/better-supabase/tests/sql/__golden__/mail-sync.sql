@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@2 managed
--- @bsb-hash sha256:7bdf06c5a7b13414967b49a08dc5bffd679be636b138cfe24c30f91b23528497
+-- @bsb-hash sha256:fc965f9e697dc18a4b11f7eb0b4e1973cda07dacb574b8b5d8bd9302a1df2922
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1379,6 +1379,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."mail_thread_subjects
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "mail_tracked_links_tenant_idx" on "better_supabase"."mail_tracked_links" ("tenant_id");
+create index "mail_tracking_events_tenant_idx" on "better_supabase"."mail_tracking_events" ("tenant_id");
+create index "mail_thread_subjects_tenant_idx" on "better_supabase"."mail_thread_subjects" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block-data mail-sync
@@ -1396,7 +1402,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@2 managed
--- @bsb-hash sha256:c611bb24e699c9c20de3a72ef8e3fa58bd0de2ed30f1a2cf73e59e295327922b
+-- @bsb-hash sha256:9b0bca8145a0563b3ca2e0d0eb6befe0401ccd40d48550c9620710ba76655b0f
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2880,6 +2886,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."mail_thread_subjects
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "mail_tracked_links_tenant_idx" on "better_supabase"."mail_tracked_links" ("tenant_id");
+create index "mail_tracking_events_tenant_idx" on "better_supabase"."mail_tracking_events" ("tenant_id");
+create index "mail_thread_subjects_tenant_idx" on "better_supabase"."mail_thread_subjects" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.mail_threads deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"mail_thread","event_prefix":"mail_thread"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.mail_accounts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"mail_account","event_prefix":"mail_account"}');
@@ -2902,7 +2914,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@2 managed
--- @bsb-hash sha256:51a3495d203abff317cd05fcfbcc8df91057070f853c0014c0ba951d8c85016c
+-- @bsb-hash sha256:0620d2d5b956cc2bdde18eee392ccaeaf34d93bc5364122c5171b1110dc6f85e
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4285,6 +4297,12 @@ create policy bsb_tenant_scope_delete on "app_private"."mail_thread_subjects" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "mail_tracked_links_tenant_idx" on "app_private"."mail_tracked_links" ("tenant_id");
+create index "mail_tracking_events_tenant_idx" on "app_private"."mail_tracking_events" ("tenant_id");
+create index "mail_thread_subjects_tenant_idx" on "app_private"."mail_thread_subjects" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block-data mail-sync
@@ -4302,7 +4320,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@2 managed
--- @bsb-hash sha256:56efedb601671f967d2226af4dfb336e1b6531665a218ac45ff8fce73799d078
+-- @bsb-hash sha256:71318052d53dc768d09b9af3cb769224430032c08309ba81d575d07e6caa8796
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5680,6 +5698,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."mail_thread_subjects
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "mail_tracked_links_tenant_idx" on "better_supabase"."mail_tracked_links" ("tenant_id");
+create index "mail_tracking_events_tenant_idx" on "better_supabase"."mail_tracking_events" ("tenant_id");
+create index "mail_thread_subjects_tenant_idx" on "better_supabase"."mail_thread_subjects" ("tenant_id");
+
 -- blocks.mail-sync.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5882,7 +5906,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@2 managed
--- @bsb-hash sha256:845b3355fce57f3a45654841bfdc3db242c48fa531447a89b8fb481987540afb
+-- @bsb-hash sha256:9a0054ee089696a9164d7622dfe8b1208fa16bb364c61332c4c7a104a021180b
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7246,6 +7270,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."mail_thread_subjects
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "mail_tracked_links_tenant_idx" on "better_supabase"."mail_tracked_links" ("tenant_id");
+create index if not exists "mail_tracking_events_tenant_idx" on "better_supabase"."mail_tracking_events" ("tenant_id");
+create index if not exists "mail_thread_subjects_tenant_idx" on "better_supabase"."mail_thread_subjects" ("tenant_id");
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block-data mail-sync
@@ -7263,7 +7293,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block mail-sync@2 managed
--- @bsb-hash sha256:bdc2412d05aabcc8b70d13c8a3a52671b0a9cd4d9752531c217f734cae95dc53
+-- @bsb-hash sha256:5964b39c4530291be8ea9f50d8553ebb3d6f6982f1b22e8610abd49251b6263e
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8640,6 +8670,12 @@ create policy bsb_tenant_scope_update on "better_supabase"."mail_thread_subjects
 create policy bsb_tenant_scope_delete on "better_supabase"."mail_thread_subjects" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "mail_tracked_links_tenant_idx" on "better_supabase"."mail_tracked_links" ("org_id");
+create index "mail_tracking_events_tenant_idx" on "better_supabase"."mail_tracking_events" ("org_id");
+create index "mail_thread_subjects_tenant_idx" on "better_supabase"."mail_thread_subjects" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync

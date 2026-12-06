@@ -1,4 +1,4 @@
-import type * as Typegen from "@supabase/postgrest-typegen";
+import type * as Typegen from "@supabase/postgrest-typegen/types";
 
 import { describe, expectTypeOf, it } from "vitest";
 

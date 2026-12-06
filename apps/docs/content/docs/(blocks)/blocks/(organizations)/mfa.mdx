@@ -22,6 +22,28 @@ create policy mfa_required on public.invoices as restrictive
   with check ((select better_supabase.mfa_satisfied()));
 ```
 
+### Every table
+
+`options.policies` writes the same restrictive policy, named
+`bsb_mfa_satisfied`, on every table your schema files create in `schemas`.
+`options.exclude` lists the tables to skip, as `schema.table` globs, and
+`upgrade` rewrites the policies when the list of tables changes:
+
+```ts title="better-supabase.config.ts"
+blocks: {
+  mfa: { options: { policies: true, exclude: ["public.audit_*"] } },
+},
+```
+
+The check then holds for every client that reaches the table with the user's
+token: pages, route handlers, API keys a user owns, the MCP server and direct
+PostgREST calls, not only the pages that redirect to a step-up screen. Block
+tables with sealed columns add `mfa_satisfied()` to their `_reveal` and
+`_find` functions too, since those run as the owner. The policy lets a user
+without a verified factor through, so turn it on together with an enrollment
+prompt, or check `auth.jwt() ->> 'aal'` directly where every user must have
+a second factor.
+
 ## Client
 
 `better-supabase/blocks/mfa` has two headless controllers over the Supabase

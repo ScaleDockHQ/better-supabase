@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:ae6151d88f831540dadc2c06e566380d5b047248c46c65faedcdf7502e6aa365
+-- @bsb-hash sha256:bd2acce367caaa00958aca0c95bc8055ffa0f15d10526605550a99b07221fd20
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3984,6 +3984,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."discount_rules" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "product_options_tenant_idx" on "better_supabase"."product_options" ("tenant_id");
+create index "product_option_values_tenant_idx" on "better_supabase"."product_option_values" ("tenant_id");
+create index "product_variant_values_tenant_idx" on "better_supabase"."product_variant_values" ("tenant_id");
+create index "product_prices_tenant_idx" on "better_supabase"."product_prices" ("tenant_id");
+create index "product_categories_tenant_idx" on "better_supabase"."product_categories" ("tenant_id");
+create index "collection_products_tenant_idx" on "better_supabase"."collection_products" ("tenant_id");
+create index "catalog_channel_products_tenant_idx" on "better_supabase"."catalog_channel_products" ("tenant_id");
+create index "product_translations_tenant_idx" on "better_supabase"."product_translations" ("tenant_id");
+create index "product_variant_translations_tenant_idx" on "better_supabase"."product_variant_translations" ("tenant_id");
+create index "product_relations_tenant_idx" on "better_supabase"."product_relations" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block-data catalog
@@ -4001,7 +4014,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:cc8dcf070a80a28c0ecee14e32f47794705655c057cbb79a8727d5acde985e34
+-- @bsb-hash sha256:7a5a9fc84c3fbbedb2fca223d9510a90e20215158dbed730fc9dfa117e15cc62
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8222,6 +8235,20 @@ create policy bsb_tenant_scope_delete on "better_supabase"."discount_rules" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "product_options_tenant_idx" on "better_supabase"."product_options" ("tenant_id");
+create index "product_option_values_tenant_idx" on "better_supabase"."product_option_values" ("tenant_id");
+create index "product_variant_values_tenant_idx" on "better_supabase"."product_variant_values" ("tenant_id");
+create index "product_prices_tenant_idx" on "better_supabase"."product_prices" ("tenant_id");
+create index "product_categories_tenant_idx" on "better_supabase"."product_categories" ("tenant_id");
+create index "collection_products_tenant_idx" on "better_supabase"."collection_products" ("tenant_id");
+create index "catalog_channel_products_tenant_idx" on "better_supabase"."catalog_channel_products" ("tenant_id");
+create index "product_translations_tenant_idx" on "better_supabase"."product_translations" ("tenant_id");
+create index "product_variant_translations_tenant_idx" on "better_supabase"."product_variant_translations" ("tenant_id");
+create index "product_media_tenant_idx" on "better_supabase"."product_media" ("tenant_id");
+create index "product_relations_tenant_idx" on "better_supabase"."product_relations" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.products deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"product","event_prefix":"product"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.product_variants deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"product_variant","event_prefix":"product_variant"}');
@@ -8243,7 +8270,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:a3fd2478d81d788d713d6dc0b08cc599a10eddda3b9915124cc18e9c6e46f5c7
+-- @bsb-hash sha256:5c48f8eb71231e7dd188b39844dfd2423007729550e908987eacd607879c8ea7
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12231,6 +12258,19 @@ create policy bsb_tenant_scope_delete on "app_private"."discount_rules" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "product_options_tenant_idx" on "app_private"."product_options" ("tenant_id");
+create index "product_option_values_tenant_idx" on "app_private"."product_option_values" ("tenant_id");
+create index "product_variant_values_tenant_idx" on "app_private"."product_variant_values" ("tenant_id");
+create index "product_prices_tenant_idx" on "app_private"."product_prices" ("tenant_id");
+create index "product_categories_tenant_idx" on "app_private"."product_categories" ("tenant_id");
+create index "collection_products_tenant_idx" on "app_private"."collection_products" ("tenant_id");
+create index "catalog_channel_products_tenant_idx" on "app_private"."catalog_channel_products" ("tenant_id");
+create index "product_translations_tenant_idx" on "app_private"."product_translations" ("tenant_id");
+create index "product_variant_translations_tenant_idx" on "app_private"."product_variant_translations" ("tenant_id");
+create index "product_relations_tenant_idx" on "app_private"."product_relations" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block-data catalog
@@ -12248,7 +12288,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:c1f287a792271e109586f785ad9585231ed792cf60fa68c23a3d257dde0b123b
+-- @bsb-hash sha256:f05e2fafd4d8ad97314cc3d4ecac10d44ec746a042a7a248bd8b9d8dc9f941b9
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16231,6 +16271,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."discount_rules" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "product_options_tenant_idx" on "better_supabase"."product_options" ("tenant_id");
+create index "product_option_values_tenant_idx" on "better_supabase"."product_option_values" ("tenant_id");
+create index "product_variant_values_tenant_idx" on "better_supabase"."product_variant_values" ("tenant_id");
+create index "product_prices_tenant_idx" on "better_supabase"."product_prices" ("tenant_id");
+create index "product_categories_tenant_idx" on "better_supabase"."product_categories" ("tenant_id");
+create index "collection_products_tenant_idx" on "better_supabase"."collection_products" ("tenant_id");
+create index "catalog_channel_products_tenant_idx" on "better_supabase"."catalog_channel_products" ("tenant_id");
+create index "product_translations_tenant_idx" on "better_supabase"."product_translations" ("tenant_id");
+create index "product_variant_translations_tenant_idx" on "better_supabase"."product_variant_translations" ("tenant_id");
+create index "product_relations_tenant_idx" on "better_supabase"."product_relations" ("tenant_id");
+
 -- blocks.catalog.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -16975,7 +17028,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:a1b3b90fa0b97bd19f4f7f7eff01edbc77f766f640b7575e61eeb3ea408be227
+-- @bsb-hash sha256:e5d9ab6c21a6373b4cae1657fe12072fea072bcde3d3d1145d41e88571ab1ef6
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20922,6 +20975,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."discount_rules" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "product_options_tenant_idx" on "better_supabase"."product_options" ("tenant_id");
+create index if not exists "product_option_values_tenant_idx" on "better_supabase"."product_option_values" ("tenant_id");
+create index if not exists "product_variant_values_tenant_idx" on "better_supabase"."product_variant_values" ("tenant_id");
+create index if not exists "product_prices_tenant_idx" on "better_supabase"."product_prices" ("tenant_id");
+create index if not exists "product_categories_tenant_idx" on "better_supabase"."product_categories" ("tenant_id");
+create index if not exists "collection_products_tenant_idx" on "better_supabase"."collection_products" ("tenant_id");
+create index "catalog_channel_products_tenant_idx" on "better_supabase"."catalog_channel_products" ("tenant_id");
+create index "product_translations_tenant_idx" on "better_supabase"."product_translations" ("tenant_id");
+create index "product_variant_translations_tenant_idx" on "better_supabase"."product_variant_translations" ("tenant_id");
+create index "product_relations_tenant_idx" on "better_supabase"."product_relations" ("tenant_id");
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block-data catalog
@@ -20939,7 +21005,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:73069195d342668deeb5f402126baf3fe05061cb8d0c30b260b26e5b15daee51
+-- @bsb-hash sha256:21bbb54ed612ecd763201f415f3aadec6db24731088395e9f5ca8c1bbde52227
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -24921,6 +24987,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."discount_rules" as r
 create policy bsb_tenant_scope_delete on "better_supabase"."discount_rules" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "product_options_tenant_idx" on "better_supabase"."product_options" ("org_id");
+create index "product_option_values_tenant_idx" on "better_supabase"."product_option_values" ("org_id");
+create index "product_variant_values_tenant_idx" on "better_supabase"."product_variant_values" ("org_id");
+create index "product_prices_tenant_idx" on "better_supabase"."product_prices" ("org_id");
+create index "product_categories_tenant_idx" on "better_supabase"."product_categories" ("org_id");
+create index "collection_products_tenant_idx" on "better_supabase"."collection_products" ("org_id");
+create index "catalog_channel_products_tenant_idx" on "better_supabase"."catalog_channel_products" ("org_id");
+create index "product_translations_tenant_idx" on "better_supabase"."product_translations" ("org_id");
+create index "product_variant_translations_tenant_idx" on "better_supabase"."product_variant_translations" ("org_id");
+create index "product_relations_tenant_idx" on "better_supabase"."product_relations" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_069_catalog.sql
 -- better-supabase module: catalog

@@ -175,6 +175,20 @@ describe.skipIf(!live)("doctor on the installed fixture", () => {
           "centrakit.workflow_events",
           "centrakit.workflow_runs",
         ],
+        // CentraKit's functions keep the default execute for public, and its schema
+        // grants usage to anon and authenticated, with no grant naming them.
+        "warning BS118": [
+          "centrakit.authz_actor_may_write()",
+          "centrakit.authz_can_assign(p_organization uuid, p_role text)",
+          "centrakit.authz_is_platform(p_permission text)",
+          "centrakit.authz_organization_ids_with(p_permission text)",
+          "centrakit.authz_organization_member_ids()",
+          "centrakit.authz_project_ids_with(p_permission text)",
+          "centrakit.authz_role_grants(role_scope centrakit.scope_type, role_key text)",
+          "centrakit.authz_role_rank(role_key text)",
+          "centrakit.create_contact_profile(profile_user uuid)",
+          "centrakit.seed_organization(organization uuid, creator uuid)",
+        ],
         // CentraKit's own tables whose tenant column has no index. Adopted
         // block tables are left to the module.
         "warning BS204": [

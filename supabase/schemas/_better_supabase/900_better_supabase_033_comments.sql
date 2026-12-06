@@ -1,6 +1,6 @@
 -- better-supabase module: comments
 -- @bsb-block comments@10 managed
--- @bsb-hash sha256:f8b6069106f85adac79dc69558a983d942f3520bb360534fc3c2d753877e4502
+-- @bsb-hash sha256:72860665d766d291bfc6f22ce30d3a6b829da8be4506cec79ac59b51a7a56602
 -- Comments on any record as its conversation on the messaging core: whoever reads the record reads them, with replies, mentions and mention groups, anchors, files, edits with history, pins, resolved threads and read markers. The author and the mentioned follow the record and its followers hear of new comments (with notifications), and a comment becomes a work item (with tasks).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -696,6 +696,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."comment_tasks" as re
 create policy bsb_tenant_scope_delete on "better_supabase"."comment_tasks" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "comment_tasks_tenant_idx" on "better_supabase"."comment_tasks" ("tenant_id");
 
 -- blocks.comments.api: entry points for the Data API.
 create schema if not exists "api";

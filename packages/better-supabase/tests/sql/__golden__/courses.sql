@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:1c7badf1fc21ff760a69a2331bbe4de1ec71ea17e768360299a73e596caa433f
+-- @bsb-hash sha256:3316f75649d37ec72259e5eaf92e38ababc4851a108f0d360df4ed8175b25b60
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1380,6 +1380,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."course_certificates"
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "course_modules_tenant_idx" on "better_supabase"."course_modules" ("tenant_id");
+create index "course_lessons_tenant_idx" on "better_supabase"."course_lessons" ("tenant_id");
+create index "course_lesson_progress_tenant_idx" on "better_supabase"."course_lesson_progress" ("tenant_id");
+create index "course_certificates_tenant_idx" on "better_supabase"."course_certificates" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
@@ -1397,7 +1404,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:9d8e95e41dc7f2877a4310b0fa13eb5ac99f0acac97afef8b70a5993dfe209fd
+-- @bsb-hash sha256:674ee59fa7e0d2f313a43b8ae674a11767ab323792ad7a20a0e495ad1d708cb6
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2929,6 +2936,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."course_certificates"
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "course_modules_tenant_idx" on "better_supabase"."course_modules" ("tenant_id");
+create index "course_lessons_tenant_idx" on "better_supabase"."course_lessons" ("tenant_id");
+create index "course_lesson_progress_tenant_idx" on "better_supabase"."course_lesson_progress" ("tenant_id");
+create index "course_certificates_tenant_idx" on "better_supabase"."course_certificates" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.courses deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"course","event_prefix":"course"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.course_modules deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"course_module","event_prefix":"course_module"}');
@@ -2952,7 +2966,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:3f0bb633100914d7035cac6310b108fa003570c52119af7cbb01ca68119b8568
+-- @bsb-hash sha256:fa6907ac2b43a45d1ff41213e271fff963ce8068379fe1e6b19b84ad18466e2b
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4336,6 +4350,13 @@ create policy bsb_tenant_scope_delete on "app_private"."course_certificates" as 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "course_modules_tenant_idx" on "app_private"."course_modules" ("tenant_id");
+create index "course_lessons_tenant_idx" on "app_private"."course_lessons" ("tenant_id");
+create index "course_lesson_progress_tenant_idx" on "app_private"."course_lesson_progress" ("tenant_id");
+create index "course_certificates_tenant_idx" on "app_private"."course_certificates" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
@@ -4353,7 +4374,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:b4ca2fe7928e175070aa2865bd06f9b8e7d541bb73ea20e13a3d2d98697d96cf
+-- @bsb-hash sha256:b8f6d616bf8163512c811ab4c5de3bcc4645ab4730e79b6f65989df5999c7dd4
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5732,6 +5753,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."course_certificates"
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "course_modules_tenant_idx" on "better_supabase"."course_modules" ("tenant_id");
+create index "course_lessons_tenant_idx" on "better_supabase"."course_lessons" ("tenant_id");
+create index "course_lesson_progress_tenant_idx" on "better_supabase"."course_lesson_progress" ("tenant_id");
+create index "course_certificates_tenant_idx" on "better_supabase"."course_certificates" ("tenant_id");
+
 -- blocks.courses.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5930,7 +5958,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:9243942fd94b93efe64fb150ec3b37dbf8445c81b38b84e154761a576ed8c522
+-- @bsb-hash sha256:0decb627f8f672c63fd5c406ba837c527d120b9ad0997302e5ffc7277ec46b2e
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7295,6 +7323,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."course_certificates"
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "course_modules_tenant_idx" on "better_supabase"."course_modules" ("tenant_id");
+create index if not exists "course_lessons_tenant_idx" on "better_supabase"."course_lessons" ("tenant_id");
+create index if not exists "course_lesson_progress_tenant_idx" on "better_supabase"."course_lesson_progress" ("tenant_id");
+create index if not exists "course_certificates_tenant_idx" on "better_supabase"."course_certificates" ("tenant_id");
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
@@ -7312,7 +7347,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:76802adf1deed7e93cf7ae80719cd68aca6fd3413d5b1888a30aaa9f5e550291
+-- @bsb-hash sha256:4e2cb2db56d008caf32a2e90100f101fa3d8164387ababca8317e1598d7e599f
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8690,6 +8725,13 @@ create policy bsb_tenant_scope_update on "better_supabase"."course_certificates"
 create policy bsb_tenant_scope_delete on "better_supabase"."course_certificates" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "course_modules_tenant_idx" on "better_supabase"."course_modules" ("org_id");
+create index "course_lessons_tenant_idx" on "better_supabase"."course_lessons" ("org_id");
+create index "course_lesson_progress_tenant_idx" on "better_supabase"."course_lesson_progress" ("org_id");
+create index "course_certificates_tenant_idx" on "better_supabase"."course_certificates" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses

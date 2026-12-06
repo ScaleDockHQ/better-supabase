@@ -1,0 +1,18 @@
+# squawk lints the migrations a pull request adds (database.yml, "Lint new
+# migrations"). The Supabase CLI runs each migration in a transaction, and
+# pg-delta writes them from supabase/schemas, so the rules below don't apply.
+pg_version = "17.0"
+assume_in_transaction = true
+excluded_rules = [
+  # A transaction can't build or drop an index concurrently.
+  "require-concurrent-index-creation",
+  "require-concurrent-index-deletion",
+  # Migrations run once, in order; pg-delta writes plain statements.
+  "prefer-robust-stmts",
+  # The schema chooses its integer widths; these are style, not safety.
+  "prefer-bigint-over-int",
+  "prefer-bigint-over-smallint",
+  # The Supabase CLI applies migrations with its own session settings.
+  "require-statement-timeout",
+  "require-lock-timeout",
+]

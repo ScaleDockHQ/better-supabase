@@ -1,6 +1,6 @@
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:92bca7a1dcd9e48169192634cba91308963560cead350c73908038e0c0528311
+-- @bsb-hash sha256:fb3d334f0d37a6235e9686279bfd3f1aa949e5d5d575d42fdc50f9e66f37df2d
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1531,6 +1531,13 @@ create policy bsb_tenant_scope_update on "better_supabase"."course_certificates"
 create policy bsb_tenant_scope_delete on "better_supabase"."course_certificates" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "course_modules_tenant_idx" on "better_supabase"."course_modules" ("tenant_id");
+create index "course_lessons_tenant_idx" on "better_supabase"."course_lessons" ("tenant_id");
+create index "course_lesson_progress_tenant_idx" on "better_supabase"."course_lesson_progress" ("tenant_id");
+create index "course_certificates_tenant_idx" on "better_supabase"."course_certificates" ("tenant_id");
 create trigger "bsb_search_course_index"
   after insert or delete on "better_supabase"."courses"
   for each row execute function "better_supabase"."search_index_row"('course', 'id');

@@ -1,6 +1,6 @@
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:bbfa16d3aff31d3da5521c6cbea8c6e8f12da3e4ad6fec1818bf4f2885e7726f
+-- @bsb-hash sha256:3d30d5f046a2dd1c43f2e0aad953a2b1401fab92941c1b4414ec802a7171237d
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -971,6 +971,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."ledger_holds" as res
 create policy bsb_tenant_scope_delete on "better_supabase"."ledger_holds" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "ledger_holds_tenant_idx" on "better_supabase"."ledger_holds" ("tenant_id");
 create trigger "bsb_search_ledger_account_index"
   after insert or delete on "better_supabase"."ledger_accounts"
   for each row execute function "better_supabase"."search_index_row"('ledger_account', 'id');

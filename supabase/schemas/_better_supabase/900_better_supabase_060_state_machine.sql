@@ -1,6 +1,6 @@
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@3 managed
--- @bsb-hash sha256:448e61197ba27621ed9c3d98792ba593bbff43a86df32e090813fc9e7ad0b59b
+-- @bsb-hash sha256:e835165f1bff1b21592d372914d1bd132af751b52f1bd75b4ffaa9638c3014ff
 -- Allowed status transitions as the caller, a history row and a status.changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -991,6 +991,11 @@ create policy bsb_tenant_scope_update on "better_supabase"."subject_lifecycles" 
 create policy bsb_tenant_scope_delete on "better_supabase"."subject_lifecycles" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "status_history_tenant_idx" on "better_supabase"."status_history" ("tenant_id");
+create index "status_stages_tenant_idx" on "better_supabase"."status_stages" ("tenant_id");
 
 -- blocks.state-machine.api: entry points for the Data API.
 create schema if not exists "api";

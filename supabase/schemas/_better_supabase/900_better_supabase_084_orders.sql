@@ -1,6 +1,6 @@
 -- better-supabase module: orders
 -- @bsb-block orders@5 managed
--- @bsb-hash sha256:f3163b73c1146b54e8bd934ae485610c8c1dc36f8bdeea55dc1978b956d26733
+-- @bsb-hash sha256:46c4c7d99bb2aade1aa30c369fff1cdc97efe9c70b3be2bab86ad6d04e259aa1
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3635,6 +3635,18 @@ create policy bsb_tenant_scope_update on "better_supabase"."order_refunds" as re
 create policy bsb_tenant_scope_delete on "better_supabase"."order_refunds" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "cart_lines_tenant_idx" on "better_supabase"."cart_lines" ("tenant_id");
+create index "order_lines_tenant_idx" on "better_supabase"."order_lines" ("tenant_id");
+create index "order_payments_tenant_idx" on "better_supabase"."order_payments" ("tenant_id");
+create index "order_fulfillments_tenant_idx" on "better_supabase"."order_fulfillments" ("tenant_id");
+create index "order_fulfillment_lines_tenant_idx" on "better_supabase"."order_fulfillment_lines" ("tenant_id");
+create index "order_returns_tenant_idx" on "better_supabase"."order_returns" ("tenant_id");
+create index "order_return_lines_tenant_idx" on "better_supabase"."order_return_lines" ("tenant_id");
+create index "order_refunds_tenant_idx" on "better_supabase"."order_refunds" ("tenant_id");
+create index "order_kitchen_routes_tenant_idx" on "better_supabase"."order_kitchen_routes" ("tenant_id");
 create trigger "bsb_search_order_index"
   after insert or delete on "better_supabase"."orders"
   for each row execute function "better_supabase"."search_index_row"('order', 'id');

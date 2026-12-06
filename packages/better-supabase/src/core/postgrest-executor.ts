@@ -4,7 +4,12 @@ import type {
 } from "../compile/postgrest.ts";
 import type { FunctionSource, MutationOp, Operation } from "../ir/types.ts";
 import type { DbError, RawDbError } from "./errors.ts";
-import type { ExecuteContext, ExecuteResult, Executor } from "./executor.ts";
+import type {
+  ExecuteContext,
+  ExecuteResult,
+  Executor,
+  ExplainOptions,
+} from "./executor.ts";
 import type { Result } from "./result.ts";
 
 import { compilePostgrest } from "../compile/postgrest.ts";
@@ -62,6 +67,15 @@ interface BuilderLike extends PromiseLike<PostgrestResponseLike> {
   maxAffected?(rows: number): BuilderLike;
   /** Postgrest-js 2.x: retries idempotent requests on network errors, 503 and 520. */
   retry?(enabled: boolean): BuilderLike;
+  /** Postgrest-js 2.x: asks for the plan instead of the rows. */
+  explain?(options: {
+    analyze?: boolean;
+    verbose?: boolean;
+    settings?: boolean;
+    buffers?: boolean;
+    wal?: boolean;
+    format?: "json" | "text";
+  }): BuilderLike;
 }
 
 /**
@@ -386,12 +400,30 @@ function pastLastRow(op: Operation, error: RawDbError): number | undefined {
   return match ? Number(match[1]) : undefined;
 }
 
-const aborted = (): DbError => dbError("aborted", "The request was aborted");
+/**
+ * `timeout` when the caller's signal came from `AbortSignal.timeout()`, else
+ * `aborted`.
+ */
+function abortedBy(signal: AbortSignal | undefined): DbError {
+  const reason: unknown = signal?.reason;
 
+  return typeof reason === "object" &&
+    reason !== null &&
+    "name" in reason &&
+    reason.name === "TimeoutError"
+    ? dbError("timeout", "The request timed out", { code: "TimeoutError" })
+    : dbError("aborted", "The request was aborted");
+}
+
+/**
+ * Applies the signal, and `retry` to reads only. Postgrest-js retries GET and
+ * HEAD alone already; leaving writes out keeps that true for any client.
+ */
 function tune(
   builder: BuilderLike,
   signal: AbortSignal | undefined,
   retry: boolean | undefined,
+  read: boolean,
 ): BuilderLike {
   let query = builder;
 
@@ -399,7 +431,7 @@ function tune(
     query = query.abortSignal(signal);
   }
 
-  if (retry !== undefined && query.retry) {
+  if (read && retry !== undefined && query.retry) {
     query = query.retry(retry);
   }
 
@@ -443,6 +475,9 @@ export interface PostgrestExecutorOptions extends PostgrestCompileOptions {
 }
 
 const DEFAULT_URL_LENGTH_LIMIT = 6000;
+
+const PLANS_OFF_HINT =
+  "PostgREST serves plans only with db-plan-enabled on. On a development database, run `alter role authenticator set pgrst.db_plan_enabled to 'true'; notify pgrst, 'reload config';`.";
 
 /**
  * `urlLengthLimit` on a bare `PostgrestClient`, or on supabase-js's `rest`
@@ -517,7 +552,7 @@ export function postgrestExecutor(
     }
 
     if (context.signal?.aborted) {
-      return err(aborted());
+      return err(abortedBy(context.signal));
     }
 
     const length = queryLength(plan);
@@ -623,7 +658,12 @@ export function postgrestExecutor(
     const limit = deadline(context.signal, timeout);
 
     try {
-      query = tune(query, limit.signal, context.retry ?? options.retry);
+      query = tune(
+        query,
+        limit.signal,
+        context.retry ?? options.retry,
+        op.kind === "select",
+      );
       const response = await query;
 
       if (response.error) {
@@ -632,7 +672,7 @@ export function postgrestExecutor(
         }
 
         if (limit.signal?.aborted) {
-          return err(aborted());
+          return err(abortedBy(context.signal));
         }
 
         const total = pastLastRow(op, response.error);
@@ -659,10 +699,99 @@ export function postgrestExecutor(
     }
   };
 
+  const explain = async (
+    op: Operation,
+    context: ExecuteContext,
+    explainOptions: ExplainOptions,
+  ): Promise<Result<unknown>> => {
+    if (explainOptions.analyze === true && op.kind !== "select") {
+      return err(
+        dbError(
+          "invalid_request",
+          `"analyze" runs the ${op.kind} it explains, so it is only allowed on reads`,
+          { table: op.table.key },
+        ),
+      );
+    }
+
+    let plan: PostgrestPlan;
+    let query: BuilderLike;
+
+    try {
+      plan = compilePostgrest(op, compileOptions);
+
+      if (plan.never) {
+        return ok(null);
+      }
+
+      // A HEAD request carries no body, so a counted head read asks with GET.
+      query = build(
+        client,
+        op.kind === "select" && op.head ? { ...op, head: false } : op,
+        plan,
+        context.fetch,
+      );
+    } catch (cause) {
+      return err(toDbError(cause));
+    }
+
+    const length = queryLength(plan);
+
+    if (length > urlLengthLimit) {
+      return err(tooLong(op, length, urlLengthLimit, "a plan is one request"));
+    }
+
+    if (!query.explain) {
+      return err(
+        dbError(
+          "unsupported",
+          "explainQueries needs @supabase/postgrest-js 2 or later",
+        ),
+      );
+    }
+
+    const limit = deadline(context.signal, timeout);
+
+    try {
+      const response = await tune(
+        query.explain({
+          ...explainOptions,
+          format: explainOptions.format ?? "json",
+        }),
+        limit.signal,
+        context.retry ?? options.retry,
+        true,
+      );
+
+      if (response.error) {
+        if (limit.timedOut() && timeout !== undefined) {
+          return err(timedOut(timeout));
+        }
+
+        if (limit.signal?.aborted) {
+          return err(abortedBy(context.signal));
+        }
+
+        const mapped = mapDbError(response.error, context.errorMappers);
+
+        return err(
+          response.error.code === "PGRST107"
+            ? { ...mapped, hint: PLANS_OFF_HINT }
+            : mapped,
+        );
+      }
+
+      return ok(response.data);
+    } finally {
+      limit.clear();
+    }
+  };
+
   return {
     name: "postgrest",
     functionSources: true,
     execute,
+    explain,
     async rpc(name, args, context): Promise<Result<unknown>> {
       if (options.rpcUnavailable !== undefined) {
         return err(
@@ -680,7 +809,7 @@ export function postgrestExecutor(
       }
 
       if (context.signal?.aborted) {
-        return err(aborted());
+        return err(abortedBy(context.signal));
       }
 
       const encoded = encodeArguments(args);
@@ -711,6 +840,7 @@ export function postgrestExecutor(
           built,
           limit.signal,
           context.retry ?? options.retry,
+          context.get === true,
         );
 
         if (response.error) {
@@ -719,7 +849,7 @@ export function postgrestExecutor(
           }
 
           if (limit.signal?.aborted) {
-            return err(aborted());
+            return err(abortedBy(context.signal));
           }
 
           return err(mapDbError(response.error, context.errorMappers));

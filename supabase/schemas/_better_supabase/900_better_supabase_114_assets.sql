@@ -1,6 +1,6 @@
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
--- @bsb-hash sha256:17e52dc100662ceed11492a032bfbfc2dab731119dfd9718f5935267bf761581
+-- @bsb-hash sha256:91f19d308ab0b7964e515402373c4ff8b32e62109c5ab7f54cfddce7251b75a2
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1896,6 +1896,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."asset_depreciations"
 create policy bsb_tenant_scope_delete on "better_supabase"."asset_depreciations" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "asset_assignments_tenant_idx" on "better_supabase"."asset_assignments" ("tenant_id");
 create trigger "bsb_search_asset_index"
   after insert or delete on "better_supabase"."assets"
   for each row execute function "better_supabase"."search_index_row"('asset', 'id');

@@ -1,6 +1,6 @@
 -- better-supabase module: lims
 -- @bsb-block lims@1 managed
--- @bsb-hash sha256:d3313856cc3bba94a2f2429fd66fa9aae5eccc361f01bd2c59f98abbc07bc292
+-- @bsb-hash sha256:db8455f05c58c7b1ad5b3d2bc5c91e715a109b11bc18b1bf227faed6489be307
 -- Samples, test methods with specification limits, results through forms, a nonconformity case for every out of specification result and instruments from assets that must hold a valid qualification.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1274,6 +1274,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."lims_results" as res
 create policy bsb_tenant_scope_delete on "better_supabase"."lims_results" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "lims_results_tenant_idx" on "better_supabase"."lims_results" ("tenant_id");
 create trigger "bsb_search_lims_sample_index"
   after insert or delete on "better_supabase"."lims_samples"
   for each row execute function "better_supabase"."search_index_row"('lims_sample', 'id');

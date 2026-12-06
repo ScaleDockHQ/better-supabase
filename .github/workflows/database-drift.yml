@@ -1,0 +1,101 @@
+name: Database drift
+
+# Compares the hosted develop and production databases with supabase/migrations every night:
+# the migration history the database recorded, and its schema against a shadow built from the
+# migrations. An environment runs only when its connection string secret is set
+# (DEVELOP_DATABASE_URL, PRODUCTION_DATABASE_URL), so forks and a repository without hosted
+# databases skip it. The job only reads: it never applies a migration.
+
+on:
+  schedule:
+    - cron: "37 4 * * *"
+      timezone: Europe/Amsterdam
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-drift
+  cancel-in-progress: false
+
+jobs:
+  drift:
+    name: Drift (${{ matrix.environment }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [develop, production]
+    env:
+      CI: true
+      TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
+      ENVIRONMENT: ${{ matrix.environment }}
+      DB_URL: ${{ matrix.environment == 'production' && secrets.PRODUCTION_DATABASE_URL || secrets.DEVELOP_DATABASE_URL }}
+      # The schemas `supabase db lint` reads in database.yml.
+      SCHEMAS: api,better_supabase,public,rbac,workflow
+    steps:
+      - name: Check for the connection string
+        id: secret
+        run: |
+          if [ -z "$DB_URL" ]; then
+            echo "::notice::No connection string for $ENVIRONMENT, so its drift check is skipped."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::add-mask::$DB_URL"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.secret.outputs.run == 'true'
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - if: steps.secret.outputs.run == 'true'
+        uses: $/.github/actions/setup
+        with:
+          save-cache: "false"
+
+      - name: Migration history matches
+        if: steps.secret.outputs.run == 'true'
+        run: |
+          find supabase/migrations -maxdepth 1 -name '*.sql' -printf '%f\n' | sed 's/_.*//' | sort -u > local.txt
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -At \
+            -c 'select version from supabase_migrations.schema_migrations order by version' | sort -u > remote.txt
+          missing=$(comm -23 local.txt remote.txt)
+          extra=$(comm -13 local.txt remote.txt)
+          if [ -n "$missing" ]; then
+            echo "Migrations the database has not applied:"
+            echo "$missing"
+          fi
+          if [ -n "$extra" ]; then
+            echo "Migrations the database applied that supabase/migrations lacks:"
+            echo "$extra"
+          fi
+          test -z "$missing$extra"
+
+      - name: Create the local signing key
+        if: steps.secret.outputs.run == 'true'
+        run: |
+          pnpm exec turbo run build --filter=better-supabase...
+          pnpm better-supabase dev keys --cwd .
+
+      - name: Start Supabase
+        # The diff builds its shadow database from the migrations on the local runtime.
+        if: steps.secret.outputs.run == 'true'
+        uses: $/.github/actions/supabase-stack
+
+      - name: Schema matches the migrations
+        if: steps.secret.outputs.run == 'true'
+        run: |
+          pnpm exec supabase db diff --use-pg-delta --remote="$DB_URL" --schema "$SCHEMAS" < /dev/null > drift.sql
+          if grep -Eqv '^[[:space:]]*(--.*)?$' drift.sql; then
+            echo "The $ENVIRONMENT database differs from supabase/migrations:"
+            cat drift.sql
+            exit 1
+          fi
+          echo "The $ENVIRONMENT database matches supabase/migrations."

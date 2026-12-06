@@ -1,6 +1,6 @@
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:11074bb751e60ae1a2e2374ce5cb22a7951085f9cc356bcb2ea41397e283d681
+-- @bsb-hash sha256:d296a003aad695fcfa690ca04919264b7145f27232429ed795123fa28c427241
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2400,6 +2400,12 @@ create policy bsb_tenant_scope_update on "better_supabase"."quote_tax_lines" as 
 create policy bsb_tenant_scope_delete on "better_supabase"."quote_tax_lines" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "quote_lines_tenant_idx" on "better_supabase"."quote_lines" ("tenant_id");
+create index "quote_versions_tenant_idx" on "better_supabase"."quote_versions" ("tenant_id");
+create index "quote_tax_lines_tenant_idx" on "better_supabase"."quote_tax_lines" ("tenant_id");
 create trigger "bsb_search_quote_index"
   after insert or delete on "better_supabase"."quotes"
   for each row execute function "better_supabase"."search_index_row"('quote', 'id');

@@ -107,6 +107,23 @@ describe("createQueries", () => {
     ]);
   });
 
+  it("hashes equal queries alike whatever their key order", () => {
+    const { client } = capturingClient(() => ({ body: [] }));
+    const q = createQueries(betterSupabase, betterSupabase.connect(client));
+
+    const first = q.customers.list({
+      where: { status: "active", name: { ilike: "a%" } },
+      select: ["id"],
+    });
+
+    const second = q.customers.list({
+      select: ["id"],
+      where: { name: { ilike: "a%" }, status: "active" },
+    });
+
+    expect(hashKey(first.queryKey)).toBe(hashKey(second.queryKey));
+  });
+
   it("hashes keys whose arguments hold bigint values", async () => {
     const { client, last } = capturingClient(() => ({ body: [] }));
     const q = createQueries(betterSupabase, betterSupabase.connect(client));

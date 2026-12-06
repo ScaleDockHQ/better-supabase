@@ -207,7 +207,7 @@ export async function supabaseCli(
 export const SUPABASE_CLI_FLOOR = "3.3.0";
 
 /** The release the catalog pins and CI runs, which doctor suggests installing. */
-export const SUPABASE_CLI_TESTED = "3.4.0";
+export const SUPABASE_CLI_TESTED = "3.5.0";
 
 const SEMVER = /\d+\.\d+\.\d+/u;
 

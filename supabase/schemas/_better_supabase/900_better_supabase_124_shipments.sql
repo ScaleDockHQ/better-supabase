@@ -1,6 +1,6 @@
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
--- @bsb-hash sha256:d36d7fc987c8e2edb7ffa9d9505dd8779f837ef38cf91aeef775925a4860c2dc
+-- @bsb-hash sha256:b65f9eb2be2bd05bd9483ea9ed81a67137e93dcd82961a00e60ef7b90d1bfedc
 -- Shipments with packages and addresses, labels bought through a versioned carrier interface, and a tracking timeline fed by polling or verified carrier webhooks, with the shipment's status taken from its latest tracking event.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1617,6 +1617,12 @@ create policy bsb_tenant_scope_update on "better_supabase"."intrastat_lines" as 
 create policy bsb_tenant_scope_delete on "better_supabase"."intrastat_lines" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "shipment_packages_tenant_idx" on "better_supabase"."shipment_packages" ("tenant_id");
+create index "shipment_tracking_events_tenant_idx" on "better_supabase"."shipment_tracking_events" ("tenant_id");
+create index "shipment_lines_tenant_idx" on "better_supabase"."shipment_lines" ("tenant_id");
 create trigger "bsb_search_shipment_index"
   after insert or delete on "better_supabase"."shipments"
   for each row execute function "better_supabase"."search_index_row"('shipment', 'id');

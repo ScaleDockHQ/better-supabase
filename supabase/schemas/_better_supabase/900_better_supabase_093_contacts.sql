@@ -1,6 +1,6 @@
 -- better-supabase module: contacts
 -- @bsb-block contacts@3 managed
--- @bsb-hash sha256:da253fac39911c540f11eb7eaf5dc8ae2bcadc35bfb330be8995a558f2b2b8e0
+-- @bsb-hash sha256:f6a4609e70b94b29a6dab53a02ab9ad93c0b7b63183cb5e47d7982273fdaa59e
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2763,6 +2763,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."party_channels" as r
 create policy bsb_tenant_scope_delete on "better_supabase"."party_channels" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "company_people_tenant_idx" on "better_supabase"."company_people" ("tenant_id");
 create trigger "bsb_search_company_index"
   after insert or delete on "better_supabase"."companies"
   for each row execute function "better_supabase"."search_index_row"('company', 'id');

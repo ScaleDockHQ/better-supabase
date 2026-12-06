@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_051_agents.sql
 -- better-supabase module: agents
 -- @bsb-block agents@2 managed
--- @bsb-hash sha256:c3d74536225d50e56f5dd3e35dcf586f7b9f9b0cd787b9dfa8e9e49e49cccafa
+-- @bsb-hash sha256:084f958095d30dea996e5528d3ac7fddcd62fa7ab5128427f03b68e796e862cf
 -- Custom assistants with instructions, a model, tools, connectors, knowledge scopes and starters; private until published to the organization or the public store, with installs, ratings and provider skills.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -906,6 +906,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."agent_installs" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "agent_installs_tenant_idx" on "better_supabase"."agent_installs" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_051_agents.sql
 -- better-supabase module: agents
 -- @bsb-block-data agents
@@ -923,7 +927,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_051_agents.sql
 -- better-supabase module: agents
 -- @bsb-block agents@2 managed
--- @bsb-hash sha256:8af31b3aed47a257010ccb5840b527e5d608485ff47c550904954990af0459b6
+-- @bsb-hash sha256:20d0f9f7733ddbc6a9bb52d1d479c00ac99e08a52a888132fdc83539b4a3c7f1
 -- Custom assistants with instructions, a model, tools, connectors, knowledge scopes and starters; private until published to the organization or the public store, with installs, ratings and provider skills.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1898,6 +1902,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."agent_installs" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "agent_installs_tenant_idx" on "better_supabase"."agent_installs" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.agents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"agent","event_prefix":"agent","archive_column":"archived_at"}');
 
@@ -1918,7 +1926,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_051_agents.sql
 -- better-supabase module: agents
 -- @bsb-block agents@2 managed
--- @bsb-hash sha256:5d2416f82f755228953a2cbaf1686b331557cc4f1ac867b21cb95c148edb771c
+-- @bsb-hash sha256:a7ab399721b768fdb9f128af58c60d49ccef62bd64c905805c76da2855cf38f7
 -- Custom assistants with instructions, a model, tools, connectors, knowledge scopes and starters; private until published to the organization or the public store, with installs, ratings and provider skills.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2828,6 +2836,10 @@ create policy bsb_tenant_scope_delete on "app_private"."agent_installs" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "agent_installs_tenant_idx" on "app_private"."agent_installs" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_051_agents.sql
 -- better-supabase module: agents
 -- @bsb-block-data agents
@@ -2845,7 +2857,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_051_agents.sql
 -- better-supabase module: agents
 -- @bsb-block agents@2 managed
--- @bsb-hash sha256:d0154ed9ddb254719a0bcfbbcd858f5a65f1b140349cc783b990db007ad19f19
+-- @bsb-hash sha256:a2d2f187b6498549a24a2b9c46dd694d45b1ecbfc603bf64f14cd3a8576cb678
 -- Custom assistants with instructions, a model, tools, connectors, knowledge scopes and starters; private until published to the organization or the public store, with installs, ratings and provider skills.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3750,6 +3762,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."agent_installs" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "agent_installs_tenant_idx" on "better_supabase"."agent_installs" ("tenant_id");
+
 -- blocks.agents.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3882,7 +3898,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_051_agents.sql
 -- better-supabase module: agents
 -- @bsb-block agents@2 managed
--- @bsb-hash sha256:bb327685cafabbd2070b6595f48991ea0887853e83ad3d19f38bacc3382068a3
+-- @bsb-hash sha256:97424a37d37d20944c5f716050f918ad6f322aa5bc2af66323df2536846cf7fd
 -- Custom assistants with instructions, a model, tools, connectors, knowledge scopes and starters; private until published to the organization or the public store, with installs, ratings and provider skills.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4776,6 +4792,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."agent_installs" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "agent_installs_tenant_idx" on "better_supabase"."agent_installs" ("tenant_id");
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_051_agents.sql
 -- better-supabase module: agents
 -- @bsb-block-data agents
@@ -4793,7 +4813,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_051_agents.sql
 -- better-supabase module: agents
 -- @bsb-block agents@2 managed
--- @bsb-hash sha256:d112b6fedc38e35c3675d52a097f9995b337e312811f49fa83f5bf4c741500be
+-- @bsb-hash sha256:12d0eaef382d9e8b68db893ba9f469ec6d9b2791f44d9417e635659f47df57e8
 -- Custom assistants with instructions, a model, tools, connectors, knowledge scopes and starters; private until published to the organization or the public store, with installs, ratings and provider skills.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5697,6 +5717,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."agent_installs" as r
 create policy bsb_tenant_scope_delete on "better_supabase"."agent_installs" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "agent_installs_tenant_idx" on "better_supabase"."agent_installs" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_051_agents.sql
 -- better-supabase module: agents

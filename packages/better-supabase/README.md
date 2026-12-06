@@ -66,7 +66,7 @@ It is still one PostgREST request, and it runs as the signed-in user, so your RL
 
    ```bash
    pnpm add better-supabase @supabase/supabase-js
-   pnpm add -D pg @supabase/postgrest-typegen@0.8.1
+   pnpm add -D pg @supabase/postgrest-typegen@0.9.0
    ```
 
 2. Write the config, `src/lib/supabase` and the glue for the frameworks it finds:

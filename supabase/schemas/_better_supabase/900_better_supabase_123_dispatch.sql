@@ -1,6 +1,6 @@
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:d12fb97b72b0a735e15c291782c35a98d6a218315f517629822956a1ffecb539
+-- @bsb-hash sha256:da0fa32bf409dcf4ebec610140d158f305f5c1dff363a3a6a34bef64064d6896
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1320,6 +1320,11 @@ create policy bsb_tenant_scope_update on "better_supabase"."work_order_parts" as
 create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "dispatch_route_stops_tenant_idx" on "better_supabase"."dispatch_route_stops" ("tenant_id");
+create index "work_order_parts_tenant_idx" on "better_supabase"."work_order_parts" ("tenant_id");
 create trigger "bsb_search_work_order_index"
   after insert or delete on "better_supabase"."work_orders"
   for each row execute function "better_supabase"."search_index_row"('work_order', 'id');

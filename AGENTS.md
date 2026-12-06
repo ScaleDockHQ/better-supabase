@@ -134,8 +134,8 @@ fails on an ADR the index does not link.
 | `@orpc/server`                    | 2.0.0-beta.53  | `better-supabase/orpc` targets oRPC 2, which has no stable  |
 | `@orpc/contract`, `@orpc/openapi` | 2.0.0-beta.53  | move with `@orpc/server`                                    |
 | `c12`                             | 4.0.0-rc.4     | loads a `.ts` config through Node type stripping (ADR 0003) |
-| `@supabase/pg-delta`              | 1.0.0-alpha.61 | `db diff` plans with its library (ADR 1171)                 |
-| `@supabase/pg-topo`               | 1.0.0-alpha.8  | pg-delta's peer (ADR 1171)                                  |
+| `@supabase/pg-delta`              | 1.0.0-alpha.62 | `db diff` plans with its library (ADR 1171)                 |
+| `@supabase/pg-topo`               | 1.0.0-alpha.9  | pg-delta's peer (ADR 1171)                                  |
 | `@supabase/pg-parser`             | 0.1.7          | reads SQL, 0.x (ADR 1171)                                   |
 | `oxc-parser`                      | 0.160.0        | reads TypeScript, 0.x (ADR 1171)                            |
 | `typescript` (`ts71` catalog)     | 7.1.0-beta     | `tests/types/ts-7.1` and the type benchmark (ADR 0097)      |

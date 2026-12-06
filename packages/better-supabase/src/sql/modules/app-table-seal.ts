@@ -26,6 +26,8 @@ export interface SealTable {
   readonly own: string;
   /** Whether the session policy guards the table too. */
   readonly sessionPolicy: boolean;
+  /** Whether the MFA policy guards the table too. */
+  readonly mfaPolicy: boolean;
 }
 
 const qualified = (table: string): string =>
@@ -250,6 +252,7 @@ export function revealSql(table: SealTable): string {
     ...(table.sessionPolicy
       ? ["(select better_supabase.session_active())"]
       : []),
+    ...(table.mfaPolicy ? ["(select better_supabase.mfa_satisfied())"] : []),
   ].join(" and ");
 
   const filter = `t.id = any (${ids}) and (v_service or (${reach}))`;
@@ -344,6 +347,7 @@ export function findSql(table: SealTable): string {
     ...(table.sessionPolicy
       ? ["(select better_supabase.session_active())"]
       : []),
+    ...(table.mfaPolicy ? ["(select better_supabase.mfa_satisfied())"] : []),
   ].join(" and ");
 
   const kind = ctx.scope.kind === "user" ? "user" : "tenant";

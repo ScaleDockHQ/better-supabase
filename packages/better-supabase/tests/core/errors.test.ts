@@ -883,3 +883,26 @@ describe("invalid_input fields", () => {
     }
   });
 });
+
+describe("mapDbError by code", () => {
+  it("maps timeouts and PostgREST connection codes without the HTTP status", () => {
+    expect(
+      mapDbError({ message: "TimeoutError: signal timed out", code: "" }).kind,
+    ).toBe("timeout");
+    expect(mapDbError({ name: "TimeoutError", message: "late" }).kind).toBe(
+      "timeout",
+    );
+    expect(mapDbError({ code: "PGRST000", message: "no db" }).kind).toBe(
+      "network",
+    );
+    expect(mapDbError({ code: "PGRST002", message: "no cache" }).kind).toBe(
+      "network",
+    );
+    expect(mapDbError({ code: "PGRST003", message: "pool" }).kind).toBe(
+      "timeout",
+    );
+    expect(mapDbError({ code: "PGRST100", message: "parse" }).kind).toBe(
+      "invalid_request",
+    );
+  });
+});

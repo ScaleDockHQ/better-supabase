@@ -1,6 +1,6 @@
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:c6f74f7d95dd1e5b6a984f71a3506dbada03125d8eecf87f3720606f51b07c70
+-- @bsb-hash sha256:2015655507c963b92a58a883985c22483132affc6ab33841ed4502c37e0e03b9
 -- @bsb-names tasks task=work_item/work_items project=work_project/work_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -3819,6 +3819,13 @@ create policy bsb_tenant_scope_update on "better_supabase"."iterations" as restr
 create policy bsb_tenant_scope_delete on "better_supabase"."iterations" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "work_item_specification_lines_tenant_idx" on "better_supabase"."work_item_specification_lines" ("tenant_id");
+create index "work_item_material_lines_tenant_idx" on "better_supabase"."work_item_material_lines" ("tenant_id");
+create index "work_item_checklist_items_tenant_idx" on "better_supabase"."work_item_checklist_items" ("tenant_id");
+create index "work_item_assignees_tenant_idx" on "better_supabase"."work_item_assignees" ("tenant_id");
 create trigger "bsb_search_work_item_index"
   after insert or delete on "better_supabase"."work_items"
   for each row execute function "better_supabase"."search_index_row"('work_item', 'id');
