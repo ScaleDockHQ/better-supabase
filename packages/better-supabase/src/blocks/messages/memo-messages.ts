@@ -14,6 +14,7 @@ export const BLOCK_MEMO_MESSAGES: Readonly<Record<string, string>> = {
   "accounting.invoice_discount": "Early payment discount on {invoice}",
   "accounting.invoice_party_payment": "Payment on account",
   "accounting.invoice_payment": "Payment of {invoice}",
+  "accounting.invoice_payment_reversal": "Reversal of payment of {invoice}",
   "accounting.invoice_write_off": "Write-off of {invoice}",
   "accounting.lease_payment": "Rent payment: {lease}",
   "accounting.lease_rent": "Rent from {periodStart}: {lease}",

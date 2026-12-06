@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:37372177b4f9445682a09ed22f2cb2b209a3d938a11afc338ff63b75dd7e926a
+-- @bsb-hash sha256:826042c27ccb8e2e65533b9900aaa476d2c36ecf8df0cb7eda7c376643da7201
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1761,7 +1761,8 @@ revoke execute on function "better_supabase"."write_off_invoice"(uuid, text, jso
 grant execute on function "better_supabase"."write_off_invoice"(uuid, text, jsonb) to authenticated, service_role;
 
 -- Reverses a recorded payment. The reason and actor go to the state machine's
--- history.
+-- history. Accounting books the reversal as an invoice_payment_reversal keyed
+-- by the reversal, which reverses the payment's entry.
 
 create or replace function "better_supabase"."reverse_invoice_payment"(payment uuid, reason text default null, actor jsonb default null)
 returns jsonb
@@ -4814,7 +4815,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:428fd6b49ad37dddcb0ab8dcfaf5e84221fcd79e33c7400ecc73d0ee45535315
+-- @bsb-hash sha256:ac3151ccbd86e066478899b0a6c9575038e49723728cb0112355f3e044993fa8
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6679,7 +6680,8 @@ revoke execute on function "better_supabase"."write_off_invoice"(uuid, text, jso
 grant execute on function "better_supabase"."write_off_invoice"(uuid, text, jsonb) to authenticated, service_role;
 
 -- Reverses a recorded payment. The reason and actor go to the state machine's
--- history.
+-- history. Accounting books the reversal as an invoice_payment_reversal keyed
+-- by the reversal, which reverses the payment's entry.
 
 create or replace function "better_supabase"."reverse_invoice_payment"(payment uuid, reason text default null, actor jsonb default null)
 returns jsonb
@@ -6744,7 +6746,7 @@ begin
     where x."id" = v_row."id"
     returning * into v_row;
   end if;
-  perform "better_supabase"."accounting_reverse_source"(v_row."tenant_id", 'invoice_payment', reverse_invoice_payment.payment::text);
+  perform "better_supabase"."accounting_post_source"('invoice_payment_reversal', v_reversal::text);
   perform set_config('better_supabase.transition_reason', '', true);
   perform "better_supabase".emit_event('invoice.payment_reversed', jsonb_build_object('organizationId', v_row."tenant_id", 'invoiceId', v_row."id", 'subjectType', 'invoice', 'subjectId', v_row."id"::text, 'identifier', v_row."identifier", 'paymentId', reverse_invoice_payment.payment, 'reversalId', v_reversal, 'amount', v_amount::text, 'balance', (v_row."total" + coalesce((select sum(y."amount") from "better_supabase"."invoice_charges" y where y."invoice_id" = v_row."id"), 0) - v_row."credited_total" - v_row."paid_total")::text, 'reason', nullif(trim(reverse_invoice_payment.reason), '')), 'invoices/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/invoices');
   perform better_supabase.audit_event(
@@ -10410,6 +10412,31 @@ as $$
 $$;
 revoke execute on function "better_supabase"."accounting_invoice_credit_application_lines"(text) from public, anon, authenticated;
 
+-- The entry of a reversed invoice payment for accounting: the entry of the
+-- payment it reverses with debit and credit swapped, linked to it.
+create or replace function "better_supabase"."accounting_invoice_payment_reversal_lines"(source_id text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (o.doc - 'lines') || jsonb_build_object(
+    'entryDate', (y."effective_at" at time zone 'UTC')::date,
+    'memo', 'Reversal of payment of ' || coalesce(inv."identifier", inv."title"), 'memoKey', 'accounting.invoice_payment_reversal', 'memoParams', jsonb_build_object('invoice', coalesce(inv."identifier", inv."title")),
+    'reverses', jsonb_build_object('sourceType', s.source_type, 'sourceId', y."reverses"::text),
+    'lines', (select jsonb_agg((l.value - 'debit' - 'credit') || jsonb_strip_nulls(jsonb_build_object('debit', l.value -> 'credit', 'credit', l.value -> 'debit'))
+      order by l.ordinality) from jsonb_array_elements(o.doc -> 'lines') with ordinality l))
+  from "better_supabase"."ledger_transactions" y
+  join "better_supabase"."invoices" inv on inv."id"::text = y."metadata" ->> 'invoiceId'
+  cross join lateral (select case when y."metadata" ->> 'method' = 'credit' then 'invoice_credit_application' else 'invoice_payment' end as source_type) s
+  cross join lateral (select case s.source_type when 'invoice_credit_application' then "better_supabase"."accounting_invoice_credit_application_lines"(y."reverses"::text)
+      else "better_supabase"."accounting_invoice_payment_lines"(y."reverses"::text) end as doc) o
+  where y."id" = better_supabase.try_column_type(source_id, (null::"better_supabase"."ledger_transactions")."id") and y."reference_type" = 'invoices'
+    and y."reverses" is not null and o.doc is not null
+$$;
+revoke execute on function "better_supabase"."accounting_invoice_payment_reversal_lines"(text) from public, anon, authenticated;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -10672,7 +10699,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:edd9bc63e62d17d0338138659222dc1b4e9e1cfc1a3bfa0b4caaace266cdb203
+-- @bsb-hash sha256:9cadb1d94d370ec18e636b4513b9656e6d80bd3f1e2edffe7057b6f7f61b4307
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12437,7 +12464,8 @@ revoke execute on function "app_private"."write_off_invoice"(uuid, text, jsonb) 
 grant execute on function "app_private"."write_off_invoice"(uuid, text, jsonb) to authenticated, service_role;
 
 -- Reverses a recorded payment. The reason and actor go to the state machine's
--- history.
+-- history. Accounting books the reversal as an invoice_payment_reversal keyed
+-- by the reversal, which reverses the payment's entry.
 
 create or replace function "app_private"."reverse_invoice_payment"(payment uuid, reason text default null, actor jsonb default null)
 returns jsonb
@@ -15490,7 +15518,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:cde321c95e91262069ca5ada7be125fe2585243145c39af377d8263fa76a2a34
+-- @bsb-hash sha256:42b72a745188f81c77838c38375d4939e315706f2c4d3a25c639e61ac7f50eda
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17250,7 +17278,8 @@ revoke execute on function "better_supabase"."write_off_invoice"(uuid, text, jso
 grant execute on function "better_supabase"."write_off_invoice"(uuid, text, jsonb) to authenticated, service_role;
 
 -- Reverses a recorded payment. The reason and actor go to the state machine's
--- history.
+-- history. Accounting books the reversal as an invoice_payment_reversal keyed
+-- by the reversal, which reverses the payment's entry.
 
 create or replace function "better_supabase"."reverse_invoice_payment"(payment uuid, reason text default null, actor jsonb default null)
 returns jsonb
@@ -20880,7 +20909,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:e9f533bb326ea7d3e6991db0fe29a1dd81037be39d39e3e7297550092e2d95d0
+-- @bsb-hash sha256:eae00dfba4f7a7de4a6b50e023ce0d26e3192123f90023b3464bf61e585c8baa
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22607,7 +22636,8 @@ revoke execute on function "better_supabase"."write_off_invoice"(uuid, text, jso
 grant execute on function "better_supabase"."write_off_invoice"(uuid, text, jsonb) to authenticated, service_role;
 
 -- Reverses a recorded payment. The reason and actor go to the state machine's
--- history.
+-- history. Accounting books the reversal as an invoice_payment_reversal keyed
+-- by the reversal, which reverses the payment's entry.
 
 create or replace function "better_supabase"."reverse_invoice_payment"(payment uuid, reason text default null, actor jsonb default null)
 returns jsonb
@@ -25657,7 +25687,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:586e3c52035115587cc3c31dec2c247d044d68386834eef64280661e7762d6c7
+-- @bsb-hash sha256:39b429ec07550260b7c7c2761ad005c90924d644693deea4561cb6ce2295f8b5
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -27417,7 +27447,8 @@ revoke execute on function "better_supabase"."write_off_invoice"(uuid, text, jso
 grant execute on function "better_supabase"."write_off_invoice"(uuid, text, jsonb) to authenticated, service_role;
 
 -- Reverses a recorded payment. The reason and actor go to the state machine's
--- history.
+-- history. Accounting books the reversal as an invoice_payment_reversal keyed
+-- by the reversal, which reverses the payment's entry.
 
 create or replace function "better_supabase"."reverse_invoice_payment"(payment uuid, reason text default null, actor jsonb default null)
 returns jsonb

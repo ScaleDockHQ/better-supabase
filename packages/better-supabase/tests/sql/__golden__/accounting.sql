@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:03144f6831484da083c086f60febd445de27815f6c6afdf9e8048f09f2756084
+-- @bsb-hash sha256:bd5f473eda330fd5b20273f0547bb98a719d6120abc17dce06fb038e5fbaafb5
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1873,7 +1873,10 @@ grant execute on function "better_supabase"."page_accounting_entries"(uuid, json
 -- journal type and posts it (autoPost) when its date falls in an open period
 -- after the lock date. A document books once until its entry is reversed, so
 -- calling it again returns the same entry. Returns null when the organization
--- hasn't set up accounting or the document has nothing to book.
+-- hasn't set up accounting or the document has nothing to book. A document
+-- whose reverses names another source's entry (sourceType, sourceId) books as
+-- that entry's reversal: it posts at once, links reverses and marks the entry
+-- reversed; with no such entry it books nothing, and a draft is deleted.
 create or replace function "better_supabase"."accounting_post_source"(source_type text, source_id text)
 returns uuid
 language plpgsql
@@ -1889,6 +1892,7 @@ declare
   v_journal "better_supabase"."accounting_journals"%rowtype;
   v_period "better_supabase"."accounting_periods"%rowtype;
   v_row "better_supabase"."accounting_entries"%rowtype;
+  v_original "better_supabase"."accounting_entries"%rowtype;
   v_date date;
   v_line record;
   v_amount bigint;
@@ -1929,6 +1933,19 @@ begin
     and y."source_id" = accounting_post_source.source_id and y."status" <> 'reversed';
   if found then
     return v_row."id";
+  end if;
+  if jsonb_typeof(v_doc -> 'reverses') = 'object' then
+    select * into v_original from "better_supabase"."accounting_entries" y
+    where y."tenant_id" = v_tenant and y."source_type" = v_doc -> 'reverses' ->> 'sourceType'
+      and y."source_id" = v_doc -> 'reverses' ->> 'sourceId' and y."status" <> 'reversed'
+    for update;
+    if not found then
+      return null;
+    end if;
+    if v_original."status" = 'draft' then
+      delete from "better_supabase"."accounting_entries" y where y."id" = v_original."id";
+      return null;
+    end if;
   end if;
   v_date := coalesce((v_doc ->> 'entryDate')::date, current_date);
   v_kind := coalesce(v_doc ->> 'journal', v_kind);
@@ -2010,9 +2027,9 @@ begin
     end if;
     v_functionals[v_largest] := v_functionals[v_largest] - v_diff;
   end if;
-  insert into "better_supabase"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "reference", "source_type", "source_id", "memo", "memo_key", "memo_params", "created_by", "period_id")
+  insert into "better_supabase"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "reference", "source_type", "source_id", "reverses_id", "memo", "memo_key", "memo_params", "created_by", "period_id")
   values (v_tenant, v_journal."id", v_date, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
-    accounting_post_source.source_type, accounting_post_source.source_id, left(nullif(trim(v_doc ->> 'memo'), ''), 2000), nullif(v_doc ->> 'memoKey', ''), case when jsonb_typeof(v_doc -> 'memoParams') = 'object' then v_doc -> 'memoParams' end, auth.uid(),
+    accounting_post_source.source_type, accounting_post_source.source_id, v_original."id", left(nullif(trim(v_doc ->> 'memo'), ''), 2000), nullif(v_doc ->> 'memoKey', ''), case when jsonb_typeof(v_doc -> 'memoParams') = 'object' then v_doc -> 'memoParams' end, auth.uid(),
     (select y."id" from "better_supabase"."accounting_periods" y where y."tenant_id" = v_tenant and v_date >= y."starts_on" and v_date <= y."ends_on"))
   returning * into v_row;
   insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency",
@@ -2021,6 +2038,29 @@ begin
     case when u.rate is null then u.functional else u.amount end, u.rate, u.tax, u.party, u.dimensions, u.description
   from unnest(v_accounts, v_functionals, v_amounts, v_currencies, v_rates, v_taxes, v_parties, v_dimensions, v_descriptions)
     with ordinality u(account, functional, amount, currency, rate, tax, party, dimensions, description, n);
+  if v_original."id" is not null then
+    declare
+    v_hook regprocedure := to_regprocedure('"public"."before_accounting_entry_reverse"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using v_original."id";
+    end if;
+  end;
+    v_row := "better_supabase"."accounting_post"(v_row."id");
+    update "better_supabase"."accounting_entries" y set "status" = 'reversed', "updated_at" = now() where y."id" = v_original."id"
+    returning * into v_original;
+    null;
+    declare
+    v_hook regprocedure := to_regprocedure('"public"."after_accounting_entry_reverse"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using v_original."id";
+    end if;
+  end;
+    return v_row."id";
+  end if;
   select * into v_period from "better_supabase"."accounting_periods" y where y."id" = v_row."period_id";
   if found and v_period."status" = 'open'
     and (v_settings."lock_date" is null or v_date > v_settings."lock_date") then
@@ -4006,7 +4046,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:2cb2ee4fd267bea76c3f0c5b34e8ebe5c0b5ef21f508d7fca946ad1580becadf
+-- @bsb-hash sha256:f118c90becaee9e17718858fe7732b7cd039abaa09b2dae25160e1c4049fec24
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5918,7 +5958,10 @@ grant execute on function "better_supabase"."page_accounting_entries"(uuid, json
 -- journal type and posts it (autoPost) when its date falls in an open period
 -- after the lock date. A document books once until its entry is reversed, so
 -- calling it again returns the same entry. Returns null when the organization
--- hasn't set up accounting or the document has nothing to book.
+-- hasn't set up accounting or the document has nothing to book. A document
+-- whose reverses names another source's entry (sourceType, sourceId) books as
+-- that entry's reversal: it posts at once, links reverses and marks the entry
+-- reversed; with no such entry it books nothing, and a draft is deleted.
 create or replace function "better_supabase"."accounting_post_source"(source_type text, source_id text)
 returns uuid
 language plpgsql
@@ -5934,6 +5977,7 @@ declare
   v_journal "better_supabase"."accounting_journals"%rowtype;
   v_period "better_supabase"."accounting_periods"%rowtype;
   v_row "better_supabase"."accounting_entries"%rowtype;
+  v_original "better_supabase"."accounting_entries"%rowtype;
   v_date date;
   v_line record;
   v_amount bigint;
@@ -5955,7 +5999,7 @@ declare
   v_descriptions text[] := '{}';
 begin
   if accounting_post_source.source_type is null or accounting_post_source.source_id is null
-    or accounting_post_source.source_type not in ('stock_movement', 'invoice', 'invoice_payment', 'invoice_charge', 'invoice_discount', 'invoice_write_off', 'invoice_party_payment', 'invoice_credit_application', 'asset_depreciation', 'asset_disposal', 'lease_rent', 'lease_payment', 'expense_report', 'expense_reimbursement', 'gift', 'production_order', 'bank_transaction', 'till_count', 'till_deposit') then
+    or accounting_post_source.source_type not in ('stock_movement', 'invoice', 'invoice_payment', 'invoice_charge', 'invoice_discount', 'invoice_write_off', 'invoice_party_payment', 'invoice_credit_application', 'invoice_payment_reversal', 'asset_depreciation', 'asset_disposal', 'lease_rent', 'lease_payment', 'expense_report', 'expense_reimbursement', 'gift', 'production_order', 'bank_transaction', 'till_count', 'till_deposit') then
     raise exception 'no installed block books this source type' using errcode = '22023', hint = 'ACCOUNTING_SOURCE_INVALID';
   end if;
   v_doc := case accounting_post_source.source_type
@@ -5967,6 +6011,7 @@ begin
     when 'invoice_write_off' then "better_supabase"."accounting_invoice_write_off_lines"(accounting_post_source.source_id)
     when 'invoice_party_payment' then "better_supabase"."accounting_invoice_party_payment_lines"(accounting_post_source.source_id)
     when 'invoice_credit_application' then "better_supabase"."accounting_invoice_credit_application_lines"(accounting_post_source.source_id)
+    when 'invoice_payment_reversal' then "better_supabase"."accounting_invoice_payment_reversal_lines"(accounting_post_source.source_id)
     when 'asset_depreciation' then "better_supabase"."accounting_asset_depreciation_lines"(accounting_post_source.source_id)
     when 'asset_disposal' then "better_supabase"."accounting_asset_disposal_lines"(accounting_post_source.source_id)
     when 'lease_rent' then "better_supabase"."accounting_lease_rent_lines"(accounting_post_source.source_id)
@@ -5988,6 +6033,7 @@ begin
     when 'invoice_write_off' then 'general'
     when 'invoice_party_payment' then 'bank'
     when 'invoice_credit_application' then 'general'
+    when 'invoice_payment_reversal' then 'bank'
     when 'asset_depreciation' then 'general'
     when 'asset_disposal' then 'general'
     when 'lease_rent' then 'sales'
@@ -6015,6 +6061,19 @@ begin
     and y."source_id" = accounting_post_source.source_id and y."status" <> 'reversed';
   if found then
     return v_row."id";
+  end if;
+  if jsonb_typeof(v_doc -> 'reverses') = 'object' then
+    select * into v_original from "better_supabase"."accounting_entries" y
+    where y."tenant_id" = v_tenant and y."source_type" = v_doc -> 'reverses' ->> 'sourceType'
+      and y."source_id" = v_doc -> 'reverses' ->> 'sourceId' and y."status" <> 'reversed'
+    for update;
+    if not found then
+      return null;
+    end if;
+    if v_original."status" = 'draft' then
+      delete from "better_supabase"."accounting_entries" y where y."id" = v_original."id";
+      return null;
+    end if;
   end if;
   v_date := coalesce((v_doc ->> 'entryDate')::date, current_date);
   v_kind := coalesce(v_doc ->> 'journal', v_kind);
@@ -6096,9 +6155,9 @@ begin
     end if;
     v_functionals[v_largest] := v_functionals[v_largest] - v_diff;
   end if;
-  insert into "better_supabase"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "reference", "source_type", "source_id", "memo", "memo_key", "memo_params", "created_by", "period_id")
+  insert into "better_supabase"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "reference", "source_type", "source_id", "reverses_id", "memo", "memo_key", "memo_params", "created_by", "period_id")
   values (v_tenant, v_journal."id", v_date, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
-    accounting_post_source.source_type, accounting_post_source.source_id, left(nullif(trim(v_doc ->> 'memo'), ''), 2000), nullif(v_doc ->> 'memoKey', ''), case when jsonb_typeof(v_doc -> 'memoParams') = 'object' then v_doc -> 'memoParams' end, auth.uid(),
+    accounting_post_source.source_type, accounting_post_source.source_id, v_original."id", left(nullif(trim(v_doc ->> 'memo'), ''), 2000), nullif(v_doc ->> 'memoKey', ''), case when jsonb_typeof(v_doc -> 'memoParams') = 'object' then v_doc -> 'memoParams' end, auth.uid(),
     (select y."id" from "better_supabase"."accounting_periods" y where y."tenant_id" = v_tenant and v_date >= y."starts_on" and v_date <= y."ends_on"))
   returning * into v_row;
   insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency",
@@ -6107,6 +6166,40 @@ begin
     case when u.rate is null then u.functional else u.amount end, u.rate, u.tax, u.party, u.dimensions, u.description
   from unnest(v_accounts, v_functionals, v_amounts, v_currencies, v_rates, v_taxes, v_parties, v_dimensions, v_descriptions)
     with ordinality u(account, functional, amount, currency, rate, tax, party, dimensions, description, n);
+  if v_original."id" is not null then
+    declare
+    v_hook regprocedure := to_regprocedure('"public"."before_accounting_entry_reverse"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using v_original."id";
+    end if;
+  end;
+    v_row := "better_supabase"."accounting_post"(v_row."id");
+    update "better_supabase"."accounting_entries" y set "status" = 'reversed', "updated_at" = now() where y."id" = v_original."id"
+    returning * into v_original;
+    perform "better_supabase".emit_event('accounting_entry.reversed', jsonb_build_object('organizationId', v_original."tenant_id", 'id', v_original."id", 'journalId', v_original."journal_id", 'number', v_original."number", 'sourceType', v_original."source_type", 'sourceId', v_original."source_id", 'reversalId', v_row."id"), 'accounting-entries/' || v_original."id"::text, (v_original."tenant_id")::text, null, 'better-supabase/accounting');
+  perform better_supabase.audit_event(
+    event_type => 'accounting_entry.reversed',
+    category => 'data',
+    target_type => 'accounting_entry',
+    record_id => v_original."id"::text,
+    target_label => v_original."number",
+    summary => 'reversed entry ' || v_original."number" || ' with ' || v_row."number",
+    summary_params => jsonb_build_object('number', v_original."number", 'reversalNumber', v_row."number"),
+    tenant => (v_original."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_original."tenant_id", 'id', v_original."id", 'journalId', v_original."journal_id", 'number', v_original."number", 'sourceType', v_original."source_type", 'sourceId', v_original."source_id", 'reversalId', v_row."id")
+  );
+    declare
+    v_hook regprocedure := to_regprocedure('"public"."after_accounting_entry_reverse"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using v_original."id";
+    end if;
+  end;
+    return v_row."id";
+  end if;
   select * into v_period from "better_supabase"."accounting_periods" y where y."id" = v_row."period_id";
   if found and v_period."status" = 'open'
     and (v_settings."lock_date" is null or v_date > v_settings."lock_date") then
@@ -8203,7 +8296,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:af54e7299133398690ef1f149dd21db5aacf82d59720ae31d362124c6b906c28
+-- @bsb-hash sha256:ab39c4e9d1d0b5e24fcd6b969b7a05d37cf33a3e33d7d30195f69a40a9efd774
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10080,7 +10173,10 @@ grant execute on function "app_private"."page_accounting_entries"(uuid, jsonb) t
 -- journal type and posts it (autoPost) when its date falls in an open period
 -- after the lock date. A document books once until its entry is reversed, so
 -- calling it again returns the same entry. Returns null when the organization
--- hasn't set up accounting or the document has nothing to book.
+-- hasn't set up accounting or the document has nothing to book. A document
+-- whose reverses names another source's entry (sourceType, sourceId) books as
+-- that entry's reversal: it posts at once, links reverses and marks the entry
+-- reversed; with no such entry it books nothing, and a draft is deleted.
 create or replace function "app_private"."accounting_post_source"(source_type text, source_id text)
 returns uuid
 language plpgsql
@@ -10096,6 +10192,7 @@ declare
   v_journal "app_private"."accounting_journals"%rowtype;
   v_period "app_private"."accounting_periods"%rowtype;
   v_row "app_private"."accounting_entries"%rowtype;
+  v_original "app_private"."accounting_entries"%rowtype;
   v_date date;
   v_line record;
   v_amount bigint;
@@ -10136,6 +10233,19 @@ begin
     and y."source_id" = accounting_post_source.source_id and y."status" <> 'reversed';
   if found then
     return v_row."id";
+  end if;
+  if jsonb_typeof(v_doc -> 'reverses') = 'object' then
+    select * into v_original from "app_private"."accounting_entries" y
+    where y."tenant_id" = v_tenant and y."source_type" = v_doc -> 'reverses' ->> 'sourceType'
+      and y."source_id" = v_doc -> 'reverses' ->> 'sourceId' and y."status" <> 'reversed'
+    for update;
+    if not found then
+      return null;
+    end if;
+    if v_original."status" = 'draft' then
+      delete from "app_private"."accounting_entries" y where y."id" = v_original."id";
+      return null;
+    end if;
   end if;
   v_date := coalesce((v_doc ->> 'entryDate')::date, current_date);
   v_kind := coalesce(v_doc ->> 'journal', v_kind);
@@ -10217,9 +10327,9 @@ begin
     end if;
     v_functionals[v_largest] := v_functionals[v_largest] - v_diff;
   end if;
-  insert into "app_private"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "reference", "source_type", "source_id", "memo", "memo_key", "memo_params", "created_by", "period_id")
+  insert into "app_private"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "reference", "source_type", "source_id", "reverses_id", "memo", "memo_key", "memo_params", "created_by", "period_id")
   values (v_tenant, v_journal."id", v_date, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
-    accounting_post_source.source_type, accounting_post_source.source_id, left(nullif(trim(v_doc ->> 'memo'), ''), 2000), nullif(v_doc ->> 'memoKey', ''), case when jsonb_typeof(v_doc -> 'memoParams') = 'object' then v_doc -> 'memoParams' end, auth.uid(),
+    accounting_post_source.source_type, accounting_post_source.source_id, v_original."id", left(nullif(trim(v_doc ->> 'memo'), ''), 2000), nullif(v_doc ->> 'memoKey', ''), case when jsonb_typeof(v_doc -> 'memoParams') = 'object' then v_doc -> 'memoParams' end, auth.uid(),
     (select y."id" from "app_private"."accounting_periods" y where y."tenant_id" = v_tenant and v_date >= y."starts_on" and v_date <= y."ends_on"))
   returning * into v_row;
   insert into "app_private"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency",
@@ -10228,6 +10338,29 @@ begin
     case when u.rate is null then u.functional else u.amount end, u.rate, u.tax, u.party, u.dimensions, u.description
   from unnest(v_accounts, v_functionals, v_amounts, v_currencies, v_rates, v_taxes, v_parties, v_dimensions, v_descriptions)
     with ordinality u(account, functional, amount, currency, rate, tax, party, dimensions, description, n);
+  if v_original."id" is not null then
+    declare
+    v_hook regprocedure := to_regprocedure('"public"."before_accounting_entry_reverse"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using v_original."id";
+    end if;
+  end;
+    v_row := "app_private"."accounting_post"(v_row."id");
+    update "app_private"."accounting_entries" y set "status" = 'reversed', "updated_at" = now() where y."id" = v_original."id"
+    returning * into v_original;
+    null;
+    declare
+    v_hook regprocedure := to_regprocedure('"public"."after_accounting_entry_reverse"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using v_original."id";
+    end if;
+  end;
+    return v_row."id";
+  end if;
   select * into v_period from "app_private"."accounting_periods" y where y."id" = v_row."period_id";
   if found and v_period."status" = 'open'
     and (v_settings."lock_date" is null or v_date > v_settings."lock_date") then
@@ -12213,7 +12346,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:9d43f8695b0e02a27595ca0eed8cd6129ff1ce5755074c696630bec1692af751
+-- @bsb-hash sha256:f1cfefba478ae0335f1136c4ef383fea4695d60d03cbba9c69ab71355daa44f5
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14085,7 +14218,10 @@ grant execute on function "better_supabase"."page_accounting_entries"(uuid, json
 -- journal type and posts it (autoPost) when its date falls in an open period
 -- after the lock date. A document books once until its entry is reversed, so
 -- calling it again returns the same entry. Returns null when the organization
--- hasn't set up accounting or the document has nothing to book.
+-- hasn't set up accounting or the document has nothing to book. A document
+-- whose reverses names another source's entry (sourceType, sourceId) books as
+-- that entry's reversal: it posts at once, links reverses and marks the entry
+-- reversed; with no such entry it books nothing, and a draft is deleted.
 create or replace function "better_supabase"."accounting_post_source"(source_type text, source_id text)
 returns uuid
 language plpgsql
@@ -14101,6 +14237,7 @@ declare
   v_journal "better_supabase"."accounting_journals"%rowtype;
   v_period "better_supabase"."accounting_periods"%rowtype;
   v_row "better_supabase"."accounting_entries"%rowtype;
+  v_original "better_supabase"."accounting_entries"%rowtype;
   v_date date;
   v_line record;
   v_amount bigint;
@@ -14141,6 +14278,19 @@ begin
     and y."source_id" = accounting_post_source.source_id and y."status" <> 'reversed';
   if found then
     return v_row."id";
+  end if;
+  if jsonb_typeof(v_doc -> 'reverses') = 'object' then
+    select * into v_original from "better_supabase"."accounting_entries" y
+    where y."tenant_id" = v_tenant and y."source_type" = v_doc -> 'reverses' ->> 'sourceType'
+      and y."source_id" = v_doc -> 'reverses' ->> 'sourceId' and y."status" <> 'reversed'
+    for update;
+    if not found then
+      return null;
+    end if;
+    if v_original."status" = 'draft' then
+      delete from "better_supabase"."accounting_entries" y where y."id" = v_original."id";
+      return null;
+    end if;
   end if;
   v_date := coalesce((v_doc ->> 'entryDate')::date, current_date);
   v_kind := coalesce(v_doc ->> 'journal', v_kind);
@@ -14222,9 +14372,9 @@ begin
     end if;
     v_functionals[v_largest] := v_functionals[v_largest] - v_diff;
   end if;
-  insert into "better_supabase"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "reference", "source_type", "source_id", "memo", "memo_key", "memo_params", "created_by", "period_id")
+  insert into "better_supabase"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "reference", "source_type", "source_id", "reverses_id", "memo", "memo_key", "memo_params", "created_by", "period_id")
   values (v_tenant, v_journal."id", v_date, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
-    accounting_post_source.source_type, accounting_post_source.source_id, left(nullif(trim(v_doc ->> 'memo'), ''), 2000), nullif(v_doc ->> 'memoKey', ''), case when jsonb_typeof(v_doc -> 'memoParams') = 'object' then v_doc -> 'memoParams' end, auth.uid(),
+    accounting_post_source.source_type, accounting_post_source.source_id, v_original."id", left(nullif(trim(v_doc ->> 'memo'), ''), 2000), nullif(v_doc ->> 'memoKey', ''), case when jsonb_typeof(v_doc -> 'memoParams') = 'object' then v_doc -> 'memoParams' end, auth.uid(),
     (select y."id" from "better_supabase"."accounting_periods" y where y."tenant_id" = v_tenant and v_date >= y."starts_on" and v_date <= y."ends_on"))
   returning * into v_row;
   insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency",
@@ -14233,6 +14383,29 @@ begin
     case when u.rate is null then u.functional else u.amount end, u.rate, u.tax, u.party, u.dimensions, u.description
   from unnest(v_accounts, v_functionals, v_amounts, v_currencies, v_rates, v_taxes, v_parties, v_dimensions, v_descriptions)
     with ordinality u(account, functional, amount, currency, rate, tax, party, dimensions, description, n);
+  if v_original."id" is not null then
+    declare
+    v_hook regprocedure := to_regprocedure('"public"."before_accounting_entry_reverse"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using v_original."id";
+    end if;
+  end;
+    v_row := "better_supabase"."accounting_post"(v_row."id");
+    update "better_supabase"."accounting_entries" y set "status" = 'reversed', "updated_at" = now() where y."id" = v_original."id"
+    returning * into v_original;
+    null;
+    declare
+    v_hook regprocedure := to_regprocedure('"public"."after_accounting_entry_reverse"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using v_original."id";
+    end if;
+  end;
+    return v_row."id";
+  end if;
   select * into v_period from "better_supabase"."accounting_periods" y where y."id" = v_row."period_id";
   if found and v_period."status" = 'open'
     and (v_settings."lock_date" is null or v_date > v_settings."lock_date") then
@@ -16725,7 +16898,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:8f4c60f879501aed5798e51dbc5c120c89ec5b4dd6cf9c5e59b5fd4f753bd151
+-- @bsb-hash sha256:2a58b2b97c8d435c0a9af25d83161e7d2c3fda00f74cc67f9545617dd411be90
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -18548,7 +18721,10 @@ grant execute on function "better_supabase"."page_accounting_entries"(uuid, json
 -- journal type and posts it (autoPost) when its date falls in an open period
 -- after the lock date. A document books once until its entry is reversed, so
 -- calling it again returns the same entry. Returns null when the organization
--- hasn't set up accounting or the document has nothing to book.
+-- hasn't set up accounting or the document has nothing to book. A document
+-- whose reverses names another source's entry (sourceType, sourceId) books as
+-- that entry's reversal: it posts at once, links reverses and marks the entry
+-- reversed; with no such entry it books nothing, and a draft is deleted.
 create or replace function "better_supabase"."accounting_post_source"(source_type text, source_id text)
 returns uuid
 language plpgsql
@@ -18564,6 +18740,7 @@ declare
   v_journal "better_supabase"."accounting_journals"%rowtype;
   v_period "better_supabase"."accounting_periods"%rowtype;
   v_row "better_supabase"."accounting_entries"%rowtype;
+  v_original "better_supabase"."accounting_entries"%rowtype;
   v_date date;
   v_line record;
   v_amount bigint;
@@ -18604,6 +18781,19 @@ begin
     and y."source_id" = accounting_post_source.source_id and y."status" <> 'reversed';
   if found then
     return v_row."id";
+  end if;
+  if jsonb_typeof(v_doc -> 'reverses') = 'object' then
+    select * into v_original from "better_supabase"."accounting_entries" y
+    where y."tenant_id" = v_tenant and y."source_type" = v_doc -> 'reverses' ->> 'sourceType'
+      and y."source_id" = v_doc -> 'reverses' ->> 'sourceId' and y."status" <> 'reversed'
+    for update;
+    if not found then
+      return null;
+    end if;
+    if v_original."status" = 'draft' then
+      delete from "better_supabase"."accounting_entries" y where y."id" = v_original."id";
+      return null;
+    end if;
   end if;
   v_date := coalesce((v_doc ->> 'entryDate')::date, current_date);
   v_kind := coalesce(v_doc ->> 'journal', v_kind);
@@ -18685,9 +18875,9 @@ begin
     end if;
     v_functionals[v_largest] := v_functionals[v_largest] - v_diff;
   end if;
-  insert into "better_supabase"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "reference", "source_type", "source_id", "memo", "memo_key", "memo_params", "created_by", "period_id")
+  insert into "better_supabase"."accounting_entries" ("tenant_id", "journal_id", "entry_date", "reference", "source_type", "source_id", "reverses_id", "memo", "memo_key", "memo_params", "created_by", "period_id")
   values (v_tenant, v_journal."id", v_date, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
-    accounting_post_source.source_type, accounting_post_source.source_id, left(nullif(trim(v_doc ->> 'memo'), ''), 2000), nullif(v_doc ->> 'memoKey', ''), case when jsonb_typeof(v_doc -> 'memoParams') = 'object' then v_doc -> 'memoParams' end, auth.uid(),
+    accounting_post_source.source_type, accounting_post_source.source_id, v_original."id", left(nullif(trim(v_doc ->> 'memo'), ''), 2000), nullif(v_doc ->> 'memoKey', ''), case when jsonb_typeof(v_doc -> 'memoParams') = 'object' then v_doc -> 'memoParams' end, auth.uid(),
     (select y."id" from "better_supabase"."accounting_periods" y where y."tenant_id" = v_tenant and v_date >= y."starts_on" and v_date <= y."ends_on"))
   returning * into v_row;
   insert into "better_supabase"."accounting_entry_lines" ("tenant_id", "entry_id", "position", "account_id", "debit", "credit", "currency",
@@ -18696,6 +18886,29 @@ begin
     case when u.rate is null then u.functional else u.amount end, u.rate, u.tax, u.party, u.dimensions, u.description
   from unnest(v_accounts, v_functionals, v_amounts, v_currencies, v_rates, v_taxes, v_parties, v_dimensions, v_descriptions)
     with ordinality u(account, functional, amount, currency, rate, tax, party, dimensions, description, n);
+  if v_original."id" is not null then
+    declare
+    v_hook regprocedure := to_regprocedure('"public"."before_accounting_entry_reverse"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using v_original."id";
+    end if;
+  end;
+    v_row := "better_supabase"."accounting_post"(v_row."id");
+    update "better_supabase"."accounting_entries" y set "status" = 'reversed', "updated_at" = now() where y."id" = v_original."id"
+    returning * into v_original;
+    null;
+    declare
+    v_hook regprocedure := to_regprocedure('"public"."after_accounting_entry_reverse"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using v_original."id";
+    end if;
+  end;
+    return v_row."id";
+  end if;
   select * into v_period from "better_supabase"."accounting_periods" y where y."id" = v_row."period_id";
   if found and v_period."status" = 'open'
     and (v_settings."lock_date" is null or v_date > v_settings."lock_date") then
@@ -20668,7 +20881,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:493f9d29947b484877fc59e52d4a5a3db673199bf84efb7af9efcefc4a3993b5
+-- @bsb-hash sha256:263c160d0969cd89becb0c3de7b686cd13a8ec68bd9df7c03e3afdf2795f6fed
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22540,7 +22753,10 @@ grant execute on function "better_supabase"."page_accounting_entries"(uuid, json
 -- journal type and posts it (autoPost) when its date falls in an open period
 -- after the lock date. A document books once until its entry is reversed, so
 -- calling it again returns the same entry. Returns null when the organization
--- hasn't set up accounting or the document has nothing to book.
+-- hasn't set up accounting or the document has nothing to book. A document
+-- whose reverses names another source's entry (sourceType, sourceId) books as
+-- that entry's reversal: it posts at once, links reverses and marks the entry
+-- reversed; with no such entry it books nothing, and a draft is deleted.
 create or replace function "better_supabase"."accounting_post_source"(source_type text, source_id text)
 returns uuid
 language plpgsql
@@ -22556,6 +22772,7 @@ declare
   v_journal "better_supabase"."accounting_journals"%rowtype;
   v_period "better_supabase"."accounting_periods"%rowtype;
   v_row "better_supabase"."accounting_entries"%rowtype;
+  v_original "better_supabase"."accounting_entries"%rowtype;
   v_date date;
   v_line record;
   v_amount bigint;
@@ -22596,6 +22813,19 @@ begin
     and y."source_id" = accounting_post_source.source_id and y."status" <> 'reversed';
   if found then
     return v_row."id";
+  end if;
+  if jsonb_typeof(v_doc -> 'reverses') = 'object' then
+    select * into v_original from "better_supabase"."accounting_entries" y
+    where y."org_id" = v_tenant and y."source_type" = v_doc -> 'reverses' ->> 'sourceType'
+      and y."source_id" = v_doc -> 'reverses' ->> 'sourceId' and y."status" <> 'reversed'
+    for update;
+    if not found then
+      return null;
+    end if;
+    if v_original."status" = 'draft' then
+      delete from "better_supabase"."accounting_entries" y where y."id" = v_original."id";
+      return null;
+    end if;
   end if;
   v_date := coalesce((v_doc ->> 'entryDate')::date, current_date);
   v_kind := coalesce(v_doc ->> 'journal', v_kind);
@@ -22677,9 +22907,9 @@ begin
     end if;
     v_functionals[v_largest] := v_functionals[v_largest] - v_diff;
   end if;
-  insert into "better_supabase"."accounting_entries" ("org_id", "journal_id", "entry_date", "reference", "source_type", "source_id", "memo", "memo_key", "memo_params", "created_by", "period_id")
+  insert into "better_supabase"."accounting_entries" ("org_id", "journal_id", "entry_date", "reference", "source_type", "source_id", "reverses_id", "memo", "memo_key", "memo_params", "created_by", "period_id")
   values (v_tenant, v_journal."id", v_date, left(nullif(trim(v_doc ->> 'reference'), ''), 200),
-    accounting_post_source.source_type, accounting_post_source.source_id, left(nullif(trim(v_doc ->> 'memo'), ''), 2000), nullif(v_doc ->> 'memoKey', ''), case when jsonb_typeof(v_doc -> 'memoParams') = 'object' then v_doc -> 'memoParams' end, auth.uid(),
+    accounting_post_source.source_type, accounting_post_source.source_id, v_original."id", left(nullif(trim(v_doc ->> 'memo'), ''), 2000), nullif(v_doc ->> 'memoKey', ''), case when jsonb_typeof(v_doc -> 'memoParams') = 'object' then v_doc -> 'memoParams' end, auth.uid(),
     (select y."id" from "better_supabase"."accounting_periods" y where y."org_id" = v_tenant and v_date >= y."starts_on" and v_date <= y."ends_on"))
   returning * into v_row;
   insert into "better_supabase"."accounting_entry_lines" ("org_id", "entry_id", "position", "account_id", "debit", "credit", "currency",
@@ -22688,6 +22918,29 @@ begin
     case when u.rate is null then u.functional else u.amount end, u.rate, u.tax, u.party, u.dimensions, u.description
   from unnest(v_accounts, v_functionals, v_amounts, v_currencies, v_rates, v_taxes, v_parties, v_dimensions, v_descriptions)
     with ordinality u(account, functional, amount, currency, rate, tax, party, dimensions, description, n);
+  if v_original."id" is not null then
+    declare
+    v_hook regprocedure := to_regprocedure('"public"."before_accounting_entry_reverse"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using v_original."id";
+    end if;
+  end;
+    v_row := "better_supabase"."accounting_post"(v_row."id");
+    update "better_supabase"."accounting_entries" y set "status" = 'reversed', "updated_at" = now() where y."id" = v_original."id"
+    returning * into v_original;
+    null;
+    declare
+    v_hook regprocedure := to_regprocedure('"public"."after_accounting_entry_reverse"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using v_original."id";
+    end if;
+  end;
+    return v_row."id";
+  end if;
   select * into v_period from "better_supabase"."accounting_periods" y where y."id" = v_row."period_id";
   if found and v_period."status" = 'open'
     and (v_settings."lock_date" is null or v_date > v_settings."lock_date") then

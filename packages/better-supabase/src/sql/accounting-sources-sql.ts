@@ -54,6 +54,22 @@ export function unbookSource(
     : "";
 }
 
+/**
+ * PL/pgSQL that books a reversal source, whose document names the entry it
+ * reverses, or `''` when accounting doesn't book this block's documents. It
+ * runs during an import too, like `unbookSource`: with no booked entry to
+ * reverse it books nothing.
+ */
+export function bookReversal(
+  ctx: BlockSqlContext,
+  source: string,
+  id: string,
+): string {
+  return booksAccounting(ctx)
+    ? `perform ${ctx.of("accounting").fn("accounting_post_source")}(${sqlString(source)}, ${id}::text);`
+    : "";
+}
+
 /** One source's lines function: the document's id in, the entry as JSON out. */
 export interface AccountingSource {
   readonly source: string;

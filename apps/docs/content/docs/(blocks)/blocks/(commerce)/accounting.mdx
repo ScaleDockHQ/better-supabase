@@ -208,29 +208,36 @@ When `accounting` is installed, these blocks book their documents in the same
 transaction as the write that changes them, in the journal of each type with
 the lowest code and against the account roles:
 
-| Block                                       | Source type                  | When                                    | Entry                                                                                       |
-| ------------------------------------------- | ---------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------- |
-| [invoices](/docs/blocks/invoices)           | `invoice`                    | an invoice or credit note is issued     | sales: receivable against revenue and tax per rate                                          |
-| [invoices](/docs/blocks/invoices)           | `invoice_payment`            | a payment or refund is recorded         | bank: bank against the receivable                                                           |
-| [invoices](/docs/blocks/invoices)           | `invoice_charge`             | a charge is added to an invoice         | sales: receivable against revenue, reversed when the charge is removed                      |
-| [invoices](/docs/blocks/invoices)           | `invoice_write_off`          | an invoice is written off               | general: expense against the receivable for the open balance                                |
-| [invoices](/docs/blocks/invoices)           | `invoice_party_payment`      | a party payment leaves a rest as credit | bank: bank against the party's receivable                                                   |
-| [invoices](/docs/blocks/invoices)           | `invoice_credit_application` | party credit pays an invoice            | general: the party's receivable that holds the credit against the invoice's receivable      |
-| [expenses](/docs/blocks/expenses)           | `expense_report`             | a report is approved                    | purchase: expense against payable to the member                                             |
-| [expenses](/docs/blocks/expenses)           | `expense_reimbursement`      | a report is reimbursed                  | bank: payable against bank                                                                  |
-| [inventory](/docs/blocks/inventory)         | `stock_movement`             | a costed movement posts                 | general: inventory against payable, cost of goods, work in progress or expense              |
-| [manufacturing](/docs/blocks/manufacturing) | `production_order`           | a production order completes with labor | general: work in progress against expense                                                   |
-| [banking](/docs/blocks/banking)             | `bank_transaction`           | a bank rule matches a transaction       | bank: bank against the rule's account, or the reverse                                       |
-| [leases](/docs/blocks/leases)               | `lease_rent`                 | a rent charge posts                     | sales: receivable against revenue                                                           |
-| [leases](/docs/blocks/leases)               | `lease_payment`              | a rent payment is recorded              | bank: bank against the receivable                                                           |
-| [donations](/docs/blocks/donations)         | `gift`                       | a gift posts                            | bank: bank against revenue                                                                  |
-| [assets](/docs/blocks/assets)               | `asset_depreciation`         | a month of depreciation runs            | general: depreciation expense against accumulated depreciation                              |
-| [assets](/docs/blocks/assets)               | `asset_disposal`             | an asset is disposed of                 | general: bank and accumulated depreciation against the asset, the difference a gain or loss |
+| Block                                       | Source type                  | When                                        | Entry                                                                                       |
+| ------------------------------------------- | ---------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| [invoices](/docs/blocks/invoices)           | `invoice`                    | an invoice or credit note is issued         | sales: receivable against revenue and tax per rate                                          |
+| [invoices](/docs/blocks/invoices)           | `invoice_payment`            | a payment or refund is recorded             | bank: bank against the receivable                                                           |
+| [invoices](/docs/blocks/invoices)           | `invoice_charge`             | a charge is added to an invoice             | sales: receivable against revenue, reversed when the charge is removed                      |
+| [invoices](/docs/blocks/invoices)           | `invoice_write_off`          | an invoice is written off                   | general: expense against the receivable for the open balance                                |
+| [invoices](/docs/blocks/invoices)           | `invoice_party_payment`      | a party payment leaves a rest as credit     | bank: bank against the party's receivable                                                   |
+| [invoices](/docs/blocks/invoices)           | `invoice_credit_application` | party credit pays an invoice                | general: the party's receivable that holds the credit against the invoice's receivable      |
+| [invoices](/docs/blocks/invoices)           | `invoice_payment_reversal`   | a payment or credit application is reversed | the reversed payment's entry with debit and credit swapped, which it reverses               |
+| [expenses](/docs/blocks/expenses)           | `expense_report`             | a report is approved                        | purchase: expense against payable to the member                                             |
+| [expenses](/docs/blocks/expenses)           | `expense_reimbursement`      | a report is reimbursed                      | bank: payable against bank                                                                  |
+| [inventory](/docs/blocks/inventory)         | `stock_movement`             | a costed movement posts                     | general: inventory against payable, cost of goods, work in progress or expense              |
+| [manufacturing](/docs/blocks/manufacturing) | `production_order`           | a production order completes with labor     | general: work in progress against expense                                                   |
+| [banking](/docs/blocks/banking)             | `bank_transaction`           | a bank rule matches a transaction           | bank: bank against the rule's account, or the reverse                                       |
+| [leases](/docs/blocks/leases)               | `lease_rent`                 | a rent charge posts                         | sales: receivable against revenue                                                           |
+| [leases](/docs/blocks/leases)               | `lease_payment`              | a rent payment is recorded                  | bank: bank against the receivable                                                           |
+| [donations](/docs/blocks/donations)         | `gift`                       | a gift posts                                | bank: bank against revenue                                                                  |
+| [assets](/docs/blocks/assets)               | `asset_depreciation`         | a month of depreciation runs                | general: depreciation expense against accumulated depreciation                              |
+| [assets](/docs/blocks/assets)               | `asset_disposal`             | an asset is disposed of                     | general: bank and accumulated depreciation against the asset, the difference a gain or loss |
 
 A named block instance books too when its `uses` binds an accounting instance. An instance that leaves `uses` alone books nothing, so two instances never contribute the same source.
 
 Each document books once: voiding an invoice, or refunding a gift, reverses
-its entry. A stock movement takes its value from weighted average cost, so
+its entry. A reversed invoice payment books under its own source instead,
+keyed by the reversal's ledger transaction, so a consumer of
+`invoice.payment_reversed` reads its accounts from that entry: the entry's
+`reverses` points at the payment's entry, which becomes `reversed`. A source's
+document opts into this with `reverses: { sourceType, sourceId }`; the entry
+then posts at once, books nothing when that source has no entry, and deletes
+the entry instead when it is still a draft. A stock movement takes its value from weighted average cost, so
 transfers and items without costing book nothing. An entry posts at once when
 its date falls in an open period after the lock date, and stays a draft for
 an accountant otherwise, or always with `autoPost: false`. An organization

@@ -4,6 +4,7 @@ import type { InvoiceNames } from "./invoices-names.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import {
+  bookReversal,
   bookSource,
   booksAccounting,
   unbookSource,
@@ -1332,7 +1333,8 @@ $$;
 ${userGrant(`${fn("write_off_invoice")}(uuid, text, jsonb)`)}
 
 -- Reverses a recorded payment. The reason and actor go to the state machine's
--- history.
+-- history. Accounting books the reversal as an invoice_payment_reversal keyed
+-- by the reversal, which reverses the payment's entry.
 drop function if exists ${fn("reverse_invoice_payment")}(uuid, text);
 create or replace function ${fn("reverse_invoice_payment")}(payment uuid, reason text default null, actor jsonb default null)
 returns jsonb
@@ -1364,7 +1366,7 @@ begin
   v_amount := ${ledger.paidTotal("v_row")};
   v_reversal := ${ledger.reverse("v_row", "reverse_invoice_payment.payment", "nullif(trim(reverse_invoice_payment.reason), '')")};
   v_amount := v_amount - ${ledger.paidTotal("v_row")};${settle("v_row")}
-  ${unbookSource(ctx, "invoice_payment", `v_row.${i("tenant")}`, "reverse_invoice_payment.payment")}
+  ${bookReversal(ctx, "invoice_payment_reversal", "v_reversal")}
   ${transitionReasonSql()}
   ${record("invoice.payment_reversed", "v_row", `, 'paymentId', reverse_invoice_payment.payment, 'reversalId', v_reversal, 'amount', v_amount::text, 'balance', ${balance("v_row")}::text, 'reason', nullif(trim(reverse_invoice_payment.reason), '')`, true)}
   return ${row("v_row")};
