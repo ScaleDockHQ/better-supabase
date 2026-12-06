@@ -1,6 +1,6 @@
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:df2698b41f3461212b0e12c64a3453d6d3bf869c8bd0f57c0486bec919e54031
+-- @bsb-hash sha256:6f9c23f1121fe561fcdec49e0159863793593ac4a5034e31ddec1865eefd47f9
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4148,6 +4148,11 @@ create policy bsb_tenant_scope_update on "better_supabase"."accounting_budget_li
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budget_lines" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "accounting_dimension_values_tenant_idx" on "better_supabase"."accounting_dimension_values" ("tenant_id");
+create index "accounting_budget_lines_tenant_idx" on "better_supabase"."accounting_budget_lines" ("tenant_id");
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.accounting_accounts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"accounting_account","event_prefix":"accounting_account","archive_column":"archived_at"}');

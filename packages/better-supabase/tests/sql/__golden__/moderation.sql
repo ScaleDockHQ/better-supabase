@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@2 managed
--- @bsb-hash sha256:aaebabae422267edc1d8ae7b14cf01faa392b77042c1b3db042808ff68b22328
+-- @bsb-hash sha256:a432af2f753bcaf508df6059cb0b34a2d9909a242c28b7d652d4d27505680bf3
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1180,6 +1180,11 @@ create policy bsb_tenant_scope_delete on "better_supabase"."moderation_appeals" 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "moderation_reports_tenant_idx" on "better_supabase"."moderation_reports" ("tenant_id");
+create index "moderation_actions_tenant_idx" on "better_supabase"."moderation_actions" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block-data moderation
@@ -1197,7 +1202,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@2 managed
--- @bsb-hash sha256:4185820f1662bd43cea7e1964f30547f94efabe4a037e6da5cd95d5b8c770e87
+-- @bsb-hash sha256:0aed6e6ac777c8fecc94c03e66e3c777c1dfb97b1ad81a57968e58a8ec9f34f2
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2473,6 +2478,11 @@ create policy bsb_tenant_scope_delete on "better_supabase"."moderation_appeals" 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "moderation_reports_tenant_idx" on "better_supabase"."moderation_reports" ("tenant_id");
+create index "moderation_actions_tenant_idx" on "better_supabase"."moderation_actions" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.moderation_items deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"moderation_item","event_prefix":"moderation_item"}');
 
@@ -2493,7 +2503,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@2 managed
--- @bsb-hash sha256:ceda7d711304727c168f996846c9beedd9de4dfeac0e9930c0e14a1eab4da8aa
+-- @bsb-hash sha256:22e35c803f05180a89b9f9391db9406898003f7dea8f897292a85dafbb32a6bb
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3677,6 +3687,11 @@ create policy bsb_tenant_scope_delete on "app_private"."moderation_appeals" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "moderation_reports_tenant_idx" on "app_private"."moderation_reports" ("tenant_id");
+create index "moderation_actions_tenant_idx" on "app_private"."moderation_actions" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block-data moderation
@@ -3694,7 +3709,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@2 managed
--- @bsb-hash sha256:bfbe9c5af9cb558ebbf46845c99fb6c1d144f46ae804bb5cbb2c165d961fad23
+-- @bsb-hash sha256:b66def5a5f153e43f87da9808cf287483fc81d4a9393e5f647cfca76fcb6596d
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4873,6 +4888,11 @@ create policy bsb_tenant_scope_delete on "better_supabase"."moderation_appeals" 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "moderation_reports_tenant_idx" on "better_supabase"."moderation_reports" ("tenant_id");
+create index "moderation_actions_tenant_idx" on "better_supabase"."moderation_actions" ("tenant_id");
+
 -- blocks.moderation.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5054,7 +5074,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@2 managed
--- @bsb-hash sha256:08942bb1f9853f7a2beaa1bc0e2b722603da692a2263f198ce33ef33cdd39b01
+-- @bsb-hash sha256:717bb7be93fa17a04e6a17787796a5cdece3f627ecaad1c408c5291a8e7f0cf6
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6215,6 +6235,11 @@ create policy bsb_tenant_scope_delete on "better_supabase"."moderation_appeals" 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "moderation_reports_tenant_idx" on "better_supabase"."moderation_reports" ("tenant_id");
+create index if not exists "moderation_actions_tenant_idx" on "better_supabase"."moderation_actions" ("tenant_id");
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block-data moderation
@@ -6232,7 +6257,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@2 managed
--- @bsb-hash sha256:bd17af9e0e9280471b18c43dbebfb9ce590c8552e3f0b9557c7e9af7e03aa0b7
+-- @bsb-hash sha256:13ee2cb6a736dcba42a70fe12d74e14b9bf84a0d978e9768356e3603b3cf1f03
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7410,6 +7435,11 @@ create policy bsb_tenant_scope_update on "better_supabase"."moderation_appeals" 
 create policy bsb_tenant_scope_delete on "better_supabase"."moderation_appeals" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "moderation_reports_tenant_idx" on "better_supabase"."moderation_reports" ("org_id");
+create index "moderation_actions_tenant_idx" on "better_supabase"."moderation_actions" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_108_moderation.sql
 -- better-supabase module: moderation

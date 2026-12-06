@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:2ddd7390ae4fe68ca9637cf575d7bddacda283897eb659bd9eb2868fc1241b49
+-- @bsb-hash sha256:4e65d1d2fefd3b3f6bd9d65dd37efa337686a8477c160a948fac39c7483a680b
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3373,6 +3373,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."iterations" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "task_specification_lines_tenant_idx" on "better_supabase"."task_specification_lines" ("tenant_id");
+create index "task_material_lines_tenant_idx" on "better_supabase"."task_material_lines" ("tenant_id");
+create index "task_checklist_items_tenant_idx" on "better_supabase"."task_checklist_items" ("tenant_id");
+create index "task_assignees_tenant_idx" on "better_supabase"."task_assignees" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block-data tasks
@@ -3390,7 +3397,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:d1a706cb19a970ad36c7d27a22fe3bd71b1ecf89adf9a95300efb8bb45dd4c2f
+-- @bsb-hash sha256:0863a15fc066514371b135bdf19c9953aa78e77e32e65a9bd294b4490409b580
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7209,6 +7216,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."iterations" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "task_specification_lines_tenant_idx" on "better_supabase"."task_specification_lines" ("tenant_id");
+create index "task_material_lines_tenant_idx" on "better_supabase"."task_material_lines" ("tenant_id");
+create index "task_checklist_items_tenant_idx" on "better_supabase"."task_checklist_items" ("tenant_id");
+create index "task_assignees_tenant_idx" on "better_supabase"."task_assignees" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.tasks deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"task","event_prefix":"task","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.projects deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"project","event_prefix":"project","archive_column":"archived_at"}');
@@ -7246,7 +7260,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:eb8f540b101e26ab1dde507b5c46bb4296722034653ae73bf89391ac8e313e70
+-- @bsb-hash sha256:64ba2bfd64fad53284dc605f34ff942fba87128b5da55b0a23fc78ae05e9fdd4
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10623,6 +10637,13 @@ create policy bsb_tenant_scope_delete on "app_private"."iterations" as restricti
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "task_specification_lines_tenant_idx" on "app_private"."task_specification_lines" ("tenant_id");
+create index "task_material_lines_tenant_idx" on "app_private"."task_material_lines" ("tenant_id");
+create index "task_checklist_items_tenant_idx" on "app_private"."task_checklist_items" ("tenant_id");
+create index "task_assignees_tenant_idx" on "app_private"."task_assignees" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block-data tasks
@@ -10640,7 +10661,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:3820f2d57d0a6f53ba29c8908869c4d5e94bbc4cf61644960b41a3cc50a9af13
+-- @bsb-hash sha256:6434a9ecf5971968c0db089ef6a1c071f3e4b2317f5b8952bd9d1bac417ef939
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14012,6 +14033,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."iterations" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "task_specification_lines_tenant_idx" on "better_supabase"."task_specification_lines" ("tenant_id");
+create index "task_material_lines_tenant_idx" on "better_supabase"."task_material_lines" ("tenant_id");
+create index "task_checklist_items_tenant_idx" on "better_supabase"."task_checklist_items" ("tenant_id");
+create index "task_assignees_tenant_idx" on "better_supabase"."task_assignees" ("tenant_id");
+
 -- blocks.tasks.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -14526,7 +14554,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:d2a51fa58bc6b519c34848177117fa4c9e2804db4b312c2642f6c81c72f4e56e
+-- @bsb-hash sha256:4ab0a577e3b2548a3703929f815f3437155e65644f40109c0bbb7b930109e7cc
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17876,6 +17904,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."iterations" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "task_specification_lines_tenant_idx" on "better_supabase"."task_specification_lines" ("tenant_id");
+create index if not exists "task_material_lines_tenant_idx" on "better_supabase"."task_material_lines" ("tenant_id");
+create index if not exists "task_checklist_items_tenant_idx" on "better_supabase"."task_checklist_items" ("tenant_id");
+create index if not exists "task_assignees_tenant_idx" on "better_supabase"."task_assignees" ("tenant_id");
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block-data tasks
@@ -17893,7 +17928,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:c3ad67f633501c6caee1c9435fe52ac99f06c4acde896211944b829d14511ae2
+-- @bsb-hash sha256:6f9b7ddf0b6e4313773f8c16e6600089e0563cd7d2c5894a4d8b57080e1edd78
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -21264,6 +21299,13 @@ create policy bsb_tenant_scope_update on "better_supabase"."iterations" as restr
 create policy bsb_tenant_scope_delete on "better_supabase"."iterations" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "task_specification_lines_tenant_idx" on "better_supabase"."task_specification_lines" ("org_id");
+create index "task_material_lines_tenant_idx" on "better_supabase"."task_material_lines" ("org_id");
+create index "task_checklist_items_tenant_idx" on "better_supabase"."task_checklist_items" ("org_id");
+create index "task_assignees_tenant_idx" on "better_supabase"."task_assignees" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks

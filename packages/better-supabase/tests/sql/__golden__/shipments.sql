@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
--- @bsb-hash sha256:4f653400d6c795f7fb1290b656d44c60178f4ef5271a77c48176a9c2b323de2a
+-- @bsb-hash sha256:b7068ec8bca90f05e8138be98769e08eba2d01833273a019c8b32caa6bad7e65
 -- Shipments with packages and addresses, labels bought through a versioned carrier interface, and a tracking timeline fed by polling or verified carrier webhooks, with the shipment's status taken from its latest tracking event.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1032,6 +1032,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."shipment_lines" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "shipment_packages_tenant_idx" on "better_supabase"."shipment_packages" ("tenant_id");
+create index "shipment_tracking_events_tenant_idx" on "better_supabase"."shipment_tracking_events" ("tenant_id");
+create index "shipment_lines_tenant_idx" on "better_supabase"."shipment_lines" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block-data shipments
@@ -1049,7 +1055,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
--- @bsb-hash sha256:4da43b85d3c2ec2176ce2392d7e24eb347c38af79390865684a61b35ea2547c9
+-- @bsb-hash sha256:a56e8e503b600268250f95d32da4545c6a29e2723af18d0f93607ddd5fee504c
 -- Shipments with packages and addresses, labels bought through a versioned carrier interface, and a tracking timeline fed by polling or verified carrier webhooks, with the shipment's status taken from its latest tracking event.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2580,6 +2586,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."intrastat_lines" as 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "shipment_packages_tenant_idx" on "better_supabase"."shipment_packages" ("tenant_id");
+create index "shipment_tracking_events_tenant_idx" on "better_supabase"."shipment_tracking_events" ("tenant_id");
+create index "shipment_lines_tenant_idx" on "better_supabase"."shipment_lines" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.shipments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shipment","event_prefix":"shipment","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.shipment_packages deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shipment_package","event_prefix":"shipment_package"}');
@@ -2603,7 +2615,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
--- @bsb-hash sha256:6e2615b12b6b33bb8490d5f9c366549342a1c6f6df8f441016ead25aeef6db54
+-- @bsb-hash sha256:0e22fdd3bbedc4b748a786b4a6682898eaf309ab52bd56813c12972cb9d4f425
 -- Shipments with packages and addresses, labels bought through a versioned carrier interface, and a tracking timeline fed by polling or verified carrier webhooks, with the shipment's status taken from its latest tracking event.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3639,6 +3651,12 @@ create policy bsb_tenant_scope_delete on "app_private"."shipment_lines" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "shipment_packages_tenant_idx" on "app_private"."shipment_packages" ("tenant_id");
+create index "shipment_tracking_events_tenant_idx" on "app_private"."shipment_tracking_events" ("tenant_id");
+create index "shipment_lines_tenant_idx" on "app_private"."shipment_lines" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block-data shipments
@@ -3656,7 +3674,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
--- @bsb-hash sha256:064217b7c2f02dc3db338fa9d4a71c739204811ccb8e985f8c6f77cf0946322a
+-- @bsb-hash sha256:42f0bc70828337b5a5967b371232614e86e7fe553b9a834fc4b94512ada91069
 -- Shipments with packages and addresses, labels bought through a versioned carrier interface, and a tracking timeline fed by polling or verified carrier webhooks, with the shipment's status taken from its latest tracking event.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4687,6 +4705,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."shipment_lines" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "shipment_packages_tenant_idx" on "better_supabase"."shipment_packages" ("tenant_id");
+create index "shipment_tracking_events_tenant_idx" on "better_supabase"."shipment_tracking_events" ("tenant_id");
+create index "shipment_lines_tenant_idx" on "better_supabase"."shipment_lines" ("tenant_id");
+
 -- blocks.shipments.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -4837,7 +4861,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
--- @bsb-hash sha256:4f07b7b684e0f98d1a6b5f4ea932dfe965bdc1a49f5ab006fa997875ab01f2eb
+-- @bsb-hash sha256:944c5cd30ccdcec3b342d9eb66a53de85c404d39fba088b8f2557ad85ab47375
 -- Shipments with packages and addresses, labels bought through a versioned carrier interface, and a tracking timeline fed by polling or verified carrier webhooks, with the shipment's status taken from its latest tracking event.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5854,6 +5878,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."shipment_lines" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "shipment_packages_tenant_idx" on "better_supabase"."shipment_packages" ("tenant_id");
+create index if not exists "shipment_tracking_events_tenant_idx" on "better_supabase"."shipment_tracking_events" ("tenant_id");
+create index if not exists "shipment_lines_tenant_idx" on "better_supabase"."shipment_lines" ("tenant_id");
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block-data shipments
@@ -5871,7 +5901,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
--- @bsb-hash sha256:bf5fe6573a01f1d488467e009cfdc9899ebfc12a455886c7b868de59952571a1
+-- @bsb-hash sha256:e42346a6ada16fb83e42ea4faf120b1f38eaf6df9fd632cc09cb3546d2d8ea8b
 -- Shipments with packages and addresses, labels bought through a versioned carrier interface, and a tracking timeline fed by polling or verified carrier webhooks, with the shipment's status taken from its latest tracking event.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6901,6 +6931,12 @@ create policy bsb_tenant_scope_update on "better_supabase"."shipment_lines" as r
 create policy bsb_tenant_scope_delete on "better_supabase"."shipment_lines" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "shipment_packages_tenant_idx" on "better_supabase"."shipment_packages" ("org_id");
+create index "shipment_tracking_events_tenant_idx" on "better_supabase"."shipment_tracking_events" ("org_id");
+create index "shipment_lines_tenant_idx" on "better_supabase"."shipment_lines" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_124_shipments.sql
 -- better-supabase module: shipments

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block promotions@1 managed
--- @bsb-hash sha256:19bde6116a7f366e61740101c1cbbc33c0223793c204e157ca5d76a230def3e7
+-- @bsb-hash sha256:9db4cdeb187765a55656ad96c269ac40344c14a4dda60f96781bd13db02a86e9
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -836,6 +836,11 @@ create policy bsb_tenant_scope_delete on "better_supabase"."promotion_redemption
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "cart_promotion_codes_tenant_idx" on "better_supabase"."cart_promotion_codes" ("tenant_id");
+create index "promotion_redemptions_tenant_idx" on "better_supabase"."promotion_redemptions" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
@@ -853,7 +858,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block promotions@1 managed
--- @bsb-hash sha256:bbe4d123cebddfd2c29437d689970649fe00340d77fb3d616905bacc5e1508ed
+-- @bsb-hash sha256:df53f062f4e8e5dd537f09512a7f94e732123f977588c05f298f7157d7a3fab4
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1688,6 +1693,11 @@ create policy bsb_tenant_scope_delete on "better_supabase"."promotion_redemption
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "cart_promotion_codes_tenant_idx" on "better_supabase"."cart_promotion_codes" ("tenant_id");
+create index "promotion_redemptions_tenant_idx" on "better_supabase"."promotion_redemptions" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.promotions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"promotion","event_prefix":"promotion"}');
 
@@ -1708,7 +1718,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block promotions@1 managed
--- @bsb-hash sha256:20c53637fe199eaaf934019d14e724c309026a0b638ad24cbd629d84e364ef1b
+-- @bsb-hash sha256:2a7e03181a472091636aa7f0d74796e2663a5f7d030c3cf507879ffd86b3251d
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2548,6 +2558,11 @@ create policy bsb_tenant_scope_delete on "app_private"."promotion_redemptions" a
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "cart_promotion_codes_tenant_idx" on "app_private"."cart_promotion_codes" ("tenant_id");
+create index "promotion_redemptions_tenant_idx" on "app_private"."promotion_redemptions" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
@@ -2565,7 +2580,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block promotions@1 managed
--- @bsb-hash sha256:07407766a1c7977eb0da0ca6749d336134b7c29141e306bd1a715e5943ad22ad
+-- @bsb-hash sha256:5fba22f7e449df651b38b4df1460412fdcdad80b824f7343c43d1ea563b98da7
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3400,6 +3415,11 @@ create policy bsb_tenant_scope_delete on "better_supabase"."promotion_redemption
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "cart_promotion_codes_tenant_idx" on "better_supabase"."cart_promotion_codes" ("tenant_id");
+create index "promotion_redemptions_tenant_idx" on "better_supabase"."promotion_redemptions" ("tenant_id");
+
 -- blocks.promotions.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3484,7 +3504,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block promotions@1 managed
--- @bsb-hash sha256:a651650b7bd10c7b0ea414c025e92055a8378b595b4f4c1d80df4c1935b8fd2e
+-- @bsb-hash sha256:059008e7ef90f69c8e2e609a66113bb9e5ba84fd78584b6c1f81518530e5c2ef
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4307,6 +4327,11 @@ create policy bsb_tenant_scope_delete on "better_supabase"."promotion_redemption
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "cart_promotion_codes_tenant_idx" on "better_supabase"."cart_promotion_codes" ("tenant_id");
+create index if not exists "promotion_redemptions_tenant_idx" on "better_supabase"."promotion_redemptions" ("tenant_id");
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
@@ -4324,7 +4349,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block promotions@1 managed
--- @bsb-hash sha256:bd17cb3a5a501c81859056333b6bc3fa94594060a737e73bad08ee44ab688bfc
+-- @bsb-hash sha256:27e7d12d9c4f9ac9f1a06182f508d54239c5f49533cd5641ae653fb2e86c4135
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5158,6 +5183,11 @@ create policy bsb_tenant_scope_update on "better_supabase"."promotion_redemption
 create policy bsb_tenant_scope_delete on "better_supabase"."promotion_redemptions" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "cart_promotion_codes_tenant_idx" on "better_supabase"."cart_promotion_codes" ("org_id");
+create index "promotion_redemptions_tenant_idx" on "better_supabase"."promotion_redemptions" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions

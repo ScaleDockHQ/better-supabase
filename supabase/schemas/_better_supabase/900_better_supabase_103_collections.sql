@@ -1,6 +1,6 @@
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:8586db67bf311c586d1c444225c55e36f8305353816e42192c4c1c4e818ec663
+-- @bsb-hash sha256:ee9a7dea4ceed76c27b1150d590b5623778f24808a2c7a935963f9aa6251cdde
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1619,6 +1619,12 @@ create policy bsb_tenant_scope_update on "better_supabase"."saved_items" as rest
 create policy bsb_tenant_scope_delete on "better_supabase"."saved_items" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "subject_collection_entries_tenant_idx" on "better_supabase"."subject_collection_entries" ("tenant_id");
+create index "collection_favorites_tenant_idx" on "better_supabase"."collection_favorites" ("tenant_id");
+create index "saved_items_tenant_idx" on "better_supabase"."saved_items" ("tenant_id");
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.subject_collections deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"subject_collection","event_prefix":"subject_collection","archive_column":"archived_at"}');

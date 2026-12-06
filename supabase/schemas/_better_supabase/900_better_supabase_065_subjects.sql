@@ -1,6 +1,6 @@
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:eeace972284e7af3dfd60b87907d87c58772b41b7b8f4e0bdca5b306f6ceee0f
+-- @bsb-hash sha256:27396df365d55ba3055fc2b11dbed24314005577295c2a927de1b68a62dcced7
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3460,6 +3460,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."subject_members" as 
 create policy bsb_tenant_scope_delete on "better_supabase"."subject_members" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "subject_members_tenant_idx" on "better_supabase"."subject_members" ("tenant_id");
 
 -- blocks.subjects.api: entry points for the Data API.
 create schema if not exists "api";

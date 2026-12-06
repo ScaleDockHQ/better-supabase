@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@1 managed
--- @bsb-hash sha256:fa3c26ac0d6a3327d8f799eceba8c6a4f33453466f84dcc088dee1869325949c
+-- @bsb-hash sha256:7c2c0cdf506a35ee27a2cb26f8ad03a8c12b018a6a1c0d7539ed3fb4a79eaa77
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -697,6 +697,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."signatures" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "signatures_tenant_idx" on "better_supabase"."signatures" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block-data signatures
@@ -714,7 +718,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@1 managed
--- @bsb-hash sha256:d9e732422868f5d96d8d5cb57aa3de9b02984296bc5365204e3bc4b25105b5fe
+-- @bsb-hash sha256:189e1f1ebeaaa619bbe5ba65ff05fc05fd7d98d296a1dd9a1e39629ebb843364
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1460,6 +1464,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."signatures" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "signatures_tenant_idx" on "better_supabase"."signatures" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.signature_requests deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"signature_request","event_prefix":"signature_request"}');
 
@@ -1480,7 +1488,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@1 managed
--- @bsb-hash sha256:342d9f0be77c2dcf6109946671ded4659229316dcfd96a1916c1787e59d33f79
+-- @bsb-hash sha256:6b4948d46a0603a0c5a7c5f31f8acb598089450322e774395a7ab9c93afc52cd
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2181,6 +2189,10 @@ create policy bsb_tenant_scope_delete on "app_private"."signatures" as restricti
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "signatures_tenant_idx" on "app_private"."signatures" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block-data signatures
@@ -2198,7 +2210,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@1 managed
--- @bsb-hash sha256:2f1a60ca5b366d0ea6cb53f93efa67c8b8a802aba1487d6a820b5b2ea2424a6c
+-- @bsb-hash sha256:da930f20c6a0bf2d22bd757211b1ca486a35208ba99424a35a6ae532c85e860d
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2894,6 +2906,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."signatures" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "signatures_tenant_idx" on "better_supabase"."signatures" ("tenant_id");
+
 -- blocks.signatures.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2981,7 +2997,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@1 managed
--- @bsb-hash sha256:3fdcc23d37dfbd0a684f5e4dcb0c3ed199071d15f52c69c481a42a213e91f9dc
+-- @bsb-hash sha256:9c3babb37d33afbaead4ec80443b92b0b8cecbf0d743f152b4717a6189ca823b
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3670,6 +3686,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."signatures" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "signatures_tenant_idx" on "better_supabase"."signatures" ("tenant_id");
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block-data signatures
@@ -3687,7 +3707,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@1 managed
--- @bsb-hash sha256:147f5a6260cdd5948889049f1debf605c7acacdb4cc8d0e34d9d1d39fed23d21
+-- @bsb-hash sha256:581249cc7677347b1cf35e075df48c26f03a3746263638e856a5f5cab6a25ae3
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4382,6 +4402,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."signatures" as restr
 create policy bsb_tenant_scope_delete on "better_supabase"."signatures" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "signatures_tenant_idx" on "better_supabase"."signatures" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures

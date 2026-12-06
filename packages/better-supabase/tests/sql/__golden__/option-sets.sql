@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
--- @bsb-hash sha256:bb6ca70e31a023d3d1f49ffdbb76adccce0843c1acf3eb064238847aa45a5697
+-- @bsb-hash sha256:2590e61ce93468505b7619c4a599df2f0f05ebe0225395a815dd1685e7f0e37b
 -- Tenant-editable items for a field such as priority or severity: ordered items with a label, color, icon and a level written to the record's own column, replacement when an item is removed, and starter items per brand.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -738,6 +738,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."option_set_items" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "option_set_items_tenant_idx" on "better_supabase"."option_set_items" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block-data option-sets
@@ -755,7 +759,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
--- @bsb-hash sha256:c4962d20993fec01b8f88eae2d2e28bc978e0a3a1487195ed4a2a1afcd09f803
+-- @bsb-hash sha256:42ca72166e0059c511281886f37a1bfccebf91044de85761a2a27605b56b65d5
 -- Tenant-editable items for a field such as priority or severity: ordered items with a label, color, icon and a level written to the record's own column, replacement when an item is removed, and starter items per brand.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1638,6 +1642,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."option_set_items" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "option_set_items_tenant_idx" on "better_supabase"."option_set_items" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.option_sets deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"option_set","event_prefix":"option_set","archive_column":"archived_at"}');
 
@@ -1658,7 +1666,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
--- @bsb-hash sha256:3631cf65b51faf2dbb1899b362dc707d4383f9562950b09f758816c20a544d7f
+-- @bsb-hash sha256:6676862da86a9371e60d32cba16d1d629498aa2a68adb2555db272f473d16656
 -- Tenant-editable items for a field such as priority or severity: ordered items with a label, color, icon and a level written to the record's own column, replacement when an item is removed, and starter items per brand.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2400,6 +2408,10 @@ create policy bsb_tenant_scope_delete on "app_private"."option_set_items" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "option_set_items_tenant_idx" on "app_private"."option_set_items" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block-data option-sets
@@ -2417,7 +2429,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
--- @bsb-hash sha256:cab0565fabe7857c0597abc4e0a91bb8f51ca10eb3f55c59087592ff740e36cc
+-- @bsb-hash sha256:f515dae6b135c32e9c49c83e4339de4dfb2b5838727df7a3690f9f85db925255
 -- Tenant-editable items for a field such as priority or severity: ordered items with a label, color, icon and a level written to the record's own column, replacement when an item is removed, and starter items per brand.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3154,6 +3166,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."option_set_items" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "option_set_items_tenant_idx" on "better_supabase"."option_set_items" ("tenant_id");
+
 -- blocks.option-sets.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3268,7 +3284,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
--- @bsb-hash sha256:950e6afa210fe4eea17108691480ccf115102050280579521b230f5e9fc5454f
+-- @bsb-hash sha256:1077361800fcf3818db795596d7a9bff0bd4391f67c464bddbcf612eb4d1d80a
 -- Tenant-editable items for a field such as priority or severity: ordered items with a label, color, icon and a level written to the record's own column, replacement when an item is removed, and starter items per brand.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4001,6 +4017,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."option_set_items" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "option_set_items_tenant_idx" on "better_supabase"."option_set_items" ("tenant_id");
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block-data option-sets
@@ -4018,7 +4038,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
--- @bsb-hash sha256:b9ef2d5daa6414e14beb6180fcde8dc603ff57d2a5c58452239909ee1593b221
+-- @bsb-hash sha256:3d51b0fa689047a2c400ed6258dbe9c12f9a6b348f797c0b25a82384b3929cd1
 -- Tenant-editable items for a field such as priority or severity: ordered items with a label, color, icon and a level written to the record's own column, replacement when an item is removed, and starter items per brand.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4754,6 +4774,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."option_set_items" as
 create policy bsb_tenant_scope_delete on "better_supabase"."option_set_items" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "option_set_items_tenant_idx" on "better_supabase"."option_set_items" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets

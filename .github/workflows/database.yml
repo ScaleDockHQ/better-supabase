@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "supabase/**"
+      - ".squawk.toml"
       - "packages/better-supabase/src/cli/doctor/**"
       - "packages/better-supabase/src/sql/**"
       - "packages/better-supabase/src/realtime/**"
@@ -21,6 +22,7 @@ on:
     branches: [main]
     paths:
       - "supabase/**"
+      - ".squawk.toml"
       - "packages/better-supabase/src/cli/doctor/**"
       - "packages/better-supabase/src/sql/**"
       - "packages/better-supabase/src/realtime/**"
@@ -59,9 +61,30 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          # The base commit, for the migrations this change adds.
+          fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
 
       - uses: $/.github/actions/setup
+
+      - name: Lint new migrations
+        # squawk (the catalog pin, configured in .squawk.toml) reads only the migrations this
+        # change adds or edits: the older ones already ran everywhere. A missing base (a new
+        # branch or a force push) skips the step.
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE" 2>/dev/null; then
+            echo "No base commit to compare with, so no migration is linted."
+            exit 0
+          fi
+          mapfile -t files < <(git diff --name-only --diff-filter=AM "$BASE" HEAD -- 'supabase/migrations/*.sql')
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No new or changed migrations."
+            exit 0
+          fi
+          pnpm exec squawk "${files[@]}"
 
       - name: Create the local signing key
         run: |

@@ -1,6 +1,6 @@
 -- better-supabase module: attachments
 -- @bsb-block attachments@10 managed
--- @bsb-hash sha256:4b362d767e90346539f9bfb03b17dc3700b383d55ee1bcbdaffce6c8c111ef68
+-- @bsb-hash sha256:a79c76b85e89af365fbf0a362b5e33f2eb1b879626b2372f5c89aa6f0482580d
 -- Files linked to records in a tenant: a record per file, a private bucket whose policies only accept an upload a pending record expects, and reads only for scanned files. confirm_attachment() emits attachment.uploaded for the app's scan job. options.publicBuckets serves chosen buckets by public URL, for media such as product images.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1468,3 +1468,7 @@ create policy bsb_tenant_scope_update on "better_supabase"."attachment_versions"
 create policy bsb_tenant_scope_delete on "better_supabase"."attachment_versions" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "attachment_versions_tenant_idx" on "better_supabase"."attachment_versions" ("tenant_id");

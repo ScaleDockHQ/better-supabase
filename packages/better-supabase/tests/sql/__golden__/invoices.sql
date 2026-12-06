@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:89f449bc7017d12a7b1a6db37740161d6fd96d9809c977177c9a945f2c875454
+-- @bsb-hash sha256:1228f6c70cc24f9a97b9b3466412c6fb3c7f9df6edd378a8a58e84013fbde7c0
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4781,6 +4781,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."e_invoice_deliveries
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "invoice_lines_tenant_idx" on "better_supabase"."invoice_lines" ("tenant_id");
+create index "invoice_charges_tenant_idx" on "better_supabase"."invoice_charges" ("tenant_id");
+create index "invoice_dunning_run_items_tenant_idx" on "better_supabase"."invoice_dunning_run_items" ("tenant_id");
+create index "invoice_dunning_history_tenant_idx" on "better_supabase"."invoice_dunning_history" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
@@ -4805,7 +4812,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:c69644fd0196c610c67008e9b752236efba77e80d6db52741cef44c94565de44
+-- @bsb-hash sha256:ad3197eab43249adf412eab510343c74c4cf5b354f24f5027cf6003cd28201fd
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10594,6 +10601,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."e_invoice_deliveries
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "invoice_lines_tenant_idx" on "better_supabase"."invoice_lines" ("tenant_id");
+create index "invoice_charges_tenant_idx" on "better_supabase"."invoice_charges" ("tenant_id");
+create index "invoice_dunning_run_items_tenant_idx" on "better_supabase"."invoice_dunning_run_items" ("tenant_id");
+create index "invoice_dunning_history_tenant_idx" on "better_supabase"."invoice_dunning_history" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.invoices deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"invoice","event_prefix":"invoice","archive_column":"archived_at"}');
 
@@ -10621,7 +10635,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:0148f27420fd389e2939a3832ce701c6b78e1dd1af932d15ab14d0b34c60aedc
+-- @bsb-hash sha256:d3b101a7dd55f098ddd68400492a22e070777e451a41fd4ef0e1d21c28b4afae
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15406,6 +15420,13 @@ create policy bsb_tenant_scope_delete on "app_private"."e_invoice_deliveries" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "invoice_lines_tenant_idx" on "app_private"."invoice_lines" ("tenant_id");
+create index "invoice_charges_tenant_idx" on "app_private"."invoice_charges" ("tenant_id");
+create index "invoice_dunning_run_items_tenant_idx" on "app_private"."invoice_dunning_run_items" ("tenant_id");
+create index "invoice_dunning_history_tenant_idx" on "app_private"."invoice_dunning_history" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
@@ -15430,7 +15451,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:3452e4add6301ba22f643a3335e8b47f82543fa183a642e6429107d3f8166104
+-- @bsb-hash sha256:3adbe18c30f88ffa68f9f5108fa789782fc6b42b1e7a437863a6cb6866db05b3
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20210,6 +20231,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."e_invoice_deliveries
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "invoice_lines_tenant_idx" on "better_supabase"."invoice_lines" ("tenant_id");
+create index "invoice_charges_tenant_idx" on "better_supabase"."invoice_charges" ("tenant_id");
+create index "invoice_dunning_run_items_tenant_idx" on "better_supabase"."invoice_dunning_run_items" ("tenant_id");
+create index "invoice_dunning_history_tenant_idx" on "better_supabase"."invoice_dunning_history" ("tenant_id");
+
 -- blocks.invoices.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -20811,7 +20839,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:939e09a06b8ac6c3c1e94af3531abb519061618b81d5e011afb2f44c6cc1fd6d
+-- @bsb-hash sha256:71f4b7542fa1ce82f23a8c5a8c746ed257b54fe62236f6f7a123bb8ca7bce2fb
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -25555,6 +25583,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."e_invoice_deliveries
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "invoice_lines_tenant_idx" on "better_supabase"."invoice_lines" ("tenant_id");
+create index if not exists "invoice_charges_tenant_idx" on "better_supabase"."invoice_charges" ("tenant_id");
+create index if not exists "invoice_dunning_run_items_tenant_idx" on "better_supabase"."invoice_dunning_run_items" ("tenant_id");
+create index if not exists "invoice_dunning_history_tenant_idx" on "better_supabase"."invoice_dunning_history" ("tenant_id");
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
@@ -25579,7 +25614,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:ce2e010166a3142a908bda58aac626d5cc2d259a1bfc64e725cb7743b8777033
+-- @bsb-hash sha256:7fb93cf5aebbded36f43651cb6819f00be4bd987785cd34f1cc3e4633e09b4da
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -30358,6 +30393,13 @@ create policy bsb_tenant_scope_update on "better_supabase"."e_invoice_deliveries
 create policy bsb_tenant_scope_delete on "better_supabase"."e_invoice_deliveries" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "invoice_lines_tenant_idx" on "better_supabase"."invoice_lines" ("org_id");
+create index "invoice_charges_tenant_idx" on "better_supabase"."invoice_charges" ("org_id");
+create index "invoice_dunning_run_items_tenant_idx" on "better_supabase"."invoice_dunning_run_items" ("org_id");
+create index "invoice_dunning_history_tenant_idx" on "better_supabase"."invoice_dunning_history" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices

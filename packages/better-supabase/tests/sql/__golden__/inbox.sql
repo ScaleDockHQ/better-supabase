@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:50492722a9f634a45fa0122352bece70543898aa1e6774efc7d4536b372395cf
+-- @bsb-hash sha256:8d1f8c8bc180dfb83fec91873d8f922bb1316b4fcd0cebb9e35570fdc1ff3465
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3275,6 +3275,14 @@ create policy bsb_tenant_scope_delete on "better_supabase"."inbox_drafts" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "inbox_conversation_events_tenant_idx" on "better_supabase"."inbox_conversation_events" ("tenant_id");
+create index "inbox_message_details_tenant_idx" on "better_supabase"."inbox_message_details" ("tenant_id");
+create index "inbox_message_deliveries_tenant_idx" on "better_supabase"."inbox_message_deliveries" ("tenant_id");
+create index "scheduled_inbox_messages_tenant_idx" on "better_supabase"."scheduled_inbox_messages" ("tenant_id");
+create index "inbox_drafts_tenant_idx" on "better_supabase"."inbox_drafts" ("tenant_id");
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block-data inbox
@@ -3292,7 +3300,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:470812967a93ebe48e33c31ff83208c228ec62b977f57581ee834a5710cca68e
+-- @bsb-hash sha256:3b60ffb93ce533f51782ea8a797fdffe327c96aaf608737e39067786521a7803
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6720,6 +6728,14 @@ create policy bsb_tenant_scope_delete on "better_supabase"."inbox_drafts" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "inbox_conversation_events_tenant_idx" on "better_supabase"."inbox_conversation_events" ("tenant_id");
+create index "inbox_message_details_tenant_idx" on "better_supabase"."inbox_message_details" ("tenant_id");
+create index "inbox_message_deliveries_tenant_idx" on "better_supabase"."inbox_message_deliveries" ("tenant_id");
+create index "scheduled_inbox_messages_tenant_idx" on "better_supabase"."scheduled_inbox_messages" ("tenant_id");
+create index "inbox_drafts_tenant_idx" on "better_supabase"."inbox_drafts" ("tenant_id");
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.inboxes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inbox","event_prefix":"inbox","archive_column":"archived_at"}');
 
@@ -6744,7 +6760,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:90208c8a0179eb6336d79118b2d2a5a6997193eb53395e6983851aff8fe9b995
+-- @bsb-hash sha256:4a9f26526c8a017c358e8100da0c43a148b1d3bf02daa6a4a90adbaaa5e85e3b
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10023,6 +10039,14 @@ create policy bsb_tenant_scope_delete on "app_private"."inbox_drafts" as restric
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "inbox_conversation_events_tenant_idx" on "app_private"."inbox_conversation_events" ("tenant_id");
+create index "inbox_message_details_tenant_idx" on "app_private"."inbox_message_details" ("tenant_id");
+create index "inbox_message_deliveries_tenant_idx" on "app_private"."inbox_message_deliveries" ("tenant_id");
+create index "scheduled_inbox_messages_tenant_idx" on "app_private"."scheduled_inbox_messages" ("tenant_id");
+create index "inbox_drafts_tenant_idx" on "app_private"."inbox_drafts" ("tenant_id");
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block-data inbox
@@ -10040,7 +10064,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:5511d77192a71d923a9f43d7fa516fcc8e01e4a3431bb3d4bcbdb37943c222f1
+-- @bsb-hash sha256:60c0c539c1ed6e8841bd385fb785ed47b60e2d1b3d795524ad5a23e5a3fa6b8c
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13314,6 +13338,14 @@ create policy bsb_tenant_scope_delete on "better_supabase"."inbox_drafts" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "inbox_conversation_events_tenant_idx" on "better_supabase"."inbox_conversation_events" ("tenant_id");
+create index "inbox_message_details_tenant_idx" on "better_supabase"."inbox_message_details" ("tenant_id");
+create index "inbox_message_deliveries_tenant_idx" on "better_supabase"."inbox_message_deliveries" ("tenant_id");
+create index "scheduled_inbox_messages_tenant_idx" on "better_supabase"."scheduled_inbox_messages" ("tenant_id");
+create index "inbox_drafts_tenant_idx" on "better_supabase"."inbox_drafts" ("tenant_id");
+
 -- blocks.inbox.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -13803,7 +13835,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:5fa7b96cc37e48dd3e825983c3a9c61562957281c54519e139e02c7dfa146965
+-- @bsb-hash sha256:9ef8c00182114299259bb6b9c4aceb1c2ec93586691e39c7fc1bbf6469db8170
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17062,6 +17094,14 @@ create policy bsb_tenant_scope_delete on "better_supabase"."inbox_drafts" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "inbox_conversation_events_tenant_idx" on "better_supabase"."inbox_conversation_events" ("tenant_id");
+create index if not exists "inbox_message_details_tenant_idx" on "better_supabase"."inbox_message_details" ("tenant_id");
+create index if not exists "inbox_message_deliveries_tenant_idx" on "better_supabase"."inbox_message_deliveries" ("tenant_id");
+create index if not exists "scheduled_inbox_messages_tenant_idx" on "better_supabase"."scheduled_inbox_messages" ("tenant_id");
+create index if not exists "inbox_drafts_tenant_idx" on "better_supabase"."inbox_drafts" ("tenant_id");
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block-data inbox
@@ -17079,7 +17119,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:c755f8fbe307603e14a9a084918ab078c716955ce3164b58ab702f38fe1783fb
+-- @bsb-hash sha256:820874741a83a7bef8e5982f844e13be7a652513a51c355a6af68d79121b8f54
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20352,6 +20392,14 @@ create policy bsb_tenant_scope_update on "better_supabase"."inbox_drafts" as res
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_drafts" as restrictive
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "inbox_conversation_events_tenant_idx" on "better_supabase"."inbox_conversation_events" ("org_id");
+create index "inbox_message_details_tenant_idx" on "better_supabase"."inbox_message_details" ("org_id");
+create index "inbox_message_deliveries_tenant_idx" on "better_supabase"."inbox_message_deliveries" ("org_id");
+create index "scheduled_inbox_messages_tenant_idx" on "better_supabase"."scheduled_inbox_messages" ("org_id");
+create index "inbox_drafts_tenant_idx" on "better_supabase"."inbox_drafts" ("org_id");
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox

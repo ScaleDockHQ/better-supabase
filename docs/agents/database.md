@@ -34,6 +34,17 @@ types in `<schema>/types/`, and the `storage.objects` policies in
 `database.yml` runs the same sync and fails when it writes a migration, so a
 schema edit without its migration never reaches `main`.
 
+The same job lints the migrations a change adds or edits with squawk (the
+`squawk-cli` catalog pin, rules in `.squawk.toml`). Fix a finding, or put a
+`-- squawk-ignore <rule>` comment with the reason above the statement when the
+table is new or small. `database-drift.yml` compares the hosted develop and
+production databases with `supabase/migrations` every night, both the recorded
+history and the schema; it runs only for an environment whose
+`DEVELOP_DATABASE_URL` or `PRODUCTION_DATABASE_URL` secret is set.
+`supabase-latest.yml` builds and tests against the newest Supabase packages,
+and its `next` job against supabase-js on the `next` dist-tag; that job may fail
+without turning the run red.
+
 ## What the diff misses
 
 pg-delta captures tables, views, functions, triggers, policies, grants and

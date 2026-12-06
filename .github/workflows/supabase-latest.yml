@@ -4,7 +4,9 @@ name: Supabase latest
 # which still ship breaking changes in minor releases. This job runs the full
 # test suite against their newest versions every night, so a break shows up
 # here before users hit it. `@latest` still respects minimumReleaseAge, so a
-# release joins the run once it is a day old.
+# release joins the run once it is a day old. The `next` job does the same
+# with supabase-js on its `next` dist-tag (the 3.0 pre-releases): it may fail
+# without turning the run red, and its log shows what 3.0 breaks.
 
 on:
   schedule:
@@ -47,3 +49,36 @@ jobs:
 
       - name: Test
         run: pnpm run test
+
+  next:
+    name: supabase-js next
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # A pre-release may break anything; a failure is read from the log, not gated on.
+    continue-on-error: true
+    permissions:
+      contents: read
+      # OIDC token for the Vercel Remote Cache. The changed lockfile is part of every task hash,
+      # so these results never stand in for main's.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup
+        with:
+          save-cache: "false"
+
+      # The 3.0 line is outside the ^2 peer range, so peers are not checked strictly here.
+      - name: Install supabase-js next
+        run: | # zizmor: ignore[adhoc-packages]
+          pnpm --filter better-supabase add -D @supabase/supabase-js@next \
+            --config.catalogMode=manual --config.strictPeerDependencies=false
+          pnpm --filter better-supabase list @supabase/supabase-js @supabase/postgrest-js
+
+      - name: Build
+        run: pnpm run build
+
+      - name: Test
+        run: pnpm --filter better-supabase run test

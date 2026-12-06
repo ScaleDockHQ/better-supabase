@@ -36,9 +36,10 @@ const missing = (): never => {
 /**
  * `/generation` is light and its functions are synchronous (`buildModel` calls
  * `tsTypeOf`), so it loads with this module, which the commands that need it
- * import on demand. The package root and `/introspection` build their arktype
- * schemas on import (about 90 ms), so they load when a command reads or
- * validates metadata, not for `--help`.
+ * import on demand. The package root builds its arktype schemas on import
+ * (about 90 ms), so it loads only when a command validates metadata, not for
+ * `--help`. `/introspection` no longer loads arktype since 0.9.0
+ * (supabase/sdk#383) and stays lazy only because few commands need it.
  */
 const generation: typeof Generation | undefined =
   await import("@supabase/postgrest-typegen/generation").catch(() => undefined);
@@ -94,41 +95,14 @@ export async function getGeneratorMetadata(
   db: Queryable,
   schemas: readonly string[],
 ): Promise<GeneratorMetadata> {
-  const [metadata, positions] = await Promise.all([
-    introspectionModule().then(({ introspect }) =>
-      introspect(db, { includedSchemas: [...schemas] }),
+  const { introspect } = await introspectionModule();
+
+  return pruneTypes(
+    withoutRpcFunctions(
+      await introspect(db, { includedSchemas: [...schemas] }),
     ),
-    db.query(argumentPositionsSql(schemas)),
-  ]);
-
-  return pruneTypes(orderArgsByPosition(metadata, positions.rows), schemas);
-}
-
-/** One function's argument types and names in declaration order, from `pg_proc`. */
-export interface ArgumentPositions {
-  readonly id: number | string;
-  readonly types: readonly (number | string)[] | null;
-  readonly names: readonly string[] | null;
-}
-
-const sqlLiteral = (value: string): string =>
-  `'${value.replaceAll("'", "''")}'`;
-
-/**
- * The argument order postgrest-typegen loses: its catalog query aggregates the
- * arguments without an order, so two unnamed arguments (pgvector's operators,
- * citext casts) swap places between database resets. Workaround for
- * supabase/sdk#382: remove this query and `orderArgsByPosition` once the pinned
- * postgrest-typegen orders the arguments itself.
- */
-function argumentPositionsSql(schemas: readonly string[]): string {
-  return `select p.oid::int8 as id,
-  coalesce(p.proallargtypes, p.proargtypes::oid[])::int8[] as types,
-  p.proargnames as names
-from pg_catalog.pg_proc p
-join pg_catalog.pg_namespace n on n.oid = p.pronamespace
-where p.prokind = 'f'
-  and n.nspname = any (array[${schemas.map(sqlLiteral).join(", ") || "''"}]::text[])`;
+    schemas,
+  );
 }
 
 /**
@@ -144,45 +118,6 @@ function withoutRpcFunctions({
   return metadata;
 }
 
-/**
- * Puts every function's arguments back in declaration order, so the sort by
- * name that follows (stable) keeps unnamed arguments by position.
- */
-export function orderArgsByPosition(
-  metadata: GeneratorMetadata,
-  rows: readonly ArgumentPositions[],
-): GeneratorMetadata {
-  const byId = new Map(rows.map((row) => [Number(row.id), row]));
-
-  return {
-    ...withoutRpcFunctions(metadata),
-    functions: metadata.functions.map((fn) => {
-      const row = byId.get(fn.id);
-
-      if (!row?.types || fn.args.length < 2) {
-        return fn;
-      }
-
-      const pending = [...fn.args];
-      const ordered: (typeof fn.args)[number][] = [];
-
-      for (const [index, type] of row.types.entries()) {
-        const name = row.names?.[index] ?? "";
-
-        const at = pending.findIndex(
-          (arg) => arg.type_id === Number(type) && arg.name === name,
-        );
-
-        if (at !== -1) {
-          ordered.push(...pending.splice(at, 1));
-        }
-      }
-
-      return { ...fn, args: [...ordered, ...pending] };
-    }),
-  };
-}
-
 /** Postgres assigns oids below this to built-in objects; those are stable. */
 const FIRST_NORMAL_OID = 16_384;
 
@@ -190,8 +125,9 @@ const FIRST_NORMAL_OID = 16_384;
  * Replaces the oids of user objects with ids derived from their names and
  * zeroes size estimates, so a snapshot of the same schema is byte-identical
  * after `supabase db reset` or on another machine. Returns the id mapping for
- * data keyed by the old oids. Workaround for supabase/sdk#385: use the upstream
- * option once postgrest-typegen can emit stable ids.
+ * data keyed by the old oids. Workaround for supabase/sdk#385: 0.9.0 ships
+ * `stabilizeGeneratorMetadata`, which hashes ids instead; moving to it changes
+ * every id in `supabase/snapshot.json`, so it waits for a snapshot refresh.
  */
 export function stabilizeMetadata(metadata: GeneratorMetadata): {
   metadata: GeneratorMetadata;

@@ -108,6 +108,7 @@
     "oxlint-tsgolint": "catalog:",
     "pg": "catalog:",
     "portless": "catalog:",
+    "squawk-cli": "catalog:",
     "supabase": "catalog:",
     "turbo": "catalog:",
     "typescript": "catalog:",

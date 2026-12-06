@@ -318227,6 +318227,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "accounting_budget_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -318553,6 +318564,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "accounting_dimension_values_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -321571,6 +321593,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "activity_subjects_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -322565,6 +322598,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "agent_installs_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -325627,6 +325671,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "ai_projects_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -326938,6 +326993,17 @@
             "predicate": null
           },
           {
+            "name": "ai_task_runs_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "ai_task_runs_user_idx",
             "columns": [
               "user_id"
@@ -327697,6 +327763,17 @@
             "name": "application_scorecards_reviewer_idx",
             "columns": [
               "reviewer_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "application_scorecards_tenant_idx",
+            "columns": [
+              "tenant_id"
             ],
             "unique": false,
             "primary": false,
@@ -329576,6 +329653,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "approval_decisions_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -330269,6 +330357,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "asset_assignments_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -331587,6 +331686,17 @@
             "predicate": null
           },
           {
+            "name": "assignment_queue_members_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "assignment_queue_members_user_idx",
             "columns": [
               "user_id"
@@ -332330,6 +332440,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "attachment_versions_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -336203,6 +336324,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "booking_availability_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -336342,6 +336474,17 @@
             "primary": false,
             "partial": false,
             "method": "gist",
+            "predicate": null
+          },
+          {
+            "name": "booking_exceptions_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
             "predicate": null
           }
         ],
@@ -337436,6 +337579,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "calendar_attendees_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -337622,6 +337776,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "calendar_event_alarms_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -337835,6 +338000,17 @@
             "partial": true,
             "method": "btree",
             "predicate": "(recurrence_id IS NOT NULL)"
+          },
+          {
+            "name": "calendar_events_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -339946,6 +340122,17 @@
             "predicate": null
           },
           {
+            "name": "cart_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "cart_lines_variant_idx",
             "columns": [
               "variant_id"
@@ -340092,6 +340279,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "cart_promotion_codes_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -341404,6 +341602,17 @@
             "name": "catalog_channel_products_product_idx",
             "columns": [
               "product_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "catalog_channel_products_tenant_idx",
+            "columns": [
+              "tenant_id"
             ],
             "unique": false,
             "primary": false,
@@ -342888,6 +343097,17 @@
             "predicate": null
           },
           {
+            "name": "collection_favorites_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "collection_favorites_user_rank_idx",
             "columns": [
               "user_id",
@@ -343035,6 +343255,17 @@
             "name": "collection_products_product_idx",
             "columns": [
               "product_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "collection_products_tenant_idx",
+            "columns": [
+              "tenant_id"
             ],
             "unique": false,
             "primary": false,
@@ -343213,6 +343444,17 @@
             "name": "comment_tasks_task_idx",
             "columns": [
               "task_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "comment_tasks_tenant_idx",
+            "columns": [
+              "tenant_id"
             ],
             "unique": false,
             "primary": false,
@@ -344901,6 +345143,17 @@
             "partial": true,
             "method": "btree",
             "predicate": "is_primary"
+          },
+          {
+            "name": "company_people_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -345286,6 +345539,17 @@
             "name": "connector_grants_server_idx",
             "columns": [
               "server_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "connector_grants_tenant_idx",
+            "columns": [
+              "tenant_id"
             ],
             "unique": false,
             "primary": false,
@@ -348174,6 +348438,17 @@
             "predicate": null
           },
           {
+            "name": "conversation_members_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "messaging_members_user_idx",
             "columns": [
               "user_id",
@@ -348881,6 +349156,17 @@
             "predicate": null
           },
           {
+            "name": "course_certificates_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "course_certificates_user_idx",
             "columns": [
               "user_id"
@@ -349085,6 +349371,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "course_lesson_progress_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -349297,6 +349594,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "course_lessons_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -349450,6 +349758,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "course_modules_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -351209,6 +351528,17 @@
             "partial": true,
             "method": "btree",
             "predicate": "is_primary"
+          },
+          {
+            "name": "deal_contacts_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -351384,6 +351714,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "deal_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -351528,6 +351869,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "deal_members_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -352712,6 +353064,17 @@
               "work_order_id"
             ],
             "unique": true,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "dispatch_route_stops_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
             "primary": false,
             "partial": false,
             "method": "btree",
@@ -355975,6 +356338,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "employee_contracts_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -356137,6 +356511,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "employee_private_details_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -357638,6 +358023,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "eu_sales_list_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -359363,6 +359759,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "field_values_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -360555,6 +360962,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "form_versions_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -363949,6 +364367,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "inbox_conversation_events_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -364454,6 +364883,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "inbox_drafts_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -364819,6 +365259,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "inbox_message_deliveries_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -365027,6 +365478,17 @@
             "partial": true,
             "method": "btree",
             "predicate": "(reply_to IS NOT NULL)"
+          },
+          {
+            "name": "inbox_message_details_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -368832,6 +369294,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "interviews_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -369480,6 +369953,17 @@
             "predicate": null
           },
           {
+            "name": "inventory_receipt_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "inventory_receipt_lines_variant_idx",
             "columns": [
               "variant_id"
@@ -369630,6 +370114,17 @@
             "name": "inventory_receipts_purchase_order_idx",
             "columns": [
               "purchase_order_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "inventory_receipts_tenant_idx",
+            "columns": [
+              "tenant_id"
             ],
             "unique": false,
             "primary": false,
@@ -370700,6 +371195,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "invoice_charges_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -370865,6 +371371,17 @@
             "partial": true,
             "method": "btree",
             "predicate": "(run_id IS NOT NULL)"
+          },
+          {
+            "name": "invoice_dunning_history_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -371212,6 +371729,17 @@
             "columns": [
               "run_id",
               "party_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "invoice_dunning_run_items_tenant_idx",
+            "columns": [
+              "tenant_id"
             ],
             "unique": false,
             "primary": false,
@@ -371721,6 +372249,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "invoice_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -375586,6 +376125,17 @@
             "predicate": null
           },
           {
+            "name": "ledger_holds_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "ledger_holds_transaction_idx",
             "columns": [
               "transaction_id"
@@ -376818,6 +377368,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "lims_results_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -377765,6 +378326,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "mail_thread_subjects_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -378096,6 +378668,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "mail_tracked_links_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -378240,6 +378823,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "mail_tracking_events_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -379587,6 +380181,17 @@
             "predicate": null
           },
           {
+            "name": "maintenance_request_assignees_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "maintenance_request_assignees_user_idx",
             "columns": [
               "user_id"
@@ -379750,6 +380355,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "maintenance_request_checklist_items_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -380027,6 +380643,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "maintenance_request_material_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -380192,6 +380819,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "maintenance_request_specification_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -383586,6 +384224,17 @@
             "predicate": null
           },
           {
+            "name": "memory_message_embeddings_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "memory_message_embeddings_user_idx",
             "columns": [
               "user_id",
@@ -383713,6 +384362,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "message_edits_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -383851,6 +384511,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "message_record_mentions_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -384033,6 +384704,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "messages_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -384544,6 +385226,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "moderation_actions_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -385737,6 +386430,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "moderation_reports_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -386112,6 +386816,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "notification_deliveries_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -386266,6 +386981,17 @@
               "provider_event_id"
             ],
             "unique": true,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "notification_delivery_events_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
             "primary": false,
             "partial": false,
             "method": "btree",
@@ -386544,6 +387270,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "notification_events_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -386679,6 +387416,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "notification_preferences_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -386916,6 +387664,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "notification_recipients_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -388171,6 +388930,17 @@
             "partial": true,
             "method": "btree",
             "predicate": "(system_key IS NOT NULL)"
+          },
+          {
+            "name": "option_set_items_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -388521,6 +389291,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "order_fulfillment_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -388667,6 +389448,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "order_fulfillments_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -388799,6 +389591,17 @@
             "name": "order_kitchen_routes_station_idx",
             "columns": [
               "station_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "order_kitchen_routes_tenant_idx",
+            "columns": [
+              "tenant_id"
             ],
             "unique": false,
             "primary": false,
@@ -389236,6 +390039,17 @@
             "predicate": null
           },
           {
+            "name": "order_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "order_lines_variant_idx",
             "columns": [
               "variant_id"
@@ -389430,6 +390244,17 @@
               "reference"
             ],
             "unique": true,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "order_payments_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
             "primary": false,
             "partial": false,
             "method": "btree",
@@ -389639,6 +390464,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "order_refunds_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -389787,6 +390623,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "order_return_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -389930,6 +390777,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "order_returns_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -395307,6 +396165,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "pipeline_stage_history_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -395515,6 +396384,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "pipeline_stages_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -395655,6 +396535,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "pipeline_transitions_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -397354,6 +398245,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "product_categories_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -397875,6 +398777,17 @@
             "predicate": null
           },
           {
+            "name": "product_media_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "product_media_variant_idx",
             "columns": [
               "variant_id"
@@ -398032,6 +398945,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "product_option_values_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -398176,6 +399100,17 @@
               "name"
             ],
             "unique": true,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "product_options_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
             "primary": false,
             "partial": false,
             "method": "btree",
@@ -398349,6 +399284,17 @@
             "predicate": null
           },
           {
+            "name": "product_prices_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "product_prices_variant_idx",
             "columns": [
               "variant_id",
@@ -398506,6 +399452,17 @@
             "predicate": null
           },
           {
+            "name": "product_relations_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "product_relations_to_idx",
             "columns": [
               "to_variant_id",
@@ -398653,6 +399610,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "product_translations_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -398790,6 +399758,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "product_variant_translations_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -398914,6 +399893,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "product_variant_values_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -400933,6 +401923,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "promotion_redemptions_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -401544,6 +402545,17 @@
             "predicate": null
           },
           {
+            "name": "purchase_order_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "purchase_order_lines_variant_idx",
             "columns": [
               "variant_id"
@@ -401710,6 +402722,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "purchase_order_tax_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -402097,6 +403120,17 @@
               "variant_id"
             ],
             "unique": true,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "purchase_requisition_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
             "primary": false,
             "partial": false,
             "method": "btree",
@@ -403731,6 +404765,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "quote_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -403887,6 +404932,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "quote_tax_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -404020,6 +405076,17 @@
               "revision"
             ],
             "unique": true,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "quote_versions_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
             "primary": false,
             "partial": false,
             "method": "btree",
@@ -406897,6 +407964,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "rfq_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -407080,6 +408158,17 @@
               "line_id"
             ],
             "unique": true,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "rfq_quote_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
             "primary": false,
             "partial": false,
             "method": "btree",
@@ -407285,6 +408374,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "rfq_quotes_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -407461,6 +408561,17 @@
               "supplier_id"
             ],
             "unique": true,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "rfq_suppliers_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
             "primary": false,
             "partial": false,
             "method": "btree",
@@ -409046,6 +410157,17 @@
             "predicate": null
           },
           {
+            "name": "saved_items_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "saved_items_user_id_subject_type_subject_id_key",
             "columns": [
               "user_id",
@@ -409199,6 +410321,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "saved_view_preferences_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -409591,6 +410724,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "scheduled_inbox_messages_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -410014,6 +411158,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "score_model_versions_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -413187,6 +414342,17 @@
             "predicate": null
           },
           {
+            "name": "shipment_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "shipment_lines_variant_idx",
             "columns": [
               "variant_id",
@@ -413396,6 +414562,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "shipment_packages_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -413584,6 +414761,17 @@
               "external_id"
             ],
             "unique": true,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "shipment_tracking_events_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
             "primary": false,
             "partial": false,
             "method": "btree",
@@ -414410,6 +415598,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "signatures_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -414712,6 +415911,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "sla_clocks_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -414865,6 +416075,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "sla_escalations_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -415642,6 +416863,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "status_history_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -415762,6 +416994,17 @@
             "columns": [
               "subject_type",
               "subject_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "status_stages_tenant_idx",
+            "columns": [
+              "tenant_id"
             ],
             "unique": false,
             "primary": false,
@@ -416566,6 +417809,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "stock_count_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -417642,6 +418896,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "stock_reservations_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -418004,6 +419269,17 @@
             "predicate": null
           },
           {
+            "name": "stock_transfer_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "stock_transfer_lines_variant_idx",
             "columns": [
               "variant_id"
@@ -418182,6 +419458,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "stock_transfers_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -418642,6 +419929,17 @@
             "columns": [
               "subject_type",
               "subject_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "subject_collection_entries_tenant_idx",
+            "columns": [
+              "tenant_id"
             ],
             "unique": false,
             "primary": false,
@@ -419186,6 +420484,17 @@
             "partial": true,
             "method": "btree",
             "predicate": "(team_id IS NOT NULL)"
+          },
+          {
+            "name": "subject_members_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           },
           {
             "name": "subject_members_user_idx",
@@ -419861,6 +421170,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "support_requests_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -420035,6 +421355,17 @@
             "columns": [
               "target_id",
               "started_at"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "support_sessions_tenant_idx",
+            "columns": [
+              "tenant_id"
             ],
             "unique": false,
             "primary": false,
@@ -420700,6 +422031,17 @@
             "name": "tax_rates_tenant_code_idx",
             "columns": [
               "tax_code_id",
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "tax_rates_tenant_idx",
+            "columns": [
               "tenant_id"
             ],
             "unique": false,
@@ -422555,6 +423897,17 @@
             "predicate": null
           },
           {
+            "name": "thread_reads_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "thread_reads_user_id_conversation_id_thread_id_key",
             "columns": [
               "user_id",
@@ -422744,6 +424097,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "thread_summaries_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -422890,6 +424254,17 @@
               "session_id"
             ],
             "unique": true,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "till_counts_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
             "primary": false,
             "partial": false,
             "method": "btree",
@@ -423057,6 +424432,17 @@
             "name": "till_deposits_session_idx",
             "columns": [
               "session_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "till_deposits_tenant_idx",
+            "columns": [
+              "tenant_id"
             ],
             "unique": false,
             "primary": false,
@@ -423234,6 +424620,17 @@
             "columns": [
               "session_id",
               "created_at"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "till_movements_tenant_idx",
+            "columns": [
+              "tenant_id"
             ],
             "unique": false,
             "primary": false,
@@ -428131,6 +429528,17 @@
             "predicate": null
           },
           {
+            "name": "work_item_assignees_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
             "name": "work_item_assignees_user_idx",
             "columns": [
               "user_id"
@@ -428294,6 +429702,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "work_item_checklist_items_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -428571,6 +429990,17 @@
             "partial": false,
             "method": "btree",
             "predicate": null
+          },
+          {
+            "name": "work_item_material_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
           }
         ],
         "policies": [
@@ -428736,6 +430166,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "work_item_specification_lines_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null
@@ -429504,6 +430945,17 @@
             ],
             "unique": true,
             "primary": true,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
+          {
+            "name": "work_order_parts_tenant_idx",
+            "columns": [
+              "tenant_id"
+            ],
+            "unique": false,
+            "primary": false,
             "partial": false,
             "method": "btree",
             "predicate": null

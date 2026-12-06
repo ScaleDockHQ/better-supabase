@@ -44,7 +44,7 @@ them. Apps that only run the runtime entries never install them.
 
 | Package                                                                                    | What the CLI uses it for                                                                                            | How it is installed       | Docs                       |
 | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ------------------------- | -------------------------- |
-| [`@supabase/postgrest-typegen`](https://www.npmjs.com/package/@supabase/postgrest-typegen) | Reads the database catalog and writes `database.types.ts`, the same file `supabase gen types` writes                | Optional peer (`>=0.8.1`) | [gen](/docs/cli/gen)       |
+| [`@supabase/postgrest-typegen`](https://www.npmjs.com/package/@supabase/postgrest-typegen) | Reads the database catalog and writes `database.types.ts`, the same file `supabase gen types` writes                | Optional peer (`>=0.9.0`) | [gen](/docs/cli/gen)       |
 | [`@supabase/config`](https://www.npmjs.com/package/@supabase/config)                       | Interpolates `env()` in `supabase/config.toml` the way the Supabase CLI does; without it, smol-toml parses the file | Optional peer             | [Config](/docs/cli/config) |
 
 ## Supabase's MCP server

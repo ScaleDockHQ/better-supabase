@@ -1,6 +1,6 @@
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:dad9ec6cb65506d37c6fb877ca738ec1413d6bcffe81221bf1effa2bd48816cb
+-- @bsb-hash sha256:58c0ae620ca83f67ee91e74213214a32eb80fcc9c76d110bf81d686ff3b9e0bb
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3427,6 +3427,14 @@ create policy bsb_tenant_scope_update on "better_supabase"."inbox_drafts" as res
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_drafts" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "inbox_conversation_events_tenant_idx" on "better_supabase"."inbox_conversation_events" ("tenant_id");
+create index "inbox_message_details_tenant_idx" on "better_supabase"."inbox_message_details" ("tenant_id");
+create index "inbox_message_deliveries_tenant_idx" on "better_supabase"."inbox_message_deliveries" ("tenant_id");
+create index "scheduled_inbox_messages_tenant_idx" on "better_supabase"."scheduled_inbox_messages" ("tenant_id");
+create index "inbox_drafts_tenant_idx" on "better_supabase"."inbox_drafts" ("tenant_id");
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.inboxes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inbox","event_prefix":"inbox","archive_column":"archived_at"}');

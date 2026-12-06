@@ -1,6 +1,6 @@
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:1c1cfb9d436287abe90d79a46a2f0df88d69a2d302a19be5b39e463df1a9de7b
+-- @bsb-hash sha256:67a7ada80a17da76e0da17ca99ae372aa769a40c7f976246109782ae153cbd79
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4220,6 +4220,20 @@ create policy bsb_tenant_scope_update on "better_supabase"."discount_rules" as r
 create policy bsb_tenant_scope_delete on "better_supabase"."discount_rules" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "product_options_tenant_idx" on "better_supabase"."product_options" ("tenant_id");
+create index "product_option_values_tenant_idx" on "better_supabase"."product_option_values" ("tenant_id");
+create index "product_variant_values_tenant_idx" on "better_supabase"."product_variant_values" ("tenant_id");
+create index "product_prices_tenant_idx" on "better_supabase"."product_prices" ("tenant_id");
+create index "product_categories_tenant_idx" on "better_supabase"."product_categories" ("tenant_id");
+create index "collection_products_tenant_idx" on "better_supabase"."collection_products" ("tenant_id");
+create index "catalog_channel_products_tenant_idx" on "better_supabase"."catalog_channel_products" ("tenant_id");
+create index "product_translations_tenant_idx" on "better_supabase"."product_translations" ("tenant_id");
+create index "product_variant_translations_tenant_idx" on "better_supabase"."product_variant_translations" ("tenant_id");
+create index "product_media_tenant_idx" on "better_supabase"."product_media" ("tenant_id");
+create index "product_relations_tenant_idx" on "better_supabase"."product_relations" ("tenant_id");
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.products deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"product","event_prefix":"product"}');

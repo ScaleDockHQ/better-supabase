@@ -4,7 +4,6 @@ import type { GeneratorMetadata } from "../../../src/cli/introspect/typegen.ts";
 
 import {
   generatorJsonSchema,
-  orderArgsByPosition,
   getGeneratorMetadata,
   restrictSchemas,
   restrictTables,
@@ -111,9 +110,6 @@ describe("readGeneratorMetadata", () => {
 
     const metadata = await getGeneratorMetadata(db.pg, ["public"]);
     expect(
-      db.texts().some((text) => text.includes("p.proargnames as names")),
-    ).toBe(true);
-    expect(
       metadata.types.map((entry) => entry.id).toSorted((a, b) => a - b),
     ).toEqual([23, 25, 100, 200, 300, 1009]);
     expect(metadata.functions.map((fn) => fn.name)).toEqual(["make_address"]);
@@ -130,80 +126,12 @@ describe("rpcFunctions", () => {
   };
 
   it("is dropped wherever functions are reordered, renumbered or filtered", () => {
-    expect(orderArgsByPosition(derived, [])).not.toHaveProperty("rpcFunctions");
     expect(stabilizeMetadata(derived).metadata).not.toHaveProperty(
       "rpcFunctions",
     );
     expect(restrictSchemas(derived, ["public"])).not.toHaveProperty(
       "rpcFunctions",
     );
-  });
-});
-
-describe("readGeneratorMetadata queries", () => {
-  it("reads argument positions while typegen introspects", async () => {
-    const db = fakeSql();
-    await getGeneratorMetadata(db.pg, ["public"]);
-    const texts = db.texts();
-
-    const positions = texts.findIndex((text) =>
-      text.includes("p.proargnames as names"),
-    );
-
-    expect(positions).toBeGreaterThanOrEqual(0);
-    expect(positions).toBeLessThan(texts.length - 1);
-  });
-});
-
-describe("orderArgsByPosition", () => {
-  const arg = (name: string, typeId: number) => ({
-    mode: "in" as const,
-    name,
-    type_id: typeId,
-    has_default: false,
-  });
-
-  const fn = (args: ReturnType<typeof arg>[]) => ({
-    ...generator.functions[0]!,
-    id: 40_000,
-    name: "l2_distance",
-    args,
-  });
-
-  it("restores declaration order for unnamed arguments", () => {
-    const shuffled = fn([arg("", 20), arg("", 10)]);
-    const metadata = { ...generator, functions: [shuffled] };
-
-    const ordered = orderArgsByPosition(metadata, [
-      { id: "40000", types: ["10", "20"], names: null },
-    ]);
-
-    expect(ordered.functions[0]!.args.map((entry) => entry.type_id)).toEqual([
-      10, 20,
-    ]);
-
-    const twice = orderArgsByPosition(
-      { ...generator, functions: [fn([arg("", 10), arg("", 20)])] },
-      [{ id: 40_000, types: [10, 20], names: null }],
-    );
-
-    expect(twice.functions[0]!.args).toEqual(ordered.functions[0]!.args);
-  });
-
-  it("keeps arguments it can't place and functions it has no row for", () => {
-    const named = fn([arg("b", 20), arg("a", 10), arg("", 30)]);
-    const metadata = { ...generator, functions: [named] };
-
-    const ordered = orderArgsByPosition(metadata, [
-      { id: 40_000, types: [10, 20], names: ["a", "b"] },
-    ]);
-
-    expect(ordered.functions[0]!.args.map((entry) => entry.name)).toEqual([
-      "a",
-      "b",
-      "",
-    ]);
-    expect(orderArgsByPosition(metadata, []).functions[0]).toBe(named);
   });
 });
 

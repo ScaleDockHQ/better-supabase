@@ -1,6 +1,6 @@
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:7e4406d1965cbdc72e3a613fc42112352c565c17137958bb7c777ec974022990
+-- @bsb-hash sha256:13dccf19df4f0013f8a1ffa47a6dd36fa3144761d06cc3220508bae4dde51a35
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1770,6 +1770,12 @@ create policy bsb_tenant_scope_update on "better_supabase"."deal_lines" as restr
 create policy bsb_tenant_scope_delete on "better_supabase"."deal_lines" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "deal_contacts_tenant_idx" on "better_supabase"."deal_contacts" ("tenant_id");
+create index "deal_members_tenant_idx" on "better_supabase"."deal_members" ("tenant_id");
+create index "deal_lines_tenant_idx" on "better_supabase"."deal_lines" ("tenant_id");
 create trigger "bsb_search_deal_index"
   after insert or delete on "better_supabase"."deals"
   for each row execute function "better_supabase"."search_index_row"('deal', 'id');

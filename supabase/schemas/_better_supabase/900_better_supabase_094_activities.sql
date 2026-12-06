@@ -1,6 +1,6 @@
 -- better-supabase module: activities
 -- @bsb-block activities@4 managed
--- @bsb-hash sha256:6dca178790684de41e028e681b0cece36a9a77bf15a51dfd9a67fce6f9783c75
+-- @bsb-hash sha256:8bb8b197d15bc940ab4ac7fc4dc4d30e3822dea863ec38610c279575ee30f03a
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1304,6 +1304,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."activity_subjects" a
 create policy bsb_tenant_scope_delete on "better_supabase"."activity_subjects" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "activity_subjects_tenant_idx" on "better_supabase"."activity_subjects" ("tenant_id");
 create trigger "bsb_search_activity_index"
   after insert or delete on "better_supabase"."activities"
   for each row execute function "better_supabase"."search_index_row"('activity', 'id');

@@ -25,5 +25,5 @@ The plan parity test (`PLAN_PARITY=1`) needs a running stack with the migrations
 applied (`supabase start`, then `supabase migration up`, with
 `PLAN_PARITY_DB_URL` when the database is not on port 54322). It plans the
 schema files with the pg-delta the Supabase CLI bundles (the `pg-delta-previous`
-alias, alpha.60) and with the pinned alpha.61, and expects the same statements
+alias, alpha.60) and with the pinned alpha.62, and expects the same statements
 in the same order (ADR 1204). Move the alias with the CLI's bundled release.
