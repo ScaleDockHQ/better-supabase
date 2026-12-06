@@ -70,7 +70,10 @@ it. Pass `prefetchJwks: false` to turn that off; it is off under
 request would otherwise wait for, in parallel: the JWKS (from the
 `jwksStore` first), one request to `<url>/rest/v1/` and to the read replica
 through the server's `fetch`, `select 1` on a pool you pass, and
-`initialize()` on a flags client you pass. It never throws. Each step reports
+`initialize()` on a flags client you pass. When the `authorizer` or the
+`authorization` hooks have a `warm()`, an `authorization` step calls both in
+parallel, once per process, so the first request finds the authorization
+library's instance built. It never throws. Each step reports
 its time and whether it worked, and gives up after `timeoutMs` (5000 by
 default). From Next.js, await it in `register()` with `warm` from
 `better-supabase/next/instrumentation`, which also logs a failed step at
