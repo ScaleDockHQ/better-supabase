@@ -82,9 +82,9 @@ The full text is in `.agents/rules/architecture.mdc`.
 
 ## Agent workflow
 
-Bundle related work into few PRs to spare CI (several are fine for independent work), Conventional Commits, and
-`pnpm check` before every push, and the full `pnpm verify` in CI on the PR and on `main`
-(`.agents/rules/git-workflow.mdc`, ADR 0686). Read the
+Bundle related work into few PRs to spare CI (independent work may have its
+own), Conventional Commits, `pnpm check` before every push, and `pnpm verify` in
+CI (`.agents/rules/git-workflow.mdc`, ADR 0686). Read the
 `docs/agents` page for the area first, and add a correction there when an
 agent needs it twice.
 
