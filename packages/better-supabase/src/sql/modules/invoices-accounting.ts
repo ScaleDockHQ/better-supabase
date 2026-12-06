@@ -184,7 +184,7 @@ export function invoiceAccountingSources(
       jsonb_strip_nulls(jsonb_build_object('role', ${purchase ? `case when ${direction("inv")} then 'payable' else 'receivable' end` : "'receivable'"}, ${purchase ? `case when ${direction("inv")} then 'debit' else 'credit' end` : "'credit'"}, p.amount::text, 'partyId', ${party("inv")})))
   )
   from ${ledger.table("transactions")} y
-  join ${invoices} inv on inv.${i("id")}::text = y.${tx("metadata")} ->> 'invoiceId'
+  join ${invoices} inv on inv.${i("id")} = (y.${tx("metadata")} ->> 'invoiceId')::uuid
   cross join lateral (
     select sum(e.${le("amount")}) as amount from ${ledger.table("entries")} e
     join ${ledger.table("accounts")} a on a.${la("id")} = e.${le("account")}
@@ -256,7 +256,7 @@ function paymentReversalSource(ctx: BlockSqlContext): AccountingSource {
     'lines', (select jsonb_agg((l.value - 'debit' - 'credit') || jsonb_strip_nulls(jsonb_build_object('debit', l.value -> 'credit', 'credit', l.value -> 'debit'))
       order by l.ordinality) from jsonb_array_elements(o.doc -> 'lines') with ordinality l))
   from ${transactions} y
-  join ${invoices} inv on inv.${i("id")}::text = y.${tx("metadata")} ->> 'invoiceId'
+  join ${invoices} inv on inv.${i("id")} = (y.${tx("metadata")} ->> 'invoiceId')::uuid
   cross join lateral (select ${original} as source_type) s
   cross join lateral (select ${doc} as doc) o
   where y.${tx("id")} = better_supabase.try_column_type(source_id, (null::${transactions}).${tx("id")}) and y.${tx("referenceType")} = 'invoices'
