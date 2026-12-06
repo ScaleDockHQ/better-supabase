@@ -408,16 +408,15 @@ trustPolicy: no-downgrade
 trustPolicyIgnoreAfter: 43200
 trustPolicyExcludePrune: true
 # Maintainer-approved exceptions (ADR 1023, ADR 1097, and ADR 1270).
-# These releases dropped the provenance earlier releases had, so no-downgrade
-# rejects them until trustPolicyIgnoreAfter trusts them. Remove each entry
+# These releases dropped the provenance earlier releases had
+# (vercel/vercel#17408), so no-downgrade rejects them until
+# trustPolicyIgnoreAfter trusts them. Remove each entry
 # after its date; every one still passes minimumReleaseAge.
 trustPolicyExclude:
   # The @vercel/connect pin; trusted after 2026-12-25 20:47 UTC.
   - "@vercel/connect@2.9.6"
   # The @vercel/functions pin; trusted after 2026-12-27 19:05 UTC.
   - "@vercel/functions@3.12.0"
-  # The @vercel/kms pin; trusted after 2026-12-25 20:45 UTC.
-  - "@vercel/kms@0.3.13"
   # The knip pin; trusted after 2026-12-27 20:21 UTC.
   - "knip@6.49.0"
   # Pinned by @vercel/functions 3.12.0; trusted after 2026-12-25 20:49 UTC.
@@ -448,9 +447,6 @@ overrides:
   # debug's optional peer. Without one copy, workspaces that don't declare it
   # get @babel/core with chalk's supports-color 7, and next resolves twice.
   supports-color: "catalog:"
-  # marketing validates its env with valibot; without this its @t3-oss/env
-  # optional zod peer picks shadcn's Zod 3 and forks the env-core variant.
-  "@t3-oss/env-core>zod": "catalog:"
   # Only optional peers reach for ESLint (see packageExtensions); Oxlint runs
   # the rules, so nothing installs it.
   eslint: "-"
@@ -458,7 +454,7 @@ overrides:
   # arrives through next > postcss.
   source-map-js: ">=1.2.2"
   # zod 4 <4.6.6 can exhaust memory on oversized collections (high); it
-  # arrives through the Vercel CLI and Workflow packages. Zod 3 stays.
+  # arrives through the Vercel CLI and Workflow packages.
   "zod@>=4.0.0 <4.6.6": "catalog:"
   # sharp <0.35.5 bundles a vulnerable librsvg (high); it arrives through next.
   sharp: ">=0.35.5"
@@ -468,12 +464,6 @@ overrides:
   # launch-editor <=2.14.1 lets a crafted path bypass its existence check on
   # Windows (high); it arrives through @changesets/cli and @nuxt/devtools.
   launch-editor: ">=2.14.2"
-  # systeminformation <5.33.16 has a Windows command injection (high); it
-  # arrives through shadcn > @dotenvx/dotenvx.
-  systeminformation: ">=5.33.16"
-  # @modelcontextprotocol/sdk <1.31.0 can send OAuth credentials to an
-  # authorization server the MCP server picks (high); it arrives through shadcn.
-  "shadcn>@modelcontextprotocol/sdk": ">=1.31.0"
   # uuid <11.1.1 (moderate) arrives through @expo/config-plugins > xcode, which
   # requires the CommonJS build that 11 still ships.
   "xcode>uuid": 11.1.1
@@ -515,17 +505,15 @@ peerDependencyRules:
     # generated types with whichever oxfmt the CLI installs. Drop this once a
     # typegen release ships supabase/sdk#386 (supabase/supabase#54365).
     "@supabase/postgrest-typegen>oxfmt": "0.80.0"
-    # workflow 5.5 depends on @workflow/nest, which brings NestJS 12;
+    # The library's NestJS adapter installs NestJS 12 from the catalog
+    # (Workflow's Nest peers are optional since workflow 5.5);
     # @supabase/server lists NestJS 10 or 11 as an optional peer it never
     # loads on our paths.
     "@supabase/server>@nestjs/common": "12.6.3"
     # eve 1.3 and later peer optionally on Solid 2 for eve/solid, which
     # better-supabase never loads; its own solid entry targets Solid 1.
+    # Remove it once eve ships vercel/eve#6462.
     "eve>solid-js": "1.9.19"
-    # @workflow/swc-plugin pins @swc/core 1.15.3; the Next.js example gets
-    # 1.16.13 through @workflow/nest's @swc/cli, which it never runs, and Next
-    # compiles with its own SWC.
-    "@workflow/swc-plugin>@swc/core": "1.16.13"
     # @supabase/lite depends on jsonv-ts, which peers on TypeScript 5 for its
     # type helpers; the runtime validators liteStack() and gen load use none.
     "jsonv-ts>typescript": "7.0.2"
@@ -543,19 +531,6 @@ peerDependencyRules:
 
 auditConfig:
   ignoreGhsas:
-    # braces <=3.0.3 has no patched release. It reaches the tree only through
-    # shadcn in apps/marketing (dev tooling, never shipped). Remove it once a
-    # fixed braces ships or shadcn drops micromatch (ADR 0002).
-    - GHSA-vfj7-8cjw-p6xm
-    # picomatch <=4.0.7 has no patched release (ReDoS via extglobs). It reaches
-    # the tree only through dev tooling (vitest, nuxt, expo, shadcn, workflow
-    # examples); the published package does not depend on it. Remove it once
-    # a fixed picomatch ships.
-    - GHSA-fc5q-39xc-vjpf
-    # zod <4.6.6 has no patched 3.x release. The override above lifts every
-    # zod 4; zod 3 stays only for @expo/cli in apps/examples/expo-powersync
-    # (dev tooling, never shipped). Remove it once @expo/cli moves to zod 4.
-    - GHSA-mrhx-c7xc-m3w5
     # decode-uri-component <=0.4.2 (moderate) and <=0.5.0 (high) reach the tree
     # only through expo-router > query-string 7 in apps/examples/expo-powersync
     # and the registry's expo devDependency. The fixes, 0.5 and 0.5.1, are
