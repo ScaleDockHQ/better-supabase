@@ -1,8 +1,7 @@
 # 0581: Time AsyncResult against a promise chain in the type bench
 
-## Status
-
-Accepted
+- Status: accepted
+- Date: 2026-11-24
 
 ## Context
 

@@ -1,8 +1,7 @@
 # 0392: Generate PowerSync streams from the app's projection views
 
-## Status
-
-Accepted
+- Status: accepted
+- Date: 2026-11-24
 
 ## Context
 

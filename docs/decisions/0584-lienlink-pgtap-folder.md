@@ -1,8 +1,7 @@
 # 0584: Hold the Lienlink projection shape with a pgTAP file
 
-## Status
-
-Accepted. Follows ADR 0471.
+- Status: accepted; follows ADR 0471
+- Date: 2026-11-24
 
 ## Context
 

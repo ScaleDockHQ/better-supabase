@@ -87,7 +87,7 @@ import {
   withModuleMatrix,
 } from "./composition-docs.ts";
 import {
-  AUDIT_REPORT,
+  ENTITY_MATRIX_PAGE,
   entityMatrix,
   withEntityMatrix,
 } from "./entity-matrix.ts";
@@ -999,14 +999,14 @@ if (import.meta.main) {
         exit(1);
       }
 
-      const report = readFileSync(AUDIT_REPORT, "utf-8");
+      const report = readFileSync(ENTITY_MATRIX_PAGE, "utf-8");
 
       if (
         withEntityMatrix(report) !== report ||
         !report.includes(entityMatrix())
       ) {
         console.error(
-          "build-catalog: the entity matrix in docs/agents/block-consistency-audit.md is stale; run `pnpm catalog`.",
+          "build-catalog: docs/agents/entity-matrix.md is stale; run `pnpm catalog`.",
         );
         exit(1);
       }
@@ -1045,7 +1045,10 @@ if (import.meta.main) {
 
       for (const [file, updated] of [
         [MATRIX_PAGE, withModuleMatrix(readFileSync(MATRIX_PAGE, "utf-8"))],
-        [AUDIT_REPORT, withEntityMatrix(readFileSync(AUDIT_REPORT, "utf-8"))],
+        [
+          ENTITY_MATRIX_PAGE,
+          withEntityMatrix(readFileSync(ENTITY_MATRIX_PAGE, "utf-8")),
+        ],
         [
           AUTOMATIONS_PAGE,
           withDefaultAutomations(

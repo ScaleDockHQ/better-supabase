@@ -1,8 +1,7 @@
 # 0323: Gate the config type-check on a provider key union
 
-## Status
-
-Accepted
+- Status: accepted
+- Date: 2026-11-24
 
 ## Context
 

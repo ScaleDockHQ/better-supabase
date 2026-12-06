@@ -1,8 +1,7 @@
 # 0322: Install vector-search from the tables that use it
 
-## Status
-
-Accepted
+- Status: accepted
+- Date: 2026-11-24
 
 ## Context
 

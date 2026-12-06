@@ -1,8 +1,7 @@
 # 0585: Give approval items the app's columns, and leave hiring as it is
 
-## Status
-
-Accepted. Amends ADR 0269.
+- Status: accepted; amends ADR 0269
+- Date: 2026-11-24
 
 ## Context
 

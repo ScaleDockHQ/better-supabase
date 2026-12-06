@@ -1,6 +1,7 @@
 # 0055: Connect PermDock Cloud on the Create page
 
-Status: accepted; hosting superseded by 0057
+- Status: accepted; hosting superseded by 0057
+- Date: 2026-11-24
 
 ## Context
 
