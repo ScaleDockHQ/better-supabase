@@ -68,7 +68,9 @@ async function* chunksOf(
 /**
  * What only the UI stream carries: the persistent `data-*` parts and the
  * message metadata of every segment. `undefined` when a stream can't be read;
- * the answer is then saved from the model messages alone.
+ * the answer is then saved from the model messages alone. The workflow UI
+ * transform drops `data-*` parts up to `@ai-sdk/workflow` 2.0.122 and throws on
+ * them from 2.0.123 (vercel/ai#24978, vercel/ai#25873).
  */
 async function uiExtras(
   workflowRunId: string,

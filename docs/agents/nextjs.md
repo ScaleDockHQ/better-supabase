@@ -113,7 +113,8 @@ cache fails with `Could not resolve "better-supabase/blocks/..."`.
 - Server-side library code does not import `next/navigation`. Under Turbopack
   (Next 16.4.6, and again on 16.5.0, ADR 1273) the `.js` form fails every
   route handler that imports
-  `better-supabase/next` with `MODULE_UNPARSABLE` on the app router context,
+  `better-supabase/next` with `MODULE_UNPARSABLE` on the app router context
+  (vercel/next.js#86390),
   and the bare form breaks `next build` with `typedRoutes`, because `redirect()`
   rejects a runtime string. `src/next/control-flow.ts`, `create.ts` and
   `auth-gate/index.ts` import `redirect`, `notFound`, `forbidden` and

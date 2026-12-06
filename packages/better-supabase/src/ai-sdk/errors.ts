@@ -137,7 +137,8 @@ function withGatewayDetails(
 }
 
 // The SDK wraps a gateway error type it does not know (a 402 budget or credit
-// rejection) as `internal_server_error`, so the status code decides first.
+// rejection) as `internal_server_error`, so the status code decides first
+// (vercel/ai#23381).
 function ofGatewayStatus(error: Record<string, unknown>): DbError | undefined {
   if (numberOf(error["statusCode"]) === 402) {
     return dbError(

@@ -220,9 +220,10 @@ bump is one commit series:
 - `next dev` keeps the previous copy of a route in a hidden Activity, so a
   `data-testid` can match twice; select the visible one (EX-1020).
 - Cursor's browser tabs are shared between workers. Use a private browser with
-  `agent-browser --session <name>` (EX-511). A native date input cannot be
-  typed into: set its value in the page with `eval` and dispatch `input` and
-  `change` events (EX-606).
+  `agent-browser --session <name>` (EX-511). From agent-browser 0.44.0, `fill`
+  sets a native date input (vercel-labs/agent-browser#2687). Older releases
+  left it empty and reported success: set its value in the page with `eval`
+  and dispatch `input` and `change` events (EX-606).
 - The `shadcn` MCP does not see the ReUI registry from the repository root; run
   the `shadcn` CLI in `apps/examples/nextjs` (EX-050).
 - The Playwright specs leave their timings in

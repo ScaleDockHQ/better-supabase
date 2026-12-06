@@ -26,9 +26,10 @@ function escapeChar(char: string): string {
 /**
  * Makes a `bsb:` tag safe for Vercel: a comma splits a tag in two (composite
  * keys join their parts with one), and the Runtime Cache puts tags in a URL
- * query unescaped. Each other character becomes `~` and the hex of its UTF-8
- * bytes, so two tags never collide. A tag over 256 bytes returns `undefined`:
- * the entry keeps its table tag, which a write expires too.
+ * query unescaped (vercel/vercel#17887). Each other character becomes `~` and
+ * the hex of its UTF-8 bytes, so two tags never collide. A tag over 256 bytes
+ * returns `undefined`: the entry keeps its table tag, which a write expires
+ * too.
  */
 export function encodeCacheTag(tag: string): string | undefined {
   const encoded = tag.replaceAll(UNSAFE, escapeChar);

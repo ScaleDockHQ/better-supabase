@@ -51,6 +51,9 @@ The `trustPolicyExclude` entries, and when each one can be removed:
 | `@vercel/functions@3.12.0` | 2026-12-27 19:05 UTC |
 | `knip@6.49.0`              | 2026-12-27 20:21 UTC |
 
+The `@vercel/kms@0.3.13` entry was removed on 2026-12-06: no `@vercel/kms`
+release has ever carried provenance, so `no-downgrade` never rejected it.
+
 ## Alternatives considered
 
 Subscribing to library domain events instead of app-table row events. The

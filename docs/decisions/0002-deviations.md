@@ -119,17 +119,7 @@ backlogs too large to clear in the upgrade.
   public preview. Actions stay pinned by major tag or commit SHA, which
   zizmor and actionlint check on workflow changes (`security.yml`). It ends
   when the lockfiles are generally available.
-- `pnpm audit` ignores GHSA-vfj7-8cjw-p6xm (`auditConfig` in
-  `pnpm-workspace.yaml`). The `braces` advisory has no patched release, and
-  `braces` arrives only through `shadcn` in `apps/marketing`, which is dev
-  tooling that never ships. It ends when a fixed `braces` ships or `shadcn`
-  drops `micromatch`.
-- `pnpm audit` also ignores GHSA-86w9-cpqp-85rv. The `node-forge` advisory
-  has no patched release, and `node-forge` arrives only through `@expo/cli`
-  in `apps/examples/expo-powersync`, which runs the dev server and exports
-  and never ships in the package. It ends when a fixed `node-forge` ships or
-  `@expo/cli` drops it.
-- `pnpm audit` also ignores GHSA-vcc3-ghjq-m6fr and GHSA-qr28-fpjm-wq7f. The
+- `pnpm audit` ignores GHSA-vcc3-ghjq-m6fr and GHSA-qr28-fpjm-wq7f. The
   fixed `decode-uri-component` releases (0.5 and 0.5.1) are ESM-only, and
   the only path to them is `expo-router` through `query-string` 7 in
   `apps/examples/expo-powersync`, which requires it as a function, so an

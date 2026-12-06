@@ -54,7 +54,10 @@ function json(body: string): unknown {
 const list = (value: unknown): readonly unknown[] =>
   Array.isArray(value) ? value : [];
 
-/** WhatsApp Cloud API: `entry[].changes[].value.statuses[]`. */
+/**
+ * WhatsApp Cloud API: `entry[].changes[].value.statuses[]`, which the Chat SDK
+ * adapter drops (vercel/chat#1221).
+ */
 export const whatsappDeliveries: DeliveryParser = ({ body }) => {
   const payload = json(body);
 

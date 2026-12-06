@@ -60,17 +60,19 @@ export function moduleSql(
   ctx: BlockSqlContext,
   layout: BlockSqlLayout,
 ): string {
-  return applyActorWriteGuards(
-    applyTenantIndexes(
+  // The tenant indexes run last: they only append `create index` statements,
+  // and they read the policies the actor guards already masked.
+  return applyTenantIndexes(
+    applyActorWriteGuards(
       applyTenantScope(
         rangeChecks(
           `${module.build(ctx, layout)}${seedDefaultsSql(module, ctx)}`,
         ),
         ctx,
       ),
-      ctx,
+      layout,
     ),
-    layout,
+    ctx,
   );
 }
 
