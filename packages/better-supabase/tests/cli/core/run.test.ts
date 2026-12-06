@@ -86,11 +86,11 @@ describe("run", () => {
   it("runs the codemod command over the project", async () => {
     await writeFile(join(dir, "a.ts"), "export const a = 1;\n");
     expect(
-      await run(["codemod", "naming", "--dry-run", "--cwd", dir]),
+      await run(["codemod", "read-many", "--dry-run", "--cwd", dir]),
     ).toMatchObject({ code: 0 });
   });
 
-  it("refuses a config written before 0.15 and names the release to upgrade with", async () => {
+  it("refuses a config key an older release used", async () => {
     const path = join(dir, "better-supabase.config.ts");
     await writeFile(
       path,
@@ -99,7 +99,7 @@ describe("run", () => {
 
     const before = await run(["blocks", "list", "--installed", "--cwd", dir]);
     expect(before.code).toBe(2);
-    expect(before.stderr).toContain("upgrade to 0.53 with that release first");
+    expect(before.stderr).toContain("sql: Invalid key");
   });
 
   it("prints the usage to stderr without a command and to stdout for help", async () => {
