@@ -107,4 +107,32 @@ describe("the layout on a large project", () => {
       expect(scan.mock.calls.length).toBeLessThanOrEqual(2 * events.length + 1);
     },
   );
+
+  it(
+    "reads the vector schema from the create extension statement of a migration",
+    { timeout: 120_000 },
+    async () => {
+      await writeFile(
+        join(root, "supabase/migrations/20260201000000_vector.sql"),
+        `${noise(900)}\n-- the vector extension lives in extensions\ncreate extension if not exists vector with schema extensions;\n`,
+      );
+      await writeFile(
+        join(root, "supabase/migrations/20260201000001_note.sql"),
+        `${noise(901)}\ncomment on extension plpgsql is 'not vector';\n`,
+      );
+
+      const { moduleLayoutFor } = await import("../../src/cli/sql-layout.ts");
+      const { resolveConfig } = await import("../../src/config/index.ts");
+
+      const layout = await moduleLayoutFor(
+        resolveConfig({ database: { sql: { workflow: "pg-delta" } } }, root),
+        { names: ["vector-search"] },
+      );
+
+      expect(layout.vectorSchema).toBe("extensions");
+      expect(
+        parse.mock.calls.reduce((sum, [sql]) => sum + sql.length, 0),
+      ).toBeLessThan(20_000);
+    },
+  );
 });

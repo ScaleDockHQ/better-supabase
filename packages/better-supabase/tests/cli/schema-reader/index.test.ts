@@ -156,6 +156,72 @@ describe("primeFiles", () => {
     expect(second.factsOf(SCHEMA).tables).toHaveLength(1);
   });
 
+  it.each([
+    ["parts of an unknown kind", { parts: [[9, 1]] }],
+    ["parts that are not numbers", { parts: [["code", 1]] }],
+    ["parts shorter than the text", { parts: [[0, 1]] }],
+    ["parts that are not a list", { parts: "code" }],
+    ["spans not in threes", { spans: [0, 1] }],
+    ["a value that is not a record", undefined],
+  ])("reads an entry with %s again", async (_, damage) => {
+    const store = memoryStore();
+    const first = await freshReader();
+
+    first.setFactStore(store);
+    await first.primeFiles([{ path: "a.sql", text: SCHEMA }]);
+
+    for (const [key, value] of store.entries) {
+      store.entries.set(
+        key,
+        damage === undefined
+          ? ["not", "a", "record"]
+          : { ...(value as object), ...damage },
+      );
+    }
+
+    const second = await freshReader();
+
+    second.setFactStore(store);
+
+    const parse = vi.spyOn(PgParser.prototype, "parse");
+
+    await second.primeFiles([{ path: "a.sql", text: SCHEMA }]);
+
+    expect(parse).toHaveBeenCalledOnce();
+    expect(second.statementsOf(SCHEMA)).toEqual(first.statementsOf(SCHEMA));
+  });
+
+  it("serves getFileFacts from the store, and splits a text it read that way", async () => {
+    const store = memoryStore();
+    const first = await freshReader();
+
+    first.setFactStore(store);
+    await first.primeFiles([{ path: "a.sql", text: SCHEMA }]);
+
+    const second = await freshReader();
+
+    second.setFactStore(store);
+
+    const parse = vi.spyOn(PgParser.prototype, "parse");
+
+    expect(await second.getFileFacts(SCHEMA)).toEqual(first.factsOf(SCHEMA));
+    expect(parse).not.toHaveBeenCalled();
+
+    const third = await freshReader();
+    const facts = await third.getFileFacts(SCHEMA);
+    const scan = vi.spyOn(PgParser.prototype, "scan");
+
+    await third.primeFiles([{ path: "a.sql", text: SCHEMA }]);
+
+    expect(third.factsOf(SCHEMA)).toBe(facts);
+    expect(third.statementsOf(SCHEMA)).toEqual(first.statementsOf(SCHEMA));
+    expect(scan).toHaveBeenCalledOnce();
+
+    await third.primeFiles([{ path: "a.sql", text: SCHEMA }]);
+
+    expect(scan).toHaveBeenCalledOnce();
+  });
+
   it("keeps empty facts for a text that does not parse when lenient, and throws otherwise", async () => {
     const reader = await freshReader();
     const text = "create table t (id int);\nselect 1 frm x;\n";
@@ -219,6 +285,13 @@ describe("read failures", () => {
     ).toHaveLength(1);
     expect(reader.statementsOf(text)).toEqual([]);
     expect(await reader.canonicalSql(text)).toBeUndefined();
+    expect(await reader.excerptOf(text, "nul", () => false)).toBe(text);
+
+    const other = `${text}-- another\n`;
+
+    await reader.primeStatements([other]);
+
+    expect(reader.statementsOf(other)).toEqual([]);
   });
 });
 
@@ -243,6 +316,13 @@ create table public.a (id int);
 set search_path = crm;
 -- a registration
 select better_supabase.audit('notes');`);
+  });
+
+  it("returns a text the scanner rejects whole, so the read reports it", async () => {
+    const reader = await freshReader();
+    const text = "select 1;\nselect 'open;\n";
+
+    expect(await reader.excerptOf(text, "test", () => false)).toBe(text);
   });
 
   it("keeps an excerpt in the fact store under its name", async () => {

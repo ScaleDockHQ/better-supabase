@@ -1,8 +1,10 @@
 import {
+  chmod,
   mkdir,
   mkdtemp,
   readdir,
   rm,
+  symlink,
   utimes,
   writeFile,
 } from "node:fs/promises";
@@ -51,6 +53,34 @@ describe("pruneCache", () => {
       "snapshot-c3.json",
       "snapshot-d4.json",
       "snapshot-e5.json",
+    ]);
+  });
+
+  it("keeps going when a snapshot can't be read or removed", async () => {
+    const folder = cacheRoot(root);
+    await mkdir(join(folder, "parse"), { recursive: true });
+    await symlink(join(root, "gone.json"), join(folder, "snapshot-0a.json"));
+
+    for (const [at, name] of ["b1", "c2", "d3"].entries()) {
+      const file = join(folder, `snapshot-${name}.json`);
+      await writeFile(file, "{}");
+      await utimes(file, 1000 + at, 1000 + at);
+    }
+
+    // A folder that can't be written keeps its entries; pruning never fails.
+    await chmod(folder, 0o555);
+
+    try {
+      expect(await pruneCache(root)).toEqual(
+        process.getuid?.() === 0 ? ["parse", "snapshot-0a.json"] : [],
+      );
+    } finally {
+      await chmod(folder, 0o755);
+    }
+
+    expect((await pruneCache(root)).toSorted()).toEqual([
+      "parse",
+      "snapshot-0a.json",
     ]);
   });
 
