@@ -415,6 +415,12 @@ keys, not hand out more than they hold: a member with only that permission
 can't create or rotate a tenant key with `members.update_role`, because a
 server route that trusts a tenant key's scopes would honor it.
 
+The check asks `better_supabase.can_reach`, which answers as `can` unless the
+authorization provider sets `functions.idsReaching`. With it, a scope the
+caller holds only on some rows, such as an edit permission that comes from a
+share, counts as held, so a key can carry it. The key still acts only where its
+creator may act on each row.
+
 - A scope must be a permission key the caller holds, checked with `can()`. A
   name that is no permission key, such as `deals:read`, is held by nobody, so
   only the service role can give a key one.

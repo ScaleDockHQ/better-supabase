@@ -6,6 +6,7 @@ type StubProvider = AuthorizationProvider & {
     Omit<
       AuthorizationProvider["functions"],
       | "permissionsFor"
+      | "idsReaching"
       | "isApprover"
       | "isApproverMany"
       | "holdersOf"

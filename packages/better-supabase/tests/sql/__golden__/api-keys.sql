@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@5 managed
--- @bsb-hash sha256:10cf787c09231d460b0f74f6a67dd74f58d35587bf932321c8121da7b40ccc96
+-- @bsb-hash sha256:555949f412308bc66256c084f03915c227ea07a90c56d1e93c393a0ffc7415a1
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -125,10 +125,10 @@ begin
         ) t(id)
         where not (case
           when s = '*' or right(s, 2) = '.*' then (
-            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)
             from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c) k where better_supabase.permission_matches(s, k.scope_key)
           )
-          else coalesce(better_supabase.can('tenant', t.id, s), false)
+          else coalesce(better_supabase.can_reach('tenant', t.id, s), false)
         end)
       )
   ) then
@@ -876,10 +876,10 @@ begin
         ) t(id)
         where not (case
           when s = '*' or right(s, 2) = '.*' then (
-            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)
             from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c) k where better_supabase.permission_matches(s, k.scope_key)
           )
-          else coalesce(better_supabase.can('tenant', t.id, s), false)
+          else coalesce(better_supabase.can_reach('tenant', t.id, s), false)
         end)
       )
   ) then
@@ -1057,7 +1057,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@5 managed
--- @bsb-hash sha256:f0e87e3b878eaaf95dede2d8b53e319ec69e69f57d60008296fe3f719b4e0a96
+-- @bsb-hash sha256:5d11d10f5b982ae0475cbb2f078c3a1ea9107df883fb4049c678314fafefed67
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1184,10 +1184,10 @@ begin
         ) t(id)
         where not (case
           when s = '*' or right(s, 2) = '.*' then (
-            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)
             from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c where scope_key <> all ('{impersonation.start,organization.delete,organization.transfer_ownership,platform.invite,sso.manage}'::text[])) k where better_supabase.permission_matches(s, k.scope_key)
           )
-          else coalesce(better_supabase.can('tenant', t.id, s), false)
+          else coalesce(better_supabase.can_reach('tenant', t.id, s), false)
         end)
       )
   ) then
@@ -1953,10 +1953,10 @@ begin
         ) t(id)
         where not (case
           when s = '*' or right(s, 2) = '.*' then (
-            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)
             from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c where scope_key <> all ('{impersonation.start,organization.delete,organization.transfer_ownership,platform.invite,sso.manage}'::text[])) k where better_supabase.permission_matches(s, k.scope_key)
           )
-          else coalesce(better_supabase.can('tenant', t.id, s), false)
+          else coalesce(better_supabase.can_reach('tenant', t.id, s), false)
         end)
       )
   ) then
@@ -2146,7 +2146,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@5 managed
--- @bsb-hash sha256:39f809316f11c0dfdebb960ec336b275adc1e782d958b696d250179c6e639f76
+-- @bsb-hash sha256:45ccfc2d77449f53369b88d5edd10ebb8f1f961f6090e3261ef8082bf47cd2ac
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2275,10 +2275,10 @@ begin
         ) t(id)
         where not (case
           when s = '*' or right(s, 2) = '.*' then (
-            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)
             from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c) k where better_supabase.permission_matches(s, k.scope_key)
           )
-          else coalesce(better_supabase.can('tenant', t.id, s), false)
+          else coalesce(better_supabase.can_reach('tenant', t.id, s), false)
         end)
       )
   ) then
@@ -3026,10 +3026,10 @@ begin
         ) t(id)
         where not (case
           when s = '*' or right(s, 2) = '.*' then (
-            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)
             from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c) k where better_supabase.permission_matches(s, k.scope_key)
           )
-          else coalesce(better_supabase.can('tenant', t.id, s), false)
+          else coalesce(better_supabase.can_reach('tenant', t.id, s), false)
         end)
       )
   ) then
@@ -3207,7 +3207,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@5 managed
--- @bsb-hash sha256:1a51f17e73ff61b9ccbb21a0738fcef92fb6c0bfd0db8862e9d36c6b3e215234
+-- @bsb-hash sha256:7aa0bc1c77df8552e08a75da674c5e044768c2f39d81bc3f4884db7af9731cce
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3331,10 +3331,10 @@ begin
         ) t(id)
         where not (case
           when s = '*' or right(s, 2) = '.*' then (
-            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)
             from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c) k where better_supabase.permission_matches(s, k.scope_key)
           )
-          else coalesce(better_supabase.can('tenant', t.id, s), false)
+          else coalesce(better_supabase.can_reach('tenant', t.id, s), false)
         end)
       )
   ) then
@@ -4082,10 +4082,10 @@ begin
         ) t(id)
         where not (case
           when s = '*' or right(s, 2) = '.*' then (
-            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)
             from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c) k where better_supabase.permission_matches(s, k.scope_key)
           )
-          else coalesce(better_supabase.can('tenant', t.id, s), false)
+          else coalesce(better_supabase.can_reach('tenant', t.id, s), false)
         end)
       )
   ) then
@@ -4343,7 +4343,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@5 managed
--- @bsb-hash sha256:3ac38b6ddf6e8153d77b161ca7780506579596471dda6cf5fefe21772df36b57
+-- @bsb-hash sha256:84a8c0de31915e3f917ebee04962582637cd5ecaa13ade7fcec1569fa5962591
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4461,10 +4461,10 @@ begin
         ) t(id)
         where not (case
           when s = '*' or right(s, 2) = '.*' then (
-            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)
             from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c) k where better_supabase.permission_matches(s, k.scope_key)
           )
-          else coalesce(better_supabase.can('tenant', t.id, s), false)
+          else coalesce(better_supabase.can_reach('tenant', t.id, s), false)
         end)
       )
   ) then
@@ -5212,10 +5212,10 @@ begin
         ) t(id)
         where not (case
           when s = '*' or right(s, 2) = '.*' then (
-            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)
             from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c) k where better_supabase.permission_matches(s, k.scope_key)
           )
-          else coalesce(better_supabase.can('tenant', t.id, s), false)
+          else coalesce(better_supabase.can_reach('tenant', t.id, s), false)
         end)
       )
   ) then
@@ -5393,7 +5393,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@5 managed
--- @bsb-hash sha256:f73258b20fbc18d238da60b18f33521924c7465059ee5652285992002b7bdea3
+-- @bsb-hash sha256:7bf76ced6d95d242733cc04d4f9dd81379d649907410f2877807c76fcb46dca2
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5517,10 +5517,10 @@ begin
         ) t(id)
         where not (case
           when s = '*' or right(s, 2) = '.*' then (
-            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)
             from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c) k where better_supabase.permission_matches(s, k.scope_key)
           )
-          else coalesce(better_supabase.can('tenant', t.id, s), false)
+          else coalesce(better_supabase.can_reach('tenant', t.id, s), false)
         end)
       )
   ) then
@@ -6268,10 +6268,10 @@ begin
         ) t(id)
         where not (case
           when s = '*' or right(s, 2) = '.*' then (
-            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)
             from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c) k where better_supabase.permission_matches(s, k.scope_key)
           )
-          else coalesce(better_supabase.can('tenant', t.id, s), false)
+          else coalesce(better_supabase.can_reach('tenant', t.id, s), false)
         end)
       )
   ) then

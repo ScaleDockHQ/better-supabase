@@ -127,7 +127,7 @@
     "security-definer-functions": 66
   },
   "consents": {
-    "security-definer-functions": 102
+    "security-definer-functions": 108
   },
   "contacts": {
     "security-definer-functions": 206
@@ -321,7 +321,7 @@
     "row-triggers": 1
   },
   "memberships-many-roles": {
-    "security-definer-functions": 62,
+    "security-definer-functions": 63,
     "row-triggers": 6
   },
   "memberships-summary-many": {
@@ -394,7 +394,7 @@
     "security-definer-functions": 42
   },
   "permissions": {
-    "security-definer-functions": 102
+    "security-definer-functions": 108
   },
   "pgtap": {
     "security-definer-functions": 9
