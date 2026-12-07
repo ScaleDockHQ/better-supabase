@@ -522,8 +522,11 @@ function usernameRules(ctx: BlockSqlContext): {
  * and validating the rows that exist is a change to stored data that a schema
  * diff can't plan and would undo on its next run. No `between`: Postgres
  * expands it after flattening the `and` chain, so the stored expression nests
- * differently from the one pg-delta writes back, and a declarative sync would
- * drop and re-add the check every time.
+ * differently from the text in the schema file. pg-delta 1.0.0-alpha.62 syncs
+ * it without changes, but it warns `deparse_rewritten` and replays the check in
+ * the shadow on every sync, and a plan against a database loaded from the file
+ * drops and adds the check again. Retry `between` when pg-delta compares the
+ * normalized expression.
  */
 function usernameCheck(ctx: BlockSqlContext): string {
   const t = ctx.table("profiles");
