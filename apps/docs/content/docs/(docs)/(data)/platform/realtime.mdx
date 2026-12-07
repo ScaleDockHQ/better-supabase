@@ -521,6 +521,48 @@ service, is kept: `subscribe`, `send`, `useBroadcast`, `usePresence` and `useLiv
 refresh a token that came from the session. Payloads that fail their schema
 skip the handler and go to `onInvalid`.
 
+The `setAuth()` before a private join works around realtime-js sending a
+channel's first join without the token
+([supabase/supabase-js#2655](https://github.com/supabase/supabase-js/pull/2655)).
+better-supabase checks the supabase-js version, so the call can be dropped for
+the release that ships that fix. realtime-js also asks
+for the token after every successful join and on every reconnect, which is one
+session read per channel. The first private join, and `createClient` from
+`better-supabase/client`, wrap that callback in a memo that answers repeats
+within one second from the last read: 1,000 channels joined and rejoined after
+a dropped socket read the session once instead of 2,002 times. An auth event
+clears the memo and hands Realtime the new token at once. For a supabase-js
+client you build yourself, call `memoizeRealtimeToken(supabase)` from
+`better-supabase/realtime` once after creating it.
+
+### One channel per organization
+
+Each private channel costs one authorization query when it joins, one on every
+token refresh and one on its first send, and 45 to 110 KB of Realtime server
+memory. A client with five topics per organization pays that five times.
+Prefer one topic per organization, such as `org:{organizationId}`, with one
+event name per feature, over a topic per feature:
+
+```ts
+const org = defineTopic("org:{organizationId}", {
+  events: { invoice: invoiceChange, task: taskChange, comment: commentAdded },
+});
+
+using sub = org.subscribe(
+  supabase,
+  { organizationId },
+  {
+    invoice: (change) => refreshInvoices(change),
+    task: (change) => refreshTasks(change),
+  },
+);
+```
+
+Subscriptions to the same topic share one channel, so several components that
+listen to different events of `org:{organizationId}` still join once. Keep
+separate topics for data with a narrower audience than the organization, such
+as a user's inbox, because a topic is the unit Realtime authorizes.
+
 After the last subscription ends, the channel stays joined for 3 seconds
 (`lingerMs` in the subscribe options), presence included, so a React Strict
 Mode remount or an `<Activity>` shown again keeps it. With a linger,
@@ -563,6 +605,14 @@ await notifications
 The payload is validated first (a `validation` error on failure) and sent over
 HTTP without joining the channel. Policy denials come back as `unauthorized`
 or `forbidden`.
+
+`send` is one HTTP request per message, and Realtime authorizes each private
+request on its own. For many messages, send from the database instead:
+`realtime.send()` in one statement, as the row change triggers do, or
+Realtime's batch route (`POST /realtime/v1/api/broadcast` with up to 100
+messages per request), which accepted 4,488 messages per second against 1,328
+sent one at a time. Do not push more than a few thousand broadcasts at once
+over one socket.
 
 ### Fan-out
 
@@ -655,6 +705,13 @@ definition of a topic name must agree on presence. For cursors or
 collaborative editing, broadcast positions as a regular event; presence
 suits state that changes a few times a session, since every change reaches
 everyone.
+
+Realtime closes a channel on the sixth presence event from one client within
+30 seconds. `track` and `untrack` therefore send at most five events per 30
+seconds on a channel. A call past that waits for room, a later call replaces a
+waiting one, and every waiting call resolves with the outcome of the call that
+was sent, so the last state wins. Keep presence rooms small as well: every
+member receives every change, so 100 members produce 10,000 frames per round.
 
 ### Who has a record open
 

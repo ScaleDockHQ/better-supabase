@@ -14,6 +14,7 @@ import type { BetterClient, BindClientOptions } from "./bind.ts";
 import type { ClientPorts } from "./ports.ts";
 
 import { parsePublicEnv } from "../env/public.ts";
+import { memoizeRealtimeToken } from "../realtime/auth.ts";
 import { bindClient } from "./bind.ts";
 import { storageUpload } from "./ports.ts";
 import { webPorts } from "./web-ports.ts";
@@ -177,18 +178,21 @@ function clientFor(options: ClientOptions): SupabaseClient {
   const userStorage = options.auth?.userStorage;
   const auth = userStorage ? { auth: { userStorage } } : {};
 
-  if (options.storage === "local") {
-    // oxlint-disable-next-line typescript/no-unsafe-return -- supabase-js infers `any` for the schema name without a Database type.
-    return createSupabaseClient(checked.url, checked.publishableKey, auth);
-  }
-
   const encode = options.cookies?.encode;
 
-  // oxlint-disable-next-line typescript/no-unsafe-return -- supabase-js infers `any` for the schema name without a Database type.
-  return createBrowserClient(checked.url, checked.publishableKey, {
-    ...auth,
-    ...(encode ? { cookies: { encode } } : {}),
-  });
+  // oxlint-disable-next-line typescript/no-unsafe-assignment -- supabase-js infers `any` for the schema name without a Database type.
+  const client: SupabaseClient =
+    options.storage === "local"
+      ? createSupabaseClient(checked.url, checked.publishableKey, auth)
+      : createBrowserClient(checked.url, checked.publishableKey, {
+          ...auth,
+          ...(encode ? { cookies: { encode } } : {}),
+        });
+
+  // N channel joins and a reconnect read the session once, not N + 1 times.
+  memoizeRealtimeToken(client);
+
+  return client;
 }
 
 /**

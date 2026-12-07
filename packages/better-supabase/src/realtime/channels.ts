@@ -3,8 +3,7 @@ import type {
   RealtimePresenceState,
 } from "@supabase/supabase-js";
 
-import { REALTIME_SUBSCRIBE_STATES } from "@supabase/supabase-js";
-
+import type { PresenceThrottle } from "./presence-throttle.ts";
 import type {
   RealtimeClient,
   SubscribeOptions,
@@ -14,7 +13,9 @@ import type {
 
 import { refreshRealtimeAuth } from "./auth.ts";
 import { DEFAULT_LINGER_MS, realtimeCaller } from "./linger.ts";
+import { presenceThrottle } from "./presence-throttle.ts";
 import { createReplayCursor, heartbeatOf } from "./replay.ts";
+import { stateName, SUBSCRIBE_STATES } from "./subscribe-states.ts";
 
 export interface Subscriber {
   readonly onStatus: SubscribeOptions["onStatus"];
@@ -51,6 +52,11 @@ export interface SharedTopic {
   readonly caller: string | null;
   /** Pending removal after the last subscriber left. */
   linger: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * Paces `track` and `untrack` on this channel under Realtime's presence
+   * limit, which closes the channel on the sixth event in 30 seconds.
+   */
+  readonly presenceThrottle: PresenceThrottle;
 }
 
 const topicChannels = new WeakMap<RealtimeClient, Map<string, SharedTopic>>();
@@ -194,8 +200,10 @@ export function joinTopic(
             return;
           }
 
-          switch (state) {
-            case REALTIME_SUBSCRIBE_STATES.SUBSCRIBED: {
+          const named = stateName(state);
+
+          switch (named) {
+            case SUBSCRIBE_STATES.SUBSCRIBED: {
               entry.subscribed = true;
               status("subscribed");
 
@@ -211,7 +219,7 @@ export function joinTopic(
               return;
             }
 
-            case REALTIME_SUBSCRIBE_STATES.CLOSED: {
+            case SUBSCRIBE_STATES.CLOSED: {
               entry.subscribed = false;
               status("closed");
               resolve();
@@ -219,8 +227,8 @@ export function joinTopic(
               return;
             }
 
-            case REALTIME_SUBSCRIBE_STATES.CHANNEL_ERROR:
-            case REALTIME_SUBSCRIBE_STATES.TIMED_OUT: {
+            case SUBSCRIBE_STATES.CHANNEL_ERROR:
+            case SUBSCRIBE_STATES.TIMED_OUT: {
               const failure =
                 error ??
                 new Error(`Realtime ${state.toLowerCase()} on ${topic}`);
@@ -242,7 +250,7 @@ export function joinTopic(
             }
 
             default: {
-              const unknown: never = state;
+              const unknown: never = named;
               reject(new Error(`Unknown realtime status ${String(unknown)}`));
             }
           }
@@ -263,6 +271,7 @@ export function joinTopic(
       tracker: undefined,
       caller,
       linger: undefined,
+      presenceThrottle: presenceThrottle(),
     };
 
     shared = entry;
