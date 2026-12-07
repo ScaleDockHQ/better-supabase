@@ -193,6 +193,10 @@ export type {
 
 export { createQueue } from "./queue.ts";
 
+export { PermanentJobError, skipJob } from "./outcome.ts";
+
+export type { JobOutcome, SkippedJob } from "./outcome.ts";
+
 export type { JobsSource } from "./queue.ts";
 
 export type {

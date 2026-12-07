@@ -215,7 +215,14 @@ $$;
 
 -- Each claim bumps attempts, so a stale worker (its lease expired and another
 -- worker claimed the message) no longer matches and gets false / null.
-create or replace function better_supabase.complete_job(queue text, job_id bigint, attempt integer)
+drop function if exists better_supabase.complete_job(text, bigint, integer);
+create or replace function better_supabase.complete_job(
+  queue text,
+  job_id bigint,
+  attempt integer,
+  outcome text default null,
+  note text default null
+)
 returns boolean
 language sql
 security definer
@@ -223,7 +230,12 @@ set search_path = ''
 as $$
   with done as (
     update ${messages} m
-    set ${c("archivedAt")} = now()
+    set ${c("archivedAt")} = now(),
+        ${c("message")} = case
+          when complete_job.outcome is null then m.${c("message")}
+          else m.${c("message")} || jsonb_build_object('outcome', complete_job.outcome)
+            || case when complete_job.note is null then '{}'::jsonb else jsonb_build_object('skip_reason', left(complete_job.note, 4000)) end
+        end
     where m.${c("id")} = complete_job.job_id and m.${c("queue")} = complete_job.queue and m.${c("attempts")} = complete_job.attempt and m.${c("archivedAt")} is null
     returning 1
   )
@@ -233,12 +245,14 @@ $$;
 -- Retries with exponential backoff and full jitter (a random wait up to 10s,
 -- 20s, 40s, ... at most an hour) until max_attempts, then archives the
 -- message with dead = true.
+drop function if exists better_supabase.fail_job(text, bigint, integer, text, integer);
 create or replace function better_supabase.fail_job(
   queue text,
   job_id bigint,
   attempt integer,
   error text,
-  retry_in integer default null
+  retry_in integer default null,
+  permanent boolean default false
 )
 returns text
 language plpgsql
@@ -255,9 +269,13 @@ begin
   if msg is null then
     return null;
   end if;
-  if attempt >= coalesce((msg ->> 'max_attempts')::integer, 5) then
+  if coalesce(fail_job.permanent, false) or attempt >= coalesce((msg ->> 'max_attempts')::integer, 5) then
     update ${messages} m
-    set ${c("message")} = m.${c("message")} || jsonb_build_object('last_error', left(error, 4000), 'dead', true),
+    set ${c("message")} = m.${c("message")} || jsonb_build_object(
+          'last_error', left(error, 4000),
+          'dead', true,
+          'dead_reason', case when coalesce(fail_job.permanent, false) then 'permanent' else 'attempts' end
+        ),
         ${c("dead")} = true,
         ${c("archivedAt")} = now()
     where m.${c("id")} = fail_job.job_id;
@@ -392,7 +410,9 @@ as $$
     'enqueuedAt', m.${c("enqueuedAt")},
     'finishedAt', m.${c("archivedAt")},
     'lastError', m.${c("message")} ->> 'last_error',
-    'maxAttempts', coalesce((m.${c("message")} ->> 'max_attempts')::integer, 5)
+    'maxAttempts', coalesce((m.${c("message")} ->> 'max_attempts')::integer, 5),
+    'outcome', m.${c("message")} ->> 'outcome',
+    'skipReason', m.${c("message")} ->> 'skip_reason'
   )
   from ${messages} m
   where m.${c("queue")} = get_job.queue and m.${c("id")} = get_job.job_id;

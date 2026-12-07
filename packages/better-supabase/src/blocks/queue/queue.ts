@@ -17,6 +17,7 @@ import type {
   ScheduleProvider,
   StoredSchedule,
 } from "./backends.ts";
+import type { JobOutcome } from "./outcome.ts";
 import type {
   ClaimOptions,
   DrainResult,
@@ -68,6 +69,7 @@ import {
   transportQueueProvider,
 } from "./backends.ts";
 import { unwrap, wrapPayload } from "./envelope.ts";
+import { isPermanent, PERMANENT_JOB_CODE, skippedOf } from "./outcome.ts";
 import { queueRuns } from "./runs.ts";
 import { checkSchedulerPair } from "./scheduler-pair.ts";
 
@@ -234,8 +236,12 @@ export function createQueue<const Q extends QueueSchemas>(
     return schema;
   };
 
-  const complete = (job: Job): AsyncResult<boolean> =>
-    run(() => transport.complete(job));
+  const complete = (job: Job, outcome?: JobOutcome): AsyncResult<boolean> =>
+    run(() =>
+      outcome === undefined
+        ? transport.complete(job)
+        : transport.complete(job, outcome),
+    );
 
   const fail = ({
     job,
@@ -243,7 +249,12 @@ export function createQueue<const Q extends QueueSchemas>(
     ...failOptions
   }: { job: Job; error: unknown } & FailOptions): AsyncResult<
     "queued" | "dead" | null
-  > => run(() => transport.fail(job, errorText(error), failOptions.retryIn));
+  > =>
+    run(() =>
+      failOptions.retry === false
+        ? transport.fail(job, errorText(error), failOptions.retryIn, true)
+        : transport.fail(job, errorText(error), failOptions.retryIn),
+    );
 
   const claim = ({
     queue,
@@ -307,7 +318,7 @@ export function createQueue<const Q extends QueueSchemas>(
     handler: JobHandler<unknown>,
     allTenants: boolean | undefined,
     signal: AbortSignal,
-  ): Promise<Result<void>> => {
+  ): Promise<Result<JobOutcome | undefined>> => {
     const payload = await validate(schemaOf(job.queue), job.payload, "payload");
 
     if (!payload.ok) {
@@ -336,7 +347,7 @@ export function createQueue<const Q extends QueueSchemas>(
       throw (outcome as { error: unknown }).error;
     }
 
-    return ok(undefined);
+    return ok(skippedOf(outcome));
   };
 
   const handle = async (
@@ -344,7 +355,7 @@ export function createQueue<const Q extends QueueSchemas>(
     handler: JobHandler<unknown>,
     workOptions: WorkOptions,
     controller: AbortController = new AbortController(),
-  ): Promise<boolean> => {
+  ): Promise<boolean | "skipped"> => {
     if (controller.signal.reason === LEASE_LOST) {
       return leaseLost(job, workOptions);
     }
@@ -368,7 +379,7 @@ export function createQueue<const Q extends QueueSchemas>(
         return leaseLost(job, workOptions);
       }
 
-      const completed = await complete(job);
+      const completed = await complete(job, executed.data);
 
       if (!completed.ok) {
         // The job stays claimed until its lease runs out, then runs again.
@@ -377,14 +388,22 @@ export function createQueue<const Q extends QueueSchemas>(
         return false;
       }
 
-      return completed.data || leaseLost(job, workOptions);
+      if (!completed.data) {
+        return leaseLost(job, workOptions);
+      }
+
+      return executed.data === undefined ? true : "skipped";
     } catch (cause) {
       if (controller.signal.reason === LEASE_LOST) {
         return leaseLost(job, workOptions);
       }
 
       controller.abort();
-      await fail({ job, error: cause });
+      await fail(
+        isPermanent(cause)
+          ? { job, error: cause, retry: false }
+          : { job, error: cause },
+      );
       // SAFETY: repositories only reject with DbError objects, which carry a kind field.
       workOptions.onError?.(
         typeof cause === "object" && cause !== null && "kind" in cause
@@ -410,6 +429,7 @@ export function createQueue<const Q extends QueueSchemas>(
     const maxWait = Math.max(firstWait, workOptions.maxPollInterval ?? 30_000);
     let succeeded = 0;
     let failed = 0;
+    let skipped = 0;
     // One lane's fatal claim error stops the others before the loop throws.
     const stop = new AbortController();
 
@@ -471,10 +491,18 @@ export function createQueue<const Q extends QueueSchemas>(
 
         try {
           for (const job of claimed.data) {
-            if (await handle(job, handler, workOptions, held.get(job))) {
-              succeeded += 1;
-            } else {
+            const handled = await handle(
+              job,
+              handler,
+              workOptions,
+              held.get(job),
+            );
+
+            if (handled === false) {
               failed += 1;
+            } else {
+              succeeded += 1;
+              skipped += handled === "skipped" ? 1 : 0;
             }
 
             held.delete(job);
@@ -493,7 +521,7 @@ export function createQueue<const Q extends QueueSchemas>(
       }
     }
 
-    return { succeeded, failed };
+    return skipped > 0 ? { succeeded, failed, skipped } : { succeeded, failed };
   };
 
   const runSchedules = async (
@@ -874,6 +902,10 @@ export function createQueue<const Q extends QueueSchemas>(
             lastError: message.last_error ?? null,
             enqueuedAt: toInstant(row.enqueued_at),
             diedAt: row.died_at === null ? null : toInstant(row.died_at),
+            reason:
+              message.dead_reason === "permanent"
+                ? ("permanent" as const)
+                : ("attempts" as const),
           };
         });
       }),
@@ -1166,14 +1198,28 @@ export function createQueue<const Q extends QueueSchemas>(
           message: delivery.message as QueueMessageBody | null,
         });
 
-        const executed = await execute(
-          delivery.schedule === undefined
-            ? job
-            : { ...job, schedule: delivery.schedule },
-          handler,
-          runOptions.allTenants,
-          runOptions.signal ?? new AbortController().signal,
-        );
+        let executed: Result<JobOutcome | undefined>;
+
+        try {
+          executed = await execute(
+            delivery.schedule === undefined
+              ? job
+              : { ...job, schedule: delivery.schedule },
+            handler,
+            runOptions.allTenants,
+            runOptions.signal ?? new AbortController().signal,
+          );
+        } catch (cause) {
+          if (!isPermanent(cause)) {
+            throw cause;
+          }
+
+          throw new DbException(
+            dbError("invalid_request", errorText(cause), {
+              code: PERMANENT_JOB_CODE,
+            }),
+          );
+        }
 
         if (!executed.ok) {
           throw new DbException(executed.error);
@@ -1272,11 +1318,17 @@ export function createQueue<const Q extends QueueSchemas>(
             }
           }
 
+          const skipped = Object.values(results).reduce(
+            (sum, drained) => sum + (drained.skipped ?? 0),
+            0,
+          );
+
           const result: DrainRouteResult = {
             schedules: scheduled,
             queues: results,
             budgetExhausted: spent.expired(),
             errors,
+            ...(skipped > 0 ? { skipped } : {}),
           };
 
           if (monitor?.onFinish) {

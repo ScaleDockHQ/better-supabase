@@ -1,5 +1,6 @@
 import type { BlockTransport } from "../../core/block-transport.ts";
 import type { SqlClient } from "../../postgres/executor.ts";
+import type { JobOutcome } from "./outcome.ts";
 import type { Job, ScheduleFilter, ScheduleInfo } from "./types.ts";
 
 import { DEFAULT_BLOCK_SCHEMA } from "../../core/block-helpers.ts";
@@ -15,6 +16,9 @@ export interface QueueMessageBody {
   readonly payload?: unknown;
   readonly max_attempts?: number;
   readonly last_error?: string;
+  readonly outcome?: string;
+  readonly skip_reason?: string;
+  readonly dead_reason?: string;
 }
 
 /** A claimed message, as `better_supabase.claim_jobs` returns it. */
@@ -62,6 +66,8 @@ export interface QueueRun {
   /** When it was archived; null while it waits or runs. */
   readonly finishedAt: string | null;
   readonly lastError: string | null;
+  readonly outcome?: "skipped";
+  readonly skipReason?: string;
 }
 
 const RUN_STATES: readonly QueueRunState[] = [
@@ -104,6 +110,12 @@ function queueRunOf(value: unknown): QueueRun | null {
     enqueuedAt,
     finishedAt: textOrNull(value["finishedAt"]),
     lastError: textOrNull(value["lastError"]),
+    ...(value["outcome"] === "skipped"
+      ? {
+          outcome: "skipped" as const,
+          skipReason: textOrNull(value["skipReason"]) ?? "",
+        }
+      : {}),
   };
 }
 
@@ -298,11 +310,12 @@ export interface QueueProvider extends ScheduleProvider {
     batch: number,
   ): Promise<readonly QueueMessageRow[]>;
   /** `false` when the lease was lost. */
-  complete(job: Job): Promise<boolean>;
+  complete(job: Job, outcome?: JobOutcome): Promise<boolean>;
   fail(
     job: Job,
     error: string,
     retryIn: number | undefined,
+    permanent?: boolean,
   ): Promise<"queued" | "dead" | null>;
   extend(job: Job, lease: number): Promise<boolean>;
   /**
@@ -558,17 +571,23 @@ export function sqlQueueProvider(
 
       return rows.map((row) => row.queue);
     },
-    async complete(job) {
+    async complete(job, outcome) {
       const [row] = await sql.queryRaw<{ done: boolean }>(
-        "select better_supabase.complete_job($1, $2, $3) as done",
-        [job.queue, job.id, job.attempts],
+        outcome === undefined
+          ? "select better_supabase.complete_job($1, $2, $3) as done"
+          : "select better_supabase.complete_job($1, $2, $3, $4, $5) as done",
+        outcome === undefined
+          ? [job.queue, job.id, job.attempts]
+          : [job.queue, job.id, job.attempts, outcome.outcome, outcome.reason],
       );
 
       return row?.done ?? false;
     },
-    async fail(job, error, retryIn) {
+    async fail(job, error, retryIn, permanent) {
       const [row] = await sql.queryRaw<{ status: "queued" | "dead" | null }>(
-        "select better_supabase.fail_job($1, $2, $3, $4, $5) as status",
+        permanent === true
+          ? "select better_supabase.fail_job($1, $2, $3, $4, $5, true) as status"
+          : "select better_supabase.fail_job($1, $2, $3, $4, $5) as status",
         [job.queue, job.id, job.attempts, error, retryIn ?? null],
       );
 
@@ -718,8 +737,8 @@ const PARAMS = {
   enqueue_job_once: ["queue", "payload", "dedupe_key", "delay", "max_attempts"],
   claim_jobs: ["queue", "lease", "batch"],
   ready_job_queues: ["queues"],
-  complete_job: ["queue", "job_id", "attempt"],
-  fail_job: ["queue", "job_id", "attempt", "error", "retry_in"],
+  complete_job: ["queue", "job_id", "attempt", "outcome", "note"],
+  fail_job: ["queue", "job_id", "attempt", "error", "retry_in", "permanent"],
   extend_job_lease: ["queue", "job_id", "attempt", "lease"],
   replay_dead_job: ["queue", "job_id"],
   job_queue_stats: ["queue"],
@@ -868,8 +887,18 @@ export function transportQueueProvider(
       (await rows<{ queue: string }>("ready_job_queues", [...queues])).map(
         (row) => row.queue,
       ),
-    complete: (job) => bool("complete_job", job.queue, job.id, job.attempts),
-    async fail(job, error, retryIn) {
+    complete: (job, outcome) =>
+      outcome === undefined
+        ? bool("complete_job", job.queue, job.id, job.attempts)
+        : bool(
+            "complete_job",
+            job.queue,
+            job.id,
+            job.attempts,
+            outcome.outcome,
+            outcome.reason,
+          ),
+    async fail(job, error, retryIn, permanent) {
       const status = await call(
         "fail_job",
         job.queue,
@@ -877,6 +906,7 @@ export function transportQueueProvider(
         job.attempts,
         error,
         retryIn ?? null,
+        ...(permanent === true ? [true] : []),
       );
 
       return status === "queued" || status === "dead" ? status : null;
@@ -1133,9 +1163,9 @@ export function pgmqPublicBackend(client: QueueRpcClient): QueueProvider {
         message: row.message,
       }));
     },
-    complete: archive,
-    async fail(job) {
-      if (job.attempts < job.maxAttempts) {
+    complete: (job) => archive(job),
+    async fail(job, _error, _retryIn, permanent) {
+      if (permanent !== true && job.attempts < job.maxAttempts) {
         return "queued";
       }
 

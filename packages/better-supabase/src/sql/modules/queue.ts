@@ -259,7 +259,14 @@ $$;
 
 -- Each claim bumps read_ct, so a stale worker (its lease expired and another
 -- worker claimed the message) no longer matches and gets false / null.
-create or replace function better_supabase.complete_job(queue text, job_id bigint, attempt integer)
+drop function if exists better_supabase.complete_job(text, bigint, integer);
+create or replace function better_supabase.complete_job(
+  queue text,
+  job_id bigint,
+  attempt integer,
+  outcome text default null,
+  note text default null
+)
 returns boolean
 language plpgsql
 security definer
@@ -273,6 +280,10 @@ begin
   if hit is null then
     return false;
   end if;
+  if complete_job.outcome is not null then
+    execute format('update pgmq.%I set message = message || jsonb_build_object(''outcome'', $2::text) || case when $3::text is null then ''{}''::jsonb else jsonb_build_object(''skip_reason'', $3::text) end where msg_id = $1', 'q_' || queue)
+      using job_id, complete_job.outcome, left(complete_job.note, 4000);
+  end if;
   return pgmq.archive(queue, job_id);
 end;
 $$;
@@ -280,12 +291,14 @@ $$;
 -- Retries with exponential backoff and full jitter (a random wait up to 10s,
 -- 20s, 40s, ... at most an hour) until max_attempts, then archives the
 -- message with dead = true.
+drop function if exists better_supabase.fail_job(text, bigint, integer, text, integer);
 create or replace function better_supabase.fail_job(
   queue text,
   job_id bigint,
   attempt integer,
   error text,
-  retry_in integer default null
+  retry_in integer default null,
+  permanent boolean default false
 )
 returns text
 language plpgsql
@@ -300,9 +313,9 @@ begin
   if msg is null then
     return null;
   end if;
-  if attempt >= coalesce((msg ->> 'max_attempts')::integer, 5) then
-    execute format('update pgmq.%I set message = message || jsonb_build_object(''last_error'', $2::text, ''dead'', true) where msg_id = $1', 'q_' || queue)
-      using job_id, left(error, 4000);
+  if coalesce(fail_job.permanent, false) or attempt >= coalesce((msg ->> 'max_attempts')::integer, 5) then
+    execute format('update pgmq.%I set message = message || jsonb_build_object(''last_error'', $2::text, ''dead'', true, ''dead_reason'', $3::text) where msg_id = $1', 'q_' || queue)
+      using job_id, left(error, 4000), case when coalesce(fail_job.permanent, false) then 'permanent' else 'attempts' end;
     perform pgmq.archive(queue, job_id);
     return 'dead';
   end if;
@@ -451,7 +464,9 @@ begin
         'enqueuedAt', enqueued_at,
         'finishedAt', archived_at,
         'lastError', message ->> 'last_error',
-        'maxAttempts', coalesce((message ->> 'max_attempts')::integer, 5))
+        'maxAttempts', coalesce((message ->> 'max_attempts')::integer, 5),
+        'outcome', message ->> 'outcome',
+        'skipReason', message ->> 'skip_reason')
       from pgmq.%I where msg_id = $1$q$, queue, 'a_' || queue)
       into found using job_id;
     if found is not null then
@@ -927,8 +942,8 @@ const GRANTS = (backend: JobsBackend): string =>
     "enqueue_job_once(text, jsonb, text, integer, integer)",
     "claim_jobs(text, integer, integer)",
     "ready_job_queues(text[])",
-    "complete_job(text, bigint, integer)",
-    "fail_job(text, bigint, integer, text, integer)",
+    "complete_job(text, bigint, integer, text, text)",
+    "fail_job(text, bigint, integer, text, integer, boolean)",
     "extend_job_lease(text, bigint, integer, integer)",
     "schedule_job(text, text, text, jsonb, text, timestamptz, text, text)",
     "schedule_has_work(text)",

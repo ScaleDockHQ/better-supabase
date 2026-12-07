@@ -38,8 +38,8 @@ export function withDeadLetters(
   return {
     ...provider,
     name: `${provider.name}+dead-letters`,
-    async fail(job, error, retryIn) {
-      const outcome = await provider.fail(job, error, retryIn);
+    async fail(job, error, retryIn, permanent) {
+      const outcome = await provider.fail(job, error, retryIn, permanent);
 
       if (outcome === "dead") {
         try {

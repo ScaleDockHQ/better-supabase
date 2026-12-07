@@ -220,6 +220,7 @@ const POSITIONAL = new Set<string>([
   "queue/backends.ts:advance",
   "queue/backends.ts:advanceSchedule",
   "queue/backends.ts:async",
+  "queue/backends.ts:complete",
   "queue/backends.ts:dueSchedules",
   "queue/backends.ts:extend",
   "queue/backends.ts:fail",

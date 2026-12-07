@@ -37,9 +37,10 @@ function claimedJob(queue: string, row: QueueMessageRow): Job {
 
 /**
  * Proves a `QueueProvider` round-trips payloads, hides claimed messages for
- * their lease, counts attempts, retries and dead-letters on `fail`, and (when
- * it has `leases`) rejects a stale attempt and extends a lease. It writes to
- * `options.queue` on the backend's real store.
+ * their lease, counts attempts, retries and dead-letters on `fail` (at once for
+ * a permanent failure), completes a skipped job, and (when it has `leases`)
+ * rejects a stale attempt and extends a lease. It writes to `options.queue` on
+ * the backend's real store.
  */
 export function testQueueProvider(
   backend: QueueProvider,
@@ -167,6 +168,41 @@ export function testQueueProvider(
         expect(
           again?.duplicate === true && again.id === first.id,
           "sendOnce after completion must return the first id as a duplicate",
+        );
+      },
+    ],
+    [
+      "dead-letters a permanent failure on its first attempt",
+      async () => {
+        await backend.send(queue, { n: 6 }, 0, 3, undefined);
+        const job = await claimOne();
+        expect(job, "read must return the sent message");
+        expect(
+          (await backend.fail(job, "bad input", 0, true)) === "dead",
+          "a permanent fail must return dead before max_attempts",
+        );
+        expect(
+          (await claimOne()) === undefined,
+          "a permanently failed message must not be claimed again",
+        );
+      },
+    ],
+    [
+      "completes a skipped job",
+      async () => {
+        await backend.send(queue, { n: 7 }, 0, 3, undefined);
+        const job = await claimOne();
+        expect(job, "read must return the sent message");
+        expect(
+          await backend.complete(job, {
+            outcome: "skipped",
+            reason: "nothing to do",
+          }),
+          "complete with an outcome must return true",
+        );
+        expect(
+          (await claimOne()) === undefined,
+          "a skipped message must not be claimed again",
         );
       },
     ],
