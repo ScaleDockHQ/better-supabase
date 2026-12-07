@@ -10,7 +10,7 @@ const SERVER_AGENT = /^(?:Node\.js|Deno|Bun|Cloudflare-Workers)\//;
  * Whether this runtime streams request bodies. Browsers stream them only over
  * HTTP/2 in Chromium, so a browser keeps sending the Blob itself.
  */
-export function streamsRequestBodies(): boolean {
+function streamsRequestBodies(): boolean {
   // SAFETY: some runtimes have no `navigator`, and `userAgent` is read as
   // unknown.
   const host = globalThis as {

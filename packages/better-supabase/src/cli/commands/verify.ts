@@ -23,7 +23,7 @@ import { connect } from "../db.ts";
 import { DB_URL_STDIN_ARG, STACK_ARG } from "./source-args.ts";
 
 /** The tenant the provider personas' setup SQL creates memberships in. */
-export const DEFAULT_PERSONA_TENANT = "00000000-0000-4000-8000-0000000000a0";
+const DEFAULT_PERSONA_TENANT = "00000000-0000-4000-8000-0000000000a0";
 
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 

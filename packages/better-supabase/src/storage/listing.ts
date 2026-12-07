@@ -5,7 +5,7 @@ import { DbException } from "../core/errors.ts";
 import { fromStorageError } from "./errors.ts";
 
 /** Entries per listing request, the most either list route returns. */
-export const LIST_PAGE = 1000;
+const LIST_PAGE = 1000;
 
 /** An object a folder listing returned, with its full path. */
 export interface ListedObject {

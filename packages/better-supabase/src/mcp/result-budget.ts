@@ -62,7 +62,7 @@ function bytesOf(value: unknown): number {
  * How many leading `items` fit in `maxBytes` of JSON, at least one; `undefined`
  * when all of them fit.
  */
-export function rowsWithin(
+function rowsWithin(
   items: readonly unknown[],
   maxBytes: number,
 ): number | undefined {
