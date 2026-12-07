@@ -224,22 +224,24 @@ create or replace function better_supabase.complete_job(
   note text default null
 )
 returns boolean
-language sql
+language plpgsql
 security definer
 set search_path = ''
 as $$
-  with done as (
-    update ${messages} m
-    set ${c("archivedAt")} = now(),
-        ${c("message")} = case
-          when complete_job.outcome is null then m.${c("message")}
-          else m.${c("message")} || jsonb_build_object('outcome', complete_job.outcome)
-            || case when complete_job.note is null then '{}'::jsonb else jsonb_build_object('skip_reason', left(complete_job.note, 4000)) end
-        end
-    where m.${c("id")} = complete_job.job_id and m.${c("queue")} = complete_job.queue and m.${c("attempts")} = complete_job.attempt and m.${c("archivedAt")} is null
-    returning 1
-  )
-  select exists (select 1 from done);
+begin
+  if complete_job.outcome is not null and complete_job.outcome <> 'skipped' then
+    raise exception 'outcome must be skipped or null' using errcode = '22023', hint = 'QUEUE_OUTCOME_INVALID';
+  end if;
+  update ${messages} m
+  set ${c("archivedAt")} = now(),
+      ${c("message")} = case
+        when complete_job.outcome is null then m.${c("message")}
+        else m.${c("message")} || jsonb_build_object('outcome', complete_job.outcome)
+          || case when complete_job.note is null then '{}'::jsonb else jsonb_build_object('skip_reason', left(complete_job.note, 4000)) end
+      end
+  where m.${c("id")} = complete_job.job_id and m.${c("queue")} = complete_job.queue and m.${c("attempts")} = complete_job.attempt and m.${c("archivedAt")} is null;
+  return found;
+end;
 $$;
 
 -- Retries with exponential backoff and full jitter (a random wait up to 10s,

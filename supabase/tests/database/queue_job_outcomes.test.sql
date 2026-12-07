@@ -1,5 +1,5 @@
 begin;
-select plan(6);
+select plan(7);
 
 set local role service_role;
 
@@ -41,6 +41,13 @@ select is(
   (select count(*)::int from better_supabase.claim_jobs('job_outcome_test', 60, 10)),
   0,
   'neither job is claimed again'
+);
+
+select throws_ok(
+  $$select better_supabase.complete_job('job_outcome_test', 1, 1, 'done', null)$$,
+  '22023',
+  'outcome must be skipped or null',
+  'an unknown outcome is refused'
 );
 
 select * from finish();

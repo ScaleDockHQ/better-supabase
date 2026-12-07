@@ -69,7 +69,13 @@ import {
   transportQueueProvider,
 } from "./backends.ts";
 import { unwrap, wrapPayload } from "./envelope.ts";
-import { isPermanent, PERMANENT_JOB_CODE, skippedOf } from "./outcome.ts";
+import {
+  isPermanent,
+  PERMANENT_JOB_CODE,
+  PermanentJobError,
+  permanentResultError,
+  skippedOf,
+} from "./outcome.ts";
 import { queueRuns } from "./runs.ts";
 import { checkSchedulerPair } from "./scheduler-pair.ts";
 
@@ -344,7 +350,11 @@ export function createQueue<const Q extends QueueSchemas>(
       "error" in outcome
     ) {
       // SAFETY: the in check above proves outcome has an error field.
-      throw (outcome as { error: unknown }).error;
+      const failure = (outcome as { error: unknown }).error;
+
+      throw permanentResultError(failure)
+        ? new PermanentJobError(errorText(failure), { cause: failure })
+        : failure;
     }
 
     return ok(skippedOf(outcome));

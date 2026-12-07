@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
 -- @bsb-block queue@16 managed
--- @bsb-hash sha256:52137ad4bf7af7c582a23c623ad70591debcc96ec62a71282e4b5d8d6f7ecbaa
+-- @bsb-hash sha256:c035dd2f2285f32eaadde2e6c72ce6c608667b9669ff21f0980ac2d7916ccc4c
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -236,6 +236,9 @@ declare
 begin
   execute format('select msg_id from pgmq.%I where msg_id = $1 and read_ct = $2 for update', 'q_' || queue)
     into hit using job_id, attempt;
+  if complete_job.outcome is not null and complete_job.outcome <> 'skipped' then
+    raise exception 'outcome must be skipped or null' using errcode = '22023', hint = 'QUEUE_OUTCOME_INVALID';
+  end if;
   if hit is null then
     return false;
   end if;
@@ -859,7 +862,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
 -- @bsb-block queue@16 managed
--- @bsb-hash sha256:465e90acf9268fdf39e611bab99c324eab6b501a9b8142f1b7c4fbea1d152828
+-- @bsb-hash sha256:ef5aeb6ed470ed0ac091920c28ec226d14f415581008f952a56347084bcc0fcb
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1094,6 +1097,9 @@ declare
 begin
   execute format('select msg_id from pgmq.%I where msg_id = $1 and read_ct = $2 for update', 'q_' || queue)
     into hit using job_id, attempt;
+  if complete_job.outcome is not null and complete_job.outcome <> 'skipped' then
+    raise exception 'outcome must be skipped or null' using errcode = '22023', hint = 'QUEUE_OUTCOME_INVALID';
+  end if;
   if hit is null then
     return false;
   end if;
@@ -1724,7 +1730,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
 -- @bsb-block queue@16 managed
--- @bsb-hash sha256:d9a577855e08b32daf75d9f30856fd639430262cf408123e4209ab66febacb3a
+-- @bsb-hash sha256:b808c84a4f5b3d229a8ec9b16760c7f1317f19052ac8272b89455112fd200a07
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1959,6 +1965,9 @@ declare
 begin
   execute format('select msg_id from pgmq.%I where msg_id = $1 and read_ct = $2 for update', 'q_' || queue)
     into hit using job_id, attempt;
+  if complete_job.outcome is not null and complete_job.outcome <> 'skipped' then
+    raise exception 'outcome must be skipped or null' using errcode = '22023', hint = 'QUEUE_OUTCOME_INVALID';
+  end if;
   if hit is null then
     return false;
   end if;
@@ -2834,7 +2843,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
 -- @bsb-block queue@16 managed
--- @bsb-hash sha256:16d32441923566cadacf9126e37e50ed7d180b46807c3d8961c1bdf86eab6220
+-- @bsb-hash sha256:8f62bc61661ac9044affe9bac7b1fe24101bf9e99b216a3be9e5e1081e81153c
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3069,6 +3078,9 @@ declare
 begin
   execute format('select msg_id from pgmq.%I where msg_id = $1 and read_ct = $2 for update', 'q_' || queue)
     into hit using job_id, attempt;
+  if complete_job.outcome is not null and complete_job.outcome <> 'skipped' then
+    raise exception 'outcome must be skipped or null' using errcode = '22023', hint = 'QUEUE_OUTCOME_INVALID';
+  end if;
   if hit is null then
     return false;
   end if;
@@ -3690,7 +3702,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
 -- @bsb-block queue@16 managed
--- @bsb-hash sha256:52137ad4bf7af7c582a23c623ad70591debcc96ec62a71282e4b5d8d6f7ecbaa
+-- @bsb-hash sha256:c035dd2f2285f32eaadde2e6c72ce6c608667b9669ff21f0980ac2d7916ccc4c
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3925,6 +3937,9 @@ declare
 begin
   execute format('select msg_id from pgmq.%I where msg_id = $1 and read_ct = $2 for update', 'q_' || queue)
     into hit using job_id, attempt;
+  if complete_job.outcome is not null and complete_job.outcome <> 'skipped' then
+    raise exception 'outcome must be skipped or null' using errcode = '22023', hint = 'QUEUE_OUTCOME_INVALID';
+  end if;
   if hit is null then
     return false;
   end if;

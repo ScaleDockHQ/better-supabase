@@ -113,13 +113,20 @@ await jobs.work(
   both, `drain` counts it in `succeeded` and in `skipped`, and `onError`
   does not fire. Only the branded value `skipJob` returns counts; a plain
   object with the same fields is an ordinary return value.
-- A handler that can never succeed throws `PermanentJobError` (or any error
-  with `retry: false`, also as the error of a failed `Result`). The job is
+- A handler that can never succeed throws `PermanentJobError`, or returns a
+  failed `Result` whose error has `retry: false`. Any other thrown error
+  retries, also one with a `retry` field. The job is
   archived as dead on that attempt with `dead_reason: "permanent"`, so
   `listDead` returns it with `reason: "permanent"` (`"attempts"` for one that
   ran out of attempts), `withDeadLetters` hands it to its sink, and `onError`
   fires. `jobs.fail({ job, error, retry: false })` does the same when you
   drive the queue yourself. A payload its schema refuses still retries.
+  `complete_job` takes only `skipped` as an outcome (`QUEUE_OUTCOME_INVALID`).
+  Over `pgmq_public` and Vercel Queues, which can't change a message, the skip
+  reason and `dead_reason` aren't stored; `withDeadLetters` passes the reason
+  to its sink instead. Apply the SQL migration before you deploy code that
+  skips or fails jobs permanently, since the new arguments have no fallback on
+  the older functions.
 
 ```ts
 import { PermanentJobError, skipJob } from "better-supabase/blocks/queue";
@@ -948,11 +955,13 @@ import {
 } from "better-supabase/blocks/queue";
 
 const backend = withDeadLetters(vercelQueueProvider(client), {
-  onDead: (job, error) => saveDeadJob(job, error),
+  onDead: (job, error, reason) => saveDeadJob(job, error, reason),
 });
 ```
 
-An error in `onDead` doesn't change the outcome: the job stays dead. Push
+`reason` is `"permanent"` for a permanent failure and `"attempts"` for one
+past its last attempt. An error in `onDead` doesn't change the outcome: the
+job stays dead. Push
 routes see the last attempt in `onError` with `dead: true`. A permanent
 failure reaches the sink on its first attempt: a backend that can't move a
 message to dead letters early acknowledges it and returns `dead`, and never

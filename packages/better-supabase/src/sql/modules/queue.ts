@@ -277,6 +277,9 @@ declare
 begin
   execute format('select msg_id from pgmq.%I where msg_id = $1 and read_ct = $2 for update', 'q_' || queue)
     into hit using job_id, attempt;
+  if complete_job.outcome is not null and complete_job.outcome <> 'skipped' then
+    raise exception 'outcome must be skipped or null' using errcode = '22023', hint = 'QUEUE_OUTCOME_INVALID';
+  end if;
   if hit is null then
     return false;
   end if;

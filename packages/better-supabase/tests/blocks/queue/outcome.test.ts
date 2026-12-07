@@ -18,7 +18,11 @@ import {
   transportQueueProvider,
   withDeadLetters,
 } from "../../../src/blocks/queue/index.ts";
-import { isPermanent, skippedOf } from "../../../src/blocks/queue/outcome.ts";
+import {
+  isPermanent,
+  permanentResultError,
+  skippedOf,
+} from "../../../src/blocks/queue/outcome.ts";
 import { err } from "../../../src/core/result.ts";
 import { fakeSql } from "../../fixtures/fake-sql.ts";
 
@@ -99,7 +103,11 @@ describe("job outcomes", () => {
     expect(skippedOf({ outcome: "skipped", reason: "plain" })).toBeUndefined();
     expect(skippedOf(undefined)).toBeUndefined();
     expect(isPermanent(new PermanentJobError("bad"))).toBe(true);
-    expect(isPermanent({ kind: "validation", retry: false })).toBe(true);
+    expect(isPermanent({ kind: "validation", retry: false })).toBe(false);
+    expect(permanentResultError({ kind: "validation", retry: false })).toBe(
+      true,
+    );
+    expect(permanentResultError(new Error("flaky"))).toBe(false);
     expect(isPermanent(new Error("flaky"))).toBe(false);
     expect(new PermanentJobError("bad").name).toBe("PermanentJobError");
   });
@@ -125,7 +133,13 @@ describe("job outcomes", () => {
   });
 
   it("fails a job permanently for a PermanentJobError or an error result with retry false", async () => {
-    const backend = oneShotQueue([{ to: "a" }, { to: "b" }, { to: "c" }]);
+    const backend = oneShotQueue([
+      { to: "a" },
+      { to: "b" },
+      { to: "c" },
+      { to: "d" },
+    ]);
+
     const errors: (DbError | undefined)[] = [];
     const jobs = createQueue({ backend, queues });
 
@@ -137,6 +151,12 @@ describe("job outcomes", () => {
             throw new PermanentJobError("unknown customer");
           }
 
+          if (payload.to === "d") {
+            throw Object.assign(new Error("thrown with retry"), {
+              retry: false,
+            });
+          }
+
           return payload.to === "b"
             ? err({ kind: "validation", message: "bad address", retry: false })
             : err(new Error("smtp down"));
@@ -145,13 +165,14 @@ describe("job outcomes", () => {
           errors.push(error);
         },
       }),
-    ).toEqual({ succeeded: 0, failed: 3 });
+    ).toEqual({ succeeded: 0, failed: 4 });
     expect(backend.failed).toEqual([
       { id: 1, error: "unknown customer", permanent: true },
       { id: 2, error: "bad address", permanent: true },
       { id: 3, error: "smtp down", permanent: undefined },
+      { id: 4, error: "thrown with retry", permanent: undefined },
     ]);
-    expect(errors).toHaveLength(3);
+    expect(errors).toHaveLength(4);
   });
 
   it("keeps retrying a payload its schema refuses", async () => {
@@ -186,7 +207,7 @@ describe("job outcomes", () => {
     expect(
       await jobs.fail({ job, error: "gone", retry: false }).orThrow(),
     ).toBe("dead");
-    expect(onDead).toHaveBeenCalledWith(job, "gone");
+    expect(onDead).toHaveBeenCalledWith(job, "gone", "permanent");
     expect(await jobs.fail({ job, error: "flaky" }).orThrow()).toBe("queued");
     expect(backend.failed.map((entry) => entry.permanent)).toEqual([
       true,

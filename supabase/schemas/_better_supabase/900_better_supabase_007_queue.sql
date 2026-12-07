@@ -1,6 +1,6 @@
 -- better-supabase module: queue
 -- @bsb-block queue@16 managed
--- @bsb-hash sha256:465e90acf9268fdf39e611bab99c324eab6b501a9b8142f1b7c4fbea1d152828
+-- @bsb-hash sha256:ef5aeb6ed470ed0ac091920c28ec226d14f415581008f952a56347084bcc0fcb
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -235,6 +235,9 @@ declare
 begin
   execute format('select msg_id from pgmq.%I where msg_id = $1 and read_ct = $2 for update', 'q_' || queue)
     into hit using job_id, attempt;
+  if complete_job.outcome is not null and complete_job.outcome <> 'skipped' then
+    raise exception 'outcome must be skipped or null' using errcode = '22023', hint = 'QUEUE_OUTCOME_INVALID';
+  end if;
   if hit is null then
     return false;
   end if;
