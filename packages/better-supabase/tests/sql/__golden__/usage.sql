@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:6ca12d6207bafa97c0ffccf2e8f7e76a9e3514fa830cc3a0d44fa43c15e7b15a
+-- @bsb-hash sha256:ee9f92c6cf45ffa82b07280f43d09ac2ff4ba978277af4e8d583850670fe4829
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -721,7 +721,7 @@ declare
   report jsonb;
 begin
   if reportable_usage.tenants is null then
-    raise exception 'Without the entitlements customer source, pass the tenants to report' using errcode = '22023', hint = 'USAGE_TENANTS_REQUIRED';
+    raise exception 'Without the entitlements customer source or the billing block, pass the tenants to report' using errcode = '22023', hint = 'USAGE_TENANTS_REQUIRED';
   end if;
   with pending as materialized (
     select c."tenant_id" as tenant, c."meter" as meter
@@ -2267,7 +2267,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:0c3ddb40f8057609d9fc527a2346d6571e6c8684c8f4e1b77e5645f671c06fb8
+-- @bsb-hash sha256:d67f6d482d57ebdb1b981fd48bba8c50b5f6504d042dc7ef87babb621636dfaa
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2992,7 +2992,7 @@ declare
   report jsonb;
 begin
   if reportable_usage.tenants is null then
-    raise exception 'Without the entitlements customer source, pass the tenants to report' using errcode = '22023', hint = 'USAGE_TENANTS_REQUIRED';
+    raise exception 'Without the entitlements customer source or the billing block, pass the tenants to report' using errcode = '22023', hint = 'USAGE_TENANTS_REQUIRED';
   end if;
   with pending as materialized (
     select c."tenant_id" as tenant, c."meter" as meter
@@ -3308,7 +3308,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:bcfe1280ca3994fd53b93b1de5e56c0dc7b5b3e72f1dc2199cafc3464666420e
+-- @bsb-hash sha256:da20602d3859629a04e5268f92966dc5eb67b2d4840a7af1b6e8cb658d2075f5
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4028,7 +4028,7 @@ declare
   report jsonb;
 begin
   if reportable_usage.tenants is null then
-    raise exception 'Without the entitlements customer source, pass the tenants to report' using errcode = '22023', hint = 'USAGE_TENANTS_REQUIRED';
+    raise exception 'Without the entitlements customer source or the billing block, pass the tenants to report' using errcode = '22023', hint = 'USAGE_TENANTS_REQUIRED';
   end if;
   with pending as materialized (
     select c."tenant_id" as tenant, c."meter" as meter
@@ -4579,7 +4579,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:9c04e6b73f7af115ea6e7705b74b9cfc142a32d3aab2f2deaa46faa6b0a8ba90
+-- @bsb-hash sha256:1e8ed9feed52ccf41102c02f918fe5f487b0d97749aeb1c93d2ee3413ccdc56e
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5288,7 +5288,7 @@ declare
   report jsonb;
 begin
   if reportable_usage.tenants is null then
-    raise exception 'Without the entitlements customer source, pass the tenants to report' using errcode = '22023', hint = 'USAGE_TENANTS_REQUIRED';
+    raise exception 'Without the entitlements customer source or the billing block, pass the tenants to report' using errcode = '22023', hint = 'USAGE_TENANTS_REQUIRED';
   end if;
   with pending as materialized (
     select c."tenant_id" as tenant, c."meter" as meter
@@ -5604,7 +5604,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:017a55726ac608e97a55cbbd9d008afab6ad643808b7f9b624dfb57d995a1c2f
+-- @bsb-hash sha256:de4f1561831179deb673b034fbe850f8e647c1fcca47f45fc5338268e0235db0
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6324,7 +6324,7 @@ declare
   report jsonb;
 begin
   if reportable_usage.tenants is null then
-    raise exception 'Without the entitlements customer source, pass the tenants to report' using errcode = '22023', hint = 'USAGE_TENANTS_REQUIRED';
+    raise exception 'Without the entitlements customer source or the billing block, pass the tenants to report' using errcode = '22023', hint = 'USAGE_TENANTS_REQUIRED';
   end if;
   with pending as materialized (
     select c."org_id" as tenant, c."meter" as meter
