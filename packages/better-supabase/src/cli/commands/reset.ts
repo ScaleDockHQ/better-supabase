@@ -120,7 +120,7 @@ function resetOutput(result: ResetResult): string {
     ...(result.restoredObjects === 0
       ? []
       : [
-          `Uploaded ${String(result.restoredObjects)} bucket seed file(s) again, whose files were gone.`,
+          `Ran supabase seed buckets for ${String(result.restoredObjects)} bucket seed file(s) whose files were gone.`,
         ]),
     ...(result.orphanObjects === 0
       ? []

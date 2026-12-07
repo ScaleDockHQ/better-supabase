@@ -5,7 +5,7 @@ import type { PgConnection } from "./db.ts";
 import type { SupabaseConfig, TomlTable } from "./supabase-config.ts";
 
 import { digest, hashFiles } from "./baseline/key.ts";
-import { seedSources, uploadBuckets } from "./baseline/seeds.ts";
+import { seedSources } from "./baseline/seeds.ts";
 import { isLocalDatabaseUrl } from "./core/agent.ts";
 import { CliError, errorText } from "./core/errors.ts";
 import {
@@ -41,9 +41,51 @@ export const DEFAULT_KEEP = 2;
 const READY_TIMEOUT_MS = 15_000;
 const READY_POLL_MS = 100;
 
+/**
+ * One readiness check per service, made with the official client so the command
+ * never builds Supabase requests itself.
+ */
+export interface StackProbe {
+  readonly rest: () => Promise<boolean>;
+  readonly auth: () => Promise<boolean>;
+  readonly storage: () => Promise<boolean>;
+}
+
 export interface TemplateContext extends BaselineContext {
   readonly open: (url: string) => Promise<PgConnection>;
-  readonly fetch: typeof fetch;
+  readonly probe: (apiUrl: string, serviceKey: string) => Promise<StackProbe>;
+}
+
+/**
+ * A relation that never exists: PostgREST answers 404 once its schema cache is
+ * back.
+ */
+const PROBE_RELATION = "bsb_template_probe";
+
+/** `@supabase/supabase-js` is an optional peer, so it loads only for a swap. */
+async function clientProbe(
+  apiUrl: string,
+  serviceKey: string,
+): Promise<StackProbe> {
+  const { createClient } = await import("@supabase/supabase-js");
+
+  const client = createClient(apiUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  return {
+    // 503 while PostgREST has no connection or schema cache; 404 for the
+    // missing relation once it has both.
+    rest: async () => {
+      const { status } = await client.from(PROBE_RELATION).select("*").limit(0);
+
+      return status > 0 && status < 500;
+    },
+    auth: async () =>
+      (await client.auth.admin.listUsers({ page: 1, perPage: 1 })).error ===
+      null,
+    storage: async () => (await client.storage.listBuckets()).error === null,
+  };
 }
 
 /** What a seeded reset loads, which decides the template key. */
@@ -72,12 +114,12 @@ export interface LocalTarget {
 
 export function templateContext(
   base: BaselineContext,
-  overrides: Partial<Pick<TemplateContext, "open" | "fetch">> = {},
+  overrides: Partial<Pick<TemplateContext, "open" | "probe">> = {},
 ): TemplateContext {
   return {
     ...base,
     open: overrides.open ?? ((url) => connect(url)),
-    fetch: overrides.fetch ?? fetch,
+    probe: overrides.probe ?? clientProbe,
   };
 }
 
@@ -417,12 +459,6 @@ export function servicesOf(
   return [...found].toSorted();
 }
 
-const PROBES: Readonly<Record<Exclude<StackService, "realtime">, string>> = {
-  rest: "/rest/v1/",
-  auth: "/auth/v1/admin/users?per_page=1",
-  storage: "/storage/v1/bucket",
-};
-
 /**
  * Waits until each service that lost its sessions answers a request that needs
  * the database. Realtime has no such request; it reconnects on its own within
@@ -439,6 +475,7 @@ async function waitForServices(
     return [];
   }
 
+  const probe = await ctx.probe(apiUrl, serviceKey);
   const deadline = performance.now() + READY_TIMEOUT_MS;
   const late: string[] = [];
 
@@ -447,19 +484,12 @@ async function waitForServices(
       continue;
     }
 
-    for (;;) {
-      const status = await ctx
-        .fetch(`${apiUrl}${PROBES[service]}`, {
-          headers: {
-            apikey: serviceKey,
-            authorization: `Bearer ${serviceKey}`,
-          },
-          signal: AbortSignal.timeout(READY_TIMEOUT_MS),
-        })
-        .then((response) => response.status)
-        .catch(() => 0);
+    const check = probe[service];
 
-      if (status >= 200 && status < 300) {
+    for (;;) {
+      const ready = await check().catch(() => false);
+
+      if (ready) {
         break;
       }
 
@@ -480,8 +510,8 @@ async function waitForServices(
 /**
  * The bucket seed files whose Storage rows the swap brought back while their
  * files were gone: the object was deleted or replaced after the template was
- * saved, and Storage deleted its file. Uploading them again makes the rows and
- * the files agree.
+ * saved, and Storage deleted its file. `supabase seed buckets` uploads the
+ * bucket folders again, so the rows and the files agree.
  */
 async function restoreObjects(
   ctx: TemplateContext,
@@ -524,17 +554,16 @@ async function restoreObjects(
       .filter((id) => seeded.has(id)),
   );
 
-  if (
-    wanted.size > 0 &&
-    target.apiUrl !== undefined &&
-    target.serviceKey !== undefined
-  ) {
-    await uploadBuckets(
-      sources.buckets,
-      { apiUrl: target.apiUrl, serviceKey: target.serviceKey },
-      ctx.fetch,
-      wanted,
-    );
+  if (wanted.size > 0) {
+    const seeded = await ctx.supabase(["seed", "buckets"], ctx.root, ctx.env);
+
+    if (seeded.code !== 0) {
+      ctx.log(
+        `supabase seed buckets failed: ${seeded.stderr.trim() || `exit ${String(seeded.code)}`}`,
+      );
+
+      return { restored: 0, unknown: missing.length };
+    }
   }
 
   return { restored: wanted.size, unknown: missing.length - wanted.size };

@@ -23,8 +23,10 @@ After each real reset, `better-supabase db reset` keeps a template database
 named after a hash of the migrations, the seed files, the bucket folders and
 `[storage.buckets]`. When the hash matches, it swaps `postgres` for a copy of
 the template and restores what a copy leaves out: the owner, the grants, the
-database settings and the comment. It waits for REST, Auth and Storage and
-uploads again the bucket seed files whose files are gone. `--full` and a
+database settings and the comment. It waits for REST, Auth and Storage with
+`@supabase/supabase-js` calls, and runs `supabase seed buckets` when a bucket
+seed file's row came back without its file. Only the swap itself is new code,
+on plain Postgres, because the CLI has no command for it. `--full` and a
 missing template run `supabase db reset` and save a new template.
 `db template save|ls|drop` manage the templates
 (`src/cli/db-reset.ts`, `src/cli/database-template.ts`).

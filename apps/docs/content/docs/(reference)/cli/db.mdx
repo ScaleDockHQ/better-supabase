@@ -463,8 +463,9 @@ A swap has limits:
   next query; the command waits until REST, Auth and Storage answer. Realtime
   can miss a subscription made in the first seconds after a swap and accepts
   the next one. The `pg_cron` and `pg_net` workers reconnect on their own.
-- Storage files live on disk, outside the database. A bucket seed file whose
-  row came back while its file was deleted is uploaded again. Other objects
+- Storage files live on disk, outside the database. When a bucket seed file's
+  row came back while its file was deleted, the command runs
+  `supabase seed buckets` to upload the bucket folders again. Other objects
   whose file is gone are counted, and a `--full` reset restores them.
 - `supabase db reset` replaces the whole database, so it removes every
   template too. The command saves a new one after it; after a reset you ran

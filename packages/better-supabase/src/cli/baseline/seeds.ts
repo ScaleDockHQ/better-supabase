@@ -171,23 +171,22 @@ const CONCURRENCY = 16;
 
 /**
  * Uploads every file of each bucket folder through the Storage API, 16 at a
- * time. `only` narrows it to `<bucket>\u0000<path>` entries.
+ * time.
  */
 export async function uploadBuckets(
   buckets: readonly { readonly name: string; readonly folder: string }[],
   target: UploadTarget,
   upload: typeof fetch = fetch,
-  only?: ReadonlySet<string>,
 ): Promise<number> {
   const jobs: { bucket: string; path: string; file: string }[] = [];
 
   for (const bucket of buckets) {
     for (const file of await walk(bucket.folder)) {
-      const path = relative(bucket.folder, file).replaceAll("\\", "/");
-
-      if (only === undefined || only.has(`${bucket.name}\u0000${path}`)) {
-        jobs.push({ bucket: bucket.name, path, file });
-      }
+      jobs.push({
+        bucket: bucket.name,
+        path: relative(bucket.folder, file).replaceAll("\\", "/"),
+        file,
+      });
     }
   }
 
