@@ -778,8 +778,7 @@ export const POLICY_RULES: readonly Rule[] = [
   },
   {
     // supabase/splinter#226 proposes this check as a splinter lint. Retire it
-    // once a pinned splinter release reports the same policies. PermDock's
-    // PD146 is the same check for its helpers.
+    // once a pinned splinter release reports the same policies.
     code: "BS246",
     severity: "warning",
     title: "Policy set test that can't use its index",
@@ -800,7 +799,6 @@ export const POLICY_RULES: readonly Rule[] = [
       ),
   },
   {
-    // PermDock's PD147 is the same check for its helpers.
     code: "BS247",
     severity: "warning",
     title: "Policy set test without an index",

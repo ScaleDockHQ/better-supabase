@@ -49,8 +49,8 @@ generate has an index that leads with its tenant column, and
 policy tests a column no index leads with. Doctor check BS246 reports the
 `in (select fn())` form only on a column an index leads with, and BS247 reports
 the array form on a column without one, which also covers the policies the
-blocks put on the app's own tables. PermDock's PD146 and PD147 are the same
-checks for its helpers, and supabase/splinter#226 proposes BS246 as a splinter
+blocks put on the app's own tables. Authorization providers can run the same
+checks for their own helpers, and supabase/splinter#226 proposes BS246 as a splinter
 lint.
 
 ## Alternatives considered

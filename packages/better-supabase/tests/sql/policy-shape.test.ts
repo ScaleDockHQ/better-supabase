@@ -42,23 +42,23 @@ describe("indexFriendlyPolicy", () => {
   it("finds each test with its column and call", () => {
     expect(
       setMemberships(
-        "(organization_id IN ( SELECT permdock.permitted_organization_ids('k'::text) AS permitted_organization_ids))",
+        "(organization_id IN ( SELECT authz.allowed_organization_ids('k'::text) AS allowed_organization_ids))",
       ),
     ).toMatchObject([
       {
         column: "organization_id",
-        call: "permdock.permitted_organization_ids('k'::text)",
+        call: "authz.allowed_organization_ids('k'::text)",
       },
     ]);
 
     expect(
       setMemberships(
-        "organization_id in (select permdock.permitted_organization_ids('k'))",
+        "organization_id in (select authz.allowed_organization_ids('k'))",
       ),
     ).toMatchObject([
       {
         column: "organization_id",
-        call: "permdock.permitted_organization_ids('k')",
+        call: "authz.allowed_organization_ids('k')",
       },
     ]);
   });
