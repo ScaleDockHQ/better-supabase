@@ -11,8 +11,11 @@ export interface RefreshRetryOptions {
   readonly refresh: () => Promise<string | null>;
 }
 
+/** The first argument of `fetch`. */
+type FetchInput = string | URL | Request;
+
 /** Whether `init`'s body can be sent a second time as it is. */
-function replayable(input: RequestInfo | URL, init?: RequestInit): boolean {
+function replayable(input: FetchInput, init?: RequestInit): boolean {
   if (input instanceof Request && input.body !== null) {
     return false;
   }
@@ -24,7 +27,7 @@ function replayable(input: RequestInfo | URL, init?: RequestInit): boolean {
   );
 }
 
-function bearerOf(input: RequestInfo | URL, init?: RequestInit): string | null {
+function bearerOf(input: FetchInput, init?: RequestInit): string | null {
   const header = new Headers(
     init?.headers ?? (input instanceof Request ? input.headers : undefined),
   ).get("authorization");
@@ -83,7 +86,7 @@ export function refreshRetryFetch(options: RefreshRetryOptions): typeof fetch {
     return refreshing;
   };
 
-  return async (input, init) => {
+  return async (input: FetchInput, init?: RequestInit) => {
     const send = options.fetch ?? fetch;
     const response = await send(input, init);
     const sent = bearerOf(input, init);

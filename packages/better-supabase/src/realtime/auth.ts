@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /** How long a token read through the memo answers later reads. */
-export const REALTIME_TOKEN_MEMO_MS = 1000;
+const REALTIME_TOKEN_MEMO_MS = 1000;
 
 /** The parts of a supabase-js client the realtime helpers read. */
 export type RealtimeAuthClient = Pick<SupabaseClient, "realtime">;
@@ -53,7 +53,7 @@ type TokenSource = () => Promise<string | null>;
 const memoized = new WeakSet<object>();
 
 export interface RealtimeTokenMemoOptions {
-  /** Default: `REALTIME_TOKEN_MEMO_MS`. */
+  /** Default: 1000. */
   readonly ttlMs?: number;
   /** Epoch milliseconds. */
   readonly now?: () => number;

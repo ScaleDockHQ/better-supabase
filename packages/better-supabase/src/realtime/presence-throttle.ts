@@ -6,10 +6,10 @@
  * sends at most `limit` events per window and folds the calls past it into one
  * trailing call with the latest state.
  */
-export const PRESENCE_LIMIT = 5;
+const PRESENCE_LIMIT = 5;
 
 /** The window Realtime counts presence events over, in milliseconds. */
-export const PRESENCE_WINDOW_MS = 30_000;
+const PRESENCE_WINDOW_MS = 30_000;
 
 export interface PresenceThrottleOptions {
   /** Events sent per window. Default: 5, one under the server's limit of 6. */
