@@ -8,7 +8,6 @@ export type ImpersonationSqlOptions = {
   readonly allowWrites?: unknown;
   readonly approval?: unknown;
   readonly approvalTtl?: unknown;
-  readonly auditCategory?: unknown;
   readonly claimsHook?: unknown;
   readonly maxTtl?: unknown;
   readonly requireReason?: unknown;
@@ -29,7 +28,6 @@ export const impersonationSqlOptions: BlockOptionsSchema<ImpersonationSqlOptions
     allowWrites: option.unknown(),
     approval: option.unknown(),
     approvalTtl: option.unknown(),
-    auditCategory: option.unknown(),
     claimsHook: option.unknown(),
     maxTtl: option.unknown(),
     requireReason: option.unknown(),

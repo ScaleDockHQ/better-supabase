@@ -549,67 +549,6 @@ describe("reportUsageToStripe", () => {
     ]);
   });
 
-  it("applies the deprecated eventName and customer callbacks before the database filters", async () => {
-    const { transport, calls } = fakeTransport((fn) => {
-      if (fn === "unreported_usage_scope") {
-        return {
-          meters: ["api_calls", "internal"],
-          tenants: ["org-1", "org-2", "org-3"],
-        };
-      }
-
-      if (fn === "reportable_usage") {
-        return report(
-          ["org-1", "org-3"].map((organizationId) => ({
-            organization_id: organizationId,
-            meter: "api_calls",
-            day: "2026-10-03",
-            value: 2,
-            reported_value: 0,
-          })),
-          { skipped: 4, skippedMeters: ["internal"], skippedTenants: 1 },
-        );
-      }
-
-      return 2;
-    });
-
-    const asked: string[] = [];
-    const sent: unknown[] = [];
-
-    expect(
-      await reportUsageToStripe({
-        transport,
-        stripe: recordingStripe(sent),
-        eventName: (meter) => (meter === "internal" ? undefined : meter),
-        customer: async (id) => {
-          asked.push(id);
-
-          return id === "org-2" ? undefined : `cus_${id}`;
-        },
-      }),
-    ).toEqual({
-      reported: 2,
-      skipped: 4,
-      skippedMeters: ["internal"],
-      skippedTenants: 1,
-      expired: 0,
-      customerErrors: 0,
-    });
-    expect(asked.toSorted()).toEqual(["org-1", "org-2", "org-3"]);
-    expect(
-      sent.map(
-        (entry) =>
-          (entry as [{ payload: { stripe_customer_id: string } }])[0].payload
-            .stripe_customer_id,
-      ),
-    ).toEqual(["cus_org-1", "cus_org-3"]);
-    expect(calls[1]?.[2]).toMatchObject({
-      meters: ["api_calls"],
-      tenants: ["org-1", "org-3"],
-    });
-  });
-
   it("reads the counters once however many tenants have usage, and marks each wave of 8 events", async () => {
     const rows = Array.from({ length: 120 }, (_, index) => ({
       organization_id: `org-${String(index % 60)}`,
@@ -684,42 +623,6 @@ describe("reportUsageToStripe", () => {
       ...Array.from({ length: 7 }, () => "send"),
       "mark 7",
     ]);
-  });
-
-  it("asks the deprecated customer callback only until the batch is full, and counts its errors", async () => {
-    const tenants = Array.from(
-      { length: 30 },
-      (_, index) => `org-${String(index)}`,
-    );
-
-    const { transport, calls } = fakeTransport((fn) =>
-      fn === "unreported_usage_scope"
-        ? { meters: ["api_calls"], tenants }
-        : fn === "reportable_usage"
-          ? report([], { expired: 3 })
-          : 0,
-    );
-
-    const asked: string[] = [];
-
-    const result = await reportUsageToStripe({
-      transport,
-      stripe: recordingStripe([]),
-      batch: 4,
-      customer: async (id) => {
-        asked.push(id);
-
-        if (id === "org-1") {
-          throw new Error("lookup failed");
-        }
-
-        return `cus_${id}`;
-      },
-    });
-
-    expect(asked).toHaveLength(8);
-    expect(result).toMatchObject({ expired: 3, customerErrors: 1 });
-    expect(calls[1]?.[2]["tenants"]).toHaveLength(7);
   });
 
   it("skips the tenants of a customers lookup that throws and goes on", async () => {

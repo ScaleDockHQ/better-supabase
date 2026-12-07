@@ -86,7 +86,6 @@ const NAMES: BlockSqlNames = {
     "allowWrites",
     "approval",
     "approvalTtl",
-    "auditCategory",
     "claimsHook",
     "maxTtl",
     "requireReason",
