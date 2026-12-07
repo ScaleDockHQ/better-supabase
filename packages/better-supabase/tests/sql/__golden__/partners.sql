@@ -545,7 +545,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:2a8ee053ecfd0de4150e59d3eb4fa6f475e6af075bf3e1b795e7154218d5a3d8
+-- @bsb-hash sha256:aeab2c4035895b15f5d967517456480df49b1eb695cbbd07d7b29c74897e3d9c
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1116,16 +1116,10 @@ as $$
     t.partner_id,
     t."created_at",
     t."disabled_at",
-    sub."plan",
-    sub."status"
+    null::text,
+    null::text
   from "better_supabase"."organizations" t
-  left join lateral (
-    select "plan", "status"
-    from "better_supabase"."billing_subscriptions" s
-    where s."tenant_id" = t."id"
-    order by s."event_at" desc nulls last
-    limit 1
-  ) sub on true
+  
   where t."id" in (
     select "better_supabase"."partner_tenant_ids"(partner_tenants.permission)
   )

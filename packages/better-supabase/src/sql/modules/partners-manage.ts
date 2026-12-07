@@ -5,6 +5,7 @@ import { fillTemplate } from "../../core/access-sql.ts";
 import { isRecord } from "../../core/guards.ts";
 import { sqlString } from "../../core/template.ts";
 import { columnRef, fail, SERVICE_CALLER, userGrant } from "../shared.ts";
+import { subscriptionSourceOf } from "./billing-webhook.ts";
 import { roleValue } from "./organizations-roles.ts";
 
 /** The tenant id column: `tenantKey`, or the organizations module's id. */
@@ -263,7 +264,18 @@ export function partnerManagementSql(
     ? orgs.col("organizations", "disabledAt")
     : undefined;
 
-  const billing = ctx.installed("billing") ? ctx.of("billing") : undefined;
+  // billing_subscriptions exists only when subscriptions are stored by the
+  // webhook. The sync engine reads Stripe's schema instead, so plan and
+  // status stay null there.
+  const billingContext = ctx.installed("billing")
+    ? ctx.of("billing")
+    : undefined;
+
+  const billing =
+    billingContext !== undefined &&
+    subscriptionSourceOf(billingContext) === "webhook"
+      ? billingContext
+      : undefined;
 
   const plan =
     billing?.has("subscriptions", "plan") === true

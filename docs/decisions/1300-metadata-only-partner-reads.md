@@ -14,7 +14,9 @@ name, slug and billing status. They do not need the tenant's data.
 
 `better_supabase.partner_tenants(permission)` is security definer and returns
 a fixed column set: `id`, `name`, `slug`, `partner_id`, `created_at`,
-`disabled_at`, plus `plan` and `status` when billing is installed. It reads
+`disabled_at`, plus `plan` and `status`. Those two come from
+`billing_subscriptions` when billing stores subscriptions in that table, and
+are null otherwise. It reads
 `partner_tenant_ids(permission)` and adds no branch to a tenant table's
 policy. Tenant data tables must not call `partner_tenant_ids` or `partner_can`.
 

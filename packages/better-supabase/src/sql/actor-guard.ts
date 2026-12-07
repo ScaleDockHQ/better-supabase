@@ -35,12 +35,17 @@ function denyDocument(layout: BlockSqlLayout): string {
  * installed. Otherwise it is true, so a layout without that module keeps
  * today's write check. A token with no `act`, and an `act` that is not
  * `support`, are live: this helper only ends a support session.
+ *
+ * The lookup is plpgsql. The sessions table is created by a later file, and a
+ * SQL function would refuse to be created until that table exists.
  */
 export function supportSessionSql(
   layout: BlockSqlLayout,
   installed: readonly string[],
 ): string {
-  const live = installed.includes("impersonation")
+  const lookup = installed.includes("impersonation");
+
+  const live = lookup
     ? supportSessionLiveBody(layout, installed)
     : "select true";
 
@@ -49,7 +54,7 @@ export function supportSessionSql(
   return `
 create or replace function better_supabase.support_session_live()
 returns boolean
-language sql
+language ${lookup ? "plpgsql" : "sql"}
 stable
 security definer
 set search_path = ''
@@ -134,15 +139,19 @@ function supportSessionLiveBody(
   const ended = ctx.col("sessions", "endedAt");
   const expires = ctx.col("sessions", "expiresAt");
 
-  return `select case
-    when auth.jwt() -> 'act' is null then true
-    when coalesce(auth.jwt() -> 'act' ->> 'kind', '') <> 'support' then true
-    else coalesce((
-      select s.${ended} is null and s.${expires} > now()
-      from ${sessions} s
-      where s.${id}::text = nullif(auth.jwt() -> 'act' ->> 'session_id', '')
-    ), false)
-  end`;
+  return `begin
+  if auth.jwt() -> 'act' is null then
+    return true;
+  end if;
+  if coalesce(auth.jwt() -> 'act' ->> 'kind', '') <> 'support' then
+    return true;
+  end if;
+  return coalesce((
+    select s.${ended} is null and s.${expires} > now()
+    from ${sessions} s
+    where s.${id}::text = nullif(auth.jwt() -> 'act' ->> 'session_id', '')
+  ), false);
+end`;
 }
 
 function supportKindAllowsPermissionBody(layout: BlockSqlLayout): string {

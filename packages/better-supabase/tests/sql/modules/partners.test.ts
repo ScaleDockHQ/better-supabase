@@ -60,6 +60,26 @@ describe("partners module", () => {
     expect(replaced).not.toContain("better_supabase.is_partner_member(target)");
   });
 
+  it("reads a billing plan only when subscriptions live in billing_subscriptions", () => {
+    const sync = renderBlocks(["partners", "billing"], {
+      modules: { partners: {}, billing: {} },
+    })
+      .map((file) => file.contents)
+      .join("\n");
+
+    const webhook = renderBlocks(["partners", "billing"], {
+      modules: {
+        partners: {},
+        billing: { options: { subscriptions: "webhook" } },
+      },
+    })
+      .map((file) => file.contents)
+      .join("\n");
+
+    expect(sync).not.toContain("billing_subscriptions");
+    expect(webhook).toContain('"better_supabase"."billing_subscriptions"');
+  });
+
   it("denies a kind's permission keys for reads as well as writes", () => {
     const sql = renderBlocks(["impersonation"], {
       modules: {

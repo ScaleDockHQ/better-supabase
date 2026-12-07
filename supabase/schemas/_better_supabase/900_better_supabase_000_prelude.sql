@@ -1,6 +1,6 @@
 -- better-supabase module: prelude
 -- @bsb-block prelude@1 managed
--- @bsb-hash sha256:5000af80a825ec546f4b557aea373bf1f114fc9a159ad156e0b794787981bf00
+-- @bsb-hash sha256:6a21f689a05153c4a85e9a4f57366455ab7d144ebeea2512a0d6f66ff46db423
 -- The schema, the blocks table and the helper functions every block calls, each defined once.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -75,20 +75,24 @@ grant execute on function better_supabase.acting_member() to service_role;
 
 create or replace function better_supabase.support_session_live()
 returns boolean
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  select case
-    when auth.jwt() -> 'act' is null then true
-    when coalesce(auth.jwt() -> 'act' ->> 'kind', '') <> 'support' then true
-    else coalesce((
-      select s."ended_at" is null and s."expires_at" > now()
-      from "better_supabase"."support_sessions" s
-      where s."id"::text = nullif(auth.jwt() -> 'act' ->> 'session_id', '')
-    ), false)
-  end
+  begin
+  if auth.jwt() -> 'act' is null then
+    return true;
+  end if;
+  if coalesce(auth.jwt() -> 'act' ->> 'kind', '') <> 'support' then
+    return true;
+  end if;
+  return coalesce((
+    select s."ended_at" is null and s."expires_at" > now()
+    from "better_supabase"."support_sessions" s
+    where s."id"::text = nullif(auth.jwt() -> 'act' ->> 'session_id', '')
+  ), false);
+end
 $$;
 revoke execute on function better_supabase.support_session_live() from public;
 grant execute on function better_supabase.support_session_live() to anon, authenticated, service_role;

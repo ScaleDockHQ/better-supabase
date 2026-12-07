@@ -59,9 +59,11 @@ calls `better_supabase.bump_authz_versions`.
 ## Tenant metadata
 
 `partner_tenants(permission)` returns `id`, `name`, `slug`, `partner_id`,
-`created_at` and `disabled_at`, plus `plan` and `status` when billing is
-installed. The default permission is `partner.organization.read`. It reads
-`partner_tenant_ids` and does not add a policy branch to a tenant table.
+`created_at` and `disabled_at`, plus `plan` and `status`. Those two come
+from `billing_subscriptions` when billing stores subscriptions in that table,
+and are null otherwise. The default permission is `partner.organization.read`.
+It reads `partner_tenant_ids` and does not add a policy branch to a tenant
+table.
 Tenant data tables must not call `partner_tenant_ids` or `partner_can`. Doctor
 check BS119 flags either call in a policy on any other table.
 
