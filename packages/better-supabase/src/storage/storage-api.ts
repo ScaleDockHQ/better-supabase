@@ -200,7 +200,10 @@ export interface StorageBucketApi {
     path: string,
     options?: StorageDownloadOptions,
     parameters?: StorageFetchParameters,
-  ): PromiseLike<StorageResponse<Blob>>;
+  ): PromiseLike<StorageResponse<Blob>> & {
+    /** The body as a stream instead of a Blob (supabase-js 2.100 and later). */
+    asStream?(): PromiseLike<StorageResponse<ReadableStream<Uint8Array>>>;
+  };
   info(
     path: string,
     options?: { versionId?: string },

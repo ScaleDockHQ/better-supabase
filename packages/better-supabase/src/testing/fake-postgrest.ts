@@ -1,3 +1,7 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { createClient } from "@supabase/supabase-js";
+
 import type { FakeHandler, FakeRequest } from "./fake-client.ts";
 
 const METHODS: ReadonlySet<string> = new Set([
@@ -7,6 +11,11 @@ const METHODS: ReadonlySet<string> = new Set([
   "PATCH",
   "DELETE",
 ]);
+
+export interface FakePostgrestClientOptions {
+  /** The bearer token the client sends; the key by default. */
+  readonly accessToken?: string;
+}
 
 /** What `createFakePostgrest` returns. */
 export interface FakePostgrest {
@@ -18,6 +27,32 @@ export interface FakePostgrest {
   readonly fetch: typeof fetch;
   /** Every request the fetch answered, as the handler saw it. */
   readonly requests: readonly FakeRequest[];
+  /**
+   * A supabase-js client whose requests go to `fetch`, with no session
+   * persisted or refreshed. Each call builds a new client.
+   */
+  client(options?: FakePostgrestClientOptions): SupabaseClient;
+  client<Database>(
+    options?: FakePostgrestClientOptions,
+  ): SupabaseClient<Database>;
+}
+
+/** Where `client()` points; nothing listens there. */
+const FAKE_URL = "http://fake-postgrest.test";
+
+/** The JSON body, or the text itself for a body that is not JSON (bytes). */
+function parseBody(text: string): unknown {
+  if (text.length === 0) {
+    return undefined;
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(text);
+
+    return parsed;
+  } catch {
+    return text;
+  }
 }
 
 function json(
@@ -35,13 +70,17 @@ function json(
  * A PostgREST stand-in at the `fetch` level, so the real supabase-js client
  * (and its URL building, headers and error handling) runs in a test with no
  * stack. The handler returns the rows or an error for each request, like
- * `createFakeClient`'s handler. It answers `Prefer: count=exact` with a
- * `Content-Range` header, and `.single()` like PostgREST does (406 and
- * `PGRST116` unless exactly one row matches).
+ * `createFakeClient`'s handler, and `status` to answer 401, 403, 409 or a 5xx.
+ * It answers `Prefer: count=exact` with a `Content-Range` header, and
+ * `.single()` like PostgREST does (406 and `PGRST116` unless exactly one row
+ * matches). The handler sees every query parameter in `params`, the headers
+ * (`x-upsert`, `authorization`) in `headers`, and a body that is not JSON as
+ * its text. This is the supported fake for apps and libraries that test
+ * supabase-js code; it replaces a hand-written wire fake.
  *
  * ```ts
  * const api = createFakePostgrest((request) => ({ data: [{ id: 1 }] }));
- * const client = createClient(url, key, { global: { fetch: api.fetch } });
+ * const supabase = api.client<Database>();
  * ```
  */
 export function createFakePostgrest(handler: FakeHandler): FakePostgrest {
@@ -68,7 +107,7 @@ export function createFakePostgrest(handler: FakeHandler): FakePostgrest {
       .map((part) => part.trim())
       .filter((part) => part.length > 0);
 
-    const body: unknown = text.length > 0 ? JSON.parse(text) : undefined;
+    const body = parseBody(text);
 
     const seen: FakeRequest = {
       // SAFETY: `METHODS` holds the four verbs `FakeRequest` allows, plus HEAD, which became GET above.
@@ -83,6 +122,8 @@ export function createFakePostgrest(handler: FakeHandler): FakePostgrest {
       query: Object.fromEntries(url.searchParams),
       ...(body === undefined ? {} : { body }),
       prefer: prefer.filter((part) => !part.startsWith("count=")),
+      params: new URLSearchParams(url.searchParams),
+      headers: Object.fromEntries(request.headers),
     };
 
     requests.push(seen);
@@ -90,7 +131,7 @@ export function createFakePostgrest(handler: FakeHandler): FakePostgrest {
     const reply = await handler(seen);
 
     if (reply.error) {
-      return json(400, {
+      return json(reply.status ?? 400, {
         message: reply.error.message,
         code: reply.error.code ?? "",
         details: reply.error.details ?? null,
@@ -132,17 +173,31 @@ export function createFakePostgrest(handler: FakeHandler): FakePostgrest {
 
     if (!returnsBody || reply.data === undefined) {
       return new Response(null, {
-        status: method === "GET" ? 200 : 204,
+        status: reply.status ?? (method === "GET" ? 200 : 204),
         headers,
       });
     }
 
     return json(
-      method === "POST" && !path.startsWith("/rpc/") ? 201 : 200,
+      reply.status ??
+        (method === "POST" && !path.startsWith("/rpc/") ? 201 : 200),
       reply.data,
       headers,
     );
   };
 
-  return { fetch: answer, requests };
+  return {
+    fetch: answer,
+    requests,
+    client: (options: FakePostgrestClientOptions = {}) =>
+      createClient(FAKE_URL, "fake-key", {
+        global: { fetch: answer },
+        auth: { persistSession: false, autoRefreshToken: false },
+        ...(options.accessToken === undefined
+          ? {}
+          : {
+              accessToken: () => Promise.resolve(options.accessToken ?? null),
+            }),
+      }),
+  };
 }

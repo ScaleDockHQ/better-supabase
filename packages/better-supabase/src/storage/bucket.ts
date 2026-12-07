@@ -136,6 +136,13 @@ export interface TransformOptions {
 /** One of the bucket's variant names, or an inline transform. */
 export type ImageTransform<V extends string = never> = V | TransformOptions;
 
+/**
+ * What an upload sends. On a server runtime (Node.js, Deno, Bun, Workers) a
+ * Blob goes out as a stream rather than in multipart form data, so a
+ * file-backed Blob (`fs.openAsBlob`) or a `ReadableStream` uploads without
+ * holding the file in memory: a 256 MB upload peaks at +22 to +47 MB as a
+ * stream, against +768 to +834 MB as an in-memory Blob or Buffer.
+ */
 export type UploadBody =
   | Blob
   | ArrayBuffer
@@ -145,6 +152,10 @@ export type UploadBody =
   | string;
 
 export interface UploadOptions {
+  /**
+   * The stored type. Defaults to the Blob's own type, and to
+   * `application/octet-stream` for a stream or a Blob without one.
+   */
   readonly contentType?: string;
   readonly cacheControl?: string;
   readonly upsert?: boolean;
@@ -226,15 +237,24 @@ export interface ResumableReservation extends Reservation {
     readonly "x-signature": string;
     readonly "x-upsert": "true" | "false";
   };
-  /** The TUS metadata Storage needs to place the object. */
+  /**
+   * The TUS metadata Storage needs to place the object. Send it as given,
+   * `contentType` included.
+   */
   readonly metadata: {
     readonly bucketName: string;
     readonly objectName: string;
+    readonly contentType: string;
   };
 }
 
 export interface ReserveResumableOptions {
   readonly upsert?: boolean;
+  /**
+   * The file's type, checked against the bucket's `allowedMimeTypes` now and
+   * sent as TUS metadata. Defaults to `application/octet-stream`.
+   */
+  readonly contentType?: string;
   /**
    * Use the direct Storage host (`<project-ref>.storage.supabase.co`) on a
    * hosted project. Defaults to true.
@@ -266,9 +286,21 @@ export interface ReplaceResult<Id extends string = string> {
   readonly cleanup?: DbError;
 }
 
+export interface ListOptions {
+  readonly signal?: AbortSignal;
+  /**
+   * Allow a walk from the bucket root, when `within` fills no folder. Under row
+   * level security every top-level folder is checked against every policy, so
+   * pass it only with the secret key.
+   */
+  readonly root?: boolean;
+}
+
 export interface SweepOptions<P extends string> {
   /** Only look under the path prefix these values fill. */
   readonly within?: Partial<TemplateValues<P>>;
+  /** Allow a sweep from the bucket root; see `ListOptions.root`. */
+  readonly root?: boolean;
   /**
    * A cutoff instant, or a minimum age. A duration counts a day as 24 hours and
    * cannot use months or years.
@@ -347,10 +379,20 @@ export interface BucketClient<
     body: UploadBody,
     options?: UploadOptions,
   ): AsyncResult<{ path: StoragePath<Id> }>;
+  /** The object as a Blob, held in memory; see `downloadStream` for large files. */
   download(
     target: ObjectTarget<P, Id>,
     options?: DownloadOptions,
   ): AsyncResult<Blob>;
+  /**
+   * The object as a stream that is never held in memory as a whole: a 256 MB
+   * download peaks at about +55 MB this way, against +790 MB as a Blob and
+   * +1,280 MB once that Blob is read into an ArrayBuffer.
+   */
+  downloadStream(
+    target: ObjectTarget<P, Id>,
+    options?: DownloadOptions,
+  ): AsyncResult<ReadableStream<Uint8Array>>;
   exists(target: ObjectTarget<P, Id>): AsyncResult<boolean>;
   remove(
     targets: readonly ObjectTarget<P, Id>[],
@@ -388,9 +430,14 @@ export interface BucketClient<
     target: ObjectTarget<P, Id>,
     options?: PurgeCacheOptions,
   ): AsyncResult<void>;
+  /**
+   * Every object under the folder `within` fills, ordered by path in byte
+   * order. Lists with list v2 and its cursor, and with list v1 on a Storage
+   * server that has no v2. The bucket root is refused unless `root` is true.
+   */
   list(
     within?: Partial<TemplateValues<P>>,
-    options?: { signal?: AbortSignal },
+    options?: ListOptions,
   ): AsyncResult<readonly StoredObject[]>;
   signedUrl(
     target: ObjectTarget<P, Id>,
@@ -444,9 +491,11 @@ export interface BucketClient<
     options?: UploadOptions,
   ): AsyncResult<{ path: StoragePath<Id> }>;
   /**
-   * Finishes a reserved upload once the file is stored. In a support session it
-   * makes the target the owner and records the session; elsewhere Storage
-   * already set the owner, and it succeeds without a request.
+   * Finishes a reserved upload once the file is stored. For a bucket with
+   * `allowedMimeTypes` or `fileSizeLimit` it reads the stored object's type and
+   * size, and removes the object with an `invalid_input` error when the limits
+   * refuse it. In a support session it then makes the target the owner and
+   * records the session; elsewhere Storage already set the owner.
    */
   claimReserved(
     reservation: Pick<Reservation, "path">,

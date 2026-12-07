@@ -96,8 +96,10 @@ installs them next to your other registries:
 There are no UI items: an agent builds the interface from the app's shadcn
 components and a block's hook, following the
 [UI recipes](/docs/registry/ui-recipes). The `better-supabase` skill carries
-the same recipes in `references/ui-recipes.md`. See [Registry](/docs/registry)
-for every item.
+the same recipes: `references/ui-recipes.md` is an index of about 22 KB with
+one line per recipe, and each recipe has its own file in
+`references/ui-recipes/`, so an agent loads only the recipe it builds. See
+[Registry](/docs/registry) for every item.
 
 The skill also carries one block reference per category
 (`references/catalog-<category>.md`), generated from the block manifests. Each

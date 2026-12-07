@@ -2780,14 +2780,18 @@
       "answerLine",
       "answerMessage",
       "createMcp",
+      "DEFAULT_LIST_BUDGET",
       "defineTool",
       "explainPermissionTool",
-      "MCP_PROTOCOL_VERSION"
+      "MCP_PROTOCOL_VERSION",
+      "rowResult",
+      "untrustedText"
     ],
     "types": [
       "BetterMcp",
       "ExplainPermissionToolOptions",
       "GuardOptions",
+      "ListBudget",
       "McpOptions",
       "McpTool",
       "ProtocolServer",
@@ -2801,12 +2805,14 @@
       "ToolRef",
       "ToolResourceOptions",
       "ToolResources",
-      "ToolResult"
+      "ToolResult",
+      "Truncation"
     ]
   },
   "./mcp/sdk": {
     "values": [
       "createMcpAuth",
+      "DEFAULT_SUPABASE_MCP_FEATURES",
       "MCP_AUTH_STATE_KEY",
       "supabaseMcpHandler",
       "withBetterSupabaseMcp"
@@ -3742,6 +3748,7 @@
       "ImageBucketOptions",
       "ImageTransform",
       "ImageVariant",
+      "ListOptions",
       "ObjectTarget",
       "ObjectVersion",
       "OrganizationLogoBucketOptions",
@@ -7383,6 +7390,7 @@
       "connectAll",
       "connectTools",
       "dedupeMcpEvents",
+      "DEFAULT_SUPABASE_MCP_FEATURES",
       "mcpEventRoute",
       "mcpOAuthRef",
       "mcpPromptMessages",
@@ -10926,6 +10934,7 @@
       "FakeClient",
       "FakeHandler",
       "FakePostgrest",
+      "FakePostgrestClientOptions",
       "FakeReply",
       "FakeRequest",
       "FlagOverrideCookie",

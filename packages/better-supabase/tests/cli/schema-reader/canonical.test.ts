@@ -40,3 +40,31 @@ describe("canonicalKey", () => {
     expect(await canonicalKey("selec   1 ;")).toBe("selec 1");
   });
 });
+
+describe("canonicalKey and the deparser", () => {
+  it("compares the deparse when it reads back to the same tree", async () => {
+    expect(await canonicalKey("CREATE   TABLE public.t (id INT);")).toBe(
+      await canonicalKey("create table public.t (id int)"),
+    );
+  });
+
+  it("falls back to collapsed text when the deparse does not parse", async () => {
+    const statement =
+      "create function f(\"limit\" int) returns int language sql as 'select 1'";
+
+    expect(await canonicalSql(statement)).toMatch(/f\(limit int\)/);
+    expect(await canonicalKey(statement)).toBe(statement);
+  });
+
+  it("falls back to collapsed text when the deparse changes the statement", async () => {
+    const statement =
+      "create function f(\"Foo\" int) returns int language sql as 'select 1'";
+
+    expect(await canonicalKey(statement)).toBe(statement);
+    expect(await canonicalKey(statement)).not.toBe(
+      await canonicalKey(
+        "create function f(foo int) returns int language sql as 'select 1'",
+      ),
+    );
+  });
+});

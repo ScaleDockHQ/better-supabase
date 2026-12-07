@@ -679,6 +679,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1298](1298-metered-billing-mode.md)                                                 | A yearly contract can bill metered usage monthly, in one flexible schedule or a separate subscription                                                                                      |
 | [1299](1299-support-session-liveness.md)                                             | A support token is live only while its session row is open and unexpired                                                                                                                   |
 | [1300](1300-metadata-only-partner-reads.md)                                          | Partners read a fixed tenant metadata set through `partner_tenants`, never a branch on a tenant table                                                                                      |
+| [1308](1308-disk-store-for-sql-facts.md)                                             | Keep the SQL reader's facts on disk by content hash, and read migrations as excerpts                                                                                                       |
 
 ## Archive
 

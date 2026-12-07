@@ -333,7 +333,10 @@ export { createFakeClient } from "./fake-client.ts";
 
 export { createFakePostgrest } from "./fake-postgrest.ts";
 
-export type { FakePostgrest } from "./fake-postgrest.ts";
+export type {
+  FakePostgrest,
+  FakePostgrestClientOptions,
+} from "./fake-postgrest.ts";
 
 export type {
   FakeClient,

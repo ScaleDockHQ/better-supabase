@@ -25,6 +25,8 @@ export {
   type SupabaseMcpOptions,
 } from "./supabase.ts";
 
+export { DEFAULT_SUPABASE_MCP_FEATURES } from "../../core/supabase-mcp.ts";
+
 export type {
   SupabaseMcpFeature,
   SupabaseMcpScope,

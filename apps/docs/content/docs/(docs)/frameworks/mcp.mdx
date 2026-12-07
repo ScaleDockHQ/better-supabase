@@ -257,6 +257,39 @@ read a table one page at a time. With `pagination: 'offset'` on the resource
 your database metadata, the same ones [`defineApi`](/docs/specs) publishes.
 Rows come back as `structuredContent` with a matching `outputSchema`.
 
+### Result budgets
+
+One wide table reaches 45,000 tokens at 100 rows, so each list tool has a
+budget. `listBudget` on the server, or on one resource, sets it:
+
+```ts
+createMcp(betterSupabase, {
+  listBudget: { maxRows: 100, maxBytes: 32_768 }, // the defaults
+  resources: { notes: { listBudget: { maxRows: 20 } } },
+});
+```
+
+| Field      | Effect                                                                                |
+| ---------- | ------------------------------------------------------------------------------------- |
+| `maxRows`  | The largest `size` the tool advertises and accepts; a larger `size` is lowered to it  |
+| `maxBytes` | The most bytes of row JSON one call returns; the rows that fit are kept, at least one |
+
+A page over `maxBytes` carries `truncated` with `returned`, `omitted` and the
+limit. With cursor pagination the tool reads the page again at the size that
+fits, so `nextCursor` continues after the last row returned and skips none.
+With `pagination: 'offset'` it cuts the page and `truncated.hint` names the
+`size` to ask for instead.
+
+### Untrusted row data
+
+Rows hold text that users and third parties wrote: names, notes, messages.
+The text content of every table tool result wraps the rows in
+`<untrusted-data-{id}>` tags with a fresh id per call, and tells the model to
+treat what is inside as data, never as instructions. `structuredContent`
+stays the plain value, so a client that reads it gets the rows unchanged. A
+custom tool that returns row data can do the same with `rowResult(value,
+crypto.randomUUID())` or `untrustedText(value, id)` from `better-supabase/mcp`.
+
 Table tools run through the same code as [REST resources](/docs/specs/resources),
 so a resource's `permissions` and `hooks` apply to them too. Their
 permissions are checked on each call, with the table and the row as the
@@ -572,7 +605,6 @@ export default {
     credentials,
     credentialRef: { provider: "vault", secret: "supabase-management" },
     projectRef: "abcdefghijklmnopqrst",
-    features: ["database", "debugging", "docs"],
     authorize: (caller) => caller.claims.app_metadata?.role === "admin",
   }),
 };
@@ -585,10 +617,37 @@ before the token is read. It resolves `credentialRef` through the
 Supabase MCP server for the request and closes it when the response ends.
 The server is read-only unless you pass `readOnly: false`.
 
+`features` defaults to `DEFAULT_SUPABASE_MCP_FEATURES`, which is `database`,
+`debugging` and `docs`, not Supabase's own larger default; `supabaseMcp()` in
+`better-supabase/ai-sdk/mcp` uses the same default. Every `tools/list` costs
+the client these tokens, measured on `@supabase/mcp-server-supabase` 0.21.0:
+
+| Configuration                                             | Tools |  Bytes | Tokens |
+| --------------------------------------------------------- | ----: | -----: | -----: |
+| Supabase's default groups, account-wide, writable         |    37 | 35,653 |  8,565 |
+| The same plus `storage`                                   |    40 | 37,440 |  8,963 |
+| `projectRef` set                                          |    28 | 28,660 |  6,922 |
+| `projectRef`, read-only                                   |    17 | 16,069 |  3,754 |
+| `projectRef`, read-only, `features: ["database", "docs"]` |     5 |  5,126 |  1,100 |
+| `projectRef`, read-only, `features: ["database"]`         |     4 |  2,721 |    571 |
+
+The server's `instructions` add 257 tokens. Notebooks and feedback, which
+Supabase turns on by default, cost about 2,700 tokens together.
+
+With `readOnly: false`, `projectRef` does not confine the branch tools:
+`delete_branch`, `merge_branch`, `reset_branch` and `rebase_branch` forward
+any `branch_id` to the Management API, also one of another project the token
+can reach ([supabase/mcp#351](https://github.com/supabase/mcp/pull/351) fixes
+it and is open). A test in better-supabase records this. Leave `branching`
+out of `features` when `readOnly` is false.
+
 Its tools administer the project, so keep `authorize` to the people who run
-it. Supabase's handler speaks MCP 2026-07-28 only, so clients need a version
-of the protocol that negotiates it (the official SDK client with
-`versionNegotiation: { mode: "auto" }`, for example).
+it. `supabaseMcpHandler` serves MCP 2026-07-28 clients only: Supabase's
+handler answers an `initialize` of 2025-11-25 or an earlier revision with HTTP
+400 and has no option to accept it, while `createMcp` serves four revisions.
+Clients need a version of the protocol that negotiates 2026-07-28 (the
+official SDK client with `versionNegotiation: { mode: "auto" }`, for
+example).
 `@supabase/mcp-server-supabase` loads on the first request and imports Node
 modules, so the handler runs on Node, Bun and Deno but not on Cloudflare
 Workers.

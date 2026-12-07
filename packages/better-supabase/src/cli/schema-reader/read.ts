@@ -774,7 +774,7 @@ function moduleNameOf(source: Source): string | undefined {
   return undefined;
 }
 
-const MODULE_FILE = /^-- @bsb-block /m;
+export const MODULE_FILE: RegExp = /^-- @bsb-block /m;
 
 /** Each statement of a parsed file, with where it starts and ends. */
 export interface RawStatement {
@@ -1091,8 +1091,8 @@ export function factsFrom(
               : {
                   ...comment,
                   span: [
-                    source.slice(0, literal.start).length,
-                    source.slice(0, literal.end).length,
+                    source.charOffset(literal.start),
+                    source.charOffset(literal.end),
                   ],
                 },
           );
