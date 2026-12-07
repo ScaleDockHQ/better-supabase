@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.99.0 (2026-12-07)
+
+- An API key can now carry a permission its creator holds only through shares or row conditions. The api-keys scope check asks the new `better_supabase.can_reach()`, which also counts the tenants an authorization provider names in the new optional `functions.idsReaching` template. Without that template, `can_reach()` answers as `can()`.
+- Snapshots now get their stable ids from `@supabase/postgrest-typegen`'s `stabilizeGeneratorMetadata`, which hashes each object's name, so every id in `supabase/snapshot.json` changes the next time you run `better-supabase gen --save-snapshot`. A snapshot saved by an earlier release still reads and generates the same files. Snapshots now keep `rpcFunctions`, resolved before the ids are hashed, which adds about 11% to their size, and `gen --metadata` exits 65 for a document that refers to an object it does not contain.
+
 ## 0.98.0 (2026-12-06)
 
 - `useAction`, `useOptimisticAction` and `useActionForm` take `idempotent: true` and then send a new `$idempotencyKey` with each run or submit, so an action with `idempotent` runs its body once for a submit that Next.js `useOffline` replays. `useAction` in the Vue, Svelte and Solid bindings takes the same option. Without the option nothing changes.
