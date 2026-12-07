@@ -1,5 +1,13 @@
 # better-supabase
 
+## 0.99.0
+
+### Minor Changes
+
+- [#1253](https://github.com/ScaleDockHQ/better-supabase/pull/1253) [`963fa5c`](https://github.com/ScaleDockHQ/better-supabase/commit/963fa5c0fd81283c06b186349c300b61e9e16108) Thanks [@martijn00](https://github.com/martijn00)! - An API key can now carry a permission its creator holds only through shares or row conditions. The api-keys scope check asks the new `better_supabase.can_reach()`, which also counts the tenants an authorization provider names in the new optional `functions.idsReaching` template. Without that template, `can_reach()` answers as `can()`.
+
+- [#1254](https://github.com/ScaleDockHQ/better-supabase/pull/1254) [`1847315`](https://github.com/ScaleDockHQ/better-supabase/commit/18473154b9e6eb818fd25edebacada9b87b34787) Thanks [@martijn00](https://github.com/martijn00)! - Snapshots now get their stable ids from `@supabase/postgrest-typegen`'s `stabilizeGeneratorMetadata`, which hashes each object's name, so every id in `supabase/snapshot.json` changes the next time you run `better-supabase gen --save-snapshot`. A snapshot saved by an earlier release still reads and generates the same files. Snapshots now keep `rpcFunctions`, resolved before the ids are hashed, which adds about 11% to their size, and `gen --metadata` exits 65 for a document that refers to an object it does not contain.
+
 ## 0.98.0
 
 ### Minor Changes
