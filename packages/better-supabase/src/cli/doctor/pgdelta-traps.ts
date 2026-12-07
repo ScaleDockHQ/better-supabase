@@ -4,6 +4,8 @@ import { withoutComments } from "../schema-reader/index.ts";
 import { declarativeSchemasDir } from "../supabase-config.ts";
 import { lineAt, pgdeltaToml } from "./pgdelta.ts";
 
+const GENERATED = /^-- @bsb-block(?:-data)? /m;
+
 /**
  * The managed files of the declarative tree. `_custom/` files run only in a
  * hand-written migration, which is where these statements belong.
@@ -17,10 +19,12 @@ function managedFiles(context: DoctorContext): readonly TextFile[] {
 
   const root = `${declarativeSchemasDir(toml, "pg-delta")}/`;
 
+  // A file a block module writes is better-supabase's to fix, not the app's.
   return (context.sqlFiles ?? []).filter(
     (file) =>
       file.path.startsWith(root) &&
-      !file.path.slice(root.length).toLowerCase().startsWith("_custom/"),
+      !file.path.slice(root.length).toLowerCase().startsWith("_custom/") &&
+      !GENERATED.test(file.text),
   );
 }
 
