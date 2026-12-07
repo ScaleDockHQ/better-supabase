@@ -924,6 +924,9 @@
                 "isPlatform": {
                   "type": "string"
                 },
+                "idsReaching": {
+                  "type": "string"
+                },
                 "idsWithFor": {
                   "type": "string"
                 },
