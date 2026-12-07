@@ -39,6 +39,20 @@ vi.mock(import("@supabase/server/core"), async (original) => {
   };
 });
 
+// Tokens with a kid verify in process; count those verifications too.
+vi.mock(import("../../src/auth/verify-jwt.ts"), async (original) => {
+  const actual = await original();
+
+  return {
+    ...actual,
+    verifyUserJwt: (...args: Parameters<typeof actual.verifyUserJwt>) => {
+      mocks.verifications += 1;
+
+      return actual.verifyUserJwt(...args);
+    },
+  };
+});
+
 const PROJECT_URL = "https://abcdefghijklmnopqrst.supabase.co";
 
 const env = {
