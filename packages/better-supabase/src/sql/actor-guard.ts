@@ -29,6 +29,76 @@ function denyDocument(layout: BlockSqlLayout): string {
   );
 }
 
+const TENANT_MODULES: ReadonlySet<string> = new Set([
+  "impersonation",
+  "organizations",
+  "memberships",
+  "permissions",
+  "partners",
+]);
+
+/**
+ * Whether the app has tenants a support session could be scoped to. An app with
+ * none gets no tenant claim reader.
+ */
+function hasTenants(
+  layout: BlockSqlLayout,
+  installed: readonly string[],
+): boolean {
+  return (
+    installed.some((name) => TENANT_MODULES.has(name)) ||
+    layout.accessProvider !== undefined ||
+    layout.entitlementsProvider !== undefined
+  );
+}
+
+const SUPPORT_TENANT_ID = `
+create or replace function better_supabase.support_tenant_id()
+returns text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select case
+    when auth.jwt() -> 'act' ->> 'kind' = 'support'
+      and (select better_supabase.support_session_live())
+    then nullif(auth.jwt() -> 'act' ->> 'tenant_id', '')
+    else null
+  end
+$$;
+revoke execute on function better_supabase.support_tenant_id() from public;
+grant execute on function better_supabase.support_tenant_id() to anon, authenticated, service_role;
+`;
+
+const SCOPED_SUPPRESSED = `-- True when a support token must not use platform roles: the session has
+-- ended, or it is scoped to one tenant.
+create or replace function better_supabase.support_platform_suppressed()
+returns boolean
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select auth.jwt() -> 'act' ->> 'kind' = 'support'
+    and (
+      not (select better_supabase.support_session_live())
+      or nullif(auth.jwt() -> 'act' ->> 'tenant_id', '') is not null
+    )
+$$;`;
+
+const UNSCOPED_SUPPRESSED = `-- True when a support token must not use platform roles: the session has ended.
+create or replace function better_supabase.support_platform_suppressed()
+returns boolean
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select auth.jwt() -> 'act' ->> 'kind' = 'support'
+    and not (select better_supabase.support_session_live())
+$$;`;
+
 /**
  * Session liveness and the claim readers an authorization provider calls.
  * `support_session_live` looks up the sessions table only when impersonation is
@@ -50,6 +120,7 @@ export function supportSessionSql(
     : "select true";
 
   const permission = supportKindAllowsPermissionBody(layout);
+  const tenants = hasTenants(layout, installed);
 
   return `
 create or replace function better_supabase.support_session_live()
@@ -63,24 +134,7 @@ as $$
 $$;
 revoke execute on function better_supabase.support_session_live() from public;
 grant execute on function better_supabase.support_session_live() to anon, authenticated, service_role;
-
-create or replace function better_supabase.support_tenant_id()
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
-  select case
-    when auth.jwt() -> 'act' ->> 'kind' = 'support'
-      and (select better_supabase.support_session_live())
-    then nullif(auth.jwt() -> 'act' ->> 'tenant_id', '')
-    else null
-  end
-$$;
-revoke execute on function better_supabase.support_tenant_id() from public;
-grant execute on function better_supabase.support_tenant_id() to anon, authenticated, service_role;
-
+${tenants ? SUPPORT_TENANT_ID : ""}
 create or replace function better_supabase.support_session_kind()
 returns text
 language sql
@@ -98,21 +152,7 @@ $$;
 revoke execute on function better_supabase.support_session_kind() from public;
 grant execute on function better_supabase.support_session_kind() to anon, authenticated, service_role;
 
--- True when a support token must not use platform roles: the session has
--- ended, or it is scoped to one tenant.
-create or replace function better_supabase.support_platform_suppressed()
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
-  select auth.jwt() -> 'act' ->> 'kind' = 'support'
-    and (
-      not (select better_supabase.support_session_live())
-      or nullif(auth.jwt() -> 'act' ->> 'tenant_id', '') is not null
-    )
-$$;
+${tenants ? SCOPED_SUPPRESSED : UNSCOPED_SUPPRESSED}
 revoke execute on function better_supabase.support_platform_suppressed() from public;
 grant execute on function better_supabase.support_platform_suppressed() to anon, authenticated, service_role;
 
