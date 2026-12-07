@@ -86,6 +86,7 @@ import type {
   InvitationsSqlOptions,
 } from "./organizations/options.ts";
 import type { OutboxSqlOptions } from "./outbox/options.ts";
+import type { PartnersSqlOptions } from "./partners/options.ts";
 import type { PassesSqlOptions } from "./passes/options.ts";
 import type { PayrollExportSqlOptions } from "./payroll-export/options.ts";
 import type { PermissionsSqlOptions } from "./permissions/options.ts";
@@ -227,6 +228,7 @@ import {
   invitationsSqlOptions,
 } from "./organizations/options.ts";
 import { outboxSqlOptions } from "./outbox/options.ts";
+import { partnersSqlOptions } from "./partners/options.ts";
 import { passesSqlOptions } from "./passes/options.ts";
 import { payrollExportSqlOptions } from "./payroll-export/options.ts";
 import { permissionsSqlOptions } from "./permissions/options.ts";
@@ -360,6 +362,7 @@ export interface BlockOptionsRegistry {
   readonly idempotency: None;
   readonly identities: IdentitiesSqlOptions;
   readonly impersonation: ImpersonationSqlOptions;
+  readonly partners: PartnersSqlOptions;
   readonly imports: ImportsSqlOptions;
   readonly inbox: InboxSqlOptions;
   readonly incidents: None;
@@ -556,6 +559,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   seeds: NO_OPTIONS,
   idempotency: NO_OPTIONS,
   impersonation: impersonationSqlOptions,
+  partners: partnersSqlOptions,
   imports: importsSqlOptions,
   inbox: inboxSqlOptions,
   incidents: NO_OPTIONS,

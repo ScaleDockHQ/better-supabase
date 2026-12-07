@@ -793,6 +793,23 @@ describe.skipIf(!live)("attachments in a support session", () => {
 
   beforeAll(async () => {
     await pool.query(FIXTURE_HELPERS_SQL);
+    await pool.query(
+      `update better_supabase.support_sessions
+         set ended_at = now(), ended_by = 'revoked'
+       where admin_id = $2 and ended_at is null and id <> $1`,
+      [SESSION.id, "00000000-0000-4000-8000-0000000000a3"],
+    );
+    await pool.query(
+      `insert into better_supabase.support_sessions (
+         id, admin_id, target_id, reason, read_only, expires_at
+       ) values ($1, $2, $3, 'ticket', false, now() + interval '1 hour')
+       on conflict (id) do update
+         set ended_at = null,
+             ended_by = null,
+             read_only = false,
+             expires_at = now() + interval '1 hour'`,
+      [SESSION.id, "00000000-0000-4000-8000-0000000000a3", OWNER],
+    );
   });
 
   afterAll(async () => {
@@ -807,6 +824,10 @@ describe.skipIf(!live)("attachments in a support session", () => {
         .remove(rows.map((row) => row.object_path));
     }
 
+    await pool.query(
+      "delete from better_supabase.support_sessions where id = $1",
+      [SESSION.id],
+    );
     await postgres.end();
     await pool.end();
   });

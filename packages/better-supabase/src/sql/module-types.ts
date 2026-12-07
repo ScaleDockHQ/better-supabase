@@ -538,6 +538,8 @@ export interface BlockSqlAuthzVersionsProvider {
   readonly name: string;
   /** `schema.fn(uuid) returns bigint`. */
   readonly function: string;
+  /** SQL expression bumping `{users}` (`uuid[]`). */
+  readonly bump?: string;
 }
 
 /**

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_185_projects.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
 -- @bsb-hash sha256:f57a4dac2def95d73ab08fea853f1ef188f956e6e7b02915fd0956531a5d5f9d
@@ -260,7 +260,7 @@ $$;
 revoke execute on function "better_supabase"."link_initiative_project"(uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."link_initiative_project"(uuid, uuid) to authenticated, service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_185_projects.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block-data projects
 -- @bsb-hash sha256:5059ed6bb41ff3591e32387c061c43ccd3b3055875d7ff998855b8dc2929ed59
@@ -274,7 +274,7 @@ values ('projects', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_185_projects.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
 -- @bsb-hash sha256:4685bc24462a8e3b30971c3a5abec0474de2b2b9f7d40666db4e3f7a12bf73d4
@@ -553,7 +553,7 @@ create trigger bsb_realtime_insert after insert on "better_supabase"."initiative
 create trigger bsb_realtime_update after update on "better_supabase"."initiatives" referencing old table as old_rows new table as new_rows for each statement execute function better_supabase.broadcast_changes('tenant_id', 'tenant');
 create trigger bsb_realtime_delete after delete on "better_supabase"."initiatives" referencing old table as old_rows for each statement execute function better_supabase.broadcast_changes('tenant_id', 'tenant');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_185_projects.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block-data projects
 -- @bsb-hash sha256:5059ed6bb41ff3591e32387c061c43ccd3b3055875d7ff998855b8dc2929ed59
@@ -567,7 +567,7 @@ values ('projects', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_185_projects.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
 -- @bsb-hash sha256:dad8e9eb1b8ea3fa335ae6e1d264fbae59d69f828c74eb2100a0e090b86176be
@@ -834,7 +834,7 @@ $$;
 revoke execute on function "app_private"."link_initiative_project"(uuid, uuid) from public, anon;
 grant execute on function "app_private"."link_initiative_project"(uuid, uuid) to authenticated, service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_185_projects.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block-data projects
 -- @bsb-hash sha256:5059ed6bb41ff3591e32387c061c43ccd3b3055875d7ff998855b8dc2929ed59
@@ -848,7 +848,7 @@ values ('projects', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_185_projects.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
 -- @bsb-hash sha256:60ae7b4cadbe61c1102700b4b04ff7cd86bc29c613e0b232f998dadef67ddd54
@@ -1189,7 +1189,7 @@ as $$ select "better_supabase"."link_initiative_project"($1, $2) $$;
 revoke execute on function "api"."link_initiative_project"(uuid, uuid) from public, anon;
 grant execute on function "api"."link_initiative_project"(uuid, uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_185_projects.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block-data projects
 -- @bsb-hash sha256:5059ed6bb41ff3591e32387c061c43ccd3b3055875d7ff998855b8dc2929ed59
@@ -1203,7 +1203,7 @@ values ('projects', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_185_projects.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
 -- @bsb-hash sha256:f583e718cce3dc0924e4c701a27ed62e620fe76d9cc2d2afabb410135f569c2d
@@ -1461,7 +1461,7 @@ $$;
 revoke execute on function "better_supabase"."link_initiative_project"(uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."link_initiative_project"(uuid, uuid) to authenticated, service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_185_projects.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block-data projects
 -- @bsb-hash sha256:5059ed6bb41ff3591e32387c061c43ccd3b3055875d7ff998855b8dc2929ed59
@@ -1475,7 +1475,7 @@ values ('projects', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_185_projects.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
 -- @bsb-hash sha256:9eed3403fd874cbfbfe1d85fac107d822e858b391a8829053a297ae54df3c3a4
@@ -1737,7 +1737,7 @@ $$;
 revoke execute on function "better_supabase"."link_initiative_project"(uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."link_initiative_project"(uuid, uuid) to authenticated, service_role;
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_185_projects.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block-data projects
 -- @bsb-hash sha256:5059ed6bb41ff3591e32387c061c43ccd3b3055875d7ff998855b8dc2929ed59

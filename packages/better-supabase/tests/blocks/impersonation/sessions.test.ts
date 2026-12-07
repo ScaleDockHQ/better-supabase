@@ -193,6 +193,7 @@ describe("support requests and sessions", () => {
         read_only: false,
         metadata: { ticket: 7 },
         tenant: "org-1",
+        kind: null,
       },
       {
         target: "u1",
@@ -201,6 +202,7 @@ describe("support requests and sessions", () => {
         read_only: true,
         metadata: {},
         tenant: null,
+        kind: null,
       },
       { session_id: "s1" },
       { admin_id: "a1", target: "u1", active: true, max_rows: 5 },

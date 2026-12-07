@@ -37,6 +37,15 @@ import {
   approvalMode,
   supportApprovalFunctions,
 } from "./support-approvals.ts";
+import {
+  beforeStartHookSql,
+  excludeTargetsSql,
+  impersonationUpgradeSql,
+  platformAuthorizerSql,
+  resolveKindSql,
+  scopedKindNames,
+  supportKinds,
+} from "./support-kinds.ts";
 
 const EVENTS: BlockSqlEvents<ImpersonationEvents> = {
   "support_session.started": {
@@ -49,6 +58,8 @@ const EVENTS: BlockSqlEvents<ImpersonationEvents> = {
       "readOnly",
       "expiresAt",
       "organizationId",
+      "kind",
+      "tenantScoped",
     ],
   },
   "support_session.ended": {
@@ -62,6 +73,8 @@ const EVENTS: BlockSqlEvents<ImpersonationEvents> = {
       "expiresAt",
       "organizationId",
       "endedBy",
+      "kind",
+      "tenantScoped",
     ],
   },
 };
@@ -77,6 +90,9 @@ const NAMES: BlockSqlNames = {
     "claimsHook",
     "maxTtl",
     "requireReason",
+    "authorize",
+    "kinds",
+    "excludeTargets",
   ],
   tables: {
     sessions: {
@@ -95,8 +111,19 @@ const NAMES: BlockSqlNames = {
         endedAt: "ended_at",
         endedBy: "ended_by",
         metadata: "metadata",
+        kind: "kind",
+        tenantScoped: "tenant_scoped",
+        grantRef: "grant_ref",
       },
-      optional: ["tenant", "readOnly", "endedBy", "metadata"],
+      optional: [
+        "tenant",
+        "readOnly",
+        "endedBy",
+        "metadata",
+        "kind",
+        "tenantScoped",
+        "grantRef",
+      ],
     },
     requests: {
       name: "support_requests",
@@ -143,13 +170,16 @@ function sessionJson(ctx: BlockSqlContext, row: string): string {
     'expires_at', ${c("expiresAt")},
     'ended_at', ${c("endedAt")},
     'ended_by', ${optional("endedBy", "null")},
-    'metadata', ${optional("metadata", "'{}'::jsonb")}
+    'metadata', ${optional("metadata", "'{}'::jsonb")},
+    'kind', ${optional("kind", "'support'")},
+    'tenant_scoped', ${optional("tenantScoped", "false")},
+    'grant_ref', ${optional("grantRef", "null")}
   )`;
 }
 
 /** The `SupportEventData` payload, in camelCase, from a `sessionJson` value. */
 function supportPayload(session: string, extra = ""): string {
-  return `jsonb_build_object('sessionId', ${session} ->> 'id', 'adminId', ${session} ->> 'admin_id', 'targetUserId', ${session} ->> 'target_user_id', 'reason', ${session} ->> 'reason', 'readOnly', (${session} ->> 'read_only')::boolean, 'expiresAt', ${session} ->> 'expires_at', 'organizationId', ${session} ->> 'tenant'${extra})`;
+  return `jsonb_build_object('sessionId', ${session} ->> 'id', 'adminId', ${session} ->> 'admin_id', 'targetUserId', ${session} ->> 'target_user_id', 'reason', ${session} ->> 'reason', 'readOnly', (${session} ->> 'read_only')::boolean, 'expiresAt', ${session} ->> 'expires_at', 'organizationId', ${session} ->> 'tenant', 'kind', coalesce(${session} ->> 'kind', 'support'), 'tenantScoped', coalesce((${session} ->> 'tenant_scoped')::boolean, false)${extra})`;
 }
 
 function table(ctx: BlockSqlContext): string {
@@ -172,15 +202,21 @@ create table if not exists ${sessions} (
   ${c("startedAt")} timestamptz not null default now(),
   ${c("expiresAt")} timestamptz not null,
   ${c("endedAt")} timestamptz,
-  ${c("endedBy")} text check (${c("endedBy")} in ('admin', 'expired', 'revoked')),
+  ${c("endedBy")} text check (${c("endedBy")} in ('admin', 'expired', 'revoked', 'grant_revoked')),
   -- App data, such as a ticket id.
   ${c("metadata")} jsonb not null default '{}',
+  ${c("kind")} text not null default 'support',
+  -- True when organization_id constrains the session, not just labels it.
+  ${c("tenantScoped")} boolean not null default false,
+  -- Why the session was allowed, for example partners/<id>. Ending that grant ends the session.
+  ${c("grantRef")} text,
   check (${c("admin")} <> ${c("target")}),
   check (${c("expiresAt")} > ${c("startedAt")})
 );
 create index if not exists support_sessions_admin_idx on ${sessions} (${c("admin")}, ${c("startedAt")} desc);
 create index if not exists support_sessions_target_idx on ${sessions} (${c("target")}, ${c("startedAt")} desc);
 create unique index if not exists support_sessions_one_active_idx on ${sessions} (${c("admin")}) where ${c("endedAt")} is null;
+create index if not exists support_sessions_grant_idx on ${sessions} (${c("grantRef")}) where ${c("endedAt")} is null;
 alter table ${sessions} enable row level security;
 ${revokeTable(sessions)}
 grant select on ${sessions} to service_role;
@@ -618,9 +654,8 @@ function start(ctx: BlockSqlContext): string {
   const sessions = ctx.table("sessions");
   const c = (logical: string) => ctx.col("sessions", logical);
   const id = ctx.idType;
-  const isPlatform = ctx.of("permissions").fn("is_platform");
-  const maxTtl = sqlString(ctx.text("maxTtl", "4 hours"));
   const requireReason = ctx.flag("requireReason", true);
+  const kinds = supportKinds(ctx);
 
   const columns: (readonly [string, string])[] = [
     ["admin", "admin"],
@@ -630,6 +665,9 @@ function start(ctx: BlockSqlContext): string {
     ["readOnly", "read_only"],
     ["expiresAt", "now() + ttl"],
     ["metadata", "coalesce(metadata, '{}')"],
+    ["kind", "session_kind"],
+    ["tenantScoped", "kind_scoped"],
+    ["grantRef", "session_grant"],
   ];
 
   const present = columns.filter(([logical]) => ctx.has("sessions", logical));
@@ -662,7 +700,8 @@ function start(ctx: BlockSqlContext): string {
       : ""
   }
 -- Errors carry a code in the hint: IMPERSONATION_FORBIDDEN, IMPERSONATION_SELF,
--- IMPERSONATION_TARGET_MISSING, IMPERSONATION_TTL, IMPERSONATION_REASON_REQUIRED${approval ? ", IMPERSONATION_APPROVAL_REQUIRED" : ""}.
+-- IMPERSONATION_TARGET_MISSING, IMPERSONATION_TTL, IMPERSONATION_REASON_REQUIRED,
+-- IMPERSONATION_KIND, IMPERSONATION_TENANT_REQUIRED, IMPERSONATION_TARGET_NOT_MEMBER${approval ? ", IMPERSONATION_APPROVAL_REQUIRED" : ""}.
 create or replace function ${ctx.fn("start_support_session")}(
   target uuid,
   reason text default null,
@@ -670,7 +709,8 @@ create or replace function ${ctx.fn("start_support_session")}(
   read_only boolean default true,
   metadata jsonb default '{}',
   tenant ${id} default null,
-  admin_id uuid default null
+  admin_id uuid default null,
+  kind text default null
 )
 returns jsonb
 language plpgsql
@@ -682,7 +722,13 @@ declare
   service boolean := ${SERVICE_CALLER};
   admin uuid;
   session_id uuid;
-  started jsonb;${
+  started jsonb;
+  session_kind text;
+  read_only_forced boolean;
+  auth_max_ttl interval;
+  session_grant text;
+  ttl_limit interval;
+  kind_scoped boolean;${
     approval
       ? `
   approval_id uuid;
@@ -697,8 +743,7 @@ begin
     end if;
   else
     admin := auth.uid();
-    if admin is null or (admin_id is not null and admin_id <> admin)
-      or not ${isPlatform}(${ctx.permission("start", OPERATIONS["impersonation.start"])}) then
+    if admin is null or (admin_id is not null and admin_id <> admin) then
       ${fail("IMPERSONATION_FORBIDDEN", "Not allowed to start a support session")}
     end if;
   end if;
@@ -708,8 +753,9 @@ begin
   if not exists (select 1 from auth.users u where u.id = target) then
     ${raise("No user %", "P0002", "IMPERSONATION_TARGET_MISSING", "target")}
   end if;
-  if ttl <= interval '0' or ttl > ${maxTtl}::interval then
-    ${raise("ttl must be between 0 and %", "22023", "IMPERSONATION_TTL", maxTtl)}
+  ${resolveKindSql(ctx, kinds)}
+  if ttl <= interval '0' or ttl > ttl_limit then
+    ${raise("ttl must be between 0 and %", "22023", "IMPERSONATION_TTL", "ttl_limit")}
   end if;${
     ctx.flag("allowPlatformTargets", false)
       ? ""
@@ -717,8 +763,8 @@ begin
   -- Viewing the app as platform staff would hand the admin that staff's reach.
   if ${platformTarget(ctx)} then
     ${fail("IMPERSONATION_TARGET_PLATFORM", "A support session cannot target platform staff")}
-  end if;`
-  }${
+  end if;${excludeTargetsSql(kinds)}`
+  }${ctx.flag("allowPlatformTargets", false) ? excludeTargetsSql(kinds) : ""}${
     ctx.flag("allowWrites", false)
       ? ""
       : `
@@ -733,12 +779,7 @@ begin
   end if;`
       : ""
   }${approvalCheck}
-  ${ctx.hook("before_support_start", [
-    ["uuid", "admin"],
-    ["uuid", "target"],
-    ["text", "reason"],
-    ["jsonb", "metadata"],
-  ])}
+  ${beforeStartHookSql(ctx)}
   update ${sessions} s set ${c("endedAt")} = now()${
     ctx.has("sessions", "endedBy") ? `, ${c("endedBy")} = 'admin'` : ""
   }
@@ -759,8 +800,8 @@ begin
       targetType: "user",
       recordId: "target::text",
       metadata: approval
-        ? "jsonb_build_object('session_id', session_id, 'reason', reason, 'read_only', read_only, 'request_id', approval_id, 'approved_by', approver)"
-        : "jsonb_build_object('session_id', session_id, 'reason', reason, 'read_only', read_only)",
+        ? "jsonb_build_object('session_id', session_id, 'reason', reason, 'read_only', read_only, 'kind', session_kind, 'request_id', approval_id, 'approved_by', approver)"
+        : "jsonb_build_object('session_id', session_id, 'reason', reason, 'read_only', read_only, 'kind', session_kind)",
       actor: "admin",
       supportSession: "session_id",
       impersonatedBy: "admin",
@@ -798,8 +839,8 @@ declare
   service boolean := ${SERVICE_CALLER};
   ended jsonb;
 begin
-  if service and ended_by not in ('admin', 'expired', 'revoked') then
-    ${raise("ended_by must be admin, expired or revoked", "22023")}
+  if service and ended_by not in ('admin', 'expired', 'revoked', 'grant_revoked') then
+    ${raise("ended_by must be admin, expired, revoked or grant_revoked", "22023")}
   end if;
   update ${sessions} s set ${c("endedAt")} = now()${
     ctx.has("sessions", "endedBy")
@@ -832,7 +873,7 @@ begin
       targetType: "user",
       recordId: "ended ->> 'target_user_id'",
       metadata:
-        "jsonb_build_object('session_id', session_id, 'ended_by', ended_by)",
+        "jsonb_build_object('session_id', session_id, 'ended_by', ended_by, 'kind', ended ->> 'kind')",
       actor:
         "case when service then (ended ->> 'admin_id')::uuid else auth.uid() end",
       supportSession: "session_id",
@@ -1037,13 +1078,38 @@ $$;`;
  */
 function claims(ctx: BlockSqlContext): string {
   const hook = ctx.text("claimsHook", "");
+  const sessions = ctx.table("sessions");
+  const c = (logical: string) => ctx.col("sessions", logical);
 
   const apply =
     hook === ""
-      ? "  return base -> 'claims';"
-      : `  return coalesce(${hook}(base) -> 'claims', base -> 'claims');`;
+      ? "  claims := base -> 'claims';"
+      : `  claims := coalesce(${hook}(base) -> 'claims', base -> 'claims');`;
 
-  return `create or replace function ${ctx.fn("support_target_claims")}(target uuid)
+  const sessionFields = ctx.has("sessions", "kind")
+    ? `
+  if session_id is not null then
+    select s.${c("kind")}, s.${c("tenant")}, s.${c("tenantScoped")}, ${ctx.has("sessions", "grantRef") ? `s.${c("grantRef")}` : "null::text"}
+      into session_kind, session_tenant, session_scoped, session_grant
+    from ${sessions} s
+    where s.${c("id")} = session_id and s.${c("target")} = target and s.${c("endedAt")} is null;
+    if session_kind is null then
+      ${fail("IMPERSONATION_SESSION_NOT_FOUND", "support session not found", "P0002")}
+    end if;
+    claims := claims || jsonb_build_object('session_kind', session_kind);
+    if session_scoped then
+      claims := claims || jsonb_build_object('tenant_id', session_tenant);
+    end if;
+    if session_grant is not null then
+      claims := claims || jsonb_build_object('grant_ref', session_grant);
+    end if;
+  end if;`
+    : "";
+
+  return `create or replace function ${ctx.fn("support_target_claims")}(
+  target uuid,
+  session_id uuid default null
+)
 returns jsonb
 language plpgsql
 security definer
@@ -1051,6 +1117,11 @@ set search_path = ''
 as $$
 declare
   base jsonb;
+  claims jsonb;
+  session_kind text;
+  session_tenant ${ctx.idType};
+  session_scoped boolean;
+  session_grant text;
 begin
   select jsonb_build_object(
     'user_id', u.id,
@@ -1073,16 +1144,185 @@ begin
   if base is null then
     ${raise("No user %", "P0002", "IMPERSONATION_TARGET_MISSING", "target")}
   end if;
-${apply}
+${apply}${sessionFields}
+  return claims;
 end;
 $$;`;
+}
+
+/**
+ * Ends sessions without the caller's permission check. Not granted. The service
+ * wrapper, a partner disable and the membership trigger call it as the function
+ * owner.
+ */
+function sessionEndInternal(ctx: BlockSqlContext): string {
+  const sessions = ctx.table("sessions");
+  const c = (logical: string) => ctx.col("sessions", logical);
+
+  const tenant = ctx.has("sessions", "tenant")
+    ? `(ended ->> 'tenant')::${ctx.idType}`
+    : undefined;
+
+  return `create or replace function ${ctx.fn("end_support_session_internal")}(
+  session_id uuid,
+  ended_by text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  ended jsonb;
+begin
+  update ${sessions} s set ${c("endedAt")} = now()${
+    ctx.has("sessions", "endedBy")
+      ? `, ${c("endedBy")} = end_support_session_internal.ended_by`
+      : ""
+  }
+  where s.${c("id")} = session_id and s.${c("endedAt")} is null
+  returning ${sessionJson(ctx, "s")} into ended;
+  if ended is null then
+    return null;
+  end if;
+  ${ctx.hook("after_support_end", [["uuid", "session_id"]])}
+  ${ctx.record({
+    type: "support_session.ended",
+    payload: supportPayload("ended", ", 'endedBy', ended_by"),
+    subject: "'support-sessions/' || session_id",
+    ...(tenant ? { tenant } : {}),
+    key: "'support_session.ended:' || session_id",
+    audit: {
+      category: "security",
+      targetType: "user",
+      recordId: "ended ->> 'target_user_id'",
+      metadata:
+        "jsonb_build_object('session_id', session_id, 'ended_by', ended_by, 'kind', ended ->> 'kind')",
+      actor: "(ended ->> 'admin_id')::uuid",
+      supportSession: "session_id",
+      impersonatedBy: "(ended ->> 'admin_id')::uuid",
+      impersonationReason: "ended ->> 'reason'",
+    },
+  })}
+  return ended;
+end;
+$$;
+
+drop function if exists ${ctx.fn("apply_support_grant_end")}(text);
+
+create or replace function ${ctx.fn("apply_support_grant_end")}(grant_ref text, admin uuid default null)
+returns setof jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  ended_id uuid;
+  ended jsonb;
+begin
+  if grant_ref is null or btrim(grant_ref) = '' then
+    ${raise("grant_ref is required", "22023", "IMPERSONATION_GRANT_REQUIRED")}
+  end if;
+  ${
+    ctx.has("sessions", "grantRef")
+      ? `for ended_id in
+    select s.${c("id")} from ${sessions} s
+    where s.${c("grantRef")} = apply_support_grant_end.grant_ref
+      and s.${c("endedAt")} is null
+      and (apply_support_grant_end.admin is null or s.${c("admin")} = apply_support_grant_end.admin)
+    for update
+  loop`
+      : "for ended_id in select null::uuid where false loop"
+  }
+    ended := ${ctx.fn("end_support_session_internal")}(ended_id, 'grant_revoked');
+    if ended is not null then
+      return next ended;
+    end if;
+  end loop;
+end;
+$$;
+
+create or replace function ${ctx.fn("end_support_sessions_by_grant")}(grant_ref text)
+returns setof jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not (${SERVICE_CALLER}) then
+    ${fail("IMPERSONATION_FORBIDDEN", "Only the service role ends support sessions by grant")}
+  end if;
+  return query select ${ctx.fn("apply_support_grant_end")}(grant_ref);
+end;
+$$;`;
+}
+
+function membershipEnd(ctx: BlockSqlContext): string {
+  const scoped = scopedKindNames(supportKinds(ctx));
+
+  if (
+    scoped.length === 0 ||
+    !ctx.installed("memberships") ||
+    !ctx.has("sessions", "kind")
+  ) {
+    return "";
+  }
+
+  const members = ctx.of("memberships");
+  const table = members.table("memberships");
+  const tenant = `old.${members.col("memberships", "tenant")}`;
+  const user = `old.${members.col("memberships", "user")}`;
+  const sessions = ctx.table("sessions");
+  const c = (logical: string) => ctx.col("sessions", logical);
+  const disabled = members.has("memberships", "disabledAt");
+  const disabledCol = disabled ? members.col("memberships", "disabledAt") : "";
+
+  const skip = disabled
+    ? `
+  if tg_op = 'UPDATE' and (new.${disabledCol} is not distinct from old.${disabledCol} or new.${disabledCol} is null) then
+    return new;
+  end if;`
+    : `
+  if tg_op = 'UPDATE' then
+    return new;
+  end if;`;
+
+  const event = disabled ? `delete or update of ${disabledCol}` : "delete";
+
+  return `create or replace function ${ctx.fn("end_scoped_support_on_membership")}()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  ended_id uuid;
+begin${skip}
+  for ended_id in
+    select s.${c("id")} from ${sessions} s
+    where s.${c("target")} = ${user}
+      and s.${c("tenant")} = ${tenant}
+      and s.${c("tenantScoped")}
+      and s.${c("endedAt")} is null
+      and s.${c("kind")} = any (${sqlString(`{${scoped.join(",")}}`)}::text[])
+    for update
+  loop
+    perform ${ctx.fn("end_support_session_internal")}(ended_id, 'grant_revoked');
+  end loop;
+  return coalesce(new, old);
+end;
+$$;
+drop trigger if exists ${ctx.trigger("end_scoped_support_on_membership")} on ${table};
+create trigger ${ctx.trigger("end_scoped_support_on_membership")}
+  after ${event} on ${table}
+  for each row execute function ${ctx.fn("end_scoped_support_on_membership")}();`;
 }
 
 function grants(ctx: BlockSqlContext): string {
   const id = ctx.idType;
 
   const shared = [
-    `${ctx.fn("start_support_session")}(uuid, text, interval, boolean, jsonb, ${id}, uuid)`,
+    `${ctx.fn("start_support_session")}(uuid, text, interval, boolean, jsonb, ${id}, uuid, text)`,
     `${ctx.fn("end_support_session")}(uuid, text)`,
     `${ctx.fn("active_support_session")}(uuid, uuid)`,
     `${ctx.fn("list_support_sessions")}(uuid, uuid, boolean, integer)`,
@@ -1099,8 +1339,9 @@ function grants(ctx: BlockSqlContext): string {
   ];
 
   const serviceOnly = [
-    `${ctx.fn("support_target_claims")}(uuid)`,
+    `${ctx.fn("support_target_claims")}(uuid, uuid)`,
     `${ctx.fn("expire_support_sessions")}()`,
+    `${ctx.fn("end_support_sessions_by_grant")}(text)`,
   ];
 
   return [...shared.map(userGrant), ...serviceOnly.map(serviceGrant)].join(
@@ -1127,9 +1368,12 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
 
   return [
     `${table(ctx)}${requestsTable(ctx)}`,
+    platformAuthorizerSql(ctx),
     requestFunctions(ctx, layout),
     start(ctx),
     end(ctx),
+    sessionEndInternal(ctx),
+    membershipEnd(ctx),
     expire(ctx),
     reads(ctx),
     claims(ctx),
@@ -1145,15 +1389,32 @@ export const SUPPORT_SESSIONS: BlockSqlDefinition = {
   description:
     "Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.",
   requires: ["permissions", "audit", "housekeeping"],
-  integrates: ["invitations", "approvals"],
+  integrates: ["invitations", "approvals", "memberships", "partners"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 3,
+  version: 4,
   names: NAMES,
+  upgrades: [
+    {
+      from: 3,
+      description:
+        "Support sessions gain kind, tenant_scoped and grant_ref. start_support_session takes a kind hint and support_target_claims takes the session id. Existing rows stay kind support. The platform is_platform check moves into platform_support_authorizer, which remains the first authorizer.",
+      sql: impersonationUpgradeSql,
+    },
+  ],
   contract: (ctx) => [
     {
       name: "start_support_session",
-      args: ["uuid", "text", "interval", "boolean", "jsonb", "{id}", "uuid"],
+      args: [
+        "uuid",
+        "text",
+        "interval",
+        "boolean",
+        "jsonb",
+        "{id}",
+        "uuid",
+        "text",
+      ],
       returns: "jsonb",
     },
     { name: "end_support_session", args: ["uuid", "text"], returns: "boolean" },
@@ -1169,7 +1430,13 @@ export const SUPPORT_SESSIONS: BlockSqlDefinition = {
     },
     { name: "page_support_sessions", args: ["jsonb"], returns: "jsonb" },
     { name: "get_support_session", args: ["uuid"], returns: "jsonb" },
-    { name: "support_target_claims", args: ["uuid"], returns: "jsonb" },
+    { name: "support_target_claims", args: ["uuid", "uuid"], returns: "jsonb" },
+    { name: "end_support_sessions_by_grant", args: ["text"], returns: "jsonb" },
+    {
+      name: "platform_support_authorizer",
+      args: ["uuid", "uuid", "{id}", "jsonb"],
+      returns: "record",
+    },
     { name: "expire_support_sessions", args: [], returns: "jsonb" },
     ...(ctx.hasTable("requests")
       ? [

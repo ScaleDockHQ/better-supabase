@@ -127,7 +127,7 @@
     "security-definer-functions": 66
   },
   "consents": {
-    "security-definer-functions": 108
+    "security-definer-functions": 102
   },
   "contacts": {
     "security-definer-functions": 206
@@ -245,7 +245,7 @@
     "security-definer-functions": 30
   },
   "impersonation": {
-    "security-definer-functions": 80
+    "security-definer-functions": 104
   },
   "imports": {
     "security-definer-functions": 162
@@ -383,6 +383,9 @@
   "outbox": {
     "security-definer-functions": 60,
     "row-triggers": 6
+  },
+  "partners": {
+    "security-definer-functions": 61
   },
   "passes": {
     "security-definer-functions": 49

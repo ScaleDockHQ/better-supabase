@@ -38,6 +38,7 @@ export const EXTRAS_RULES: ReadonlySet<string> = new Set([
   "BS217",
   "BS218",
   "BS219",
+  "BS119",
   "BS301",
   "BS302",
   "BS303",

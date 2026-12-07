@@ -1,6 +1,6 @@
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:ca6c65f43ed4260ea08bff552b8de9f74999cc6e11eb7c7b8fd7c678fb32f194
+-- @bsb-hash sha256:7f2a9765c06c19378213655f35d63f8c70b885c7b1a0352a9c80c25838dc9f55
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -239,13 +239,15 @@ set search_path = ''
 as $$
 begin
   if member is distinct from auth.uid() then
-    return not better_supabase.user_disabled(member)
+      return not better_supabase.user_disabled(member)
       and not better_supabase.tenant_disabled(tenant)
+      and (select better_supabase.support_kind_allows_permission(permission))
       and tenant::text in (select t.id::text from centrakit.authz_organization_ids_with_for(member, permission) as t(id));
   end if;
   return not better_supabase.user_disabled(member)
     and not better_supabase.tenant_disabled(tenant)
     and better_supabase.cap_allows(permission)
+    and (select better_supabase.support_kind_allows_permission(permission))
     and tenant::text in (select t.id::text from centrakit.authz_organization_ids_with(permission) as t(id));
 end;
 $$;
@@ -261,11 +263,13 @@ set search_path = ''
 as $$
 begin
   if member is distinct from auth.uid() then
-    return not better_supabase.user_disabled(member)
+      return not better_supabase.user_disabled(member)
+      and (select better_supabase.support_kind_allows_permission(permission))
       and tenant::text in (select t.id::text from centrakit.authz_organization_ids_with_for(member, permission) as t(id));
   end if;
   return not better_supabase.user_disabled(member)
     and better_supabase.cap_allows(permission)
+    and (select better_supabase.support_kind_allows_permission(permission))
     and tenant::text in (select t.id::text from centrakit.authz_organization_ids_with(permission) as t(id));
 end;
 $$;
@@ -309,8 +313,8 @@ security definer
 set search_path = ''
 as $$
   select case
-    when member = auth.uid() then (platform_can.member is distinct from auth.uid() or auth.jwt() -> 'act' is null) and not better_supabase.user_disabled(member) and better_supabase.cap_allows(permission) and coalesce((centrakit.authz_is_platform(permission)), false)
-    when member is not null then (platform_can.member is distinct from auth.uid() or auth.jwt() -> 'act' is null) and not better_supabase.user_disabled(member) and coalesce((centrakit.authz_is_platform_for(member, permission)), false)
+    when member = auth.uid() then (platform_can.member is distinct from auth.uid() or auth.jwt() -> 'act' is null) and not (select better_supabase.support_platform_suppressed()) and not better_supabase.user_disabled(member) and better_supabase.cap_allows(permission) and (select better_supabase.support_kind_allows_permission(permission)) and coalesce((centrakit.authz_is_platform(permission)), false)
+    when member is not null then (platform_can.member is distinct from auth.uid() or auth.jwt() -> 'act' is null) and not (select better_supabase.support_platform_suppressed()) and not better_supabase.user_disabled(member) and (select better_supabase.support_kind_allows_permission(permission)) and coalesce((centrakit.authz_is_platform_for(member, permission)), false)
     else false
   end
 $$;
@@ -340,8 +344,14 @@ set search_path = ''
 as $$
   select t.id::uuid from centrakit.authz_organization_ids_with(tenant_ids_with.permission) as t(id)
   where better_supabase.cap_allows(tenant_ids_with.permission)
+    and (select better_supabase.support_kind_allows_permission(tenant_ids_with.permission))
     and not better_supabase.user_disabled(auth.uid())
     and not better_supabase.tenant_disabled(t.id::uuid)
+    and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and t.id::text = coalesce((select better_supabase.support_tenant_id()), t.id::text)
+    
 $$;
 
 -- blocks.permissions.functions.canAssign, else authorization.functions.canAssign,
@@ -374,6 +384,10 @@ as $$
   select case
     when can.scope = 'platform' then coalesce(better_supabase.platform_can(auth.uid(), can.permission), false)
     when can.scope in ('organization', 'tenant') then coalesce(better_supabase.member_can(auth.uid(), can.scope_id, can.permission), false)
+      and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and can.scope_id::text = coalesce((select better_supabase.support_tenant_id()), can.scope_id::text)
     else false
   end
 $$;

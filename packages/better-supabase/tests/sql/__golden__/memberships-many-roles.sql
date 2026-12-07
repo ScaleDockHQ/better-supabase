@@ -1,7 +1,7 @@
 -- ==== memberships
 -- better-supabase module: memberships
 -- @bsb-block memberships@3 managed
--- @bsb-hash sha256:c03210de60eca3682aee2731301b96688a50b605acc53b869aa1a75154847a11
+-- @bsb-hash sha256:deab2580ccd8e4685d6bda9b7f527d2f7a65579dd7865b77f0f66d9262a98c5c
 -- Memberships with roles, member_organization_ids() and has_organization_role() for RLS policies, and membership_claims() for the access token hook. Adopt an existing memberships table through blocks.memberships.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -146,7 +146,11 @@ as $$
   where m."user_id" = (select auth.uid())
     and (member_organization_ids.roles is null or exists (select 1 from "better_supabase"."membership_roles" mr where mr."organization_id" = m."organization_id" and mr."user_id" = m."user_id" and mr."role" = any (member_organization_ids.roles)))
     and not better_supabase.user_disabled(m."user_id")
-    and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+    and not better_supabase.tenant_disabled(m."organization_id")
+    and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and m."organization_id"::text = coalesce((select better_supabase.support_tenant_id()), m."organization_id"::text) and m."disabled_at" is null
 $$;
 
 create or replace function better_supabase.has_organization_role(organization uuid, roles text[] default null)
@@ -163,7 +167,11 @@ as $$
       and m."user_id" = auth.uid()
       and (has_organization_role.roles is null or exists (select 1 from "better_supabase"."membership_roles" mr where mr."organization_id" = m."organization_id" and mr."user_id" = m."user_id" and mr."role" = any (has_organization_role.roles)))
       and not better_supabase.user_disabled(m."user_id")
-      and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+      and not better_supabase.tenant_disabled(m."organization_id")
+      and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and has_organization_role.organization::text = coalesce((select better_supabase.support_tenant_id()), has_organization_role.organization::text) and m."disabled_at" is null
   )
 $$;
 
@@ -284,7 +292,7 @@ on conflict (name) do update
 -- ==== permissions
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:cb084e0404b86b730f9eeb62b667d187f4359d7d3764f0fbcc48a63f9dd231d6
+-- @bsb-hash sha256:e549b726e69e01594a53dd09cf1ed9fed3fa2af6c3e84bd55c95f95c54582e9c
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -506,6 +514,7 @@ as $$
     and not better_supabase.user_disabled(member)
     and not better_supabase.tenant_disabled(tenant)
     and (member is distinct from auth.uid() or better_supabase.cap_allows(member_can.permission))
+    and (select better_supabase.support_kind_allows_permission(member_can.permission))
     and exists (
       select 1 from "better_supabase"."memberships" m
       where m."organization_id" = member_can.tenant and m."user_id" = member_can.member and m."disabled_at" is null
@@ -527,6 +536,7 @@ as $$
   select member is not null
     and not better_supabase.user_disabled(member)
     and (member is distinct from auth.uid() or better_supabase.cap_allows(member_can_while_deleting.permission))
+    and (select better_supabase.support_kind_allows_permission(member_can_while_deleting.permission))
     and exists (
       select 1 from "better_supabase"."memberships" m
       where m."organization_id" = member_can_while_deleting.tenant and m."user_id" = member_can_while_deleting.member and m."disabled_at" is null
@@ -559,7 +569,9 @@ set search_path = ''
 as $$
   select member is not null
     and (platform_can.member is distinct from auth.uid() or auth.jwt() -> 'act' is null)
+    and not (select better_supabase.support_platform_suppressed())
     and not better_supabase.user_disabled(member)
+    and (select better_supabase.support_kind_allows_permission(platform_can.permission))
     and (member is distinct from auth.uid() or better_supabase.cap_allows(platform_can.permission))
     and ((platform_can.member = auth.uid() and exists (
     select 1
@@ -585,7 +597,12 @@ as $$
   where m."user_id" = (select auth.uid())
     and not better_supabase.user_disabled(auth.uid())
     and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+    and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and m."organization_id"::text = coalesce((select better_supabase.support_tenant_id()), m."organization_id"::text)
     and better_supabase.cap_allows(tenant_ids_with.permission)
+    and (select better_supabase.support_kind_allows_permission(tenant_ids_with.permission))
     and exists (select 1 from "better_supabase"."membership_roles" mr where mr."organization_id" = m."organization_id" and mr."user_id" = m."user_id" and better_supabase.role_grants(mr."role", tenant_ids_with.permission))
 $$;
 
@@ -707,6 +724,10 @@ as $$
   select case
     when can.scope = 'platform' then coalesce(better_supabase.platform_can(auth.uid(), can.permission), false)
     when can.scope in ('organization', 'tenant') then coalesce(better_supabase.member_can(auth.uid(), can.scope_id, can.permission), false)
+      and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and can.scope_id::text = coalesce((select better_supabase.support_tenant_id()), can.scope_id::text)
     else false
   end
 $$;

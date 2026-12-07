@@ -73,6 +73,7 @@ describe("supportClaims", () => {
         reason: "r",
         session_id: "s",
         read_only: true,
+        session_kind: "support",
       },
     });
     expect(impersonatorOf(claims)).toEqual({
@@ -81,6 +82,7 @@ describe("supportClaims", () => {
       reason: "r",
       sessionId: "s",
       readOnly: true,
+      sessionKind: "support",
     });
   });
 
@@ -178,8 +180,17 @@ describe("sqlSupportStore", () => {
     expect(started.id).toBe(ROW.id);
     expect(asUser).toEqual([{ sub: "a", role: "authenticated" }]);
     expect(fake.calls[0]).toEqual({
-      text: 'select "ops"."start_support_session"($1, $2, $3::interval, $4, $5, $6, $7) as session',
-      values: ["t", "ticket 7", "900 seconds", true, '{"ticket":7}', null, "a"],
+      text: 'select "ops"."start_support_session"($1, $2, $3::interval, $4, $5, $6, $7, $8) as session',
+      values: [
+        "t",
+        "ticket 7",
+        "900 seconds",
+        true,
+        '{"ticket":7}',
+        null,
+        "a",
+        null,
+      ],
     });
     expect(await store.get(ROW.id, "a")).toBeUndefined();
     expect(await store.end(ROW.id, "revoked")).toBe(true);

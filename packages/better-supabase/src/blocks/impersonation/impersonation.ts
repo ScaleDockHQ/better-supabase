@@ -26,7 +26,11 @@ import {
 import { sessionListSurface } from "./lists.ts";
 
 /** Why a support session ended. */
-export type SupportSessionEndedBy = "admin" | "expired" | "revoked";
+export type SupportSessionEndedBy =
+  | "admin"
+  | "expired"
+  | "revoked"
+  | "grant_revoked";
 
 /** A support session as the `impersonation` functions return it. */
 export interface ImpersonationSession {
@@ -37,6 +41,12 @@ export interface ImpersonationSession {
   readonly readOnly: boolean;
   /** The tenant the session was opened for, when it named one. */
   readonly tenant: string | undefined;
+  /** `support` unless an authorizer returned another configured kind. */
+  readonly kind: string;
+  /** True when `tenant` constrains the session. */
+  readonly tenantScoped: boolean;
+  /** Why the session was allowed, when the authorizer named a grant. */
+  readonly grantRef: string | undefined;
   readonly startedAt: Temporal.Instant;
   readonly expiresAt: Temporal.Instant;
   readonly endedAt: Temporal.Instant | undefined;
@@ -68,6 +78,8 @@ export interface ImpersonationTarget {
   readonly readOnly?: boolean;
   readonly metadata?: Readonly<Record<string, unknown>>;
   readonly tenant?: string;
+  /** Hint the authorizers read. The authorizer's kind is the one stored. */
+  readonly kind?: string;
 }
 
 export interface Impersonation {
@@ -128,7 +140,10 @@ export interface ImpersonationOptions extends Pick<
 const DEFAULT_TTL_SECONDS = 30 * 60;
 
 function endedByOf(value: unknown): SupportSessionEndedBy | undefined {
-  return value === "admin" || value === "expired" || value === "revoked"
+  return value === "admin" ||
+    value === "expired" ||
+    value === "revoked" ||
+    value === "grant_revoked"
     ? value
     : undefined;
 }
@@ -147,6 +162,9 @@ function sessionOf(value: unknown, fn: string): ImpersonationSession {
     reason: textOf(row["reason"] ?? ""),
     readOnly: row["read_only"] !== false,
     tenant: optionalText(row["tenant"]),
+    kind: optionalText(row["kind"]) ?? "support",
+    tenantScoped: row["tenant_scoped"] === true,
+    grantRef: optionalText(row["grant_ref"]),
     startedAt: instantOf(row["started_at"]),
     expiresAt: instantOf(row["expires_at"]),
     endedAt: nullableInstant(row["ended_at"]) ?? undefined,
@@ -234,6 +252,7 @@ export function createImpersonation(
           read_only: input.readOnly ?? true,
           metadata: input.metadata ?? {},
           tenant: input.tenant ?? null,
+          kind: input.kind ?? null,
         },
         (value) => sessionOf(value, "start_support_session"),
       ),

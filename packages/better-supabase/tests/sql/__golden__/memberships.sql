@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_004_memberships.sql
 -- better-supabase module: memberships
 -- @bsb-block memberships@3 managed
--- @bsb-hash sha256:17978fd8f0866959c2967afee5189f0d95ea8d6f7225f85ce9a6b20d7d28fab4
+-- @bsb-hash sha256:7854bd28dcdfe4147c422de5275a0ad7440b9738a7df6672be4be3c111ce0250
 -- Memberships with roles, member_organization_ids() and has_organization_role() for RLS policies, and membership_claims() for the access token hook. Adopt an existing memberships table through blocks.memberships.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -94,7 +94,11 @@ as $$
   where m."user_id" = (select auth.uid())
     and (member_organization_ids.roles is null or m."role" = any (member_organization_ids.roles))
     and not better_supabase.user_disabled(m."user_id")
-    and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+    and not better_supabase.tenant_disabled(m."organization_id")
+    and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and m."organization_id"::text = coalesce((select better_supabase.support_tenant_id()), m."organization_id"::text) and m."disabled_at" is null
 $$;
 
 create or replace function better_supabase.has_organization_role(organization uuid, roles text[] default null)
@@ -111,7 +115,11 @@ as $$
       and m."user_id" = auth.uid()
       and (has_organization_role.roles is null or m."role" = any (has_organization_role.roles))
       and not better_supabase.user_disabled(m."user_id")
-      and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+      and not better_supabase.tenant_disabled(m."organization_id")
+      and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and has_organization_role.organization::text = coalesce((select better_supabase.support_tenant_id()), has_organization_role.organization::text) and m."disabled_at" is null
   )
 $$;
 
@@ -219,7 +227,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_004_memberships.sql
 -- better-supabase module: memberships
 -- @bsb-block memberships@3 managed
--- @bsb-hash sha256:68fd8014f616c1b090f537130fa0f0a3a3399923033fe4b32686d9f26481b1b9
+-- @bsb-hash sha256:c59e649f8f69959e7112419778fe78c79cb1cf3d8928c09c0b6c00914e1a4c4b
 -- Memberships with roles, member_organization_ids() and has_organization_role() for RLS policies, and membership_claims() for the access token hook. Adopt an existing memberships table through blocks.memberships.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -286,7 +294,11 @@ as $$
   where m."user_id" = (select auth.uid())
     and (member_organization_ids.roles is null or m."role" = any (member_organization_ids.roles))
     and not better_supabase.user_disabled(m."user_id")
-    and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+    and not better_supabase.tenant_disabled(m."organization_id")
+    and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and m."organization_id"::text = coalesce((select better_supabase.support_tenant_id()), m."organization_id"::text) and m."disabled_at" is null
 $$;
 
 create or replace function better_supabase.has_organization_role(organization uuid, roles text[] default null)
@@ -303,7 +315,11 @@ as $$
       and m."user_id" = auth.uid()
       and (has_organization_role.roles is null or m."role" = any (has_organization_role.roles))
       and not better_supabase.user_disabled(m."user_id")
-      and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+      and not better_supabase.tenant_disabled(m."organization_id")
+      and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and has_organization_role.organization::text = coalesce((select better_supabase.support_tenant_id()), has_organization_role.organization::text) and m."disabled_at" is null
   )
 $$;
 
@@ -412,7 +428,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_004_memberships.sql
 -- better-supabase module: memberships
 -- @bsb-block memberships@3 managed
--- @bsb-hash sha256:42122fdbd90400d82212da84d8f929dd2d8c4ac481c431bc2b510517be83794d
+-- @bsb-hash sha256:0261d8b4a2cdb24c68c133b9b03521c47880e5131adf14fc191b87a4eee48978
 -- Memberships with roles, member_organization_ids() and has_organization_role() for RLS policies, and membership_claims() for the access token hook. Adopt an existing memberships table through blocks.memberships.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -510,7 +526,11 @@ as $$
   where m."user_id" = (select auth.uid())
     and (member_organization_ids.roles is null or m."role" = any (member_organization_ids.roles))
     and not better_supabase.user_disabled(m."user_id")
-    and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+    and not better_supabase.tenant_disabled(m."organization_id")
+    and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and m."organization_id"::text = coalesce((select better_supabase.support_tenant_id()), m."organization_id"::text) and m."disabled_at" is null
 $$;
 
 create or replace function better_supabase.has_organization_role(organization uuid, roles text[] default null)
@@ -527,7 +547,11 @@ as $$
       and m."user_id" = auth.uid()
       and (has_organization_role.roles is null or m."role" = any (has_organization_role.roles))
       and not better_supabase.user_disabled(m."user_id")
-      and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+      and not better_supabase.tenant_disabled(m."organization_id")
+      and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and has_organization_role.organization::text = coalesce((select better_supabase.support_tenant_id()), has_organization_role.organization::text) and m."disabled_at" is null
   )
 $$;
 
@@ -635,7 +659,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_004_memberships.sql
 -- better-supabase module: memberships
 -- @bsb-block memberships@3 managed
--- @bsb-hash sha256:2d4e589b27d28daefba20dc05a8c9aa853d378b805152f609b5ec87e78d21da7
+-- @bsb-hash sha256:58bbfd064759dd6aec6bb1a28e24be4408c566f0c484f07889da8ce3ba65307b
 -- Memberships with roles, member_organization_ids() and has_organization_role() for RLS policies, and membership_claims() for the access token hook. Adopt an existing memberships table through blocks.memberships.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -728,7 +752,11 @@ as $$
   where m."user_id" = (select auth.uid())
     and (member_organization_ids.roles is null or m."role" = any (member_organization_ids.roles))
     and not better_supabase.user_disabled(m."user_id")
-    and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+    and not better_supabase.tenant_disabled(m."organization_id")
+    and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and m."organization_id"::text = coalesce((select better_supabase.support_tenant_id()), m."organization_id"::text) and m."disabled_at" is null
 $$;
 
 create or replace function better_supabase.has_organization_role(organization uuid, roles text[] default null)
@@ -745,7 +773,11 @@ as $$
       and m."user_id" = auth.uid()
       and (has_organization_role.roles is null or m."role" = any (has_organization_role.roles))
       and not better_supabase.user_disabled(m."user_id")
-      and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+      and not better_supabase.tenant_disabled(m."organization_id")
+      and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and has_organization_role.organization::text = coalesce((select better_supabase.support_tenant_id()), has_organization_role.organization::text) and m."disabled_at" is null
   )
 $$;
 
@@ -937,7 +969,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_004_memberships.sql
 -- better-supabase module: memberships
 -- @bsb-block memberships@3 managed
--- @bsb-hash sha256:80e9d9c76c82760a6b48a6ab3e3f5d140606cbf225c8353fa35d949eb2227397
+-- @bsb-hash sha256:62309beba3a91bcc147481d83c9fc3776b3cc5c93d83ed0a413278d9075c2859
 -- Memberships with roles, member_organization_ids() and has_organization_role() for RLS policies, and membership_claims() for the access token hook. Adopt an existing memberships table through blocks.memberships.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1026,6 +1058,10 @@ as $$
     and (member_organization_ids.roles is null or m."role" = any (member_organization_ids.roles))
     and not better_supabase.user_disabled(m."user_id")
     and not better_supabase.tenant_disabled(m."organization_id")
+    and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and m."organization_id"::text = coalesce((select better_supabase.support_tenant_id()), m."organization_id"::text)
 $$;
 
 create or replace function better_supabase.has_organization_role(organization uuid, roles text[] default null)
@@ -1043,6 +1079,10 @@ as $$
       and (has_organization_role.roles is null or m."role" = any (has_organization_role.roles))
       and not better_supabase.user_disabled(m."user_id")
       and not better_supabase.tenant_disabled(m."organization_id")
+      and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and has_organization_role.organization::text = coalesce((select better_supabase.support_tenant_id()), has_organization_role.organization::text)
   )
 $$;
 
@@ -1150,7 +1190,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_004_memberships.sql
 -- better-supabase module: memberships
 -- @bsb-block memberships@3 managed
--- @bsb-hash sha256:166c9113d671bec7f4f5fdd56544ddf449101e763a3af64ffd39bafec6b76e3e
+-- @bsb-hash sha256:32f6096fda5521e6957c2e855f336f2f51ab1876369902a5f3bc2cbc739354c2
 -- Memberships with roles, member_organization_ids() and has_organization_role() for RLS policies, and membership_claims() for the access token hook. Adopt an existing memberships table through blocks.memberships.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1217,7 +1257,11 @@ as $$
   where m."user_id" = (select auth.uid())
     and (member_organization_ids.roles is null or m."role" = any (member_organization_ids.roles))
     and not better_supabase.user_disabled(m."user_id")
-    and not better_supabase.tenant_disabled(m."org_id") and m."disabled_at" is null
+    and not better_supabase.tenant_disabled(m."org_id")
+    and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and m."org_id"::text = coalesce((select better_supabase.support_tenant_id()), m."org_id"::text) and m."disabled_at" is null
 $$;
 
 create or replace function better_supabase.has_organization_role(organization uuid, roles text[] default null)
@@ -1234,7 +1278,11 @@ as $$
       and m."user_id" = auth.uid()
       and (has_organization_role.roles is null or m."role" = any (has_organization_role.roles))
       and not better_supabase.user_disabled(m."user_id")
-      and not better_supabase.tenant_disabled(m."org_id") and m."disabled_at" is null
+      and not better_supabase.tenant_disabled(m."org_id")
+      and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and has_organization_role.organization::text = coalesce((select better_supabase.support_tenant_id()), has_organization_role.organization::text) and m."disabled_at" is null
   )
 $$;
 

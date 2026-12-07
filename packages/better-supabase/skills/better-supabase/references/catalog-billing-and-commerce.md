@@ -36,7 +36,7 @@ Each tenant's Stripe customer, seat counts (options.seatRoles) and the active su
 - Client: `billingBlock` from `better-supabase/blocks/billing`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `ledger`, `organizations`, `usage`
+- Works with: `ledger`, `organizations`, `usage`, `partners`
 - Events (`BillingEvents`): `billing.account_linked`, `billing.customer_linked`
 - Env keys: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `CRON_SECRET`, `DATABASE_URL`
 

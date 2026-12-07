@@ -4,7 +4,7 @@ import type { BetterPostgres } from "../postgres/pool.ts";
 import { sqlIdent } from "../core/template.ts";
 import { temporal } from "../core/temporal-required.ts";
 
-export type SupportEndedBy = "admin" | "expired" | "revoked";
+export type SupportEndedBy = "admin" | "expired" | "revoked" | "grant_revoked";
 
 /** A support session: a platform admin viewing the app as `targetUserId`. */
 export interface SupportSession {
@@ -16,6 +16,12 @@ export interface SupportSession {
   /** Writes fail while it is true (`begin read only`). */
   readonly readOnly: boolean;
   readonly tenant?: string;
+  /** Session kind. `support` when the row predates kinds. */
+  readonly kind?: string;
+  /** True when `tenant` constrains the session. */
+  readonly tenantScoped?: boolean;
+  /** Why the session was allowed, for example `partners/<id>`. */
+  readonly grantRef?: string;
   readonly startedAt: Temporal.Instant;
   readonly expiresAt: Temporal.Instant;
   readonly endedAt?: Temporal.Instant;
@@ -37,6 +43,8 @@ export interface SupportStartInput {
   readonly readOnly: boolean;
   readonly tenant?: string;
   readonly metadata: Readonly<Record<string, unknown>>;
+  /** Hint passed to the authorizers. The authorizer's kind wins. */
+  readonly kind?: string;
   /** The approved request this start uses, when the server found one. */
   readonly requestId?: string;
 }
@@ -145,8 +153,14 @@ export interface SupportSessionStore {
     filter?: SupportListFilter,
     claims?: SupportCallerClaims,
   ): Promise<readonly SupportSession[]>;
-  /** The claims `targetUserId` would get, when the store can build them. */
-  claims?(targetUserId: string): Promise<Readonly<Record<string, unknown>>>;
+  /**
+   * The claims `targetUserId` would get, when the store can build them.
+   * `sessionId` adds `session_kind` and, for a scoped session, `tenant_id`.
+   */
+  claims?(
+    targetUserId: string,
+    sessionId?: string,
+  ): Promise<Readonly<Record<string, unknown>>>;
   /**
    * Ends every running session past its expiry with `endedBy: "expired"` and
    * returns them. Optional; `support.expire()` fails without it.
@@ -229,6 +243,9 @@ interface SupportRow {
   readonly ended_at: string | null;
   readonly ended_by: SupportEndedBy | null;
   readonly metadata: Record<string, unknown> | null;
+  readonly kind?: string | null;
+  readonly tenant_scoped?: boolean | null;
+  readonly grant_ref?: string | null;
 }
 
 /**
@@ -249,6 +266,11 @@ export function supportSessionFromRow(
     reason: row.reason,
     readOnly: row.read_only ?? true,
     ...(row.tenant === null ? {} : { tenant: String(row.tenant) }),
+    ...(row.kind === undefined || row.kind === null ? {} : { kind: row.kind }),
+    ...(row.tenant_scoped ? { tenantScoped: true } : {}),
+    ...(row.grant_ref === undefined || row.grant_ref === null
+      ? {}
+      : { grantRef: row.grant_ref }),
     startedAt: instant(row.started_at),
     expiresAt: instant(row.expires_at),
     ...(row.ended_at === null ? {} : { endedAt: instant(row.ended_at) }),
@@ -302,7 +324,7 @@ export function sqlSupportStore(
     async start(input) {
       const row = await one(
         postgres.asUser(input.adminClaims),
-        `select ${fn("start_support_session")}($1, $2, $3::interval, $4, $5, $6, $7) as session`,
+        `select ${fn("start_support_session")}($1, $2, $3::interval, $4, $5, $6, $7, $8) as session`,
         [
           input.targetUserId,
           input.reason,
@@ -311,6 +333,7 @@ export function sqlSupportStore(
           JSON.stringify(input.metadata),
           input.tenant ?? null,
           input.adminId,
+          input.kind ?? null,
         ],
       );
 
@@ -365,10 +388,13 @@ export function sqlSupportStore(
       options.temporal === undefined
         ? sqlSupportStore(postgres, { ...options, temporal: namespace })
         : sqlSupportStore(postgres, options),
-    async claims(targetUserId) {
+    async claims(targetUserId, sessionId) {
       const [row] = await postgres.admin.queryRaw<{
         claims: Record<string, unknown>;
-      }>(`select ${fn("support_target_claims")}($1) as claims`, [targetUserId]);
+      }>(`select ${fn("support_target_claims")}($1, $2) as claims`, [
+        targetUserId,
+        sessionId ?? null,
+      ]);
 
       return row?.claims ?? {};
     },
@@ -456,7 +482,15 @@ async function oneRequest(
 export function supportClaims(
   session: Pick<
     SupportSession,
-    "id" | "adminId" | "targetUserId" | "reason" | "readOnly"
+    | "id"
+    | "adminId"
+    | "targetUserId"
+    | "reason"
+    | "readOnly"
+    | "kind"
+    | "tenant"
+    | "tenantScoped"
+    | "grantRef"
   >,
   target: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> {
@@ -472,6 +506,13 @@ export function supportClaims(
       reason: session.reason,
       session_id: session.id,
       read_only: session.readOnly,
+      session_kind: session.kind ?? "support",
+      ...(session.tenantScoped && session.tenant !== undefined
+        ? { tenant_id: session.tenant }
+        : {}),
+      ...(session.grantRef !== undefined && session.grantRef !== ""
+        ? { grant_ref: session.grantRef }
+        : {}),
     },
   };
 }

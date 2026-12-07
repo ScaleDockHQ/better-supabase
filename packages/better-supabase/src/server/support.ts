@@ -132,6 +132,7 @@ export interface SupportOptions {
    */
   readonly claims?: (
     targetUserId: string,
+    sessionId?: string,
   ) =>
     | Readonly<Record<string, unknown>>
     | Promise<Readonly<Record<string, unknown>>>;
@@ -374,14 +375,14 @@ function createSupport(
 
   const targetClaims = async (
     store: SupportSessionStore,
-    targetUserId: string,
+    session: SupportSession,
   ): Promise<Readonly<Record<string, unknown>>> => {
     if (options.claims) {
-      return options.claims(targetUserId);
+      return options.claims(session.targetUserId, session.id);
     }
 
     if (store.claims) {
-      return store.claims(targetUserId);
+      return store.claims(session.targetUserId, session.id);
     }
 
     return { role: "authenticated" };
@@ -406,7 +407,7 @@ function createSupport(
       return cached;
     }
 
-    const claims = targetClaims(store, session.targetUserId);
+    const claims = targetClaims(store, session);
     claimsCache.set(
       session.id,
       claims,
@@ -616,6 +617,10 @@ function createSupport(
           ...(session.tenant === undefined
             ? {}
             : { organizationId: session.tenant }),
+          ...(session.kind === undefined ? {} : { kind: session.kind }),
+          ...(session.tenantScoped === undefined
+            ? {}
+            : { tenantScoped: session.tenantScoped }),
         });
       }
 
@@ -865,6 +870,13 @@ function createSupport(
           reason: session.reason,
           readOnly: session.readOnly,
           expiresAt: session.expiresAt,
+          ...(session.tenant === undefined
+            ? {}
+            : { organizationId: session.tenant }),
+          ...(session.kind === undefined ? {} : { kind: session.kind }),
+          ...(session.tenantScoped === undefined
+            ? {}
+            : { tenantScoped: session.tenantScoped }),
         });
 
         return ok({ session, cookie: supportCookie(session, options.cookie) });
@@ -1022,6 +1034,13 @@ function createSupport(
               adminId: session.adminId,
               targetUserId: session.targetUserId,
               endedBy: "admin",
+              ...(session.kind === undefined ? {} : { kind: session.kind }),
+              ...(session.tenantScoped === undefined
+                ? {}
+                : { tenantScoped: session.tenantScoped }),
+              ...(session.tenant === undefined
+                ? {}
+                : { organizationId: session.tenant }),
             });
           }
 

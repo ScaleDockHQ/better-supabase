@@ -70,6 +70,35 @@ export interface StripeClient {
       params: Readonly<Record<string, unknown>>,
       options?: { readonly idempotencyKey?: string },
     ): Promise<{ readonly id: string }>;
+    /** A separate monthly metered subscription when mixed intervals are refused. */
+    create?(
+      params: Readonly<Record<string, unknown>>,
+      options?: { readonly idempotencyKey?: string },
+    ): Promise<{ readonly id: string }>;
+  };
+  /** Yearly contract phases. Optional: only `billing.acceptContract` calls it. */
+  readonly subscriptionSchedules?: {
+    create(
+      params: Readonly<Record<string, unknown>>,
+      options?: { readonly idempotencyKey?: string },
+    ): Promise<{
+      readonly id: string;
+      readonly subscription?: string | { readonly id: string } | null;
+    }>;
+  };
+  /** Used to read a plan price before offering a contract. */
+  readonly prices?: {
+    retrieve(
+      id: string,
+    ): Promise<{
+      readonly id: string;
+      readonly unit_amount: number | null;
+      readonly currency: string;
+    }>;
+  };
+  /** `credit_note.created` carries the note; retrieve is for a later read. */
+  readonly creditNotes?: {
+    retrieve(id: string): Promise<{ readonly id: string }>;
   };
   /** Used by `billing.voidInvoice` and `billing.markInvoiceUncollectible`. */
   readonly invoices?: {

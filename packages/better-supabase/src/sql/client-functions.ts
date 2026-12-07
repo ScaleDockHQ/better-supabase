@@ -222,6 +222,8 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
     "emit_event outbox_ack outbox_claim outbox_dead_letters outbox_fail outbox_history outbox_register outbox_unregister purge_outbox",
   "option-sets":
     "archive_option_set_item ensure_option_set get_option_set list_option_sets page_option_sets rank_option_set_item restore_option_set_item upsert_option_set upsert_option_set_item",
+  partners:
+    "assign_tenant_partner detach_tenant_partner disable_partner disable_partner_member",
   passes:
     "check_in_pass get_pass issue_pass list_pass_check_ins list_passes my_passes page_passes revoke_pass",
   permissions:

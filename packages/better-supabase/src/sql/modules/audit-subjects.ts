@@ -268,6 +268,42 @@ create index if not exists ${sqlIdent(`audit_events_${name}_idx`)} on ${log} (${
 export const INTEGRATION_TEST =
   "(select better_supabase.import_run()) is not null";
 
+function supportActorKind(ctx: BlockSqlContext): string {
+  const value = ctx.option("actorKinds");
+
+  if (value === undefined) {
+    return "'support'";
+  }
+
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new TypeError(
+      "blocks.audit.options.actorKinds must be an object of session kind to actor kind",
+    );
+  }
+
+  const arms = Object.entries(value).map(([sessionKind, actor]) => {
+    if (!/^[a-z][a-z0-9_]*$/.test(sessionKind) || typeof actor !== "string") {
+      throw new TypeError(
+        `blocks.audit.options.actorKinds.${sessionKind} must be an actor kind string`,
+      );
+    }
+
+    if (!/^[a-z][a-z0-9_-]*$/.test(actor)) {
+      throw new TypeError(
+        `blocks.audit.options.actorKinds.${sessionKind} must be an actor kind, not "${actor}"`,
+      );
+    }
+
+    return `when ${sqlString(sessionKind)} then ${sqlString(actor)}`;
+  });
+
+  if (arms.length === 0) {
+    return "'support'";
+  }
+
+  return `case coalesce(auth.jwt() -> 'act' ->> 'session_kind', 'support') ${arms.join(" ")} else 'support' end`;
+}
+
 export function actorKind(ctx: BlockSqlContext): string {
   const staff = staffTest(ctx);
 
@@ -275,7 +311,7 @@ export function actorKind(ctx: BlockSqlContext): string {
       when ${INTEGRATION_TEST} then 'integration'
       when (select better_supabase.acting_member()) is not null then 'user'
       when coalesce(auth.jwt() ->> 'role', '') = 'service_role' then 'service'
-      when auth.jwt() -> 'act' ->> 'kind' = 'support' then 'support'
+      when auth.jwt() -> 'act' ->> 'kind' = 'support' then ${supportActorKind(ctx)}
       when auth.jwt() -> 'act' ->> 'kind' = 'agent' then 'agent'
       when auth.jwt() -> 'act' is not null then 'impersonation'
       when auth.jwt() ->> 'client_id' is not null then 'oauth-client'${

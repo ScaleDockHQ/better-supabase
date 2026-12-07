@@ -299,6 +299,7 @@ describe("support sessions on the server", () => {
       sub: TARGET,
       act: {
         kind: "support",
+        session_kind: "support",
         sub: ADMIN,
         reason: "ticket 9",
         session_id: started.session.id,

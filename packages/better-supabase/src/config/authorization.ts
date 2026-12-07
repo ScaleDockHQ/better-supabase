@@ -530,6 +530,13 @@ export interface AuthorizationVersions {
    * better-supabase calls it from a security definer function.
    */
   readonly function: string;
+  /**
+   * SQL expression that bumps the version for `{users}` (a `uuid[]`). Called
+   * after a partner membership or tenant assignment changes. Absent means
+   * `better_supabase.bump_authz_versions` when the sessions module is
+   * installed.
+   */
+  readonly bump?: string;
 }
 
 /** One entry of `AuthorizationProvider.tables`. */

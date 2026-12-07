@@ -2,7 +2,11 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { SERVICE_CALLER, pageSize, userGrant, raise } from "../shared.ts";
-import { hasColumn, impersonators } from "./audit-columns.ts";
+import {
+  hasColumn,
+  impersonatorPolicy,
+  impersonators,
+} from "./audit-columns.ts";
 import { auditRead, isAuditValueColumn } from "./audit-values.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -25,6 +29,8 @@ const ENTRY_KEYS: readonly (readonly [string, string])[] = [
   ["impersonatedBy", "impersonatedBy"],
   ["impersonationReason", "impersonationReason"],
   ["supportSession", "supportSession"],
+  ["supportKind", "supportKind"],
+  ["grantRef", "grantRef"],
   ["eventType", "eventType"],
   ["category", "category"],
   ["outcome", "outcome"],
@@ -53,11 +59,17 @@ export function listEntries(
   const log = ctx.table("log");
   const c = (logical: string) => ctx.col("log", logical);
 
+  const policy = impersonatorPolicy(ctx);
+
   const hidden = new Set(
     impersonators(ctx) === "hide"
       ? ["impersonatedBy", "impersonationReason", "supportSession"]
       : [],
   );
+
+  const kindColumn = hasColumn(ctx, "log", "supportKind")
+    ? `l.${c("supportKind")}`
+    : "null";
 
   const entryOf = (omit: ReadonlySet<string>): string => {
     const pairs = ENTRY_KEYS.filter(
@@ -67,9 +79,17 @@ export function listEntries(
         !omit.has(logical) &&
         !(restricted && (logical === "old" || logical === "new")),
     ).map(([logical, key]) => {
-      const value = `l.${c(logical)}`;
+      const raw = `l.${c(logical)}`;
 
-      return `'${key}', ${isAuditValueColumn(logical) ? auditRead(ctx, logical, value) : value}`;
+      const masked =
+        policy.mask !== undefined &&
+        (logical === "impersonatedBy" ||
+          logical === "impersonationReason" ||
+          logical === "supportSession")
+          ? policy.mask(raw, kindColumn)
+          : raw;
+
+      return `'${key}', ${isAuditValueColumn(logical) ? auditRead(ctx, logical, masked) : masked}`;
     });
 
     if (extra.length > 0 && !omit.has("columns")) {

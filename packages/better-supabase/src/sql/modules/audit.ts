@@ -81,6 +81,7 @@ const NAMES: BlockSqlNames = {
     "trustedRoles",
     "eventSource",
     "exempt",
+    "actorKinds",
     "impersonators",
     "ipHeader",
     "keepMappedMetadata",
@@ -130,6 +131,8 @@ const NAMES: BlockSqlNames = {
         impersonatedBy: "impersonated_by",
         impersonationReason: "impersonation_reason",
         supportSession: "support_session_id",
+        supportKind: "support_kind",
+        grantRef: "grant_ref",
         eventType: "event_type",
         category: "category",
         outcome: "outcome",
@@ -169,6 +172,8 @@ const NAMES: BlockSqlNames = {
         "impersonatedBy",
         "impersonationReason",
         "supportSession",
+        "supportKind",
+        "grantRef",
         "eventType",
         "category",
         "outcome",
@@ -230,6 +235,8 @@ function contextPairs(
       "actorKind",
       auditWrite(ctx, "actorKind", values.actorKind ?? actorKind(ctx)),
     ],
+    ["supportKind", "nullif(auth.jwt() -> 'act' ->> 'session_kind', '')"],
+    ["grantRef", "nullif(auth.jwt() -> 'act' ->> 'grant_ref', '')"],
     ["actorLabel", values.actorLabel ?? ACTOR_LABEL],
     ["tenantLabel", tenantLabel(ctx, tenant)],
     ["targetLabel", values.targetLabel],
@@ -363,7 +370,7 @@ ${defaultPartition(log, fallback)}`
   ${c("occurredAt")} timestamptz not null default now()${tail}${op}${table}
 -- Set when an admin acted as the user (the act claim).${add("impersonatedBy", "uuid")}${add("impersonationReason", "text")}${add("supportSession", "uuid")}
 -- Semantic events (audit_event) and the per-table registry fill these.${add("eventType", "text")}${add("category", "text")}${add("outcome", "text")}${add("source", "text")}${add("targetType", "text")}${add("metadata", "jsonb")}${add("idempotencyKey", "text")}
--- Who acted and on what, as it was then, for audit pages.${add("actorKind", "text")}${add("actorLabel", "text")}${add("tenantLabel", "text")}${add("targetLabel", "text")}${add("summary", "text")}${add("summaryKey", "text")}${add("summaryParams", "jsonb")}${add("requestId", "text")}${add("correlationId", "text")}${add("scope", "text")}
+-- Who acted and on what, as it was then, for audit pages.${add("actorKind", "text")}${add("supportKind", "text")}${add("grantRef", "text")}${add("actorLabel", "text")}${add("tenantLabel", "text")}${add("targetLabel", "text")}${add("summary", "text")}${add("summaryKey", "text")}${add("summaryParams", "jsonb")}${add("requestId", "text")}${add("correlationId", "text")}${add("scope", "text")}
 ${
   ctx.has("log", "table") && ctx.has("log", "record")
     ? `create index if not exists audit_events_record_idx on ${log} (${c("table")}, ${c("record")}, ${c("occurredAt")} desc);\n`
@@ -1032,7 +1039,25 @@ export const AUDIT: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed"],
-  version: 16,
+  version: 17,
+  upgrades: [
+    {
+      from: 16,
+      description:
+        "audit_events gains support_kind from act.session_kind and grant_ref from act.grant_ref, so a support session can be recorded as its own actor kind and a partner can list the sessions it granted. Existing rows stay null and still read as support.",
+      sql: (ctx) =>
+        [
+          ctx.has("log", "supportKind")
+            ? `alter table ${ctx.table("log")} add column if not exists ${ctx.col("log", "supportKind")} text;`
+            : "",
+          ctx.has("log", "grantRef")
+            ? `alter table ${ctx.table("log")} add column if not exists ${ctx.col("log", "grantRef")} text;`
+            : "",
+        ]
+          .filter((statement) => statement !== "")
+          .join("\n"),
+    },
+  ],
   names: NAMES,
   contract: () => AUDIT_CONTRACT,
   contributes: { housekeeping: retentionHousekeeping },

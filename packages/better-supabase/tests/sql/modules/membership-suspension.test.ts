@@ -197,7 +197,7 @@ describe("membership suspension", () => {
     })("permissions");
 
     expect(custom).toContain(
-      'then not exists (select 1 from "public"."organization_users" sm where sm."organization_id" = tenant and sm."user_id" = member and sm."suspended_at" is not null) and coalesce((public.can_user(',
+      'then (select better_supabase.support_kind_allows_permission(permission)) and not exists (select 1 from "public"."organization_users" sm where sm."organization_id" = tenant and sm."user_id" = member and sm."suspended_at" is not null) and coalesce((public.can_user(',
     );
   });
 

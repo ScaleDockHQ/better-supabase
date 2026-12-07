@@ -9,6 +9,13 @@ export type BillingSqlOptions = {
   readonly tenantKey?: unknown;
   /** Where subscriptions are read from. Default `sync-engine`. */
   readonly subscriptions?: string;
+  /** Multi-year contracts and the discount cap per offering party. */
+  readonly contracts?: unknown;
+  /**
+   * Partner commission ledger. Active only when the partners block is
+   * installed.
+   */
+  readonly partnerCommission?: unknown;
 };
 
 export const billingSqlOptions: BlockOptionsSchema<BillingSqlOptions> =
@@ -17,4 +24,6 @@ export const billingSqlOptions: BlockOptionsSchema<BillingSqlOptions> =
     plans: option.unknown(),
     tenantKey: option.unknown(),
     subscriptions: option.string({ default: "sync-engine" }),
+    contracts: option.unknown(),
+    partnerCommission: option.unknown(),
   });

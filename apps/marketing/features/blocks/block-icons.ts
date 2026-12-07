@@ -197,6 +197,7 @@ export const BLOCK_ICONS = {
   invitations: MailPlusIcon,
   "reserved-slugs": AtSignIcon,
   organizations: Building2Icon,
+  partners: HandshakeIcon,
   domains: GlobeIcon,
   profiles: CircleUserIcon,
   settings: SettingsIcon,

@@ -15,7 +15,9 @@ describe.skipIf(!live)("read-only actors", () => {
     const session = await BlockSession.open(pool);
 
     try {
-      await session.install(["created-by"]);
+      // act-cases.json records mayWrite for a layout that installs support
+      // sessions. created-by alone leaves the session check as `select true`.
+      await session.install(["created-by", "impersonation"]);
 
       const may = async (act: object | undefined): Promise<boolean> => {
         await session.as(
@@ -32,7 +34,7 @@ describe.skipIf(!live)("read-only actors", () => {
       expect(await may({ kind: "support" })).toBe(false);
       expect(await may({ kind: "impersonation" })).toBe(false);
       expect(await may({ session_id: crypto.randomUUID() })).toBe(false);
-      expect(await may({ kind: "support", read_only: false })).toBe(true);
+      expect(await may({ kind: "support", read_only: false })).toBe(false);
     } finally {
       await session.close();
     }
@@ -42,7 +44,7 @@ describe.skipIf(!live)("read-only actors", () => {
     const session = await BlockSession.open(pool);
 
     try {
-      await session.install(["created-by"]);
+      await session.install(["created-by", "impersonation"]);
 
       const answers: Record<string, boolean> = {};
 

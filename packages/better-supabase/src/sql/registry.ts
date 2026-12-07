@@ -123,6 +123,7 @@ import { OPTION_SETS } from "./modules/option-sets.ts";
 import { ORDERS } from "./modules/orders.ts";
 import { ORGANIZATIONS } from "./modules/organizations.ts";
 import { OUTBOX } from "./modules/outbox.ts";
+import { PARTNERS } from "./modules/partners.ts";
 import { PASSES } from "./modules/passes.ts";
 import { PAYROLL_EXPORT } from "./modules/payroll-export.ts";
 import { PERIODS } from "./modules/periods.ts";
@@ -477,6 +478,8 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(AI_EVALS),
       built(AI_GUARDRAILS),
       built(OPTION_SETS),
+      // After the numbered modules. An earlier slot renumbers every later file.
+      built(PARTNERS),
       built(PROJECTS),
       built(ENSURE_RLS),
     ].map((module) => [module.name, module]),

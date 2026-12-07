@@ -54,6 +54,7 @@ const PURE_BARRELS = [
   "blocks/automations",
   "blocks/field-encryption",
   "blocks/impersonation",
+  "blocks/partners",
   "blocks/vercel-marketplace",
   "blocks/reviews",
   "blocks/leave",

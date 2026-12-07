@@ -71,6 +71,11 @@ describe("api-keys module", () => {
     expect(sql).toContain(
       `select p."key"::text as scope_key from "better_supabase"."permissions" p`,
     );
+    expect(
+      moduleBody("api-keys", {
+        modules: { "api-keys": {}, permissions: { model: "catalog" } },
+      }),
+    ).toContain(`r."scope" is distinct from 'platform'`);
     expect(sql).toContain(
       "select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)",
     );

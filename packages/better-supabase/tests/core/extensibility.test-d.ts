@@ -280,6 +280,7 @@ describe("AuthorizationProvider", () => {
     >();
     expectTypeOf<AuthorizationVersions>().toEqualTypeOf<{
       readonly function: string;
+      readonly bump?: string;
     }>();
   });
 });

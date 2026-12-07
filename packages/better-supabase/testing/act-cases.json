@@ -82,7 +82,7 @@
       "kind": "support",
       "readOnly": false,
       "tools": null,
-      "mayWrite": true
+      "mayWrite": false
     },
     {
       "name": "support, read_only as a string",
@@ -113,7 +113,7 @@
       "kind": null,
       "readOnly": null,
       "tools": null,
-      "mayWrite": true
+      "mayWrite": false
     },
     {
       "name": "session_id without kind (0.5.0 support)",
