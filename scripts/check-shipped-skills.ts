@@ -27,15 +27,12 @@ export const SPEC = {
   ]),
 } as const;
 
-/** Tokens a `SKILL.md` body may hold: the spec recommends under 5,000. */
-export const BODY_TOKENS = 5000;
-
 /**
- * Skills whose body is over `BODY_TOKENS` today, with the ceiling they may not
- * grow past. Lower a ceiling when a body shrinks, and drop the entry once it
- * fits.
+ * Tokens a `SKILL.md` body may hold: the spec recommends under 5,000. Every
+ * shipped skill meets it; move detail into a linked reference instead of
+ * raising it.
  */
-export const BODY_CEILINGS = new Map([["better-supabase-api", 7000]]);
+export const BODY_TOKENS = 5000;
 
 /** Tokens one bundled reference file may hold. */
 export const REFERENCE_TOKENS = 8000;
@@ -142,12 +139,11 @@ export function checkSkillFile(directory: string, text: string): string[] {
     );
   }
 
-  const budget = BODY_CEILINGS.get(directory) ?? BODY_TOKENS;
   const tokens = estimateTokens(body);
 
-  if (tokens > budget) {
+  if (tokens > BODY_TOKENS) {
     problems.push(
-      `SKILL.md body is about ${String(tokens)} tokens; the budget is ${String(budget)}`,
+      `SKILL.md body is about ${String(tokens)} tokens; the budget is ${String(BODY_TOKENS)}`,
     );
   }
 
