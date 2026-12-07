@@ -868,7 +868,7 @@ export const BILLING: BlockSqlDefinition = {
   description:
     "Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.",
   requires: ["memberships", "permissions"],
-  integrates: ["ledger", "organizations", "usage"],
+  integrates: ["ledger", "organizations", "usage", "partners"],
   target: "schema",
   modes: ["managed", "custom"],
   version: 6,

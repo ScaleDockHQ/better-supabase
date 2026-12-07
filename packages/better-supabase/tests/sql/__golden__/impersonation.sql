@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:8d06b8e24167a185c717efcbf55cf680babd44b85f0647d7c660c96e26004869
+-- @bsb-hash sha256:170aa1007f2856445d950d43223f4d52c5c11ddd14104f88882a9b04c4ab0eed
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -635,7 +635,7 @@ as $$
 declare
   ended jsonb;
 begin
-  update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = ended_by
+  update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = end_support_session_internal.ended_by
   where s."id" = session_id and s."ended_at" is null
   returning jsonb_build_object(
     'id', s."id",
@@ -1343,7 +1343,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:980d6a333f5fd9848d69a84233d685c900edd04acfbf796e6d5d36654b9ad690
+-- @bsb-hash sha256:6c66f4f270412478d84750d53cc722ebc92a7c1df47e48c6812a13788efa4f65
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2018,7 +2018,7 @@ as $$
 declare
   ended jsonb;
 begin
-  update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = ended_by
+  update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = end_support_session_internal.ended_by
   where s."id" = session_id and s."ended_at" is null
   returning jsonb_build_object(
     'id', s."id",
@@ -2727,7 +2727,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:1e9a44ae590b099be35df2234dc3dca8e295cd541457194fab2030bdd4463500
+-- @bsb-hash sha256:03526ec9d536e3d5e784296af73fc3d9c4d28a6ea4025a3da679881b936c65dd
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3361,7 +3361,7 @@ as $$
 declare
   ended jsonb;
 begin
-  update "app_private"."support_sessions" s set "ended_at" = now(), "ended_by" = ended_by
+  update "app_private"."support_sessions" s set "ended_at" = now(), "ended_by" = end_support_session_internal.ended_by
   where s."id" = session_id and s."ended_at" is null
   returning jsonb_build_object(
     'id', s."id",
@@ -4069,7 +4069,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:10d341243ac17dfa95fe84ab8fafe48dd9659ff8b502760c65adf7554ac5b010
+-- @bsb-hash sha256:b04962653b4127aef46f33a01e6cd4f9382c36f02f6ad562dbb54c861103b642
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4703,7 +4703,7 @@ as $$
 declare
   ended jsonb;
 begin
-  update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = ended_by
+  update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = end_support_session_internal.ended_by
   where s."id" = session_id and s."ended_at" is null
   returning jsonb_build_object(
     'id', s."id",
@@ -5548,7 +5548,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:0581197950daa6ae552ff9c2528b89a3a259417faceda38083de719c76c8e817
+-- @bsb-hash sha256:5c7393a492e5c04f89223f653f68a93fbe4cc7ade9b6f4ceadcb93239f583948
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6168,7 +6168,7 @@ as $$
 declare
   ended jsonb;
 begin
-  update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = ended_by
+  update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = end_support_session_internal.ended_by
   where s."id" = session_id and s."ended_at" is null
   returning jsonb_build_object(
     'id', s."id",
@@ -6876,7 +6876,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:77791a24ddc768a429e09ac9280c7784378559cbddd2857a14c2d2e1db7a94b1
+-- @bsb-hash sha256:26673fe5c33698453a2d5dc2b7b7ab7661e19cf44a13c26a5bbc612a9748cad3
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7510,7 +7510,7 @@ as $$
 declare
   ended jsonb;
 begin
-  update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = ended_by
+  update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = end_support_session_internal.ended_by
   where s."id" = session_id and s."ended_at" is null
   returning jsonb_build_object(
     'id', s."id",

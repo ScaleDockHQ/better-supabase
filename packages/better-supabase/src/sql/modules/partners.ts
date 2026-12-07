@@ -326,6 +326,8 @@ create table if not exists ${scopes} (
 alter table ${tenant.table}
   add column if not exists partner_id uuid references ${partners} (${pc("id")});
 
+create index if not exists ${ctx.naming.rename("organizations_partner_id_idx")} on ${tenant.table} (partner_id);
+
 create or replace function ${ctx.fn("partner_can")}(partner uuid, permission text)
 returns boolean
 language plpgsql

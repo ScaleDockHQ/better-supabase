@@ -638,6 +638,10 @@ may be your own enum or domain.
   - `better_supabase.outbox_events`: `id`, `position`, `type`, `payload`, `created_at`
   - `better_supabase.outbox_consumers`: `name`, `cursor_xid`, `cursor_position`, `types`, `lease_owner`, `lease_expires_at`, `attempts`, `last_error`, `retry_at`, `updated_at`
   - `better_supabase.outbox_dead_letters`: `consumer`, `position`, `event_id`, `type`, `event`, `attempts`, `error`, `dead_at`
+- `partners`
+  - `better_supabase.partners`: `id`, `name`, `slug`, `disabled_at`
+  - `better_supabase.partner_members`: `partner_id`, `user_id`, `role`, `disabled_at`
+  - `better_supabase.partner_scopes`: `partner_id`, `scope`, `value`
 - `passes`
   - `better_supabase.passes`: `id`, `tenant_id`, `kind`, `holder_id`, `booking_id`, `resource_id`, `uses_allowed`, `uses`, `starts_at`, `expires_at`, `status`, `nonce`, `created_at`; typed: `status`
   - `better_supabase.pass_check_ins`: `id`, `tenant_id`, `pass_id`, `resource_id`, `booking_id`, `method`, `admitted`, `reason`, `created_at`; typed: `method`, `reason`

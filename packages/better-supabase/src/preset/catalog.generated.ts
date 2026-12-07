@@ -336,26 +336,6 @@ export const PRESET_CATALOG: PresetCatalog = {
       ]
     },
     {
-      "name": "partners",
-      "title": "Partners",
-      "category": "tenancy",
-      "requires": [
-        "permissions",
-        "organizations"
-      ],
-      "integrates": [
-        "impersonation",
-        "audit",
-        "outbox",
-        "sessions",
-        "billing"
-      ],
-      "manifest": "partners",
-      "scopes": [
-        "tenant"
-      ]
-    },
-    {
       "name": "profiles",
       "title": "Profiles",
       "category": "tenancy",
@@ -12649,6 +12629,26 @@ export const PRESET_CATALOG: PresetCatalog = {
           "manage": "option_sets.manage"
         }
       }
+    },
+    {
+      "name": "partners",
+      "title": "Partners",
+      "category": "tenancy",
+      "requires": [
+        "permissions",
+        "organizations"
+      ],
+      "integrates": [
+        "impersonation",
+        "audit",
+        "outbox",
+        "sessions",
+        "billing"
+      ],
+      "manifest": "partners",
+      "scopes": [
+        "tenant"
+      ]
     },
     {
       "name": "projects",
@@ -36757,7 +36757,19 @@ export const PRESET_CATALOG: PresetCatalog = {
         "subpath": "better-supabase/blocks/partners"
       },
       "consumes": {},
-      "provides": []
+      "provides": [],
+      "events": {
+        "type": "PartnersEvents",
+        "types": [
+          "partner.assigned",
+          "partner.detached",
+          "partner.disabled",
+          "partner.member_added",
+          "partner.member_role_changed",
+          "partner.member_removed",
+          "partner.tenant_created"
+        ]
+      }
     },
     {
       "name": "tags",

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:29f06257917b44f146be06045b48065d36f35bd5ba17ebfa5ad11ba6af38ff71
+-- @bsb-hash sha256:f11282d57f47dbbcb2bc772df0410c15419c3a599af0e76e3e354b232af3a355
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -31,6 +31,8 @@ create table "better_supabase"."partner_scopes" (
 
 alter table "better_supabase"."organizations"
   add column partner_id uuid references "better_supabase"."partners" ("id");
+
+create index organizations_partner_id_idx on "better_supabase"."organizations" (partner_id);
 
 create or replace function "better_supabase"."partner_can"(partner uuid, permission text)
 returns boolean
@@ -545,7 +547,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:aeab2c4035895b15f5d967517456480df49b1eb695cbbd07d7b29c74897e3d9c
+-- @bsb-hash sha256:ffcbdeb8d3508e4764e1145ad7cbdb115685fdcefe052553ee6a8bb4fc8c0e9b
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -575,6 +577,8 @@ create table "better_supabase"."partner_scopes" (
 
 alter table "better_supabase"."organizations"
   add column partner_id uuid references "better_supabase"."partners" ("id");
+
+create index organizations_partner_id_idx on "better_supabase"."organizations" (partner_id);
 
 create or replace function "better_supabase"."partner_can"(partner uuid, permission text)
 returns boolean
@@ -1188,7 +1192,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:fcbf0721a874a294d1a6a90fa0d40d107674bda0c16197c6ead3a9612399f191
+-- @bsb-hash sha256:fc59743f54a1fbe7f9fa3b13f27ebdb716f21529a9ff6e44d670d736f6db9aee
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1218,6 +1222,8 @@ create table "app_private"."partner_scopes" (
 
 alter table "better_supabase"."organizations"
   add column partner_id uuid references "app_private"."partners" ("id");
+
+create index organizations_partner_id_idx on "better_supabase"."organizations" (partner_id);
 
 create or replace function "app_private"."partner_can"(partner uuid, permission text)
 returns boolean
@@ -1732,7 +1738,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:49251a637c2146c3def9c681c50f1425c80e0a86daf58e441b96e85e92568543
+-- @bsb-hash sha256:ca14deaec577f797108366fa0b661b80a1e26f22a54ac4906a92ffa3dc7dbd51
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1762,6 +1768,8 @@ create table "better_supabase"."partner_scopes" (
 
 alter table "better_supabase"."organizations"
   add column partner_id uuid references "better_supabase"."partners" ("id");
+
+create index organizations_partner_id_idx on "better_supabase"."organizations" (partner_id);
 
 create or replace function "better_supabase"."partner_can"(partner uuid, permission text)
 returns boolean
@@ -2399,7 +2407,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:a279409a78f5ea2b2bccebba4970e6af065330d27023378fac497858bdc4ef6d
+-- @bsb-hash sha256:0c384044f6f8991dd10fefdfba0e640f02fdb0b1a1726dbb4b14883610349d1a
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2424,6 +2432,8 @@ alter table "better_supabase"."partner_scopes" add column if not exists "value" 
 
 alter table "better_supabase"."organizations"
   add column partner_id uuid references "better_supabase"."partners" ("id");
+
+create index organizations_partner_id_idx on "better_supabase"."organizations" (partner_id);
 
 create or replace function "better_supabase"."partner_can"(partner uuid, permission text)
 returns boolean

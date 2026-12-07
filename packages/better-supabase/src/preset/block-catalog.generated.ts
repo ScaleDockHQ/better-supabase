@@ -455,38 +455,6 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "docs": "/docs/blocks/organizations"
     },
     {
-      "name": "partners",
-      "title": "Partners",
-      "category": "Tenancy & accounts",
-      "description": "Partner companies that manage tenants. A tenant's partner changes through assign_tenant_partner, partner_can checks a partner permission, and disabling a partner ends its support sessions.",
-      "requires": [
-        "permissions",
-        "organizations"
-      ],
-      "integrates": [
-        "impersonation",
-        "audit",
-        "outbox",
-        "sessions",
-        "billing"
-      ],
-      "modes": [
-        "managed"
-      ],
-      "events": [
-        "partner.assigned",
-        "partner.detached",
-        "partner.disabled",
-        "partner.member_added",
-        "partner.member_removed",
-        "partner.member_role_changed",
-        "partner.tenant_created"
-      ],
-      "subpath": "better-supabase/blocks/partners",
-      "react": null,
-      "docs": "/docs/blocks/partners"
-    },
-    {
       "name": "profiles",
       "title": "Profiles",
       "category": "Tenancy & accounts",
@@ -5510,6 +5478,38 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "subpath": "better-supabase/blocks/option-sets",
       "react": null,
       "docs": "/docs/blocks/option-sets"
+    },
+    {
+      "name": "partners",
+      "title": "Partners",
+      "category": "Tenancy & accounts",
+      "description": "Partner companies that manage tenants. A tenant's partner changes through assign_tenant_partner, partner_can checks a partner permission, and disabling a partner ends its support sessions.",
+      "requires": [
+        "permissions",
+        "organizations"
+      ],
+      "integrates": [
+        "impersonation",
+        "audit",
+        "outbox",
+        "sessions",
+        "billing"
+      ],
+      "modes": [
+        "managed"
+      ],
+      "events": [
+        "partner.assigned",
+        "partner.detached",
+        "partner.disabled",
+        "partner.member_added",
+        "partner.member_removed",
+        "partner.member_role_changed",
+        "partner.tenant_created"
+      ],
+      "subpath": "better-supabase/blocks/partners",
+      "react": null,
+      "docs": "/docs/blocks/partners"
     },
     {
       "name": "projects",

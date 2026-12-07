@@ -1176,7 +1176,9 @@ declare
   ended jsonb;
 begin
   update ${sessions} s set ${c("endedAt")} = now()${
-    ctx.has("sessions", "endedBy") ? `, ${c("endedBy")} = ended_by` : ""
+    ctx.has("sessions", "endedBy")
+      ? `, ${c("endedBy")} = end_support_session_internal.ended_by`
+      : ""
   }
   where s.${c("id")} = session_id and s.${c("endedAt")} is null
   returning ${sessionJson(ctx, "s")} into ended;

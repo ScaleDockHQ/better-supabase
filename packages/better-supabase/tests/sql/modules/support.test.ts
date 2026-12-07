@@ -48,6 +48,26 @@ describe("impersonation module", () => {
     );
   });
 
+  it("allows platform targets and writes when the options say so", () => {
+    const sql = support({
+      options: { allowPlatformTargets: true, allowWrites: true },
+    });
+
+    expect(sql).not.toContain("IMPERSONATION_TARGET_PLATFORM");
+    expect(sql).not.toContain("not coalesce(read_only, true)");
+  });
+
+  it("rejects an authorize entry and a deny list that are not lists", () => {
+    expect(() => support({ options: { authorize: "nope" } })).toThrow(
+      /authorize must be a list of schema.function names/,
+    );
+    expect(() =>
+      support({
+        options: { kinds: { support: { deny: { permissions: "nope" } } } },
+      }),
+    ).toThrow(/permissions must be a list of strings/);
+  });
+
   it("records the session, admin and reason in the impersonation columns", () => {
     const sql = support();
     expect(sql).toContain(
