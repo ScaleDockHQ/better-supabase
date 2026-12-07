@@ -10,7 +10,7 @@ import { OPERATIONS, modulePermission } from "./permissions-model.ts";
  * The audit log's read policy and its two helpers (ADR 1301). `logColumns` are
  * the log table's logical column names.
  */
-export function readPolicy(
+export function auditReadPolicy(
   ctx: BlockSqlContext,
   logColumns: readonly string[],
 ): string {

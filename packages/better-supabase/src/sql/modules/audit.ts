@@ -30,7 +30,7 @@ import {
   storedMetadata,
 } from "./audit-metadata.ts";
 import { convertSql } from "./audit-partition.ts";
-import { readPolicy } from "./audit-read.ts";
+import { auditReadPolicy } from "./audit-read.ts";
 import { REGISTRY_TABLE, forgetDropped, register } from "./audit-register.ts";
 import {
   correlationIdSql,
@@ -930,7 +930,7 @@ function auditSql(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     tagSql(ctx),
     chainSql(ctx),
     convertSql(ctx),
-    readPolicy(ctx, Object.keys(NAMES.tables["log"]!.columns)),
+    auditReadPolicy(ctx, Object.keys(NAMES.tables["log"]!.columns)),
     retention(ctx),
     retentionJob(ctx),
     listEntries(ctx, restricted, metadataColumns(ctx)),
