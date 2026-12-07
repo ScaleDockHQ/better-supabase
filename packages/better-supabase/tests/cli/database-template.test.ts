@@ -9,6 +9,7 @@ import {
   swapDatabase,
   templateName,
 } from "../../src/cli/database-template.ts";
+import { FakeCluster } from "./fixtures/fake-cluster.ts";
 
 /** Answers the catalog reads a swap makes and records every statement. */
 function fakeClient(templateExists: boolean): {
@@ -140,5 +141,36 @@ describe("swapDatabase", () => {
     expect(drop).toBeLessThan(create);
     expect(create).toBeLessThan(owner);
     expect(owner).toBeLessThan(setting);
+  });
+});
+
+describe("swapDatabase when the copy fails", () => {
+  it("rethrows when the copy fails after the drop", async () => {
+    const cluster = new FakeCluster();
+    cluster.add("bsb_template_x", "template");
+    cluster.failOn = /^create database/u;
+
+    await expect(
+      swapDatabase(cluster.client, "bsb_template_x"),
+    ).rejects.toThrow("failed: create database");
+  });
+
+  it("swallows a failing reopen after a failed drop", async () => {
+    const cluster = new FakeCluster();
+    cluster.add("bsb_template_x", "template");
+    cluster.failOn = /^drop database|not datallowconn/u;
+
+    await expect(
+      swapDatabase(cluster.client, "bsb_template_x"),
+    ).rejects.toThrow("failed: drop database");
+  });
+
+  it("fails for a missing main database", async () => {
+    const cluster = new FakeCluster();
+    cluster.databases.delete("postgres");
+
+    await expect(swapDatabase(cluster.client, "x")).rejects.toThrow(
+      "database postgres does not exist",
+    );
   });
 });

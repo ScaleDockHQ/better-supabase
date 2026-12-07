@@ -292,4 +292,18 @@ describe("emptyStackFolders", () => {
     expect(existsSync(used)).toBe(true);
     expect(emptyStackFolders(join(home, "missing"))).toEqual([]);
   });
+
+  it("skips a stack id that names a file, and finds the default folder", async () => {
+    const folder = join(home, "stacks");
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, "c".repeat(64)), "");
+
+    expect(emptyStackFolders(folder)).toEqual([]);
+    expect(stacksFolder(undefined, home)).toBe(
+      join(home, ".supabase", "stacks"),
+    );
+    expect(stacksFolder(parseEnv({ SUPABASE_HOME: "" }), home)).toBe(
+      join(home, ".supabase", "stacks"),
+    );
+  });
 });

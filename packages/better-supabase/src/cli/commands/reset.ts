@@ -138,7 +138,7 @@ function context(...args: Context): TemplateContext {
 }
 
 /** `db reset`: a template swap when one matches, else a full reset. */
-async function runDbReset(
+export async function runDbReset(
   args: CliOptions<typeof RESET_ARGS>,
   ctx: TemplateContext,
 ): Promise<CommandResult> {
@@ -153,7 +153,7 @@ async function runDbReset(
 }
 
 /** `db template save`: the main database as it is now becomes the template. */
-async function runTemplateSave(
+export async function runTemplateSave(
   args: SeedFlags,
   ctx: TemplateContext,
 ): Promise<CommandResult> {
@@ -183,7 +183,9 @@ function templateLine(template: TemplateEntry): string {
 }
 
 /** `db template ls`. */
-async function runTemplateLs(ctx: TemplateContext): Promise<CommandResult> {
+export async function runTemplateLs(
+  ctx: TemplateContext,
+): Promise<CommandResult> {
   const found = await listTemplates(ctx);
 
   return {
@@ -197,7 +199,9 @@ async function runTemplateLs(ctx: TemplateContext): Promise<CommandResult> {
 }
 
 /** `db template drop`. */
-async function runTemplateDrop(ctx: TemplateContext): Promise<CommandResult> {
+export async function runTemplateDrop(
+  ctx: TemplateContext,
+): Promise<CommandResult> {
   const result = await dropTemplates(ctx);
 
   return {

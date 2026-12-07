@@ -88,6 +88,32 @@ describe("readStackStatus", () => {
     });
   });
 
+  it("asks -o json first when the project turns the stack engine off", async () => {
+    await mkdir(join(root, "supabase"));
+    await writeFile(
+      join(root, "supabase", "config.toml"),
+      "[experimental.stack]\nenabled = false\n",
+    );
+
+    const bin = await fakeSupabase(`printf '{"ARGS":"%s"}' "$*"`);
+
+    expect(await getStackStatus(root, { SUPABASE_BIN: bin })).toEqual({
+      ok: true,
+      status: { ARGS: "status -o json" },
+    });
+  });
+
+  it("asks --env first when the config does not parse", async () => {
+    await mkdir(join(root, "supabase"));
+    await writeFile(join(root, "supabase", "config.toml"), "[[[ broken");
+    const bin = await fakeSupabase(`printf '{"ARGS":"%s"}' "$*"`);
+
+    expect(await getStackStatus(root, { SUPABASE_BIN: bin })).toEqual({
+      ok: true,
+      status: { ARGS: "status --env --output-format json" },
+    });
+  });
+
   it("rejects a status that prints no JSON", async () => {
     const bin = await fakeSupabase("echo Stopped");
     await expect(getStackStatus(root, { SUPABASE_BIN: bin })).rejects.toThrow(

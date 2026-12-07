@@ -119,6 +119,36 @@ describe("BS716", () => {
     ]);
   });
 
+  it("names stopped stacks when none runs, and counts only folders", async () => {
+    const stopped = Array.from({ length: 6 }, (_, index) => ({
+      ...STACK,
+      id: `stopped${String(index)}0000000`,
+      running: false,
+    }));
+
+    const [many] = await check("BS716", {
+      memory: { supported: true, limit: 32, segments: [] },
+      stacks: [STACK],
+      orphaned: stopped,
+      emptyFolders: 0,
+    });
+
+    expect(many?.message).toBe(
+      "6 stack(s) belong to a folder that no longer exists, 0 of them still running: stopped00000 (/code/cloud), stopped10000 (/code/cloud), stopped20000 (/code/cloud), stopped30000 (/code/cloud), stopped40000 (/code/cloud) and more (better-supabase dev stack ls lists them). Run better-supabase dev stack prune.",
+    );
+
+    const [folders] = await check("BS716", {
+      memory: { supported: true, limit: 32, segments: [] },
+      stacks: [STACK],
+      emptyFolders: 2,
+    });
+
+    expect(folders?.message).toBe(
+      "2 empty stack folder(s) are left from supabase stack destroy. Run better-supabase dev stack prune.",
+    );
+    expect(check("BS716", undefined)).toEqual([]);
+  });
+
   it("stays quiet without leftovers", () => {
     expect(
       check("BS716", {

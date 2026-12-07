@@ -349,3 +349,49 @@ describe("a saved `supabase db advisors -o json` document", () => {
     ).toEqual(["splinter"]);
   });
 });
+
+describe("parseIssuesOutput edge cases", () => {
+  it("skips other sources, fills defaults and rejects unknown shapes", () => {
+    const text = JSON.stringify({
+      issues: [
+        { id: "drift", source: "migrations", affected: [{ id: "x" }] },
+        { id: "no_affected", source: "lint" },
+        {
+          id: "lint_a",
+          category: "performance",
+          severity: "notice",
+          docs_url: "https://example.com/docs",
+          affected: [
+            "not a record",
+            { id: "one", metadata: { schema: "public" } },
+            { id: "two", severity: "critical", remediation: "Fix it" },
+          ],
+        },
+      ],
+    });
+
+    expect(
+      parseIssuesOutput(`Loading...\n${text}`).map((lint) => [
+        lint.name,
+        lint.level,
+        lint.categories,
+        lint.remediation,
+        lint.metadata,
+      ]),
+    ).toEqual([
+      [
+        "lint_a",
+        "WARN",
+        ["PERFORMANCE"],
+        "https://example.com/docs",
+        { schema: "public" },
+      ],
+      ["lint_a", "ERROR", ["PERFORMANCE"], "Fix it", null],
+    ]);
+
+    expect(() => parseIssuesOutput("{}")).toThrow("printed no issues");
+    expect(() => parseIssuesOutput('{"issues":[{"title":"x"}]}')).toThrow(
+      "unknown issue shape",
+    );
+  });
+});
