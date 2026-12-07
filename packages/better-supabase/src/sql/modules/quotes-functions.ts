@@ -70,6 +70,7 @@ export interface QuoteNames {
    * `attrs.fields`.
    */
   readonly extras: readonly ExtraColumn[];
+  readonly decisionFields: readonly ExtraColumn[];
   readonly lineExtras: readonly ExtraColumn[];
   /** The columns your schema files add, copied from the line of the same name. */
   readonly versionLineExtras: readonly ExtraColumn[];
@@ -113,7 +114,10 @@ export function quoteFunctions(ctx: BlockSqlContext, n: QuoteNames): string {
   ]
     .filter(has)
     .map((column) => `${q(column)} = null, `)
-    .join("");
+    .join("")
+    .concat(
+      n.decisionFields.map((extra) => `${extra.ident} = null, `).join(""),
+    );
 
   const templateColumns = quoteTemplatesOn(ctx)
     ? `, ${q("template")}${ctx.has("quotes", "sourceTemplate") ? `, ${q("sourceTemplate")}` : ""}`
@@ -684,7 +688,7 @@ begin
   where x.${q("id")} = v_row.${q("id")}
   returning * into v_row;
   insert into ${t("versions")} (${v("tenant")}, ${v("quote")}, ${v("revision")}, ${v("snapshot")}, ${v("total")}, ${v("currency")}${ctx.has("versions", "publishedBy") ? `, ${v("publishedBy")}` : ""})
-  values (v_row.${q("tenant")}, v_row.${q("id")}, v_row.${q("revision")}, ${row("v_row")}, v_row.${q("total")}, v_row.${q("currency")}${ctx.has("versions", "publishedBy") ? `, ${publishedBy}` : ""})
+  values (v_row.${q("tenant")}, v_row.${q("id")}, v_row.${q("revision")}, ${k.snapshotJson("v_row")}, v_row.${q("total")}, v_row.${q("currency")}${ctx.has("versions", "publishedBy") ? `, ${publishedBy}` : ""})
   returning ${v("id")} into v_version;${versionLinesCopy}${holdsOnSend(ctx, n)}
   ${record("quote.sent", "v_row", `, 'revision', v_row.${q("revision")}`)}
   ${ctx.hook("after_quote_send", [["uuid", `v_row.${q("id")}`]])}

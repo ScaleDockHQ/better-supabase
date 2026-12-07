@@ -4727,6 +4727,10 @@
     "message": "a quote needs a line before it is sent"
   },
   {
+    "code": "QUOTE_FIELD_UNKNOWN",
+    "message": "fields takes only the columns blocks.quotes.options.decisionFields lists"
+  },
+  {
     "code": "QUOTE_FORBIDDEN",
     "message": "not allowed to read this organization"
   },

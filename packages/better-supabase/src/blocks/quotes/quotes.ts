@@ -365,6 +365,7 @@ export interface Quotes<
           readonly by?: string;
           readonly selected?: readonly (number | string)[];
           readonly actor?: TransitionActor;
+          readonly fields?: Partial<F> & Readonly<Record<string, unknown>>;
         }
       | undefined;
   }): AsyncResult<Quote<F>>;
@@ -866,17 +867,20 @@ export function createQuotes<
         quoteOf,
       ),
     decide: ({ quoteId, decision, options: decide = {} }) =>
-      quote(
-        "decide_quote",
-        {
-          quote: quoteId,
-          decision,
-          note: decide.note ?? null,
-          by: decide.by ?? null,
-          selected: decide.selected ?? null,
-          ...actorArg(decide),
-        },
-        quoteOf,
+      writeFields(fields, decide.fields, (checked) =>
+        quote(
+          "decide_quote",
+          {
+            quote: quoteId,
+            decision,
+            note: decide.note ?? null,
+            by: decide.by ?? null,
+            selected: decide.selected ?? null,
+            ...actorArg(decide),
+            ...(checked === undefined ? {} : { fields: checked }),
+          },
+          quoteOf,
+        ),
       ),
     revise: ({ quoteId, ...reviseOptions }) =>
       quote(

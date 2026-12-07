@@ -1,0 +1,193 @@
+import { describe, expect, it } from "vitest";
+
+import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
+
+import { liteStack } from "../../../src/testing/lite.ts";
+import { renderBlocks } from "../app-columns.ts";
+
+const TENANT = "11111111-1111-4111-8111-111111111111";
+
+const ROLES = `
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'supabase_auth_admin') then
+    create role supabase_auth_admin;
+  end if;
+end;
+$$;
+`;
+
+const PGCRYPTO = `
+create schema if not exists extensions;
+create or replace function extensions.gen_random_bytes(n integer) returns bytea
+language sql volatile as $$
+  select decode(substr(repeat(md5(random()::text), 8), 1, n * 2), 'hex')
+$$;
+create or replace function extensions.digest(data text, kind text) returns bytea
+language sql immutable as $$
+  select sha256(convert_to(data, 'UTF8'))
+$$;
+`;
+
+const SERVICE = `perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  perform set_config('request.jwt.claim.role', 'service_role', true);
+  perform set_config('request.jwt.claim.sub', '', true);`;
+
+const EVIDENCE: AnyBlocksConfig = {
+  quotes: {
+    options: {
+      workingCopy: true,
+      extraColumns: {
+        terms_version: "text",
+        signature_hash: "text",
+        project_code: "text",
+      },
+      decisionFields: ["terms_version", "signature_hash"],
+    },
+  },
+};
+
+const LOG = `
+create table public.quote_updates (old_status text, new_status text, terms_version text, signature_hash text);
+create or replace function public.log_quote_update() returns trigger language plpgsql as $$
+begin
+  insert into public.quote_updates values (old.status::text, new.status::text, new.terms_version, new.signature_hash);
+  return null;
+end;
+$$;
+create trigger log_quote_update after update on better_supabase.quotes
+for each row execute function public.log_quote_update();
+create table public.accepted_evidence (terms_version text);
+create or replace function public.after_quote_accept(quote uuid) returns void language sql as $$
+  insert into public.accepted_evidence select q.terms_version from better_supabase.quotes q where q.id = quote
+$$;
+`;
+
+const BOOT = { timeout: 60_000 };
+
+async function run(check: string, modules: AnyBlocksConfig): Promise<void> {
+  const files = renderBlocks(["quotes"], { modules });
+
+  await using stack = await liteStack({
+    driver: "pglite",
+    migrations: [
+      ROLES,
+      PGCRYPTO,
+      ...files
+        .filter((file) => file.kind === "schema")
+        .map((file) => file.contents),
+    ],
+    seed: [
+      ...files
+        .filter((file) => file.kind === "data")
+        .map((file) => file.contents),
+      LOG,
+      check,
+    ],
+  });
+
+  expect(stack.url).not.toBe("");
+}
+
+const sqlOf = (modules: AnyBlocksConfig): string =>
+  renderBlocks(["quotes"], { modules })
+    .filter((file) => file.module === "quotes")
+    .map((file) => file.contents)
+    .join("\n");
+
+const sentQuote = `v_id := (better_supabase.create_quote('${TENANT}', '{"title": "Website", "currency": "EUR", "fields": {"project_code": "P-1"}}'::jsonb,
+    '[{"description": "Design", "unitAmount": "5000"}]'::jsonb) ->> 'id')::uuid;
+  perform better_supabase.send_quote(v_id);`;
+
+describe("quote decision fields", BOOT, () => {
+  it("writes the evidence with the decision in one update that the accept hook sees", async () => {
+    await expect(
+      run(
+        `do $$
+declare
+  v_id uuid;
+begin
+  ${SERVICE}
+  ${sentQuote}
+  update better_supabase.quotes set title = 'Website v2', unpublished_changes = true where id = v_id;
+  delete from public.quote_updates;
+  perform better_supabase.decide_quote(v_id, 'accepted', null, 'Ann', null, null, '{"terms_version": "v3"}'::jsonb);
+  if (select count(*) from public.quote_updates where terms_version is not null) <> 1
+    or (select new_status from public.quote_updates where terms_version is not null) <> 'accepted'
+    or exists (select 1 from public.quote_updates where terms_version is null and new_status = 'accepted') then
+    raise exception 'updates %', (select jsonb_agg(u) from public.quote_updates u);
+  end if;
+  if (select (terms_version, signature_hash, project_code, title) from better_supabase.quotes where id = v_id)
+    is distinct from ('v3'::text, null::text, 'P-1'::text, 'Website'::text) then
+    raise exception 'quote %', (select to_jsonb(q) from better_supabase.quotes q where id = v_id);
+  end if;
+  if (select terms_version from public.accepted_evidence) is distinct from 'v3' then
+    raise exception 'after_quote_accept saw %', (select jsonb_agg(e) from public.accepted_evidence e);
+  end if;
+end;
+$$;`,
+        EVIDENCE,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("keeps decision fields out of the published snapshot and clears them on a new decision", async () => {
+    await expect(
+      run(
+        `do $$
+declare
+  v_id uuid;
+  v_snapshot jsonb;
+begin
+  ${SERVICE}
+  ${sentQuote}
+  perform better_supabase.decide_quote(v_id, 'changes_requested', 'cheaper', 'Ann', null, null, '{"terms_version": "v1", "signature_hash": "abc"}'::jsonb);
+  perform better_supabase.revise_quote(v_id);
+  update better_supabase.quotes set terms_version = 'stale' where id = v_id;
+  perform better_supabase.send_quote(v_id);
+  select v.snapshot into v_snapshot from better_supabase.quote_versions v where v.quote_id = v_id order by v.revision desc limit 1;
+  if v_snapshot ? 'terms_version' or v_snapshot ? 'signature_hash' or (v_snapshot -> 'fields') ? 'terms_version'
+    or (v_snapshot -> 'fields') ->> 'project_code' <> 'P-1' then
+    raise exception 'snapshot %', v_snapshot;
+  end if;
+  if (select terms_version from better_supabase.quotes where id = v_id) is not null then
+    raise exception 'sending kept the old evidence';
+  end if;
+  perform better_supabase.decide_quote(v_id, 'rejected', 'no', 'Ann', null, null, '{"signature_hash": "def"}'::jsonb);
+  if (select (terms_version, signature_hash) from better_supabase.quotes where id = v_id)
+    is distinct from (null::text, 'def'::text) then
+    raise exception 'rejection %', (select to_jsonb(q) from better_supabase.quotes q where id = v_id);
+  end if;
+end;
+$$;`,
+        EVIDENCE,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("refuses a field the config doesn't list", async () => {
+    await expect(
+      run(
+        `do $$
+declare
+  v_id uuid;
+begin
+  ${SERVICE}
+  ${sentQuote}
+  perform better_supabase.decide_quote(v_id, 'accepted', null, 'Ann', null, null, '{"project_code": "P-2"}'::jsonb);
+end;
+$$;`,
+        EVIDENCE,
+      ),
+    ).rejects.toThrow(/decisionFields/);
+  });
+
+  it("refuses a decision field that is not an extra column, and needs no option", () => {
+    expect(() =>
+      sqlOf({ quotes: { options: { decisionFields: ["signed_at"] } } }),
+    ).toThrow(/"signed_at" is not a column your schema files add/);
+    expect(sqlOf({})).toContain(
+      '"decide_quote"(uuid, text, text, text, jsonb, jsonb, jsonb)',
+    );
+  });
+});

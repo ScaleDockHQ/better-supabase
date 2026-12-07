@@ -8075,6 +8075,13 @@
               "requireParty": {
                 "type": "boolean",
                 "default": false
+              },
+              "decisionFields": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
               }
             }
           }

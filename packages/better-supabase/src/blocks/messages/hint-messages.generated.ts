@@ -1399,6 +1399,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "QUOTE_DECISION_INVALID": "Answer accepted, rejected or changes_requested.",
   "QUOTE_DEPOSIT_REQUIRED": "Pay the deposit before accepting; the app records the acceptance once it is paid.",
   "QUOTE_EMPTY": "A quote needs a line before it is sent.",
+  "QUOTE_FIELD_UNKNOWN": "Fields takes only the columns blocks.quotes.options.decisionFields lists.",
   "QUOTE_FORBIDDEN": "Not allowed to change quotes.",
   "QUOTE_INVALID": "After and offset are two ways to page; pass one.",
   "QUOTE_LINK_INVALID": "This link is not valid.",

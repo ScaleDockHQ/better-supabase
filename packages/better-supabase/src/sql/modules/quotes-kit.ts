@@ -169,6 +169,7 @@ export interface QuoteKit {
   readonly lines: (alias: string) => string;
   readonly taxLines: (alias: string) => string;
   readonly row: (alias: string) => string;
+  readonly snapshotJson: (alias: string) => string;
   /**
    * What a customer sees of quote `alias`: no internal note, no owner. With
    * `version`, the lines and tax lines come from that snapshot jsonb.
@@ -383,6 +384,13 @@ export function quoteKit(ctx: BlockSqlContext, n: QuoteNames): QuoteKit {
           )}`
     })`;
 
+  const decisionNames = `array[${n.decisionFields.map((extra) => sqlString(extra.name)).join(", ")}]::text[]`;
+
+  const snapshotJson = (alias: string): string =>
+    n.decisionFields.length === 0
+      ? row(alias)
+      : `(select (s.j - ${decisionNames}) || case when s.j ? 'fields' then jsonb_build_object('fields', (s.j -> 'fields') - ${decisionNames}) else '{}'::jsonb end from (select ${row(alias)} as j) s)`;
+
   const text = (alias: string, logical: string, otherwise: string): string =>
     has(logical) ? `${alias}.${q(logical)}::text` : otherwise;
 
@@ -533,6 +541,7 @@ export function quoteKit(ctx: BlockSqlContext, n: QuoteNames): QuoteKit {
     lines,
     taxLines,
     row,
+    snapshotJson,
     publicJson,
     withVersionLineIds,
     latestVersion,

@@ -316,6 +316,27 @@ await quotes
   .orThrow();
 ```
 
+### Acceptance evidence
+
+Some answers need more proof than a name and an address, such as the terms version the customer agreed to or a hash of their signature. Add the columns to `quotes` in your own schema files and list them in `options.decisionFields`. `decide` then writes them from `fields` in the same update that sets the status and `decidedAt`, so the audit trail has one entry for the answer and `quote.accepted` and `after_quote_accept` see the evidence. Every answer writes every listed field: a field you leave out is set to null, and sending the quote again clears them. They stay out of the published versions, so an acceptance that restores the working copy never overwrites them. A key that `decisionFields` doesn't list answers `QUOTE_FIELD_UNKNOWN`, and the customer's own answers through the link or the portal don't take fields.
+
+```ts
+blocks: {
+  quotes: {
+    options: {
+      decisionFields: ["terms_version", "signature_hash"];
+    }
+  }
+}
+
+await quotes
+  .decide(quoteId, "accepted", {
+    actor: { name: "Els Jansen", email: "els@example.com", ip, userAgent },
+    fields: { terms_version: "2026-11", signature_hash: hash },
+  })
+  .orThrow();
+```
+
 `portalView(quoteId, { actor })` passes the customer who opened the quote, so the `viewed` change keeps who they were; only the service role may name one (`QUOTE_ACTOR_FORBIDDEN`). `send`, `publish`, `revise` and `withdraw` take `{ actor }` too. The actor goes to the [state machine](/docs/blocks/state-machine#who-made-the-change)'s history when a machine runs over the quotes table, and the customer's own answers and views through the link or the portal pass their name, email, IP address and user agent there as well. `expire_quotes` clears the actor, so an expiry never inherits one from earlier in the transaction. Every status change the block makes carries its actor, so a machine can write its history rows itself (`history: { write: true }`).
 
 ## In the portal
@@ -431,6 +452,7 @@ The module calls `before_quote_send(quote uuid)`, `after_quote_send(quote uuid)`
 | `QUOTE_NOT_OPEN`                                                                       | the quote doesn't take an answer now                                     |
 | `QUOTE_NOT_SENT`                                                                       | a draft is edited, not revised                                           |
 | `QUOTE_DECISION_INVALID`                                                               | answer `accepted`, `rejected` or `changes_requested`                     |
+| `QUOTE_FIELD_UNKNOWN`                                                                  | `decide` got a field `options.decisionFields` doesn't list               |
 | `QUOTE_LINK_INVALID`                                                                   | the link is unknown or was withdrawn                                     |
 | `QUOTE_NAME_REQUIRED`                                                                  | the customer's answer needs a name                                       |
 | `QUOTE_ORIGIN_NOT_FOUND`                                                               | no deal the caller can quote                                             |
