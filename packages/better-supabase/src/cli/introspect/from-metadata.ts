@@ -2,7 +2,8 @@ import type { GeneratorMetadata } from "./typegen.ts";
 import type { ExtrasTable, Snapshot } from "./types.ts";
 
 import { byCodePoint } from "../compare.ts";
-import { stabilizeMetadata } from "./typegen.ts";
+import { errorText } from "../core/errors.ts";
+import { MetadataRejectedError, stabilizeMetadata } from "./typegen.ts";
 
 /**
  * What the extras query set reads that a `GeneratorMetadata` document leaves
@@ -23,15 +24,35 @@ const METADATA_GAPS: readonly string[] = [
 export const METADATA_GAPS_TEXT: string = `${METADATA_GAPS.slice(0, -1).join(", ")} or ${METADATA_GAPS.at(-1) ?? ""}`;
 
 /**
+ * The document with stable ids. A reference to an object the document does not
+ * contain has no stable id, so the document is refused.
+ */
+function stabilized(document: GeneratorMetadata): GeneratorMetadata {
+  try {
+    return stabilizeMetadata(document).metadata;
+  } catch (cause) {
+    if (
+      cause instanceof Error &&
+      cause.message.startsWith("stabilizeGeneratorMetadata:")
+    ) {
+      throw new MetadataRejectedError(errorText(cause), document.version);
+    }
+
+    throw cause;
+  }
+}
+
+/**
  * Builds a snapshot from a `GeneratorMetadata` document alone, for `gen
  * --metadata`. Relations come from `relationships`, single-column unique keys
  * from `is_unique` and single-column checks from `check`, named as Postgres
  * names them by default (`<table>_<column>_key`, `<table>_<column>_check`).
- * Everything else the extras carry is empty, and `extras.fromMetadata` says
- * so.
+ * Everything else the extras carry is empty, and `extras.fromMetadata` says so.
+ * Throws `MetadataRejectedError` for a reference to an object the document does
+ * not contain.
  */
 export function fromMetadata(document: GeneratorMetadata): Snapshot {
-  const { metadata } = stabilizeMetadata(document);
+  const metadata = stabilized(document);
   const tableIds = new Set(metadata.tables.map((table) => table.id));
 
   const relations = [

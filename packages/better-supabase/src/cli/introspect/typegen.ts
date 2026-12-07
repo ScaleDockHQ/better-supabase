@@ -11,7 +11,6 @@ import { fileURLToPath } from "node:url";
 
 import type { GeneratorMetadata } from "../../config/index.ts";
 
-import { byCodePoint } from "../compare.ts";
 import { errorText } from "../core/errors.ts";
 import { versionAt } from "../peers.ts";
 import { TYPEGEN_VERSION } from "./typegen-version.ts";
@@ -106,10 +105,12 @@ export async function getGeneratorMetadata(
 }
 
 /**
- * `rpcFunctions` is derived from `functions`, so it goes stale when they are
- * reordered, renumbered or filtered. Generators resolve it again when it is
- * absent. Workaround for supabase/supabase#54369: remove once postgrest-typegen
- * derives `rpcFunctions` when it generates, not when it introspects.
+ * `rpcFunctions` is derived from `functions`, so it goes stale when the
+ * document is filtered. `introspect()` resolves it before `pruneTypes` runs, so
+ * it is dropped here and `stabilizeMetadata` resolves it again from the pruned
+ * document; `restrictSchemas` and `restrictTables` filter it with the rest.
+ * Workaround for supabase/supabase#54369: remove once postgrest-typegen derives
+ * `rpcFunctions` when it generates, not when it introspects.
  */
 function withoutRpcFunctions({
   rpcFunctions: _derived,
@@ -118,116 +119,85 @@ function withoutRpcFunctions({
   return metadata;
 }
 
-/** Postgres assigns oids below this to built-in objects; those are stable. */
-const FIRST_NORMAL_OID = 16_384;
+/** The relations of `metadata`, in the order stabilization keeps. */
+const relationsOf = (metadata: GeneratorMetadata) => [
+  ...metadata.tables,
+  ...metadata.foreignTables,
+  ...metadata.views,
+  ...metadata.materializedViews,
+];
 
 /**
- * Replaces the oids of user objects with ids derived from their names and
- * zeroes size estimates, so a snapshot of the same schema is byte-identical
- * after `supabase db reset` or on another machine. Returns the id mapping for
- * data keyed by the old oids. Workaround for supabase/sdk#385: 0.9.0 ships
- * `stabilizeGeneratorMetadata`, which hashes ids instead; moving to it changes
- * every id in `supabase/snapshot.json`, so it waits for a snapshot refresh.
+ * Replaces the oids with ids hashed from each object's identity and zeroes size
+ * estimates, so a snapshot of the same schema is byte-identical after `supabase
+ * db reset` or on another machine, through postgrest-typegen's
+ * `stabilizeGeneratorMetadata` (supabase/sdk#385). It resolves `rpcFunctions`
+ * before it hashes, because PostgREST's rules recognize json, jsonb and text by
+ * their oids, so the result carries them. Returns the relation id mapping for
+ * data keyed by the old oids. Throws when a reference points at an object the
+ * document does not contain.
  */
 export function stabilizeMetadata(metadata: GeneratorMetadata): {
   metadata: GeneratorMetadata;
   ids: ReadonlyMap<number, number>;
 } {
+  const { sortGeneratorMetadata, stabilizeGeneratorMetadata } = getGeneration();
+  const stable = stabilizeGeneratorMetadata(metadata);
+  // Stabilization keeps the order of every collection, so entries pair by index.
+  const after = relationsOf(stable);
   const ids = new Map<number, number>();
 
-  const assign = (
-    base: number,
-    entries: readonly { id: number; key: string }[],
-  ): void => {
-    const sorted = entries.toSorted((a, b) => byCodePoint(a.key, b.key));
+  for (const [index, relation] of relationsOf(metadata).entries()) {
+    const id = after[index]?.id;
 
-    for (const [index, entry] of sorted.entries()) {
-      if (entry.id >= FIRST_NORMAL_OID) {
-        ids.set(entry.id, base + index);
-      }
+    if (id !== undefined) {
+      ids.set(relation.id, id);
     }
-  };
+  }
 
-  assign(
-    1_000_000,
-    [
-      ...metadata.tables,
-      ...metadata.foreignTables,
-      ...metadata.views,
-      ...metadata.materializedViews,
-    ].map((entry) => ({ id: entry.id, key: `${entry.schema}.${entry.name}` })),
-  );
-  assign(
-    2_000_000,
-    metadata.types.map((entry) => ({
-      id: entry.id,
-      key: `${entry.schema}.${entry.name}`,
-    })),
-  );
-  assign(
-    3_000_000,
-    metadata.functions.map((entry) => ({
-      id: entry.id,
-      key: `${entry.schema}.${entry.name}(${entry.identity_argument_types})`,
-    })),
-  );
-  assign(
-    4_000_000,
-    metadata.schemas.map((entry) => ({ id: entry.id, key: entry.name })),
-  );
-  const map = (id: number): number => ids.get(id) ?? id;
+  return { metadata: sortGeneratorMetadata(stable), ids };
+}
 
-  const mapNullable = (id: number | null): number | null =>
-    id === null ? null : map(id);
+type RpcFunctions = NonNullable<GeneratorMetadata["rpcFunctions"]>;
 
-  const stable: GeneratorMetadata = {
-    ...withoutRpcFunctions(metadata),
-    schemas: metadata.schemas.map((entry) => ({ ...entry, id: map(entry.id) })),
-    tables: metadata.tables.map((entry) => ({
-      ...entry,
-      id: map(entry.id),
-      bytes: 0,
-      size: "0 bytes",
-      live_rows_estimate: 0,
-      dead_rows_estimate: 0,
-    })),
-    foreignTables: metadata.foreignTables.map((entry) => ({
-      ...entry,
-      id: map(entry.id),
-    })),
-    views: metadata.views.map((entry) => ({ ...entry, id: map(entry.id) })),
-    materializedViews: metadata.materializedViews.map((entry) => ({
-      ...entry,
-      id: map(entry.id),
-    })),
-    columns: metadata.columns.map((entry) => ({
-      ...entry,
-      table_id: map(entry.table_id),
-      id: `${map(entry.table_id)}.${entry.ordinal_position}`,
-    })),
-    primaryKeys: metadata.primaryKeys.map((entry) => ({
-      ...entry,
-      table_id: map(entry.table_id),
-    })),
-    functions: metadata.functions.map((entry) => ({
-      ...entry,
-      id: map(entry.id),
-      return_type_id: map(entry.return_type_id),
-      return_type_relation_id: mapNullable(entry.return_type_relation_id),
-      args: entry.args.map((arg) => ({ ...arg, type_id: map(arg.type_id) })),
-    })),
-    types: metadata.types.map((entry) => ({
-      ...entry,
-      id: map(entry.id),
-      type_relation_id: mapNullable(entry.type_relation_id),
-      attributes: entry.attributes.map((attribute) => ({
-        ...attribute,
-        type_id: map(attribute.type_id),
+/**
+ * `rpcFunctions` for a filtered document: the functions of the kept schemas,
+ * with references to dropped relations cleared, as resolving them again from
+ * that document would leave them. They cannot be resolved again after
+ * `stabilizeMetadata`, whose hashed ids no longer name json, jsonb and text
+ * (supabase/supabase#54369).
+ */
+function keepRpcFunctions(
+  metadata: GeneratorMetadata,
+  schemas: ReadonlySet<string> | undefined,
+  relationIds: ReadonlySet<number>,
+): { rpcFunctions?: RpcFunctions } {
+  if (metadata.rpcFunctions === undefined) {
+    return {};
+  }
+
+  const relation = (id: number | null): number | null =>
+    id !== null && relationIds.has(id) ? id : null;
+
+  return {
+    rpcFunctions: metadata.rpcFunctions
+      .filter((fn) => schemas === undefined || schemas.has(fn.schema))
+      .map((fn) => ({
+        ...fn,
+        overloads: fn.overloads.map((overload) => ({
+          ...overload,
+          args: overload.args.map((arg) => ({
+            ...arg,
+            relation_id: relation(arg.relation_id),
+          })),
+          returns: {
+            ...overload.returns,
+            relation_id: relation(overload.returns.relation_id),
+          },
+          computed_field_of: relation(overload.computed_field_of),
+        })),
       })),
-    })),
   };
-
-  return { metadata: getGeneration().sortGeneratorMetadata(stable), ids };
 }
 
 /** Validates metadata loaded from a snapshot file. */
@@ -332,9 +302,17 @@ export function restrictSchemas(
   schemas: readonly string[],
 ): GeneratorMetadata {
   const keep = new Set(schemas);
+  const { rpcFunctions: _all, ...rest } = metadata;
+
+  const relationIds = new Set(
+    relationsOf(metadata)
+      .filter((relation) => keep.has(relation.schema))
+      .map((relation) => relation.id),
+  );
 
   return {
-    ...withoutRpcFunctions(metadata),
+    ...rest,
+    ...keepRpcFunctions(metadata, keep, relationIds),
     schemas: metadata.schemas.filter((schema) => keep.has(schema.name)),
     tables: metadata.tables.filter((table) => keep.has(table.schema)),
     foreignTables: metadata.foreignTables.filter((table) =>
@@ -362,8 +340,8 @@ export interface DatabaseTypesOptions {
 
 /**
  * Drops relations `only` does not name. A name is `table` or `schema.table`.
- * Columns and keys of a dropped relation go with it, and a relationship stays
- * only when both ends stay.
+ * Columns and keys of a dropped relation go with it, a relationship stays only
+ * when both ends stay, and `rpcFunctions` stop pointing at it.
  */
 export function restrictTables(
   metadata: GeneratorMetadata,
@@ -375,18 +353,14 @@ export function restrictTables(
     keep.has(name) || keep.has(`${schema}.${name}`);
 
   const keptIds = new Set(
-    [
-      ...metadata.tables,
-      ...metadata.views,
-      ...metadata.materializedViews,
-      ...metadata.foreignTables,
-    ]
+    relationsOf(metadata)
       .filter((relation) => named(relation.schema, relation.name))
       .map((relation) => relation.id),
   );
 
   return {
     ...metadata,
+    ...keepRpcFunctions(metadata, undefined, keptIds),
     tables: metadata.tables.filter((table) => named(table.schema, table.name)),
     views: metadata.views.filter((view) => named(view.schema, view.name)),
     materializedViews: metadata.materializedViews.filter((view) =>

@@ -141,7 +141,9 @@ describe("fromCatalog", () => {
 
 describe("stabilizeMetadata", () => {
   it("derives ids from names, so oids do not leak into snapshots", () => {
-    const shifted = structuredClone(snapshot.generator);
+    // A live read reaches stabilizeMetadata without rpcFunctions.
+    const { rpcFunctions: _resolved, ...read } = snapshot.generator;
+    const shifted = structuredClone(read);
     // Larger than the table count, or a shifted id lands on another table's.
     const SHIFT = 100_000;
 
@@ -162,8 +164,21 @@ describe("stabilizeMetadata", () => {
       key.table_id += SHIFT;
     }
 
+    // A reset renumbers every reference to a relation along with it.
+    for (const type of shifted.types) {
+      if (type.type_relation_id !== null) {
+        type.type_relation_id += SHIFT;
+      }
+    }
+
+    for (const fn of shifted.functions) {
+      if (fn.return_type_relation_id !== null) {
+        fn.return_type_relation_id += SHIFT;
+      }
+    }
+
     expect(stabilizeMetadata(shifted).metadata).toEqual(
-      stabilizeMetadata(snapshot.generator).metadata,
+      stabilizeMetadata(read).metadata,
     );
   });
 });

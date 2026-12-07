@@ -119,123 +119,158 @@ describe("readGeneratorMetadata", () => {
   });
 });
 
-describe("rpcFunctions", () => {
-  const derived: GeneratorMetadata = {
-    ...generator,
-    rpcFunctions: [{ schema: "private", name: "stale", overloads: [] }],
+describe("stabilizeMetadata", () => {
+  const { rpcFunctions: _resolved, ...base } = structuredClone(generator);
+
+  const metadata: GeneratorMetadata = {
+    ...base,
+    tables: [],
+    columns: [],
+    primaryKeys: [],
+    schemas: [{ id: 50_000, name: "public", owner: "postgres" }],
+    views: [
+      {
+        id: 40_001,
+        schema: "public",
+        name: "b_view",
+        comment: null,
+        is_updatable: false,
+      },
+    ],
+    foreignTables: [
+      { id: 40_002, schema: "public", name: "a_remote", comment: null },
+    ],
+    materializedViews: [
+      {
+        id: 40_003,
+        schema: "public",
+        name: "c_mat",
+        comment: null,
+        is_populated: true,
+      },
+    ],
+    types: [
+      {
+        ...type(41_000, "public", "b_view", [23, 41_001]),
+        type_relation_id: 40_001,
+      },
+      type(41_001, "public", "addr"),
+      type(23, "pg_catalog", "int4"),
+      type(3802, "pg_catalog", "jsonb"),
+    ],
+    functions: [
+      {
+        ...base.functions[0]!,
+        id: 42_000,
+        schema: "public",
+        name: "f",
+        argument_types: "x addr",
+        identity_argument_types: "x addr",
+        return_type_id: 41_000,
+        return_type_relation_id: 40_001,
+        args: [{ mode: "in", name: "x", type_id: 41_001, has_default: false }],
+      },
+      {
+        ...base.functions[0]!,
+        id: 42_001,
+        schema: "public",
+        name: "hook",
+        argument_types: "jsonb",
+        identity_argument_types: "jsonb",
+        return_type_id: 3802,
+        return_type_relation_id: null,
+        args: [{ mode: "in", name: "", type_id: 3802, has_default: false }],
+      },
+    ],
   };
 
-  it("is dropped wherever functions are reordered, renumbered or filtered", () => {
-    expect(stabilizeMetadata(derived).metadata).not.toHaveProperty(
-      "rpcFunctions",
-    );
-    expect(restrictSchemas(derived, ["public"])).not.toHaveProperty(
-      "rpcFunctions",
-    );
-  });
-});
-
-describe("stabilizeMetadata", () => {
-  it("maps views, foreign tables, types and function references to name-derived ids", () => {
-    const base = structuredClone(generator);
-
-    const metadata: GeneratorMetadata = {
-      ...base,
-      tables: [],
-      columns: [],
-      primaryKeys: [],
-      schemas: [{ id: 50_000, name: "public", owner: "postgres" }],
-      views: [
-        {
-          id: 40_001,
-          schema: "public",
-          name: "b_view",
-          comment: null,
-          is_updatable: false,
-        },
-      ],
-      foreignTables: [
-        { id: 40_002, schema: "public", name: "a_remote", comment: null },
-      ],
-      materializedViews: [
-        {
-          id: 40_003,
-          schema: "public",
-          name: "c_mat",
-          comment: null,
-          is_populated: true,
-        },
-      ],
-      types: [
-        {
-          ...type(41_000, "public", "row_type", [23, 41_001]),
-          type_relation_id: 40_001,
-        },
-        type(41_001, "public", "addr"),
-        type(23, "pg_catalog", "int4"),
-      ],
-      functions: [
-        {
-          ...base.functions[0]!,
-          id: 42_000,
-          schema: "public",
-          name: "f",
-          identity_argument_types: "",
-          return_type_id: 41_000,
-          return_type_relation_id: null,
-          args: [
-            { mode: "in", name: "x", type_id: 41_001, has_default: false },
-          ],
-        },
-      ],
-    };
-
+  it("hashes every id from its object's name and pairs the relation ids", () => {
     const { metadata: stable, ids } = stabilizeMetadata(metadata);
-    expect(Object.fromEntries(ids)).toEqual({
-      40_002: 1_000_000,
-      40_001: 1_000_001,
-      40_003: 1_000_002,
-      41_001: 2_000_001,
-      41_000: 2_000_002,
-      42_000: 3_000_000,
-      50_000: 4_000_000,
-    });
-    expect(stable.views[0]!.id).toBe(1_000_001);
-    expect(stable.foreignTables[0]!.id).toBe(1_000_000);
-    expect(stable.materializedViews[0]!.id).toBe(1_000_002);
-    const rowType = stable.types.find((entry) => entry.name === "row_type")!;
-    expect(rowType.type_relation_id).toBe(1_000_001);
-    expect(rowType.attributes.map((attribute) => attribute.type_id)).toEqual([
-      23, 2_000_001,
-    ]);
-    expect(stable.types.find((entry) => entry.name === "int4")!.id).toBe(23);
-    expect(stable.functions[0]).toMatchObject({
-      id: 3_000_000,
-      return_type_id: 2_000_002,
-      return_type_relation_id: null,
-      args: [{ type_id: 2_000_001 }],
+    const view = stable.views[0]!.id;
+    expect(ids.get(40_001)).toBe(view);
+    expect(ids.get(40_002)).toBe(stable.foreignTables[0]!.id);
+    expect(ids.get(40_003)).toBe(stable.materializedViews[0]!.id);
+    expect([...ids.values()]).not.toContain(40_001);
+    const rowType = stable.types.find((entry) => entry.name === "b_view")!;
+    const addr = stable.types.find((entry) => entry.name === "addr")!;
+    expect(rowType.type_relation_id).toBe(view);
+    expect(rowType.attributes[1]!.type_id).toBe(addr.id);
+    expect(stable.types.find((entry) => entry.name === "int4")!.id).not.toBe(
+      23,
+    );
+    expect(stable.functions.find((fn) => fn.name === "f")).toMatchObject({
+      return_type_id: rowType.id,
+      return_type_relation_id: view,
+      args: [{ type_id: addr.id }],
     });
   });
 
-  it("zeroes table sizes and maps function return relations", () => {
+  it("resolves rpcFunctions before it hashes the json, jsonb and text oids", () => {
+    const { metadata: stable } = stabilizeMetadata(metadata);
+    expect(stable.rpcFunctions?.map((fn) => fn.name)).toEqual(["f", "hook"]);
+    const hook = stable.functions.find((fn) => fn.name === "hook")!;
+    expect(
+      stable.rpcFunctions?.find((fn) => fn.name === "hook")?.overloads[0]
+        ?.function_id,
+    ).toBe(hook.id);
+  });
+
+  it("gives the same document whatever the oids", () => {
+    const shifted = structuredClone(metadata);
+
+    for (const entry of [
+      ...shifted.views,
+      ...shifted.foreignTables,
+      ...shifted.materializedViews,
+    ]) {
+      entry.id += 7;
+    }
+
+    shifted.types[0]!.type_relation_id = 40_008;
+    shifted.functions[0]!.return_type_relation_id = 40_008;
+    shifted.functions[0]!.id = 99_999;
+    expect(stabilizeMetadata(shifted).metadata).toEqual(
+      stabilizeMetadata(metadata).metadata,
+    );
+  });
+
+  it("zeroes table sizes", () => {
     const shifted = structuredClone(generator);
     const table = shifted.tables[0]!;
     table.bytes = 8192;
     table.live_rows_estimate = 12;
-    shifted.functions[0]!.return_type_relation_id = table.id;
-    const { metadata } = stabilizeMetadata(shifted);
+    const { metadata: stable } = stabilizeMetadata(shifted);
     expect(
-      metadata.tables.every(
+      stable.tables.every(
         (entry) =>
           entry.bytes === 0 &&
           entry.size === "0 bytes" &&
           entry.live_rows_estimate === 0,
       ),
     ).toBe(true);
-    expect(
-      metadata.functions.find((fn) => fn.name === shifted.functions[0]!.name)
-        ?.return_type_relation_id,
-    ).toBe(table.id);
+  });
+
+  it("refuses a reference to an object the document does not contain", () => {
+    const dangling = structuredClone(metadata);
+    dangling.functions[0]!.return_type_id = 77_777;
+    expect(() => stabilizeMetadata(dangling)).toThrow(
+      /stabilizeGeneratorMetadata: type 77777/u,
+    );
+  });
+
+  it("keeps rpcFunctions through restrictSchemas and restrictTables", () => {
+    const { metadata: stable } = stabilizeMetadata(metadata);
+    expect(restrictSchemas(stable, ["public"]).rpcFunctions).toEqual(
+      stable.rpcFunctions,
+    );
+    expect(restrictSchemas(stable, ["private"]).rpcFunctions).toEqual([]);
+
+    const f = restrictTables(stable, ["a_remote"]).rpcFunctions?.find(
+      (fn) => fn.name === "f",
+    );
+
+    expect(f?.overloads[0]?.returns.relation_id).toBeNull();
+    expect(f?.overloads[0]?.setof_options?.to).toBe("b_view");
   });
 });
 
