@@ -395,6 +395,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "integrates": [
         "invitations",
         "approvals",
+        "memberships",
+        "partners",
         "housekeeping"
       ],
       "modes": [
@@ -694,7 +696,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "integrates": [
         "ledger",
         "organizations",
-        "usage"
+        "usage",
+        "partners"
       ],
       "modes": [
         "managed",
@@ -5478,6 +5481,38 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "docs": "/docs/blocks/option-sets"
     },
     {
+      "name": "partners",
+      "title": "Partners",
+      "category": "Tenancy & accounts",
+      "description": "Partner companies that manage tenants. A tenant's partner changes through assign_tenant_partner, partner_can checks a partner permission, and disabling a partner ends its support sessions.",
+      "requires": [
+        "permissions",
+        "organizations"
+      ],
+      "integrates": [
+        "impersonation",
+        "audit",
+        "outbox",
+        "sessions",
+        "billing"
+      ],
+      "modes": [
+        "managed"
+      ],
+      "events": [
+        "partner.assigned",
+        "partner.detached",
+        "partner.disabled",
+        "partner.member_added",
+        "partner.member_removed",
+        "partner.member_role_changed",
+        "partner.tenant_created"
+      ],
+      "subpath": "better-supabase/blocks/partners",
+      "react": null,
+      "docs": "/docs/blocks/partners"
+    },
+    {
       "name": "projects",
       "title": "Projects",
       "category": "Work management",
@@ -7758,6 +7793,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "ai-evals",
         "ai-guardrails",
         "option-sets",
+        "partners",
         "projects",
         "rls-guard"
       ]

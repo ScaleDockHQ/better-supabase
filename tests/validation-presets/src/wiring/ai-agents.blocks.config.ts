@@ -156,6 +156,9 @@ export const permissions = {
     read: "billing.read",
     manage: "billing.manage",
     readAll: "billing.read",
+    offerContract: "billing.contracts.offer",
+    acceptContract: "billing.contracts.accept",
+    commissionStatus: "billing.commission.status",
   },
   connectors: {
     read: "connectors.read",
@@ -217,4 +220,4 @@ export const permissions = {
  * the `permission` of actions and routes.
  * @public
  */
-export type PermissionKey = "agents.moderate" | "agents.publish" | "agents.read" | "agents.write" | "ai_schedules.manage" | "ai_schedules.write" | "api_keys.manage" | "api_keys.own" | "approvals.manage" | "approvals.read" | "approvals.request" | "audit.read" | "audit.revert" | "billing.manage" | "billing.read" | "connectors.manage" | "connectors.read" | "connectors.use" | "enrollments.enroll" | "enrollments.manage" | "enrollments.read" | "members.invite" | "members.read" | "members.remove" | "members.update_role" | "metrics.manage" | "metrics.read" | "notifications.read" | "notifications.send" | "onboarding.complete" | "onboarding.read" | "organization.delete" | "organization.transfer_ownership" | "organization.update" | "settings.manage" | "settings.read" | "settings.update" | "teams.manage" | "teams.read" | "workflows.manage" | "workflows.read" | "workflows.run";
+export type PermissionKey = "agents.moderate" | "agents.publish" | "agents.read" | "agents.write" | "ai_schedules.manage" | "ai_schedules.write" | "api_keys.manage" | "api_keys.own" | "approvals.manage" | "approvals.read" | "approvals.request" | "audit.read" | "audit.revert" | "billing.commission.status" | "billing.contracts.accept" | "billing.contracts.offer" | "billing.manage" | "billing.read" | "connectors.manage" | "connectors.read" | "connectors.use" | "enrollments.enroll" | "enrollments.manage" | "enrollments.read" | "members.invite" | "members.read" | "members.remove" | "members.update_role" | "metrics.manage" | "metrics.read" | "notifications.read" | "notifications.send" | "onboarding.complete" | "onboarding.read" | "organization.delete" | "organization.transfer_ownership" | "organization.update" | "settings.manage" | "settings.read" | "settings.update" | "teams.manage" | "teams.read" | "workflows.manage" | "workflows.read" | "workflows.run";

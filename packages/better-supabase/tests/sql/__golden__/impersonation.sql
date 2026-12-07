@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
--- @bsb-block impersonation@3 managed
--- @bsb-hash sha256:140387cd4bfe9f4f42592edbe36c008a8eb5c952a8f204dfb9adef422c269220
+-- @bsb-block impersonation@4 managed
+-- @bsb-hash sha256:170aa1007f2856445d950d43223f4d52c5c11ddd14104f88882a9b04c4ab0eed
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17,15 +17,21 @@ create table "better_supabase"."support_sessions" (
   "started_at" timestamptz not null default now(),
   "expires_at" timestamptz not null,
   "ended_at" timestamptz,
-  "ended_by" text constraint bsb_support_sessions_ended_by_check check ("ended_by" in ('admin', 'expired', 'revoked')),
+  "ended_by" text constraint bsb_support_sessions_ended_by_check check ("ended_by" in ('admin', 'expired', 'revoked', 'grant_revoked')),
   -- App data, such as a ticket id.
   "metadata" jsonb not null default '{}',
+  "kind" text not null default 'support',
+  -- True when organization_id constrains the session, not just labels it.
+  "tenant_scoped" boolean not null default false,
+  -- Why the session was allowed, for example partners/<id>. Ending that grant ends the session.
+  "grant_ref" text,
   constraint bsb_support_sessions_check check ("admin_id" <> "target_id"),
   constraint bsb_support_sessions_check1 check ("expires_at" > "started_at")
 );
 create index support_sessions_admin_idx on "better_supabase"."support_sessions" ("admin_id", "started_at" desc);
 create index support_sessions_target_idx on "better_supabase"."support_sessions" ("target_id", "started_at" desc);
 create unique index support_sessions_one_active_idx on "better_supabase"."support_sessions" ("admin_id") where "ended_at" is null;
+create index support_sessions_grant_idx on "better_supabase"."support_sessions" ("grant_ref") where "ended_at" is null;
 alter table "better_supabase"."support_sessions" enable row level security;
 revoke all on "better_supabase"."support_sessions" from public, anon, authenticated;
 grant select on "better_supabase"."support_sessions" to service_role;
@@ -68,6 +74,26 @@ create policy bsb_support_requests_read on "better_supabase"."support_requests"
     or (select "better_supabase"."is_platform"('impersonation.read')));
 grant select on "better_supabase"."support_requests" to authenticated;
 
+
+-- The default support authorizer. A configured authorize list is tried after it.
+-- It returns one row when the caller may start a platform support session.
+create or replace function "better_supabase"."platform_support_authorizer"(
+  admin uuid,
+  target uuid,
+  organization_id uuid,
+  metadata jsonb
+)
+returns table (kind text, read_only_forced boolean, max_ttl interval, grant_ref text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select 'support'::text, false, null::interval, null::text
+  where "better_supabase"."is_platform"('impersonation.start')
+$$;
+revoke execute on function "better_supabase"."platform_support_authorizer"(uuid, uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."platform_support_authorizer"(uuid, uuid, uuid, jsonb) to service_role;
 
 -- Asks for a support session. Another admin approves it with
 -- approve_support_request before start_support_session accepts it. The
@@ -334,7 +360,8 @@ $$;
 -- It needs a request another admin approved (request_support_session, then
 -- approve_support_request) for the same target, tenant and read-only flag.
 -- Errors carry a code in the hint: IMPERSONATION_FORBIDDEN, IMPERSONATION_SELF,
--- IMPERSONATION_TARGET_MISSING, IMPERSONATION_TTL, IMPERSONATION_REASON_REQUIRED, IMPERSONATION_APPROVAL_REQUIRED.
+-- IMPERSONATION_TARGET_MISSING, IMPERSONATION_TTL, IMPERSONATION_REASON_REQUIRED,
+-- IMPERSONATION_KIND, IMPERSONATION_TENANT_REQUIRED, IMPERSONATION_TARGET_NOT_MEMBER, IMPERSONATION_APPROVAL_REQUIRED.
 create or replace function "better_supabase"."start_support_session"(
   target uuid,
   reason text default null,
@@ -342,7 +369,8 @@ create or replace function "better_supabase"."start_support_session"(
   read_only boolean default true,
   metadata jsonb default '{}',
   tenant uuid default null,
-  admin_id uuid default null
+  admin_id uuid default null,
+  kind text default null
 )
 returns jsonb
 language plpgsql
@@ -355,6 +383,12 @@ declare
   admin uuid;
   session_id uuid;
   started jsonb;
+  session_kind text;
+  read_only_forced boolean;
+  auth_max_ttl interval;
+  session_grant text;
+  ttl_limit interval;
+  kind_scoped boolean;
   approval_id uuid;
   approver uuid;
 begin
@@ -365,8 +399,7 @@ begin
     end if;
   else
     admin := auth.uid();
-    if admin is null or (admin_id is not null and admin_id <> admin)
-      or not "better_supabase"."is_platform"('impersonation.start') then
+    if admin is null or (admin_id is not null and admin_id <> admin) then
       raise exception 'Not allowed to start a support session' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
     end if;
   end if;
@@ -376,8 +409,52 @@ begin
   if not exists (select 1 from auth.users u where u.id = target) then
     raise exception 'No user %', target using errcode = 'P0002', hint = 'IMPERSONATION_TARGET_MISSING';
   end if;
-  if ttl <= interval '0' or ttl > '4 hours'::interval then
-    raise exception 'ttl must be between 0 and %', '4 hours' using errcode = '22023', hint = 'IMPERSONATION_TTL';
+    session_kind := null;
+  read_only_forced := false;
+  auth_max_ttl := null;
+  session_grant := null;
+  if service then
+    session_kind := coalesce(nullif(kind, ''), 'support');
+  else
+  if session_kind is null then
+    if to_regprocedure('better_supabase.platform_support_authorizer(uuid, uuid, uuid, jsonb)') is null then
+      raise exception 'Support authorizer better_supabase.platform_support_authorizer is not installed' using errcode = '42501', hint = 'IMPERSONATION_AUTHORIZER_MISSING';
+    end if;
+    select a.kind, a.read_only_forced, a.max_ttl, a.grant_ref
+      into session_kind, read_only_forced, auth_max_ttl, session_grant
+    from better_supabase.platform_support_authorizer(admin, target, tenant, coalesce(metadata, '{}'::jsonb) || case when kind is null then '{}'::jsonb else jsonb_build_object('kind', kind) end) a;
+    if session_kind is null then
+      read_only_forced := false;
+      auth_max_ttl := null;
+      session_grant := null;
+    end if;
+  end if;
+    if session_kind is null then
+      raise exception 'Not allowed to start a support session' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
+    end if;
+  end if;
+  if session_kind <> all ('{support}'::text[]) then
+    raise exception 'This support session kind is not configured' using errcode = '22023', hint = 'IMPERSONATION_KIND';
+  end if;
+  if kind is not null and kind <> session_kind then
+    raise exception 'The authorizer returned a different session kind' using errcode = '22023', hint = 'IMPERSONATION_KIND';
+  end if;
+  kind_scoped := false;
+  if kind_scoped and tenant is null then
+    raise exception 'This support session kind requires organization_id' using errcode = '22023', hint = 'IMPERSONATION_TENANT_REQUIRED';
+  end if;
+  ttl_limit := '4 hours'::interval;
+  if auth_max_ttl is not null and auth_max_ttl < ttl_limit then
+    ttl_limit := auth_max_ttl;
+  end if;
+  if null::interval is not null and (null::interval) < ttl_limit then
+    ttl_limit := null::interval;
+  end if;
+  if read_only_forced then
+    read_only := true;
+  end if;
+  if ttl <= interval '0' or ttl > ttl_limit then
+    raise exception 'ttl must be between 0 and %', ttl_limit using errcode = '22023', hint = 'IMPERSONATION_TTL';
   end if;
   -- Viewing the app as platform staff would hand the admin that staff's reach.
   if exists (
@@ -411,17 +488,23 @@ begin
     raise exception 'A second admin must approve this support session (approve_support_request)' using errcode = '42501', hint = 'IMPERSONATION_APPROVAL_REQUIRED';
   end if;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."before_support_start"(uuid, uuid, text, jsonb)');
+    v_hook regprocedure := to_regprocedure('"public"."before_support_start"(uuid, uuid, text, jsonb, uuid, text)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid, $2::uuid, $3::text, $4::jsonb)', v_hook::oid::regproc)
-        using admin, target, reason, metadata;
+      execute format('select %s($1::uuid, $2::uuid, $3::text, $4::jsonb, $5::uuid, $6::text)', v_hook::oid::regproc)
+        using admin, target, reason, metadata, tenant, session_kind;
+    else
+      v_hook := to_regprocedure('"public"."before_support_start"(uuid, uuid, text, jsonb)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid, $2::uuid, $3::text, $4::jsonb)', v_hook::oid::regproc)
+          using admin, target, reason, metadata;
+      end if;
     end if;
   end;
   update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = 'admin'
   where s."admin_id" = admin and s."ended_at" is null;
-  insert into "better_supabase"."support_sessions" ("admin_id", "target_id", "reason", "tenant_id", "read_only", "expires_at", "metadata")
-  values (admin, target, coalesce(reason, ''), tenant, read_only, now() + ttl, coalesce(metadata, '{}'))
+  insert into "better_supabase"."support_sessions" ("admin_id", "target_id", "reason", "tenant_id", "read_only", "expires_at", "metadata", "kind", "tenant_scoped", "grant_ref")
+  values (admin, target, coalesce(reason, ''), tenant, read_only, now() + ttl, coalesce(metadata, '{}'), session_kind, kind_scoped, session_grant)
   returning "id" into session_id;
   update "better_supabase"."support_requests" x set "session_id" = session_id where x."id" = approval_id;
   select jsonb_build_object(
@@ -435,7 +518,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) into started from "better_supabase"."support_sessions" s where s."id" = session_id;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_support_start"(uuid)');
@@ -451,7 +537,7 @@ begin
     target_type => 'user',
     record_id => target::text,
     tenant => (tenant)::uuid,
-    metadata => jsonb_build_object('session_id', session_id, 'reason', reason, 'read_only', read_only, 'request_id', approval_id, 'approved_by', approver),
+    metadata => jsonb_build_object('session_id', session_id, 'reason', reason, 'read_only', read_only, 'kind', session_kind, 'request_id', approval_id, 'approved_by', approver),
     idempotency_key => 'support_session.started:' || session_id,
     actor_id => admin,
     support_session => session_id,
@@ -479,8 +565,8 @@ declare
   service boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin');
   ended jsonb;
 begin
-  if service and ended_by not in ('admin', 'expired', 'revoked') then
-    raise exception 'ended_by must be admin, expired or revoked' using errcode = '22023';
+  if service and ended_by not in ('admin', 'expired', 'revoked', 'grant_revoked') then
+    raise exception 'ended_by must be admin, expired, revoked or grant_revoked' using errcode = '22023';
   end if;
   update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = case
       when service then ended_by
@@ -501,7 +587,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) into ended;
   if not service then
     ended_by := case when (ended ->> 'admin_id')::uuid = auth.uid() then 'admin' else 'revoked' end;
@@ -523,7 +612,7 @@ begin
     target_type => 'user',
     record_id => ended ->> 'target_user_id',
     tenant => ((ended ->> 'tenant')::uuid)::uuid,
-    metadata => jsonb_build_object('session_id', session_id, 'ended_by', ended_by),
+    metadata => jsonb_build_object('session_id', session_id, 'ended_by', ended_by, 'kind', ended ->> 'kind'),
     idempotency_key => 'support_session.ended:' || session_id,
     actor_id => case when service then (ended ->> 'admin_id')::uuid else auth.uid() end,
     support_session => session_id,
@@ -533,6 +622,108 @@ begin
   return true;
 end;
 $$;
+
+create or replace function "better_supabase"."end_support_session_internal"(
+  session_id uuid,
+  ended_by text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  ended jsonb;
+begin
+  update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = end_support_session_internal.ended_by
+  where s."id" = session_id and s."ended_at" is null
+  returning jsonb_build_object(
+    'id', s."id",
+    'admin_id', s."admin_id",
+    'target_user_id', s."target_id",
+    'reason', s."reason",
+    'tenant', s."tenant_id",
+    'read_only', s."read_only",
+    'started_at', s."started_at",
+    'expires_at', s."expires_at",
+    'ended_at', s."ended_at",
+    'ended_by', s."ended_by",
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
+  ) into ended;
+  if ended is null then
+    return null;
+  end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_support_end"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using session_id;
+    end if;
+  end;
+  perform better_supabase.audit_event(
+    event_type => 'support_session.ended',
+    category => 'security',
+    target_type => 'user',
+    record_id => ended ->> 'target_user_id',
+    tenant => ((ended ->> 'tenant')::uuid)::uuid,
+    metadata => jsonb_build_object('session_id', session_id, 'ended_by', ended_by, 'kind', ended ->> 'kind'),
+    idempotency_key => 'support_session.ended:' || session_id,
+    actor_id => (ended ->> 'admin_id')::uuid,
+    support_session => session_id,
+    impersonated_by => (ended ->> 'admin_id')::uuid,
+    impersonation_reason => ended ->> 'reason'
+  );
+  return ended;
+end;
+$$;
+
+create or replace function "better_supabase"."apply_support_grant_end"(grant_ref text, admin uuid default null)
+returns setof jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  ended_id uuid;
+  ended jsonb;
+begin
+  if grant_ref is null or btrim(grant_ref) = '' then
+    raise exception 'grant_ref is required' using errcode = '22023', hint = 'IMPERSONATION_GRANT_REQUIRED';
+  end if;
+  for ended_id in
+    select s."id" from "better_supabase"."support_sessions" s
+    where s."grant_ref" = apply_support_grant_end.grant_ref
+      and s."ended_at" is null
+      and (apply_support_grant_end.admin is null or s."admin_id" = apply_support_grant_end.admin)
+    for update
+  loop
+    ended := "better_supabase"."end_support_session_internal"(ended_id, 'grant_revoked');
+    if ended is not null then
+      return next ended;
+    end if;
+  end loop;
+end;
+$$;
+
+create or replace function "better_supabase"."end_support_sessions_by_grant"(grant_ref text)
+returns setof jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role ends support sessions by grant' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
+  end if;
+  return query select "better_supabase"."apply_support_grant_end"(grant_ref);
+end;
+$$;
+
+
 
 -- Ends the sessions past their expiry, each with ended_by 'expired', and
 -- returns them. Run it from a cron job as the service role.
@@ -566,7 +757,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) from "better_supabase"."support_sessions" s where s."id" = expired_id);
     end if;
   end loop;
@@ -600,7 +794,10 @@ as $$
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   )
   from "better_supabase"."support_sessions" s
   where s."id" = $1
@@ -635,7 +832,10 @@ as $$
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   )
   from "better_supabase"."support_sessions" s
   where (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
@@ -743,7 +943,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -776,7 +979,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -809,7 +1015,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -842,7 +1051,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -875,7 +1087,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -908,7 +1123,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -972,12 +1190,18 @@ begin
     'expires_at', v_row."expires_at",
     'ended_at', v_row."ended_at",
     'ended_by', v_row."ended_by",
-    'metadata', v_row."metadata"
+    'metadata', v_row."metadata",
+    'kind', v_row."kind",
+    'tenant_scoped', v_row."tenant_scoped",
+    'grant_ref', v_row."grant_ref"
   );
 end;
 $$;
 
-create or replace function "better_supabase"."support_target_claims"(target uuid)
+create or replace function "better_supabase"."support_target_claims"(
+  target uuid,
+  session_id uuid default null
+)
 returns jsonb
 language plpgsql
 security definer
@@ -985,6 +1209,11 @@ set search_path = ''
 as $$
 declare
   base jsonb;
+  claims jsonb;
+  session_kind text;
+  session_tenant uuid;
+  session_scoped boolean;
+  session_grant text;
 begin
   select jsonb_build_object(
     'user_id', u.id,
@@ -1007,12 +1236,29 @@ begin
   if base is null then
     raise exception 'No user %', target using errcode = 'P0002', hint = 'IMPERSONATION_TARGET_MISSING';
   end if;
-  return base -> 'claims';
+  claims := base -> 'claims';
+  if session_id is not null then
+    select s."kind", s."tenant_id", s."tenant_scoped", s."grant_ref"
+      into session_kind, session_tenant, session_scoped, session_grant
+    from "better_supabase"."support_sessions" s
+    where s."id" = session_id and s."target_id" = target and s."ended_at" is null;
+    if session_kind is null then
+      raise exception 'support session not found' using errcode = 'P0002', hint = 'IMPERSONATION_SESSION_NOT_FOUND';
+    end if;
+    claims := claims || jsonb_build_object('session_kind', session_kind);
+    if session_scoped then
+      claims := claims || jsonb_build_object('tenant_id', session_tenant);
+    end if;
+    if session_grant is not null then
+      claims := claims || jsonb_build_object('grant_ref', session_grant);
+    end if;
+  end if;
+  return claims;
 end;
 $$;
 
-revoke execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid, text) from public, anon;
+grant execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid, text) to authenticated, service_role;
 revoke execute on function "better_supabase"."end_support_session"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."end_support_session"(uuid, text) to authenticated, service_role;
 revoke execute on function "better_supabase"."active_support_session"(uuid, uuid) from public, anon;
@@ -1031,10 +1277,12 @@ revoke execute on function "better_supabase"."support_request"(uuid) from public
 grant execute on function "better_supabase"."support_request"(uuid) to authenticated, service_role;
 revoke execute on function "better_supabase"."approved_support_request"(uuid, uuid, boolean, uuid) from public, anon;
 grant execute on function "better_supabase"."approved_support_request"(uuid, uuid, boolean, uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."support_target_claims"(uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."support_target_claims"(uuid) to service_role;
+revoke execute on function "better_supabase"."support_target_claims"(uuid, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."support_target_claims"(uuid, uuid) to service_role;
 revoke execute on function "better_supabase"."expire_support_sessions"() from public, anon, authenticated;
 grant execute on function "better_supabase"."expire_support_sessions"() to service_role;
+revoke execute on function "better_supabase"."end_support_sessions_by_grant"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."end_support_sessions_by_grant"(text) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -1081,21 +1329,21 @@ create index "support_requests_tenant_idx" on "better_supabase"."support_request
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block-data impersonation
--- @bsb-hash sha256:ea4c369286ceb0802093ae9b99a1268bd521184e493b6816545641d5102f4467
+-- @bsb-hash sha256:1414ad5c6f66b3243dfb6865b6b4c0ccecfd513f25230520ffd7af4c1645b27f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('impersonation', 3, 'managed')
+values ('impersonation', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
--- @bsb-block impersonation@3 managed
--- @bsb-hash sha256:d9eb2e29d9350f277f0c14d8b8253c5e78989f10e9c85184ea38de586d431823
+-- @bsb-block impersonation@4 managed
+-- @bsb-hash sha256:6c66f4f270412478d84750d53cc722ebc92a7c1df47e48c6812a13788efa4f65
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1111,15 +1359,21 @@ create table "better_supabase"."support_sessions" (
   "started_at" timestamptz not null default now(),
   "expires_at" timestamptz not null,
   "ended_at" timestamptz,
-  "ended_by" text constraint bsb_support_sessions_ended_by_check check ("ended_by" in ('admin', 'expired', 'revoked')),
+  "ended_by" text constraint bsb_support_sessions_ended_by_check check ("ended_by" in ('admin', 'expired', 'revoked', 'grant_revoked')),
   -- App data, such as a ticket id.
   "metadata" jsonb not null default '{}',
+  "kind" text not null default 'support',
+  -- True when organization_id constrains the session, not just labels it.
+  "tenant_scoped" boolean not null default false,
+  -- Why the session was allowed, for example partners/<id>. Ending that grant ends the session.
+  "grant_ref" text,
   constraint bsb_support_sessions_check check ("admin_id" <> "target_id"),
   constraint bsb_support_sessions_check1 check ("expires_at" > "started_at")
 );
 create index support_sessions_admin_idx on "better_supabase"."support_sessions" ("admin_id", "started_at" desc);
 create index support_sessions_target_idx on "better_supabase"."support_sessions" ("target_id", "started_at" desc);
 create unique index support_sessions_one_active_idx on "better_supabase"."support_sessions" ("admin_id") where "ended_at" is null;
+create index support_sessions_grant_idx on "better_supabase"."support_sessions" ("grant_ref") where "ended_at" is null;
 alter table "better_supabase"."support_sessions" enable row level security;
 revoke all on "better_supabase"."support_sessions" from public, anon, authenticated;
 grant select on "better_supabase"."support_sessions" to service_role;
@@ -1162,6 +1416,26 @@ create policy bsb_support_requests_read on "better_supabase"."support_requests"
     or (select "better_supabase"."is_platform"('impersonation.read')));
 grant select on "better_supabase"."support_requests" to authenticated;
 
+
+-- The default support authorizer. A configured authorize list is tried after it.
+-- It returns one row when the caller may start a platform support session.
+create or replace function "better_supabase"."platform_support_authorizer"(
+  admin uuid,
+  target uuid,
+  organization_id uuid,
+  metadata jsonb
+)
+returns table (kind text, read_only_forced boolean, max_ttl interval, grant_ref text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select 'support'::text, false, null::interval, null::text
+  where "better_supabase"."is_platform"('impersonation.start')
+$$;
+revoke execute on function "better_supabase"."platform_support_authorizer"(uuid, uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."platform_support_authorizer"(uuid, uuid, uuid, jsonb) to service_role;
 
 -- Asks for a support session. Another admin approves it with
 -- approve_support_request before start_support_session accepts it. The
@@ -1467,7 +1741,8 @@ $$;
 -- It needs a request another admin approved (request_support_session, then
 -- approve_support_request) for the same target, tenant and read-only flag.
 -- Errors carry a code in the hint: IMPERSONATION_FORBIDDEN, IMPERSONATION_SELF,
--- IMPERSONATION_TARGET_MISSING, IMPERSONATION_TTL, IMPERSONATION_REASON_REQUIRED, IMPERSONATION_APPROVAL_REQUIRED.
+-- IMPERSONATION_TARGET_MISSING, IMPERSONATION_TTL, IMPERSONATION_REASON_REQUIRED,
+-- IMPERSONATION_KIND, IMPERSONATION_TENANT_REQUIRED, IMPERSONATION_TARGET_NOT_MEMBER, IMPERSONATION_APPROVAL_REQUIRED.
 create or replace function "better_supabase"."start_support_session"(
   target uuid,
   reason text default null,
@@ -1475,7 +1750,8 @@ create or replace function "better_supabase"."start_support_session"(
   read_only boolean default true,
   metadata jsonb default '{}',
   tenant uuid default null,
-  admin_id uuid default null
+  admin_id uuid default null,
+  kind text default null
 )
 returns jsonb
 language plpgsql
@@ -1488,6 +1764,12 @@ declare
   admin uuid;
   session_id uuid;
   started jsonb;
+  session_kind text;
+  read_only_forced boolean;
+  auth_max_ttl interval;
+  session_grant text;
+  ttl_limit interval;
+  kind_scoped boolean;
   approval_id uuid;
   approver uuid;
 begin
@@ -1498,8 +1780,7 @@ begin
     end if;
   else
     admin := auth.uid();
-    if admin is null or (admin_id is not null and admin_id <> admin)
-      or not "better_supabase"."is_platform"('impersonation.start') then
+    if admin is null or (admin_id is not null and admin_id <> admin) then
       raise exception 'Not allowed to start a support session' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
     end if;
   end if;
@@ -1509,8 +1790,52 @@ begin
   if not exists (select 1 from auth.users u where u.id = target) then
     raise exception 'No user %', target using errcode = 'P0002', hint = 'IMPERSONATION_TARGET_MISSING';
   end if;
-  if ttl <= interval '0' or ttl > '4 hours'::interval then
-    raise exception 'ttl must be between 0 and %', '4 hours' using errcode = '22023', hint = 'IMPERSONATION_TTL';
+    session_kind := null;
+  read_only_forced := false;
+  auth_max_ttl := null;
+  session_grant := null;
+  if service then
+    session_kind := coalesce(nullif(kind, ''), 'support');
+  else
+  if session_kind is null then
+    if to_regprocedure('better_supabase.platform_support_authorizer(uuid, uuid, uuid, jsonb)') is null then
+      raise exception 'Support authorizer better_supabase.platform_support_authorizer is not installed' using errcode = '42501', hint = 'IMPERSONATION_AUTHORIZER_MISSING';
+    end if;
+    select a.kind, a.read_only_forced, a.max_ttl, a.grant_ref
+      into session_kind, read_only_forced, auth_max_ttl, session_grant
+    from better_supabase.platform_support_authorizer(admin, target, tenant, coalesce(metadata, '{}'::jsonb) || case when kind is null then '{}'::jsonb else jsonb_build_object('kind', kind) end) a;
+    if session_kind is null then
+      read_only_forced := false;
+      auth_max_ttl := null;
+      session_grant := null;
+    end if;
+  end if;
+    if session_kind is null then
+      raise exception 'Not allowed to start a support session' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
+    end if;
+  end if;
+  if session_kind <> all ('{support}'::text[]) then
+    raise exception 'This support session kind is not configured' using errcode = '22023', hint = 'IMPERSONATION_KIND';
+  end if;
+  if kind is not null and kind <> session_kind then
+    raise exception 'The authorizer returned a different session kind' using errcode = '22023', hint = 'IMPERSONATION_KIND';
+  end if;
+  kind_scoped := false;
+  if kind_scoped and tenant is null then
+    raise exception 'This support session kind requires organization_id' using errcode = '22023', hint = 'IMPERSONATION_TENANT_REQUIRED';
+  end if;
+  ttl_limit := '4 hours'::interval;
+  if auth_max_ttl is not null and auth_max_ttl < ttl_limit then
+    ttl_limit := auth_max_ttl;
+  end if;
+  if null::interval is not null and (null::interval) < ttl_limit then
+    ttl_limit := null::interval;
+  end if;
+  if read_only_forced then
+    read_only := true;
+  end if;
+  if ttl <= interval '0' or ttl > ttl_limit then
+    raise exception 'ttl must be between 0 and %', ttl_limit using errcode = '22023', hint = 'IMPERSONATION_TTL';
   end if;
   -- Viewing the app as platform staff would hand the admin that staff's reach.
   if exists (
@@ -1544,17 +1869,23 @@ begin
     raise exception 'A second admin must approve this support session (approve_support_request)' using errcode = '42501', hint = 'IMPERSONATION_APPROVAL_REQUIRED';
   end if;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."before_support_start"(uuid, uuid, text, jsonb)');
+    v_hook regprocedure := to_regprocedure('"public"."before_support_start"(uuid, uuid, text, jsonb, uuid, text)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid, $2::uuid, $3::text, $4::jsonb)', v_hook::oid::regproc)
-        using admin, target, reason, metadata;
+      execute format('select %s($1::uuid, $2::uuid, $3::text, $4::jsonb, $5::uuid, $6::text)', v_hook::oid::regproc)
+        using admin, target, reason, metadata, tenant, session_kind;
+    else
+      v_hook := to_regprocedure('"public"."before_support_start"(uuid, uuid, text, jsonb)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid, $2::uuid, $3::text, $4::jsonb)', v_hook::oid::regproc)
+          using admin, target, reason, metadata;
+      end if;
     end if;
   end;
   update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = 'admin'
   where s."admin_id" = admin and s."ended_at" is null;
-  insert into "better_supabase"."support_sessions" ("admin_id", "target_id", "reason", "tenant_id", "read_only", "expires_at", "metadata")
-  values (admin, target, coalesce(reason, ''), tenant, read_only, now() + ttl, coalesce(metadata, '{}'))
+  insert into "better_supabase"."support_sessions" ("admin_id", "target_id", "reason", "tenant_id", "read_only", "expires_at", "metadata", "kind", "tenant_scoped", "grant_ref")
+  values (admin, target, coalesce(reason, ''), tenant, read_only, now() + ttl, coalesce(metadata, '{}'), session_kind, kind_scoped, session_grant)
   returning "id" into session_id;
   update "better_supabase"."support_requests" x set "session_id" = session_id where x."id" = approval_id;
   select jsonb_build_object(
@@ -1568,7 +1899,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) into started from "better_supabase"."support_sessions" s where s."id" = session_id;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_support_start"(uuid)');
@@ -1578,14 +1912,14 @@ begin
         using session_id;
     end if;
   end;
-  perform "better_supabase".emit_event('support_session.started', jsonb_build_object('sessionId', started ->> 'id', 'adminId', started ->> 'admin_id', 'targetUserId', started ->> 'target_user_id', 'reason', started ->> 'reason', 'readOnly', (started ->> 'read_only')::boolean, 'expiresAt', started ->> 'expires_at', 'organizationId', started ->> 'tenant'), 'support-sessions/' || session_id, (tenant)::text, 'support_session.started:' || session_id, 'better-supabase/impersonation');
+  perform "better_supabase".emit_event('support_session.started', jsonb_build_object('sessionId', started ->> 'id', 'adminId', started ->> 'admin_id', 'targetUserId', started ->> 'target_user_id', 'reason', started ->> 'reason', 'readOnly', (started ->> 'read_only')::boolean, 'expiresAt', started ->> 'expires_at', 'organizationId', started ->> 'tenant', 'kind', coalesce(started ->> 'kind', 'support'), 'tenantScoped', coalesce((started ->> 'tenant_scoped')::boolean, false)), 'support-sessions/' || session_id, (tenant)::text, 'support_session.started:' || session_id, 'better-supabase/impersonation');
   perform better_supabase.audit_event(
     event_type => 'support_session.started',
     category => 'security',
     target_type => 'user',
     record_id => target::text,
     tenant => (tenant)::uuid,
-    metadata => jsonb_build_object('session_id', session_id, 'reason', reason, 'read_only', read_only, 'request_id', approval_id, 'approved_by', approver),
+    metadata => jsonb_build_object('session_id', session_id, 'reason', reason, 'read_only', read_only, 'kind', session_kind, 'request_id', approval_id, 'approved_by', approver),
     idempotency_key => 'support_session.started:' || session_id,
     actor_id => admin,
     support_session => session_id,
@@ -1613,8 +1947,8 @@ declare
   service boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin');
   ended jsonb;
 begin
-  if service and ended_by not in ('admin', 'expired', 'revoked') then
-    raise exception 'ended_by must be admin, expired or revoked' using errcode = '22023';
+  if service and ended_by not in ('admin', 'expired', 'revoked', 'grant_revoked') then
+    raise exception 'ended_by must be admin, expired, revoked or grant_revoked' using errcode = '22023';
   end if;
   update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = case
       when service then ended_by
@@ -1635,7 +1969,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) into ended;
   if not service then
     ended_by := case when (ended ->> 'admin_id')::uuid = auth.uid() then 'admin' else 'revoked' end;
@@ -1651,14 +1988,14 @@ begin
         using session_id;
     end if;
   end;
-  perform "better_supabase".emit_event('support_session.ended', jsonb_build_object('sessionId', ended ->> 'id', 'adminId', ended ->> 'admin_id', 'targetUserId', ended ->> 'target_user_id', 'reason', ended ->> 'reason', 'readOnly', (ended ->> 'read_only')::boolean, 'expiresAt', ended ->> 'expires_at', 'organizationId', ended ->> 'tenant', 'endedBy', ended_by), 'support-sessions/' || session_id, ((ended ->> 'tenant')::uuid)::text, 'support_session.ended:' || session_id, 'better-supabase/impersonation');
+  perform "better_supabase".emit_event('support_session.ended', jsonb_build_object('sessionId', ended ->> 'id', 'adminId', ended ->> 'admin_id', 'targetUserId', ended ->> 'target_user_id', 'reason', ended ->> 'reason', 'readOnly', (ended ->> 'read_only')::boolean, 'expiresAt', ended ->> 'expires_at', 'organizationId', ended ->> 'tenant', 'kind', coalesce(ended ->> 'kind', 'support'), 'tenantScoped', coalesce((ended ->> 'tenant_scoped')::boolean, false), 'endedBy', ended_by), 'support-sessions/' || session_id, ((ended ->> 'tenant')::uuid)::text, 'support_session.ended:' || session_id, 'better-supabase/impersonation');
   perform better_supabase.audit_event(
     event_type => 'support_session.ended',
     category => 'security',
     target_type => 'user',
     record_id => ended ->> 'target_user_id',
     tenant => ((ended ->> 'tenant')::uuid)::uuid,
-    metadata => jsonb_build_object('session_id', session_id, 'ended_by', ended_by),
+    metadata => jsonb_build_object('session_id', session_id, 'ended_by', ended_by, 'kind', ended ->> 'kind'),
     idempotency_key => 'support_session.ended:' || session_id,
     actor_id => case when service then (ended ->> 'admin_id')::uuid else auth.uid() end,
     support_session => session_id,
@@ -1668,6 +2005,109 @@ begin
   return true;
 end;
 $$;
+
+create or replace function "better_supabase"."end_support_session_internal"(
+  session_id uuid,
+  ended_by text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  ended jsonb;
+begin
+  update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = end_support_session_internal.ended_by
+  where s."id" = session_id and s."ended_at" is null
+  returning jsonb_build_object(
+    'id', s."id",
+    'admin_id', s."admin_id",
+    'target_user_id', s."target_id",
+    'reason', s."reason",
+    'tenant', s."tenant_id",
+    'read_only', s."read_only",
+    'started_at', s."started_at",
+    'expires_at', s."expires_at",
+    'ended_at', s."ended_at",
+    'ended_by', s."ended_by",
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
+  ) into ended;
+  if ended is null then
+    return null;
+  end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_support_end"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using session_id;
+    end if;
+  end;
+  perform "better_supabase".emit_event('support_session.ended', jsonb_build_object('sessionId', ended ->> 'id', 'adminId', ended ->> 'admin_id', 'targetUserId', ended ->> 'target_user_id', 'reason', ended ->> 'reason', 'readOnly', (ended ->> 'read_only')::boolean, 'expiresAt', ended ->> 'expires_at', 'organizationId', ended ->> 'tenant', 'kind', coalesce(ended ->> 'kind', 'support'), 'tenantScoped', coalesce((ended ->> 'tenant_scoped')::boolean, false), 'endedBy', ended_by), 'support-sessions/' || session_id, ((ended ->> 'tenant')::uuid)::text, 'support_session.ended:' || session_id, 'better-supabase/impersonation');
+  perform better_supabase.audit_event(
+    event_type => 'support_session.ended',
+    category => 'security',
+    target_type => 'user',
+    record_id => ended ->> 'target_user_id',
+    tenant => ((ended ->> 'tenant')::uuid)::uuid,
+    metadata => jsonb_build_object('session_id', session_id, 'ended_by', ended_by, 'kind', ended ->> 'kind'),
+    idempotency_key => 'support_session.ended:' || session_id,
+    actor_id => (ended ->> 'admin_id')::uuid,
+    support_session => session_id,
+    impersonated_by => (ended ->> 'admin_id')::uuid,
+    impersonation_reason => ended ->> 'reason'
+  );
+  return ended;
+end;
+$$;
+
+create or replace function "better_supabase"."apply_support_grant_end"(grant_ref text, admin uuid default null)
+returns setof jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  ended_id uuid;
+  ended jsonb;
+begin
+  if grant_ref is null or btrim(grant_ref) = '' then
+    raise exception 'grant_ref is required' using errcode = '22023', hint = 'IMPERSONATION_GRANT_REQUIRED';
+  end if;
+  for ended_id in
+    select s."id" from "better_supabase"."support_sessions" s
+    where s."grant_ref" = apply_support_grant_end.grant_ref
+      and s."ended_at" is null
+      and (apply_support_grant_end.admin is null or s."admin_id" = apply_support_grant_end.admin)
+    for update
+  loop
+    ended := "better_supabase"."end_support_session_internal"(ended_id, 'grant_revoked');
+    if ended is not null then
+      return next ended;
+    end if;
+  end loop;
+end;
+$$;
+
+create or replace function "better_supabase"."end_support_sessions_by_grant"(grant_ref text)
+returns setof jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role ends support sessions by grant' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
+  end if;
+  return query select "better_supabase"."apply_support_grant_end"(grant_ref);
+end;
+$$;
+
+
 
 -- Ends the sessions past their expiry, each with ended_by 'expired', and
 -- returns them. Run it from a cron job as the service role.
@@ -1701,7 +2141,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) from "better_supabase"."support_sessions" s where s."id" = expired_id);
     end if;
   end loop;
@@ -1735,7 +2178,10 @@ as $$
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   )
   from "better_supabase"."support_sessions" s
   where s."id" = $1
@@ -1770,7 +2216,10 @@ as $$
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   )
   from "better_supabase"."support_sessions" s
   where (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
@@ -1878,7 +2327,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -1911,7 +2363,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -1944,7 +2399,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -1977,7 +2435,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -2010,7 +2471,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -2043,7 +2507,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -2107,12 +2574,18 @@ begin
     'expires_at', v_row."expires_at",
     'ended_at', v_row."ended_at",
     'ended_by', v_row."ended_by",
-    'metadata', v_row."metadata"
+    'metadata', v_row."metadata",
+    'kind', v_row."kind",
+    'tenant_scoped', v_row."tenant_scoped",
+    'grant_ref', v_row."grant_ref"
   );
 end;
 $$;
 
-create or replace function "better_supabase"."support_target_claims"(target uuid)
+create or replace function "better_supabase"."support_target_claims"(
+  target uuid,
+  session_id uuid default null
+)
 returns jsonb
 language plpgsql
 security definer
@@ -2120,6 +2593,11 @@ set search_path = ''
 as $$
 declare
   base jsonb;
+  claims jsonb;
+  session_kind text;
+  session_tenant uuid;
+  session_scoped boolean;
+  session_grant text;
 begin
   select jsonb_build_object(
     'user_id', u.id,
@@ -2142,12 +2620,29 @@ begin
   if base is null then
     raise exception 'No user %', target using errcode = 'P0002', hint = 'IMPERSONATION_TARGET_MISSING';
   end if;
-  return base -> 'claims';
+  claims := base -> 'claims';
+  if session_id is not null then
+    select s."kind", s."tenant_id", s."tenant_scoped", s."grant_ref"
+      into session_kind, session_tenant, session_scoped, session_grant
+    from "better_supabase"."support_sessions" s
+    where s."id" = session_id and s."target_id" = target and s."ended_at" is null;
+    if session_kind is null then
+      raise exception 'support session not found' using errcode = 'P0002', hint = 'IMPERSONATION_SESSION_NOT_FOUND';
+    end if;
+    claims := claims || jsonb_build_object('session_kind', session_kind);
+    if session_scoped then
+      claims := claims || jsonb_build_object('tenant_id', session_tenant);
+    end if;
+    if session_grant is not null then
+      claims := claims || jsonb_build_object('grant_ref', session_grant);
+    end if;
+  end if;
+  return claims;
 end;
 $$;
 
-revoke execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid, text) from public, anon;
+grant execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid, text) to authenticated, service_role;
 revoke execute on function "better_supabase"."end_support_session"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."end_support_session"(uuid, text) to authenticated, service_role;
 revoke execute on function "better_supabase"."active_support_session"(uuid, uuid) from public, anon;
@@ -2166,10 +2661,12 @@ revoke execute on function "better_supabase"."support_request"(uuid) from public
 grant execute on function "better_supabase"."support_request"(uuid) to authenticated, service_role;
 revoke execute on function "better_supabase"."approved_support_request"(uuid, uuid, boolean, uuid) from public, anon;
 grant execute on function "better_supabase"."approved_support_request"(uuid, uuid, boolean, uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."support_target_claims"(uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."support_target_claims"(uuid) to service_role;
+revoke execute on function "better_supabase"."support_target_claims"(uuid, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."support_target_claims"(uuid, uuid) to service_role;
 revoke execute on function "better_supabase"."expire_support_sessions"() from public, anon, authenticated;
 grant execute on function "better_supabase"."expire_support_sessions"() to service_role;
+revoke execute on function "better_supabase"."end_support_sessions_by_grant"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."end_support_sessions_by_grant"(text) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -2216,21 +2713,21 @@ create index "support_requests_tenant_idx" on "better_supabase"."support_request
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block-data impersonation
--- @bsb-hash sha256:ea4c369286ceb0802093ae9b99a1268bd521184e493b6816545641d5102f4467
+-- @bsb-hash sha256:1414ad5c6f66b3243dfb6865b6b4c0ccecfd513f25230520ffd7af4c1645b27f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('impersonation', 3, 'managed')
+values ('impersonation', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
--- @bsb-block impersonation@3 managed
--- @bsb-hash sha256:e0ae77711cca390708bb2434160ded955bc4223c4ac53fbea86cc9545a77ed0e
+-- @bsb-block impersonation@4 managed
+-- @bsb-hash sha256:03526ec9d536e3d5e784296af73fc3d9c4d28a6ea4025a3da679881b936c65dd
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2246,15 +2743,21 @@ create table "app_private"."support_sessions" (
   "started_at" timestamptz not null default now(),
   "expires_at" timestamptz not null,
   "ended_at" timestamptz,
-  "ended_by" text constraint bsb_support_sessions_ended_by_check check ("ended_by" in ('admin', 'expired', 'revoked')),
+  "ended_by" text constraint bsb_support_sessions_ended_by_check check ("ended_by" in ('admin', 'expired', 'revoked', 'grant_revoked')),
   -- App data, such as a ticket id.
   "metadata" jsonb not null default '{}',
+  "kind" text not null default 'support',
+  -- True when organization_id constrains the session, not just labels it.
+  "tenant_scoped" boolean not null default false,
+  -- Why the session was allowed, for example partners/<id>. Ending that grant ends the session.
+  "grant_ref" text,
   constraint bsb_support_sessions_check check ("admin_id" <> "target_id"),
   constraint bsb_support_sessions_check1 check ("expires_at" > "started_at")
 );
 create index support_sessions_admin_idx on "app_private"."support_sessions" ("admin_id", "started_at" desc);
 create index support_sessions_target_idx on "app_private"."support_sessions" ("target_id", "started_at" desc);
 create unique index support_sessions_one_active_idx on "app_private"."support_sessions" ("admin_id") where "ended_at" is null;
+create index support_sessions_grant_idx on "app_private"."support_sessions" ("grant_ref") where "ended_at" is null;
 alter table "app_private"."support_sessions" enable row level security;
 revoke all on "app_private"."support_sessions" from public, anon, authenticated;
 grant select on "app_private"."support_sessions" to service_role;
@@ -2297,6 +2800,26 @@ create policy bsb_support_requests_read on "app_private"."support_requests"
     or (select "better_supabase"."is_platform"('impersonation.read')));
 grant select on "app_private"."support_requests" to authenticated;
 
+
+-- The default support authorizer. A configured authorize list is tried after it.
+-- It returns one row when the caller may start a platform support session.
+create or replace function "app_private"."platform_support_authorizer"(
+  admin uuid,
+  target uuid,
+  organization_id uuid,
+  metadata jsonb
+)
+returns table (kind text, read_only_forced boolean, max_ttl interval, grant_ref text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select 'support'::text, false, null::interval, null::text
+  where "better_supabase"."is_platform"('impersonation.start')
+$$;
+revoke execute on function "app_private"."platform_support_authorizer"(uuid, uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function "app_private"."platform_support_authorizer"(uuid, uuid, uuid, jsonb) to service_role;
 
 -- Asks for a support session. Another admin approves it with
 -- approve_support_request before start_support_session accepts it. The
@@ -2563,7 +3086,8 @@ $$;
 -- It needs a request another admin approved (request_support_session, then
 -- approve_support_request) for the same target, tenant and read-only flag.
 -- Errors carry a code in the hint: IMPERSONATION_FORBIDDEN, IMPERSONATION_SELF,
--- IMPERSONATION_TARGET_MISSING, IMPERSONATION_TTL, IMPERSONATION_REASON_REQUIRED, IMPERSONATION_APPROVAL_REQUIRED.
+-- IMPERSONATION_TARGET_MISSING, IMPERSONATION_TTL, IMPERSONATION_REASON_REQUIRED,
+-- IMPERSONATION_KIND, IMPERSONATION_TENANT_REQUIRED, IMPERSONATION_TARGET_NOT_MEMBER, IMPERSONATION_APPROVAL_REQUIRED.
 create or replace function "app_private"."start_support_session"(
   target uuid,
   reason text default null,
@@ -2571,7 +3095,8 @@ create or replace function "app_private"."start_support_session"(
   read_only boolean default true,
   metadata jsonb default '{}',
   tenant uuid default null,
-  admin_id uuid default null
+  admin_id uuid default null,
+  kind text default null
 )
 returns jsonb
 language plpgsql
@@ -2584,6 +3109,12 @@ declare
   admin uuid;
   session_id uuid;
   started jsonb;
+  session_kind text;
+  read_only_forced boolean;
+  auth_max_ttl interval;
+  session_grant text;
+  ttl_limit interval;
+  kind_scoped boolean;
   approval_id uuid;
   approver uuid;
 begin
@@ -2594,8 +3125,7 @@ begin
     end if;
   else
     admin := auth.uid();
-    if admin is null or (admin_id is not null and admin_id <> admin)
-      or not "better_supabase"."is_platform"('impersonation.start') then
+    if admin is null or (admin_id is not null and admin_id <> admin) then
       raise exception 'Not allowed to start a support session' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
     end if;
   end if;
@@ -2605,8 +3135,52 @@ begin
   if not exists (select 1 from auth.users u where u.id = target) then
     raise exception 'No user %', target using errcode = 'P0002', hint = 'IMPERSONATION_TARGET_MISSING';
   end if;
-  if ttl <= interval '0' or ttl > '4 hours'::interval then
-    raise exception 'ttl must be between 0 and %', '4 hours' using errcode = '22023', hint = 'IMPERSONATION_TTL';
+    session_kind := null;
+  read_only_forced := false;
+  auth_max_ttl := null;
+  session_grant := null;
+  if service then
+    session_kind := coalesce(nullif(kind, ''), 'support');
+  else
+  if session_kind is null then
+    if to_regprocedure('app_private.platform_support_authorizer(uuid, uuid, uuid, jsonb)') is null then
+      raise exception 'Support authorizer app_private.platform_support_authorizer is not installed' using errcode = '42501', hint = 'IMPERSONATION_AUTHORIZER_MISSING';
+    end if;
+    select a.kind, a.read_only_forced, a.max_ttl, a.grant_ref
+      into session_kind, read_only_forced, auth_max_ttl, session_grant
+    from app_private.platform_support_authorizer(admin, target, tenant, coalesce(metadata, '{}'::jsonb) || case when kind is null then '{}'::jsonb else jsonb_build_object('kind', kind) end) a;
+    if session_kind is null then
+      read_only_forced := false;
+      auth_max_ttl := null;
+      session_grant := null;
+    end if;
+  end if;
+    if session_kind is null then
+      raise exception 'Not allowed to start a support session' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
+    end if;
+  end if;
+  if session_kind <> all ('{support}'::text[]) then
+    raise exception 'This support session kind is not configured' using errcode = '22023', hint = 'IMPERSONATION_KIND';
+  end if;
+  if kind is not null and kind <> session_kind then
+    raise exception 'The authorizer returned a different session kind' using errcode = '22023', hint = 'IMPERSONATION_KIND';
+  end if;
+  kind_scoped := false;
+  if kind_scoped and tenant is null then
+    raise exception 'This support session kind requires organization_id' using errcode = '22023', hint = 'IMPERSONATION_TENANT_REQUIRED';
+  end if;
+  ttl_limit := '4 hours'::interval;
+  if auth_max_ttl is not null and auth_max_ttl < ttl_limit then
+    ttl_limit := auth_max_ttl;
+  end if;
+  if null::interval is not null and (null::interval) < ttl_limit then
+    ttl_limit := null::interval;
+  end if;
+  if read_only_forced then
+    read_only := true;
+  end if;
+  if ttl <= interval '0' or ttl > ttl_limit then
+    raise exception 'ttl must be between 0 and %', ttl_limit using errcode = '22023', hint = 'IMPERSONATION_TTL';
   end if;
   -- Viewing the app as platform staff would hand the admin that staff's reach.
   if exists (
@@ -2640,17 +3214,23 @@ begin
     raise exception 'A second admin must approve this support session (approve_support_request)' using errcode = '42501', hint = 'IMPERSONATION_APPROVAL_REQUIRED';
   end if;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."before_support_start"(uuid, uuid, text, jsonb)');
+    v_hook regprocedure := to_regprocedure('"public"."before_support_start"(uuid, uuid, text, jsonb, uuid, text)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid, $2::uuid, $3::text, $4::jsonb)', v_hook::oid::regproc)
-        using admin, target, reason, metadata;
+      execute format('select %s($1::uuid, $2::uuid, $3::text, $4::jsonb, $5::uuid, $6::text)', v_hook::oid::regproc)
+        using admin, target, reason, metadata, tenant, session_kind;
+    else
+      v_hook := to_regprocedure('"public"."before_support_start"(uuid, uuid, text, jsonb)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid, $2::uuid, $3::text, $4::jsonb)', v_hook::oid::regproc)
+          using admin, target, reason, metadata;
+      end if;
     end if;
   end;
   update "app_private"."support_sessions" s set "ended_at" = now(), "ended_by" = 'admin'
   where s."admin_id" = admin and s."ended_at" is null;
-  insert into "app_private"."support_sessions" ("admin_id", "target_id", "reason", "tenant_id", "read_only", "expires_at", "metadata")
-  values (admin, target, coalesce(reason, ''), tenant, read_only, now() + ttl, coalesce(metadata, '{}'))
+  insert into "app_private"."support_sessions" ("admin_id", "target_id", "reason", "tenant_id", "read_only", "expires_at", "metadata", "kind", "tenant_scoped", "grant_ref")
+  values (admin, target, coalesce(reason, ''), tenant, read_only, now() + ttl, coalesce(metadata, '{}'), session_kind, kind_scoped, session_grant)
   returning "id" into session_id;
   update "app_private"."support_requests" x set "session_id" = session_id where x."id" = approval_id;
   select jsonb_build_object(
@@ -2664,7 +3244,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) into started from "app_private"."support_sessions" s where s."id" = session_id;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_support_start"(uuid)');
@@ -2680,7 +3263,7 @@ begin
     target_type => 'user',
     record_id => target::text,
     tenant => (tenant)::uuid,
-    metadata => jsonb_build_object('session_id', session_id, 'reason', reason, 'read_only', read_only, 'request_id', approval_id, 'approved_by', approver),
+    metadata => jsonb_build_object('session_id', session_id, 'reason', reason, 'read_only', read_only, 'kind', session_kind, 'request_id', approval_id, 'approved_by', approver),
     idempotency_key => 'support_session.started:' || session_id,
     actor_id => admin,
     support_session => session_id,
@@ -2708,8 +3291,8 @@ declare
   service boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin');
   ended jsonb;
 begin
-  if service and ended_by not in ('admin', 'expired', 'revoked') then
-    raise exception 'ended_by must be admin, expired or revoked' using errcode = '22023';
+  if service and ended_by not in ('admin', 'expired', 'revoked', 'grant_revoked') then
+    raise exception 'ended_by must be admin, expired, revoked or grant_revoked' using errcode = '22023';
   end if;
   update "app_private"."support_sessions" s set "ended_at" = now(), "ended_by" = case
       when service then ended_by
@@ -2730,7 +3313,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) into ended;
   if not service then
     ended_by := case when (ended ->> 'admin_id')::uuid = auth.uid() then 'admin' else 'revoked' end;
@@ -2752,7 +3338,7 @@ begin
     target_type => 'user',
     record_id => ended ->> 'target_user_id',
     tenant => ((ended ->> 'tenant')::uuid)::uuid,
-    metadata => jsonb_build_object('session_id', session_id, 'ended_by', ended_by),
+    metadata => jsonb_build_object('session_id', session_id, 'ended_by', ended_by, 'kind', ended ->> 'kind'),
     idempotency_key => 'support_session.ended:' || session_id,
     actor_id => case when service then (ended ->> 'admin_id')::uuid else auth.uid() end,
     support_session => session_id,
@@ -2762,6 +3348,108 @@ begin
   return true;
 end;
 $$;
+
+create or replace function "app_private"."end_support_session_internal"(
+  session_id uuid,
+  ended_by text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  ended jsonb;
+begin
+  update "app_private"."support_sessions" s set "ended_at" = now(), "ended_by" = end_support_session_internal.ended_by
+  where s."id" = session_id and s."ended_at" is null
+  returning jsonb_build_object(
+    'id', s."id",
+    'admin_id', s."admin_id",
+    'target_user_id', s."target_id",
+    'reason', s."reason",
+    'tenant', s."tenant_id",
+    'read_only', s."read_only",
+    'started_at', s."started_at",
+    'expires_at', s."expires_at",
+    'ended_at', s."ended_at",
+    'ended_by', s."ended_by",
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
+  ) into ended;
+  if ended is null then
+    return null;
+  end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_support_end"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using session_id;
+    end if;
+  end;
+  perform better_supabase.audit_event(
+    event_type => 'support_session.ended',
+    category => 'security',
+    target_type => 'user',
+    record_id => ended ->> 'target_user_id',
+    tenant => ((ended ->> 'tenant')::uuid)::uuid,
+    metadata => jsonb_build_object('session_id', session_id, 'ended_by', ended_by, 'kind', ended ->> 'kind'),
+    idempotency_key => 'support_session.ended:' || session_id,
+    actor_id => (ended ->> 'admin_id')::uuid,
+    support_session => session_id,
+    impersonated_by => (ended ->> 'admin_id')::uuid,
+    impersonation_reason => ended ->> 'reason'
+  );
+  return ended;
+end;
+$$;
+
+create or replace function "app_private"."apply_support_grant_end"(grant_ref text, admin uuid default null)
+returns setof jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  ended_id uuid;
+  ended jsonb;
+begin
+  if grant_ref is null or btrim(grant_ref) = '' then
+    raise exception 'grant_ref is required' using errcode = '22023', hint = 'IMPERSONATION_GRANT_REQUIRED';
+  end if;
+  for ended_id in
+    select s."id" from "app_private"."support_sessions" s
+    where s."grant_ref" = apply_support_grant_end.grant_ref
+      and s."ended_at" is null
+      and (apply_support_grant_end.admin is null or s."admin_id" = apply_support_grant_end.admin)
+    for update
+  loop
+    ended := "app_private"."end_support_session_internal"(ended_id, 'grant_revoked');
+    if ended is not null then
+      return next ended;
+    end if;
+  end loop;
+end;
+$$;
+
+create or replace function "app_private"."end_support_sessions_by_grant"(grant_ref text)
+returns setof jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role ends support sessions by grant' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
+  end if;
+  return query select "app_private"."apply_support_grant_end"(grant_ref);
+end;
+$$;
+
+
 
 -- Ends the sessions past their expiry, each with ended_by 'expired', and
 -- returns them. Run it from a cron job as the service role.
@@ -2795,7 +3483,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) from "app_private"."support_sessions" s where s."id" = expired_id);
     end if;
   end loop;
@@ -2829,7 +3520,10 @@ as $$
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   )
   from "app_private"."support_sessions" s
   where s."id" = $1
@@ -2864,7 +3558,10 @@ as $$
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   )
   from "app_private"."support_sessions" s
   where (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
@@ -2972,7 +3669,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "app_private"."support_sessions" s
@@ -3005,7 +3705,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "app_private"."support_sessions" s
@@ -3038,7 +3741,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "app_private"."support_sessions" s
@@ -3071,7 +3777,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "app_private"."support_sessions" s
@@ -3104,7 +3813,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "app_private"."support_sessions" s
@@ -3137,7 +3849,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "app_private"."support_sessions" s
@@ -3201,12 +3916,18 @@ begin
     'expires_at', v_row."expires_at",
     'ended_at', v_row."ended_at",
     'ended_by', v_row."ended_by",
-    'metadata', v_row."metadata"
+    'metadata', v_row."metadata",
+    'kind', v_row."kind",
+    'tenant_scoped', v_row."tenant_scoped",
+    'grant_ref', v_row."grant_ref"
   );
 end;
 $$;
 
-create or replace function "app_private"."support_target_claims"(target uuid)
+create or replace function "app_private"."support_target_claims"(
+  target uuid,
+  session_id uuid default null
+)
 returns jsonb
 language plpgsql
 security definer
@@ -3214,6 +3935,11 @@ set search_path = ''
 as $$
 declare
   base jsonb;
+  claims jsonb;
+  session_kind text;
+  session_tenant uuid;
+  session_scoped boolean;
+  session_grant text;
 begin
   select jsonb_build_object(
     'user_id', u.id,
@@ -3236,12 +3962,29 @@ begin
   if base is null then
     raise exception 'No user %', target using errcode = 'P0002', hint = 'IMPERSONATION_TARGET_MISSING';
   end if;
-  return base -> 'claims';
+  claims := base -> 'claims';
+  if session_id is not null then
+    select s."kind", s."tenant_id", s."tenant_scoped", s."grant_ref"
+      into session_kind, session_tenant, session_scoped, session_grant
+    from "app_private"."support_sessions" s
+    where s."id" = session_id and s."target_id" = target and s."ended_at" is null;
+    if session_kind is null then
+      raise exception 'support session not found' using errcode = 'P0002', hint = 'IMPERSONATION_SESSION_NOT_FOUND';
+    end if;
+    claims := claims || jsonb_build_object('session_kind', session_kind);
+    if session_scoped then
+      claims := claims || jsonb_build_object('tenant_id', session_tenant);
+    end if;
+    if session_grant is not null then
+      claims := claims || jsonb_build_object('grant_ref', session_grant);
+    end if;
+  end if;
+  return claims;
 end;
 $$;
 
-revoke execute on function "app_private"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid) from public, anon;
-grant execute on function "app_private"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid) to authenticated, service_role;
+revoke execute on function "app_private"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid, text) from public, anon;
+grant execute on function "app_private"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid, text) to authenticated, service_role;
 revoke execute on function "app_private"."end_support_session"(uuid, text) from public, anon;
 grant execute on function "app_private"."end_support_session"(uuid, text) to authenticated, service_role;
 revoke execute on function "app_private"."active_support_session"(uuid, uuid) from public, anon;
@@ -3260,10 +4003,12 @@ revoke execute on function "app_private"."support_request"(uuid) from public, an
 grant execute on function "app_private"."support_request"(uuid) to authenticated, service_role;
 revoke execute on function "app_private"."approved_support_request"(uuid, uuid, boolean, uuid) from public, anon;
 grant execute on function "app_private"."approved_support_request"(uuid, uuid, boolean, uuid) to authenticated, service_role;
-revoke execute on function "app_private"."support_target_claims"(uuid) from public, anon, authenticated;
-grant execute on function "app_private"."support_target_claims"(uuid) to service_role;
+revoke execute on function "app_private"."support_target_claims"(uuid, uuid) from public, anon, authenticated;
+grant execute on function "app_private"."support_target_claims"(uuid, uuid) to service_role;
 revoke execute on function "app_private"."expire_support_sessions"() from public, anon, authenticated;
 grant execute on function "app_private"."expire_support_sessions"() to service_role;
+revoke execute on function "app_private"."end_support_sessions_by_grant"(text) from public, anon, authenticated;
+grant execute on function "app_private"."end_support_sessions_by_grant"(text) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -3310,21 +4055,21 @@ create index "support_requests_tenant_idx" on "app_private"."support_requests" (
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block-data impersonation
--- @bsb-hash sha256:ea4c369286ceb0802093ae9b99a1268bd521184e493b6816545641d5102f4467
+-- @bsb-hash sha256:1414ad5c6f66b3243dfb6865b6b4c0ccecfd513f25230520ffd7af4c1645b27f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('impersonation', 3, 'managed')
+values ('impersonation', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
--- @bsb-block impersonation@3 managed
--- @bsb-hash sha256:2f90a08bad6492e9ff9465f88c260b520274d042e56fe041bfef212048a551f4
+-- @bsb-block impersonation@4 managed
+-- @bsb-hash sha256:b04962653b4127aef46f33a01e6cd4f9382c36f02f6ad562dbb54c861103b642
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3340,15 +4085,21 @@ create table "better_supabase"."support_sessions" (
   "started_at" timestamptz not null default now(),
   "expires_at" timestamptz not null,
   "ended_at" timestamptz,
-  "ended_by" text constraint bsb_support_sessions_ended_by_check check ("ended_by" in ('admin', 'expired', 'revoked')),
+  "ended_by" text constraint bsb_support_sessions_ended_by_check check ("ended_by" in ('admin', 'expired', 'revoked', 'grant_revoked')),
   -- App data, such as a ticket id.
   "metadata" jsonb not null default '{}',
+  "kind" text not null default 'support',
+  -- True when organization_id constrains the session, not just labels it.
+  "tenant_scoped" boolean not null default false,
+  -- Why the session was allowed, for example partners/<id>. Ending that grant ends the session.
+  "grant_ref" text,
   constraint bsb_support_sessions_check check ("admin_id" <> "target_id"),
   constraint bsb_support_sessions_check1 check ("expires_at" > "started_at")
 );
 create index support_sessions_admin_idx on "better_supabase"."support_sessions" ("admin_id", "started_at" desc);
 create index support_sessions_target_idx on "better_supabase"."support_sessions" ("target_id", "started_at" desc);
 create unique index support_sessions_one_active_idx on "better_supabase"."support_sessions" ("admin_id") where "ended_at" is null;
+create index support_sessions_grant_idx on "better_supabase"."support_sessions" ("grant_ref") where "ended_at" is null;
 alter table "better_supabase"."support_sessions" enable row level security;
 revoke all on "better_supabase"."support_sessions" from public, anon, authenticated;
 grant select on "better_supabase"."support_sessions" to service_role;
@@ -3391,6 +4142,26 @@ create policy bsb_support_requests_read on "better_supabase"."support_requests"
     or (select "better_supabase"."is_platform"('impersonation.read')));
 grant select on "better_supabase"."support_requests" to authenticated;
 
+
+-- The default support authorizer. A configured authorize list is tried after it.
+-- It returns one row when the caller may start a platform support session.
+create or replace function "better_supabase"."platform_support_authorizer"(
+  admin uuid,
+  target uuid,
+  organization_id uuid,
+  metadata jsonb
+)
+returns table (kind text, read_only_forced boolean, max_ttl interval, grant_ref text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select 'support'::text, false, null::interval, null::text
+  where "better_supabase"."is_platform"('impersonation.start')
+$$;
+revoke execute on function "better_supabase"."platform_support_authorizer"(uuid, uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."platform_support_authorizer"(uuid, uuid, uuid, jsonb) to service_role;
 
 -- Asks for a support session. Another admin approves it with
 -- approve_support_request before start_support_session accepts it. The
@@ -3657,7 +4428,8 @@ $$;
 -- It needs a request another admin approved (request_support_session, then
 -- approve_support_request) for the same target, tenant and read-only flag.
 -- Errors carry a code in the hint: IMPERSONATION_FORBIDDEN, IMPERSONATION_SELF,
--- IMPERSONATION_TARGET_MISSING, IMPERSONATION_TTL, IMPERSONATION_REASON_REQUIRED, IMPERSONATION_APPROVAL_REQUIRED.
+-- IMPERSONATION_TARGET_MISSING, IMPERSONATION_TTL, IMPERSONATION_REASON_REQUIRED,
+-- IMPERSONATION_KIND, IMPERSONATION_TENANT_REQUIRED, IMPERSONATION_TARGET_NOT_MEMBER, IMPERSONATION_APPROVAL_REQUIRED.
 create or replace function "better_supabase"."start_support_session"(
   target uuid,
   reason text default null,
@@ -3665,7 +4437,8 @@ create or replace function "better_supabase"."start_support_session"(
   read_only boolean default true,
   metadata jsonb default '{}',
   tenant uuid default null,
-  admin_id uuid default null
+  admin_id uuid default null,
+  kind text default null
 )
 returns jsonb
 language plpgsql
@@ -3678,6 +4451,12 @@ declare
   admin uuid;
   session_id uuid;
   started jsonb;
+  session_kind text;
+  read_only_forced boolean;
+  auth_max_ttl interval;
+  session_grant text;
+  ttl_limit interval;
+  kind_scoped boolean;
   approval_id uuid;
   approver uuid;
 begin
@@ -3688,8 +4467,7 @@ begin
     end if;
   else
     admin := auth.uid();
-    if admin is null or (admin_id is not null and admin_id <> admin)
-      or not "better_supabase"."is_platform"('impersonation.start') then
+    if admin is null or (admin_id is not null and admin_id <> admin) then
       raise exception 'Not allowed to start a support session' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
     end if;
   end if;
@@ -3699,8 +4477,52 @@ begin
   if not exists (select 1 from auth.users u where u.id = target) then
     raise exception 'No user %', target using errcode = 'P0002', hint = 'IMPERSONATION_TARGET_MISSING';
   end if;
-  if ttl <= interval '0' or ttl > '4 hours'::interval then
-    raise exception 'ttl must be between 0 and %', '4 hours' using errcode = '22023', hint = 'IMPERSONATION_TTL';
+    session_kind := null;
+  read_only_forced := false;
+  auth_max_ttl := null;
+  session_grant := null;
+  if service then
+    session_kind := coalesce(nullif(kind, ''), 'support');
+  else
+  if session_kind is null then
+    if to_regprocedure('better_supabase.platform_support_authorizer(uuid, uuid, uuid, jsonb)') is null then
+      raise exception 'Support authorizer better_supabase.platform_support_authorizer is not installed' using errcode = '42501', hint = 'IMPERSONATION_AUTHORIZER_MISSING';
+    end if;
+    select a.kind, a.read_only_forced, a.max_ttl, a.grant_ref
+      into session_kind, read_only_forced, auth_max_ttl, session_grant
+    from better_supabase.platform_support_authorizer(admin, target, tenant, coalesce(metadata, '{}'::jsonb) || case when kind is null then '{}'::jsonb else jsonb_build_object('kind', kind) end) a;
+    if session_kind is null then
+      read_only_forced := false;
+      auth_max_ttl := null;
+      session_grant := null;
+    end if;
+  end if;
+    if session_kind is null then
+      raise exception 'Not allowed to start a support session' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
+    end if;
+  end if;
+  if session_kind <> all ('{support}'::text[]) then
+    raise exception 'This support session kind is not configured' using errcode = '22023', hint = 'IMPERSONATION_KIND';
+  end if;
+  if kind is not null and kind <> session_kind then
+    raise exception 'The authorizer returned a different session kind' using errcode = '22023', hint = 'IMPERSONATION_KIND';
+  end if;
+  kind_scoped := false;
+  if kind_scoped and tenant is null then
+    raise exception 'This support session kind requires organization_id' using errcode = '22023', hint = 'IMPERSONATION_TENANT_REQUIRED';
+  end if;
+  ttl_limit := '4 hours'::interval;
+  if auth_max_ttl is not null and auth_max_ttl < ttl_limit then
+    ttl_limit := auth_max_ttl;
+  end if;
+  if null::interval is not null and (null::interval) < ttl_limit then
+    ttl_limit := null::interval;
+  end if;
+  if read_only_forced then
+    read_only := true;
+  end if;
+  if ttl <= interval '0' or ttl > ttl_limit then
+    raise exception 'ttl must be between 0 and %', ttl_limit using errcode = '22023', hint = 'IMPERSONATION_TTL';
   end if;
   -- Viewing the app as platform staff would hand the admin that staff's reach.
   if exists (
@@ -3734,17 +4556,23 @@ begin
     raise exception 'A second admin must approve this support session (approve_support_request)' using errcode = '42501', hint = 'IMPERSONATION_APPROVAL_REQUIRED';
   end if;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."before_support_start"(uuid, uuid, text, jsonb)');
+    v_hook regprocedure := to_regprocedure('"public"."before_support_start"(uuid, uuid, text, jsonb, uuid, text)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid, $2::uuid, $3::text, $4::jsonb)', v_hook::oid::regproc)
-        using admin, target, reason, metadata;
+      execute format('select %s($1::uuid, $2::uuid, $3::text, $4::jsonb, $5::uuid, $6::text)', v_hook::oid::regproc)
+        using admin, target, reason, metadata, tenant, session_kind;
+    else
+      v_hook := to_regprocedure('"public"."before_support_start"(uuid, uuid, text, jsonb)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid, $2::uuid, $3::text, $4::jsonb)', v_hook::oid::regproc)
+          using admin, target, reason, metadata;
+      end if;
     end if;
   end;
   update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = 'admin'
   where s."admin_id" = admin and s."ended_at" is null;
-  insert into "better_supabase"."support_sessions" ("admin_id", "target_id", "reason", "tenant_id", "read_only", "expires_at", "metadata")
-  values (admin, target, coalesce(reason, ''), tenant, read_only, now() + ttl, coalesce(metadata, '{}'))
+  insert into "better_supabase"."support_sessions" ("admin_id", "target_id", "reason", "tenant_id", "read_only", "expires_at", "metadata", "kind", "tenant_scoped", "grant_ref")
+  values (admin, target, coalesce(reason, ''), tenant, read_only, now() + ttl, coalesce(metadata, '{}'), session_kind, kind_scoped, session_grant)
   returning "id" into session_id;
   update "better_supabase"."support_requests" x set "session_id" = session_id where x."id" = approval_id;
   select jsonb_build_object(
@@ -3758,7 +4586,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) into started from "better_supabase"."support_sessions" s where s."id" = session_id;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_support_start"(uuid)');
@@ -3774,7 +4605,7 @@ begin
     target_type => 'user',
     record_id => target::text,
     tenant => (tenant)::uuid,
-    metadata => jsonb_build_object('session_id', session_id, 'reason', reason, 'read_only', read_only, 'request_id', approval_id, 'approved_by', approver),
+    metadata => jsonb_build_object('session_id', session_id, 'reason', reason, 'read_only', read_only, 'kind', session_kind, 'request_id', approval_id, 'approved_by', approver),
     idempotency_key => 'support_session.started:' || session_id,
     actor_id => admin,
     support_session => session_id,
@@ -3802,8 +4633,8 @@ declare
   service boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin');
   ended jsonb;
 begin
-  if service and ended_by not in ('admin', 'expired', 'revoked') then
-    raise exception 'ended_by must be admin, expired or revoked' using errcode = '22023';
+  if service and ended_by not in ('admin', 'expired', 'revoked', 'grant_revoked') then
+    raise exception 'ended_by must be admin, expired, revoked or grant_revoked' using errcode = '22023';
   end if;
   update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = case
       when service then ended_by
@@ -3824,7 +4655,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) into ended;
   if not service then
     ended_by := case when (ended ->> 'admin_id')::uuid = auth.uid() then 'admin' else 'revoked' end;
@@ -3846,7 +4680,7 @@ begin
     target_type => 'user',
     record_id => ended ->> 'target_user_id',
     tenant => ((ended ->> 'tenant')::uuid)::uuid,
-    metadata => jsonb_build_object('session_id', session_id, 'ended_by', ended_by),
+    metadata => jsonb_build_object('session_id', session_id, 'ended_by', ended_by, 'kind', ended ->> 'kind'),
     idempotency_key => 'support_session.ended:' || session_id,
     actor_id => case when service then (ended ->> 'admin_id')::uuid else auth.uid() end,
     support_session => session_id,
@@ -3856,6 +4690,108 @@ begin
   return true;
 end;
 $$;
+
+create or replace function "better_supabase"."end_support_session_internal"(
+  session_id uuid,
+  ended_by text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  ended jsonb;
+begin
+  update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = end_support_session_internal.ended_by
+  where s."id" = session_id and s."ended_at" is null
+  returning jsonb_build_object(
+    'id', s."id",
+    'admin_id', s."admin_id",
+    'target_user_id', s."target_id",
+    'reason', s."reason",
+    'tenant', s."tenant_id",
+    'read_only', s."read_only",
+    'started_at', s."started_at",
+    'expires_at', s."expires_at",
+    'ended_at', s."ended_at",
+    'ended_by', s."ended_by",
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
+  ) into ended;
+  if ended is null then
+    return null;
+  end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_support_end"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using session_id;
+    end if;
+  end;
+  perform better_supabase.audit_event(
+    event_type => 'support_session.ended',
+    category => 'security',
+    target_type => 'user',
+    record_id => ended ->> 'target_user_id',
+    tenant => ((ended ->> 'tenant')::uuid)::uuid,
+    metadata => jsonb_build_object('session_id', session_id, 'ended_by', ended_by, 'kind', ended ->> 'kind'),
+    idempotency_key => 'support_session.ended:' || session_id,
+    actor_id => (ended ->> 'admin_id')::uuid,
+    support_session => session_id,
+    impersonated_by => (ended ->> 'admin_id')::uuid,
+    impersonation_reason => ended ->> 'reason'
+  );
+  return ended;
+end;
+$$;
+
+create or replace function "better_supabase"."apply_support_grant_end"(grant_ref text, admin uuid default null)
+returns setof jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  ended_id uuid;
+  ended jsonb;
+begin
+  if grant_ref is null or btrim(grant_ref) = '' then
+    raise exception 'grant_ref is required' using errcode = '22023', hint = 'IMPERSONATION_GRANT_REQUIRED';
+  end if;
+  for ended_id in
+    select s."id" from "better_supabase"."support_sessions" s
+    where s."grant_ref" = apply_support_grant_end.grant_ref
+      and s."ended_at" is null
+      and (apply_support_grant_end.admin is null or s."admin_id" = apply_support_grant_end.admin)
+    for update
+  loop
+    ended := "better_supabase"."end_support_session_internal"(ended_id, 'grant_revoked');
+    if ended is not null then
+      return next ended;
+    end if;
+  end loop;
+end;
+$$;
+
+create or replace function "better_supabase"."end_support_sessions_by_grant"(grant_ref text)
+returns setof jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role ends support sessions by grant' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
+  end if;
+  return query select "better_supabase"."apply_support_grant_end"(grant_ref);
+end;
+$$;
+
+
 
 -- Ends the sessions past their expiry, each with ended_by 'expired', and
 -- returns them. Run it from a cron job as the service role.
@@ -3889,7 +4825,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) from "better_supabase"."support_sessions" s where s."id" = expired_id);
     end if;
   end loop;
@@ -3923,7 +4862,10 @@ as $$
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   )
   from "better_supabase"."support_sessions" s
   where s."id" = $1
@@ -3958,7 +4900,10 @@ as $$
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   )
   from "better_supabase"."support_sessions" s
   where (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
@@ -4066,7 +5011,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -4099,7 +5047,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -4132,7 +5083,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -4165,7 +5119,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -4198,7 +5155,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -4231,7 +5191,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -4295,12 +5258,18 @@ begin
     'expires_at', v_row."expires_at",
     'ended_at', v_row."ended_at",
     'ended_by', v_row."ended_by",
-    'metadata', v_row."metadata"
+    'metadata', v_row."metadata",
+    'kind', v_row."kind",
+    'tenant_scoped', v_row."tenant_scoped",
+    'grant_ref', v_row."grant_ref"
   );
 end;
 $$;
 
-create or replace function "better_supabase"."support_target_claims"(target uuid)
+create or replace function "better_supabase"."support_target_claims"(
+  target uuid,
+  session_id uuid default null
+)
 returns jsonb
 language plpgsql
 security definer
@@ -4308,6 +5277,11 @@ set search_path = ''
 as $$
 declare
   base jsonb;
+  claims jsonb;
+  session_kind text;
+  session_tenant uuid;
+  session_scoped boolean;
+  session_grant text;
 begin
   select jsonb_build_object(
     'user_id', u.id,
@@ -4330,12 +5304,29 @@ begin
   if base is null then
     raise exception 'No user %', target using errcode = 'P0002', hint = 'IMPERSONATION_TARGET_MISSING';
   end if;
-  return base -> 'claims';
+  claims := base -> 'claims';
+  if session_id is not null then
+    select s."kind", s."tenant_id", s."tenant_scoped", s."grant_ref"
+      into session_kind, session_tenant, session_scoped, session_grant
+    from "better_supabase"."support_sessions" s
+    where s."id" = session_id and s."target_id" = target and s."ended_at" is null;
+    if session_kind is null then
+      raise exception 'support session not found' using errcode = 'P0002', hint = 'IMPERSONATION_SESSION_NOT_FOUND';
+    end if;
+    claims := claims || jsonb_build_object('session_kind', session_kind);
+    if session_scoped then
+      claims := claims || jsonb_build_object('tenant_id', session_tenant);
+    end if;
+    if session_grant is not null then
+      claims := claims || jsonb_build_object('grant_ref', session_grant);
+    end if;
+  end if;
+  return claims;
 end;
 $$;
 
-revoke execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid, text) from public, anon;
+grant execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid, text) to authenticated, service_role;
 revoke execute on function "better_supabase"."end_support_session"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."end_support_session"(uuid, text) to authenticated, service_role;
 revoke execute on function "better_supabase"."active_support_session"(uuid, uuid) from public, anon;
@@ -4354,10 +5345,12 @@ revoke execute on function "better_supabase"."support_request"(uuid) from public
 grant execute on function "better_supabase"."support_request"(uuid) to authenticated, service_role;
 revoke execute on function "better_supabase"."approved_support_request"(uuid, uuid, boolean, uuid) from public, anon;
 grant execute on function "better_supabase"."approved_support_request"(uuid, uuid, boolean, uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."support_target_claims"(uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."support_target_claims"(uuid) to service_role;
+revoke execute on function "better_supabase"."support_target_claims"(uuid, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."support_target_claims"(uuid, uuid) to service_role;
 revoke execute on function "better_supabase"."expire_support_sessions"() from public, anon, authenticated;
 grant execute on function "better_supabase"."expire_support_sessions"() to service_role;
+revoke execute on function "better_supabase"."end_support_sessions_by_grant"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."end_support_sessions_by_grant"(text) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -4405,14 +5398,24 @@ create index "support_requests_tenant_idx" on "better_supabase"."support_request
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."start_support_session"(target uuid, reason text default null, ttl interval default '30 minutes', read_only boolean default true, metadata jsonb default '{}', tenant uuid default null, admin_id uuid default null)
+create or replace function "api"."platform_support_authorizer"(admin uuid, target uuid, organization_id uuid, metadata jsonb)
+returns table (kind text, read_only_forced boolean, max_ttl interval, grant_ref text)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select * from "better_supabase"."platform_support_authorizer"($1, $2, $3, $4) $$;
+revoke execute on function "api"."platform_support_authorizer"(uuid, uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function "api"."platform_support_authorizer"(uuid, uuid, uuid, jsonb) to service_role;
+
+create or replace function "api"."start_support_session"(target uuid, reason text default null, ttl interval default '30 minutes', read_only boolean default true, metadata jsonb default '{}', tenant uuid default null, admin_id uuid default null, kind text default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."start_support_session"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid) from public, anon;
-grant execute on function "api"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid) to authenticated, service_role;
+as $$ select "better_supabase"."start_support_session"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+revoke execute on function "api"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid, text) from public, anon;
+grant execute on function "api"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid, text) to authenticated, service_role;
 
 create or replace function "api"."end_support_session"(session_id uuid, ended_by text default 'admin')
 returns boolean
@@ -4501,14 +5504,14 @@ as $$ select "better_supabase"."approved_support_request"($1, $2, $3, $4) $$;
 revoke execute on function "api"."approved_support_request"(uuid, uuid, boolean, uuid) from public, anon;
 grant execute on function "api"."approved_support_request"(uuid, uuid, boolean, uuid) to authenticated, service_role;
 
-create or replace function "api"."support_target_claims"(target uuid)
+create or replace function "api"."support_target_claims"(target uuid, session_id uuid default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."support_target_claims"($1) $$;
-revoke execute on function "api"."support_target_claims"(uuid) from public, anon, authenticated;
-grant execute on function "api"."support_target_claims"(uuid) to service_role;
+as $$ select "better_supabase"."support_target_claims"($1, $2) $$;
+revoke execute on function "api"."support_target_claims"(uuid, uuid) from public, anon, authenticated;
+grant execute on function "api"."support_target_claims"(uuid, uuid) to service_role;
 
 create or replace function "api"."expire_support_sessions"()
 returns setof jsonb
@@ -4519,24 +5522,33 @@ as $$ select * from "better_supabase"."expire_support_sessions"() $$;
 revoke execute on function "api"."expire_support_sessions"() from public, anon, authenticated;
 grant execute on function "api"."expire_support_sessions"() to service_role;
 
+create or replace function "api"."end_support_sessions_by_grant"(grant_ref text)
+returns setof jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select * from "better_supabase"."end_support_sessions_by_grant"($1) $$;
+revoke execute on function "api"."end_support_sessions_by_grant"(text) from public, anon, authenticated;
+grant execute on function "api"."end_support_sessions_by_grant"(text) to service_role;
+
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block-data impersonation
--- @bsb-hash sha256:ea4c369286ceb0802093ae9b99a1268bd521184e493b6816545641d5102f4467
+-- @bsb-hash sha256:1414ad5c6f66b3243dfb6865b6b4c0ccecfd513f25230520ffd7af4c1645b27f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('impersonation', 3, 'managed')
+values ('impersonation', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
--- @bsb-block impersonation@3 managed
--- @bsb-hash sha256:21e972e238860d9b3957bc76e3b58ec1a448b58cab45d1e8c62e1ad0c2ebf554
+-- @bsb-block impersonation@4 managed
+-- @bsb-hash sha256:5c7393a492e5c04f89223f653f68a93fbe4cc7ade9b6f4ceadcb93239f583948
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4551,11 +5563,15 @@ alter table "better_supabase"."support_sessions" add column if not exists "read_
 alter table "better_supabase"."support_sessions" add column if not exists "started_at" timestamptz not null default now();
 alter table "better_supabase"."support_sessions" add column if not exists "expires_at" timestamptz;
 alter table "better_supabase"."support_sessions" add column if not exists "ended_at" timestamptz;
-alter table "better_supabase"."support_sessions" add column if not exists "ended_by" text constraint bsb_support_sessions_ended_by_check check ("ended_by" in ('admin', 'expired', 'revoked'));
+alter table "better_supabase"."support_sessions" add column if not exists "ended_by" text constraint bsb_support_sessions_ended_by_check check ("ended_by" in ('admin', 'expired', 'revoked', 'grant_revoked'));
 alter table "better_supabase"."support_sessions" add column if not exists "metadata" jsonb not null default '{}';
+alter table "better_supabase"."support_sessions" add column if not exists "kind" text not null default 'support';
+alter table "better_supabase"."support_sessions" add column if not exists "tenant_scoped" boolean not null default false;
+alter table "better_supabase"."support_sessions" add column if not exists "grant_ref" text;
 create index if not exists support_sessions_admin_idx on "better_supabase"."support_sessions" ("admin_id", "started_at" desc);
 create index if not exists support_sessions_target_idx on "better_supabase"."support_sessions" ("target_id", "started_at" desc);
 create unique index if not exists support_sessions_one_active_idx on "better_supabase"."support_sessions" ("admin_id") where "ended_at" is null;
+create index if not exists support_sessions_grant_idx on "better_supabase"."support_sessions" ("grant_ref") where "ended_at" is null;
 alter table "better_supabase"."support_sessions" enable row level security;
 grant select on "better_supabase"."support_sessions" to service_role;
 -- Platform staff read every session.
@@ -4591,6 +5607,26 @@ create policy bsb_support_requests_read on "better_supabase"."support_requests"
     or (select "better_supabase"."is_platform"('impersonation.read')));
 grant select on "better_supabase"."support_requests" to authenticated;
 
+
+-- The default support authorizer. A configured authorize list is tried after it.
+-- It returns one row when the caller may start a platform support session.
+create or replace function "better_supabase"."platform_support_authorizer"(
+  admin uuid,
+  target uuid,
+  organization_id uuid,
+  metadata jsonb
+)
+returns table (kind text, read_only_forced boolean, max_ttl interval, grant_ref text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select 'support'::text, false, null::interval, null::text
+  where "better_supabase"."is_platform"('impersonation.start')
+$$;
+revoke execute on function "better_supabase"."platform_support_authorizer"(uuid, uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."platform_support_authorizer"(uuid, uuid, uuid, jsonb) to service_role;
 
 -- Asks for a support session. Another admin approves it with
 -- approve_support_request before start_support_session accepts it. The
@@ -4857,7 +5893,8 @@ $$;
 -- It needs a request another admin approved (request_support_session, then
 -- approve_support_request) for the same target, tenant and read-only flag.
 -- Errors carry a code in the hint: IMPERSONATION_FORBIDDEN, IMPERSONATION_SELF,
--- IMPERSONATION_TARGET_MISSING, IMPERSONATION_TTL, IMPERSONATION_REASON_REQUIRED, IMPERSONATION_APPROVAL_REQUIRED.
+-- IMPERSONATION_TARGET_MISSING, IMPERSONATION_TTL, IMPERSONATION_REASON_REQUIRED,
+-- IMPERSONATION_KIND, IMPERSONATION_TENANT_REQUIRED, IMPERSONATION_TARGET_NOT_MEMBER, IMPERSONATION_APPROVAL_REQUIRED.
 create or replace function "better_supabase"."start_support_session"(
   target uuid,
   reason text default null,
@@ -4865,7 +5902,8 @@ create or replace function "better_supabase"."start_support_session"(
   read_only boolean default true,
   metadata jsonb default '{}',
   tenant uuid default null,
-  admin_id uuid default null
+  admin_id uuid default null,
+  kind text default null
 )
 returns jsonb
 language plpgsql
@@ -4878,6 +5916,12 @@ declare
   admin uuid;
   session_id uuid;
   started jsonb;
+  session_kind text;
+  read_only_forced boolean;
+  auth_max_ttl interval;
+  session_grant text;
+  ttl_limit interval;
+  kind_scoped boolean;
   approval_id uuid;
   approver uuid;
 begin
@@ -4888,8 +5932,7 @@ begin
     end if;
   else
     admin := auth.uid();
-    if admin is null or (admin_id is not null and admin_id <> admin)
-      or not "better_supabase"."is_platform"('impersonation.start') then
+    if admin is null or (admin_id is not null and admin_id <> admin) then
       raise exception 'Not allowed to start a support session' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
     end if;
   end if;
@@ -4899,8 +5942,52 @@ begin
   if not exists (select 1 from auth.users u where u.id = target) then
     raise exception 'No user %', target using errcode = 'P0002', hint = 'IMPERSONATION_TARGET_MISSING';
   end if;
-  if ttl <= interval '0' or ttl > '4 hours'::interval then
-    raise exception 'ttl must be between 0 and %', '4 hours' using errcode = '22023', hint = 'IMPERSONATION_TTL';
+    session_kind := null;
+  read_only_forced := false;
+  auth_max_ttl := null;
+  session_grant := null;
+  if service then
+    session_kind := coalesce(nullif(kind, ''), 'support');
+  else
+  if session_kind is null then
+    if to_regprocedure('better_supabase.platform_support_authorizer(uuid, uuid, uuid, jsonb)') is null then
+      raise exception 'Support authorizer better_supabase.platform_support_authorizer is not installed' using errcode = '42501', hint = 'IMPERSONATION_AUTHORIZER_MISSING';
+    end if;
+    select a.kind, a.read_only_forced, a.max_ttl, a.grant_ref
+      into session_kind, read_only_forced, auth_max_ttl, session_grant
+    from better_supabase.platform_support_authorizer(admin, target, tenant, coalesce(metadata, '{}'::jsonb) || case when kind is null then '{}'::jsonb else jsonb_build_object('kind', kind) end) a;
+    if session_kind is null then
+      read_only_forced := false;
+      auth_max_ttl := null;
+      session_grant := null;
+    end if;
+  end if;
+    if session_kind is null then
+      raise exception 'Not allowed to start a support session' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
+    end if;
+  end if;
+  if session_kind <> all ('{support}'::text[]) then
+    raise exception 'This support session kind is not configured' using errcode = '22023', hint = 'IMPERSONATION_KIND';
+  end if;
+  if kind is not null and kind <> session_kind then
+    raise exception 'The authorizer returned a different session kind' using errcode = '22023', hint = 'IMPERSONATION_KIND';
+  end if;
+  kind_scoped := false;
+  if kind_scoped and tenant is null then
+    raise exception 'This support session kind requires organization_id' using errcode = '22023', hint = 'IMPERSONATION_TENANT_REQUIRED';
+  end if;
+  ttl_limit := '4 hours'::interval;
+  if auth_max_ttl is not null and auth_max_ttl < ttl_limit then
+    ttl_limit := auth_max_ttl;
+  end if;
+  if null::interval is not null and (null::interval) < ttl_limit then
+    ttl_limit := null::interval;
+  end if;
+  if read_only_forced then
+    read_only := true;
+  end if;
+  if ttl <= interval '0' or ttl > ttl_limit then
+    raise exception 'ttl must be between 0 and %', ttl_limit using errcode = '22023', hint = 'IMPERSONATION_TTL';
   end if;
   -- Viewing the app as platform staff would hand the admin that staff's reach.
   if exists (
@@ -4934,17 +6021,23 @@ begin
     raise exception 'A second admin must approve this support session (approve_support_request)' using errcode = '42501', hint = 'IMPERSONATION_APPROVAL_REQUIRED';
   end if;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."before_support_start"(uuid, uuid, text, jsonb)');
+    v_hook regprocedure := to_regprocedure('"public"."before_support_start"(uuid, uuid, text, jsonb, uuid, text)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid, $2::uuid, $3::text, $4::jsonb)', v_hook::oid::regproc)
-        using admin, target, reason, metadata;
+      execute format('select %s($1::uuid, $2::uuid, $3::text, $4::jsonb, $5::uuid, $6::text)', v_hook::oid::regproc)
+        using admin, target, reason, metadata, tenant, session_kind;
+    else
+      v_hook := to_regprocedure('"public"."before_support_start"(uuid, uuid, text, jsonb)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid, $2::uuid, $3::text, $4::jsonb)', v_hook::oid::regproc)
+          using admin, target, reason, metadata;
+      end if;
     end if;
   end;
   update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = 'admin'
   where s."admin_id" = admin and s."ended_at" is null;
-  insert into "better_supabase"."support_sessions" ("admin_id", "target_id", "reason", "tenant_id", "read_only", "expires_at", "metadata")
-  values (admin, target, coalesce(reason, ''), tenant, read_only, now() + ttl, coalesce(metadata, '{}'))
+  insert into "better_supabase"."support_sessions" ("admin_id", "target_id", "reason", "tenant_id", "read_only", "expires_at", "metadata", "kind", "tenant_scoped", "grant_ref")
+  values (admin, target, coalesce(reason, ''), tenant, read_only, now() + ttl, coalesce(metadata, '{}'), session_kind, kind_scoped, session_grant)
   returning "id" into session_id;
   update "better_supabase"."support_requests" x set "session_id" = session_id where x."id" = approval_id;
   select jsonb_build_object(
@@ -4958,7 +6051,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) into started from "better_supabase"."support_sessions" s where s."id" = session_id;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_support_start"(uuid)');
@@ -4974,7 +6070,7 @@ begin
     target_type => 'user',
     record_id => target::text,
     tenant => (tenant)::uuid,
-    metadata => jsonb_build_object('session_id', session_id, 'reason', reason, 'read_only', read_only, 'request_id', approval_id, 'approved_by', approver),
+    metadata => jsonb_build_object('session_id', session_id, 'reason', reason, 'read_only', read_only, 'kind', session_kind, 'request_id', approval_id, 'approved_by', approver),
     idempotency_key => 'support_session.started:' || session_id,
     actor_id => admin,
     support_session => session_id,
@@ -5002,8 +6098,8 @@ declare
   service boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin');
   ended jsonb;
 begin
-  if service and ended_by not in ('admin', 'expired', 'revoked') then
-    raise exception 'ended_by must be admin, expired or revoked' using errcode = '22023';
+  if service and ended_by not in ('admin', 'expired', 'revoked', 'grant_revoked') then
+    raise exception 'ended_by must be admin, expired, revoked or grant_revoked' using errcode = '22023';
   end if;
   update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = case
       when service then ended_by
@@ -5024,7 +6120,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) into ended;
   if not service then
     ended_by := case when (ended ->> 'admin_id')::uuid = auth.uid() then 'admin' else 'revoked' end;
@@ -5046,7 +6145,7 @@ begin
     target_type => 'user',
     record_id => ended ->> 'target_user_id',
     tenant => ((ended ->> 'tenant')::uuid)::uuid,
-    metadata => jsonb_build_object('session_id', session_id, 'ended_by', ended_by),
+    metadata => jsonb_build_object('session_id', session_id, 'ended_by', ended_by, 'kind', ended ->> 'kind'),
     idempotency_key => 'support_session.ended:' || session_id,
     actor_id => case when service then (ended ->> 'admin_id')::uuid else auth.uid() end,
     support_session => session_id,
@@ -5056,6 +6155,108 @@ begin
   return true;
 end;
 $$;
+
+create or replace function "better_supabase"."end_support_session_internal"(
+  session_id uuid,
+  ended_by text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  ended jsonb;
+begin
+  update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = end_support_session_internal.ended_by
+  where s."id" = session_id and s."ended_at" is null
+  returning jsonb_build_object(
+    'id', s."id",
+    'admin_id', s."admin_id",
+    'target_user_id', s."target_id",
+    'reason', s."reason",
+    'tenant', s."tenant_id",
+    'read_only', s."read_only",
+    'started_at', s."started_at",
+    'expires_at', s."expires_at",
+    'ended_at', s."ended_at",
+    'ended_by', s."ended_by",
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
+  ) into ended;
+  if ended is null then
+    return null;
+  end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_support_end"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using session_id;
+    end if;
+  end;
+  perform better_supabase.audit_event(
+    event_type => 'support_session.ended',
+    category => 'security',
+    target_type => 'user',
+    record_id => ended ->> 'target_user_id',
+    tenant => ((ended ->> 'tenant')::uuid)::uuid,
+    metadata => jsonb_build_object('session_id', session_id, 'ended_by', ended_by, 'kind', ended ->> 'kind'),
+    idempotency_key => 'support_session.ended:' || session_id,
+    actor_id => (ended ->> 'admin_id')::uuid,
+    support_session => session_id,
+    impersonated_by => (ended ->> 'admin_id')::uuid,
+    impersonation_reason => ended ->> 'reason'
+  );
+  return ended;
+end;
+$$;
+
+create or replace function "better_supabase"."apply_support_grant_end"(grant_ref text, admin uuid default null)
+returns setof jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  ended_id uuid;
+  ended jsonb;
+begin
+  if grant_ref is null or btrim(grant_ref) = '' then
+    raise exception 'grant_ref is required' using errcode = '22023', hint = 'IMPERSONATION_GRANT_REQUIRED';
+  end if;
+  for ended_id in
+    select s."id" from "better_supabase"."support_sessions" s
+    where s."grant_ref" = apply_support_grant_end.grant_ref
+      and s."ended_at" is null
+      and (apply_support_grant_end.admin is null or s."admin_id" = apply_support_grant_end.admin)
+    for update
+  loop
+    ended := "better_supabase"."end_support_session_internal"(ended_id, 'grant_revoked');
+    if ended is not null then
+      return next ended;
+    end if;
+  end loop;
+end;
+$$;
+
+create or replace function "better_supabase"."end_support_sessions_by_grant"(grant_ref text)
+returns setof jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role ends support sessions by grant' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
+  end if;
+  return query select "better_supabase"."apply_support_grant_end"(grant_ref);
+end;
+$$;
+
+
 
 -- Ends the sessions past their expiry, each with ended_by 'expired', and
 -- returns them. Run it from a cron job as the service role.
@@ -5089,7 +6290,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) from "better_supabase"."support_sessions" s where s."id" = expired_id);
     end if;
   end loop;
@@ -5123,7 +6327,10 @@ as $$
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   )
   from "better_supabase"."support_sessions" s
   where s."id" = $1
@@ -5158,7 +6365,10 @@ as $$
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   )
   from "better_supabase"."support_sessions" s
   where (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
@@ -5266,7 +6476,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -5299,7 +6512,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -5332,7 +6548,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -5365,7 +6584,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -5398,7 +6620,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -5431,7 +6656,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -5495,12 +6723,18 @@ begin
     'expires_at', v_row."expires_at",
     'ended_at', v_row."ended_at",
     'ended_by', v_row."ended_by",
-    'metadata', v_row."metadata"
+    'metadata', v_row."metadata",
+    'kind', v_row."kind",
+    'tenant_scoped', v_row."tenant_scoped",
+    'grant_ref', v_row."grant_ref"
   );
 end;
 $$;
 
-create or replace function "better_supabase"."support_target_claims"(target uuid)
+create or replace function "better_supabase"."support_target_claims"(
+  target uuid,
+  session_id uuid default null
+)
 returns jsonb
 language plpgsql
 security definer
@@ -5508,6 +6742,11 @@ set search_path = ''
 as $$
 declare
   base jsonb;
+  claims jsonb;
+  session_kind text;
+  session_tenant uuid;
+  session_scoped boolean;
+  session_grant text;
 begin
   select jsonb_build_object(
     'user_id', u.id,
@@ -5530,12 +6769,29 @@ begin
   if base is null then
     raise exception 'No user %', target using errcode = 'P0002', hint = 'IMPERSONATION_TARGET_MISSING';
   end if;
-  return base -> 'claims';
+  claims := base -> 'claims';
+  if session_id is not null then
+    select s."kind", s."tenant_id", s."tenant_scoped", s."grant_ref"
+      into session_kind, session_tenant, session_scoped, session_grant
+    from "better_supabase"."support_sessions" s
+    where s."id" = session_id and s."target_id" = target and s."ended_at" is null;
+    if session_kind is null then
+      raise exception 'support session not found' using errcode = 'P0002', hint = 'IMPERSONATION_SESSION_NOT_FOUND';
+    end if;
+    claims := claims || jsonb_build_object('session_kind', session_kind);
+    if session_scoped then
+      claims := claims || jsonb_build_object('tenant_id', session_tenant);
+    end if;
+    if session_grant is not null then
+      claims := claims || jsonb_build_object('grant_ref', session_grant);
+    end if;
+  end if;
+  return claims;
 end;
 $$;
 
-revoke execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid, text) from public, anon;
+grant execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid, text) to authenticated, service_role;
 revoke execute on function "better_supabase"."end_support_session"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."end_support_session"(uuid, text) to authenticated, service_role;
 revoke execute on function "better_supabase"."active_support_session"(uuid, uuid) from public, anon;
@@ -5554,10 +6810,12 @@ revoke execute on function "better_supabase"."support_request"(uuid) from public
 grant execute on function "better_supabase"."support_request"(uuid) to authenticated, service_role;
 revoke execute on function "better_supabase"."approved_support_request"(uuid, uuid, boolean, uuid) from public, anon;
 grant execute on function "better_supabase"."approved_support_request"(uuid, uuid, boolean, uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."support_target_claims"(uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."support_target_claims"(uuid) to service_role;
+revoke execute on function "better_supabase"."support_target_claims"(uuid, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."support_target_claims"(uuid, uuid) to service_role;
 revoke execute on function "better_supabase"."expire_support_sessions"() from public, anon, authenticated;
 grant execute on function "better_supabase"."expire_support_sessions"() to service_role;
+revoke execute on function "better_supabase"."end_support_sessions_by_grant"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."end_support_sessions_by_grant"(text) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -5604,21 +6862,21 @@ create index if not exists "support_requests_tenant_idx" on "better_supabase"."s
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block-data impersonation
--- @bsb-hash sha256:ea4c369286ceb0802093ae9b99a1268bd521184e493b6816545641d5102f4467
+-- @bsb-hash sha256:1414ad5c6f66b3243dfb6865b6b4c0ccecfd513f25230520ffd7af4c1645b27f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('impersonation', 3, 'managed')
+values ('impersonation', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
--- @bsb-block impersonation@3 managed
--- @bsb-hash sha256:574e2bed9635ac380e9309ca718f89f1f589ec12f7068920af2da5c1cb5e35f7
+-- @bsb-block impersonation@4 managed
+-- @bsb-hash sha256:26673fe5c33698453a2d5dc2b7b7ab7661e19cf44a13c26a5bbc612a9748cad3
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5634,15 +6892,21 @@ create table "better_supabase"."support_sessions" (
   "started_at" timestamptz not null default now(),
   "expires_at" timestamptz not null,
   "ended_at" timestamptz,
-  "ended_by" text constraint bsb_support_sessions_ended_by_check check ("ended_by" in ('admin', 'expired', 'revoked')),
+  "ended_by" text constraint bsb_support_sessions_ended_by_check check ("ended_by" in ('admin', 'expired', 'revoked', 'grant_revoked')),
   -- App data, such as a ticket id.
   "metadata" jsonb not null default '{}',
+  "kind" text not null default 'support',
+  -- True when organization_id constrains the session, not just labels it.
+  "tenant_scoped" boolean not null default false,
+  -- Why the session was allowed, for example partners/<id>. Ending that grant ends the session.
+  "grant_ref" text,
   constraint bsb_support_sessions_check check ("admin_id" <> "target_id"),
   constraint bsb_support_sessions_check1 check ("expires_at" > "started_at")
 );
 create index support_sessions_admin_idx on "better_supabase"."support_sessions" ("admin_id", "started_at" desc);
 create index support_sessions_target_idx on "better_supabase"."support_sessions" ("target_id", "started_at" desc);
 create unique index support_sessions_one_active_idx on "better_supabase"."support_sessions" ("admin_id") where "ended_at" is null;
+create index support_sessions_grant_idx on "better_supabase"."support_sessions" ("grant_ref") where "ended_at" is null;
 alter table "better_supabase"."support_sessions" enable row level security;
 revoke all on "better_supabase"."support_sessions" from public, anon, authenticated;
 grant select on "better_supabase"."support_sessions" to service_role;
@@ -5685,6 +6949,26 @@ create policy bsb_support_requests_read on "better_supabase"."support_requests"
     or (select "better_supabase"."is_platform"('impersonation.read')));
 grant select on "better_supabase"."support_requests" to authenticated;
 
+
+-- The default support authorizer. A configured authorize list is tried after it.
+-- It returns one row when the caller may start a platform support session.
+create or replace function "better_supabase"."platform_support_authorizer"(
+  admin uuid,
+  target uuid,
+  organization_id uuid,
+  metadata jsonb
+)
+returns table (kind text, read_only_forced boolean, max_ttl interval, grant_ref text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select 'support'::text, false, null::interval, null::text
+  where "better_supabase"."is_platform"('impersonation.start')
+$$;
+revoke execute on function "better_supabase"."platform_support_authorizer"(uuid, uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."platform_support_authorizer"(uuid, uuid, uuid, jsonb) to service_role;
 
 -- Asks for a support session. Another admin approves it with
 -- approve_support_request before start_support_session accepts it. The
@@ -5951,7 +7235,8 @@ $$;
 -- It needs a request another admin approved (request_support_session, then
 -- approve_support_request) for the same target, tenant and read-only flag.
 -- Errors carry a code in the hint: IMPERSONATION_FORBIDDEN, IMPERSONATION_SELF,
--- IMPERSONATION_TARGET_MISSING, IMPERSONATION_TTL, IMPERSONATION_REASON_REQUIRED, IMPERSONATION_APPROVAL_REQUIRED.
+-- IMPERSONATION_TARGET_MISSING, IMPERSONATION_TTL, IMPERSONATION_REASON_REQUIRED,
+-- IMPERSONATION_KIND, IMPERSONATION_TENANT_REQUIRED, IMPERSONATION_TARGET_NOT_MEMBER, IMPERSONATION_APPROVAL_REQUIRED.
 create or replace function "better_supabase"."start_support_session"(
   target uuid,
   reason text default null,
@@ -5959,7 +7244,8 @@ create or replace function "better_supabase"."start_support_session"(
   read_only boolean default true,
   metadata jsonb default '{}',
   tenant uuid default null,
-  admin_id uuid default null
+  admin_id uuid default null,
+  kind text default null
 )
 returns jsonb
 language plpgsql
@@ -5972,6 +7258,12 @@ declare
   admin uuid;
   session_id uuid;
   started jsonb;
+  session_kind text;
+  read_only_forced boolean;
+  auth_max_ttl interval;
+  session_grant text;
+  ttl_limit interval;
+  kind_scoped boolean;
   approval_id uuid;
   approver uuid;
 begin
@@ -5982,8 +7274,7 @@ begin
     end if;
   else
     admin := auth.uid();
-    if admin is null or (admin_id is not null and admin_id <> admin)
-      or not "better_supabase"."is_platform"('impersonation.start') then
+    if admin is null or (admin_id is not null and admin_id <> admin) then
       raise exception 'Not allowed to start a support session' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
     end if;
   end if;
@@ -5993,8 +7284,52 @@ begin
   if not exists (select 1 from auth.users u where u.id = target) then
     raise exception 'No user %', target using errcode = 'P0002', hint = 'IMPERSONATION_TARGET_MISSING';
   end if;
-  if ttl <= interval '0' or ttl > '4 hours'::interval then
-    raise exception 'ttl must be between 0 and %', '4 hours' using errcode = '22023', hint = 'IMPERSONATION_TTL';
+    session_kind := null;
+  read_only_forced := false;
+  auth_max_ttl := null;
+  session_grant := null;
+  if service then
+    session_kind := coalesce(nullif(kind, ''), 'support');
+  else
+  if session_kind is null then
+    if to_regprocedure('better_supabase.platform_support_authorizer(uuid, uuid, uuid, jsonb)') is null then
+      raise exception 'Support authorizer better_supabase.platform_support_authorizer is not installed' using errcode = '42501', hint = 'IMPERSONATION_AUTHORIZER_MISSING';
+    end if;
+    select a.kind, a.read_only_forced, a.max_ttl, a.grant_ref
+      into session_kind, read_only_forced, auth_max_ttl, session_grant
+    from better_supabase.platform_support_authorizer(admin, target, tenant, coalesce(metadata, '{}'::jsonb) || case when kind is null then '{}'::jsonb else jsonb_build_object('kind', kind) end) a;
+    if session_kind is null then
+      read_only_forced := false;
+      auth_max_ttl := null;
+      session_grant := null;
+    end if;
+  end if;
+    if session_kind is null then
+      raise exception 'Not allowed to start a support session' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
+    end if;
+  end if;
+  if session_kind <> all ('{support}'::text[]) then
+    raise exception 'This support session kind is not configured' using errcode = '22023', hint = 'IMPERSONATION_KIND';
+  end if;
+  if kind is not null and kind <> session_kind then
+    raise exception 'The authorizer returned a different session kind' using errcode = '22023', hint = 'IMPERSONATION_KIND';
+  end if;
+  kind_scoped := false;
+  if kind_scoped and tenant is null then
+    raise exception 'This support session kind requires organization_id' using errcode = '22023', hint = 'IMPERSONATION_TENANT_REQUIRED';
+  end if;
+  ttl_limit := '4 hours'::interval;
+  if auth_max_ttl is not null and auth_max_ttl < ttl_limit then
+    ttl_limit := auth_max_ttl;
+  end if;
+  if null::interval is not null and (null::interval) < ttl_limit then
+    ttl_limit := null::interval;
+  end if;
+  if read_only_forced then
+    read_only := true;
+  end if;
+  if ttl <= interval '0' or ttl > ttl_limit then
+    raise exception 'ttl must be between 0 and %', ttl_limit using errcode = '22023', hint = 'IMPERSONATION_TTL';
   end if;
   -- Viewing the app as platform staff would hand the admin that staff's reach.
   if exists (
@@ -6028,17 +7363,23 @@ begin
     raise exception 'A second admin must approve this support session (approve_support_request)' using errcode = '42501', hint = 'IMPERSONATION_APPROVAL_REQUIRED';
   end if;
   declare
-    v_hook regprocedure := to_regprocedure('"public"."before_support_start"(uuid, uuid, text, jsonb)');
+    v_hook regprocedure := to_regprocedure('"public"."before_support_start"(uuid, uuid, text, jsonb, uuid, text)');
   begin
     if v_hook is not null then
-      execute format('select %s($1::uuid, $2::uuid, $3::text, $4::jsonb)', v_hook::oid::regproc)
-        using admin, target, reason, metadata;
+      execute format('select %s($1::uuid, $2::uuid, $3::text, $4::jsonb, $5::uuid, $6::text)', v_hook::oid::regproc)
+        using admin, target, reason, metadata, tenant, session_kind;
+    else
+      v_hook := to_regprocedure('"public"."before_support_start"(uuid, uuid, text, jsonb)');
+      if v_hook is not null then
+        execute format('select %s($1::uuid, $2::uuid, $3::text, $4::jsonb)', v_hook::oid::regproc)
+          using admin, target, reason, metadata;
+      end if;
     end if;
   end;
   update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = 'admin'
   where s."admin_id" = admin and s."ended_at" is null;
-  insert into "better_supabase"."support_sessions" ("admin_id", "target_id", "reason", "org_id", "read_only", "expires_at", "metadata")
-  values (admin, target, coalesce(reason, ''), tenant, read_only, now() + ttl, coalesce(metadata, '{}'))
+  insert into "better_supabase"."support_sessions" ("admin_id", "target_id", "reason", "org_id", "read_only", "expires_at", "metadata", "kind", "tenant_scoped", "grant_ref")
+  values (admin, target, coalesce(reason, ''), tenant, read_only, now() + ttl, coalesce(metadata, '{}'), session_kind, kind_scoped, session_grant)
   returning "id" into session_id;
   update "better_supabase"."support_requests" x set "session_id" = session_id where x."id" = approval_id;
   select jsonb_build_object(
@@ -6052,7 +7393,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) into started from "better_supabase"."support_sessions" s where s."id" = session_id;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_support_start"(uuid)');
@@ -6068,7 +7412,7 @@ begin
     target_type => 'user',
     record_id => target::text,
     tenant => (tenant)::uuid,
-    metadata => jsonb_build_object('session_id', session_id, 'reason', reason, 'read_only', read_only, 'request_id', approval_id, 'approved_by', approver),
+    metadata => jsonb_build_object('session_id', session_id, 'reason', reason, 'read_only', read_only, 'kind', session_kind, 'request_id', approval_id, 'approved_by', approver),
     idempotency_key => 'support_session.started:' || session_id,
     actor_id => admin,
     support_session => session_id,
@@ -6096,8 +7440,8 @@ declare
   service boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin');
   ended jsonb;
 begin
-  if service and ended_by not in ('admin', 'expired', 'revoked') then
-    raise exception 'ended_by must be admin, expired or revoked' using errcode = '22023';
+  if service and ended_by not in ('admin', 'expired', 'revoked', 'grant_revoked') then
+    raise exception 'ended_by must be admin, expired, revoked or grant_revoked' using errcode = '22023';
   end if;
   update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = case
       when service then ended_by
@@ -6118,7 +7462,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) into ended;
   if not service then
     ended_by := case when (ended ->> 'admin_id')::uuid = auth.uid() then 'admin' else 'revoked' end;
@@ -6140,7 +7487,7 @@ begin
     target_type => 'user',
     record_id => ended ->> 'target_user_id',
     tenant => ((ended ->> 'tenant')::uuid)::uuid,
-    metadata => jsonb_build_object('session_id', session_id, 'ended_by', ended_by),
+    metadata => jsonb_build_object('session_id', session_id, 'ended_by', ended_by, 'kind', ended ->> 'kind'),
     idempotency_key => 'support_session.ended:' || session_id,
     actor_id => case when service then (ended ->> 'admin_id')::uuid else auth.uid() end,
     support_session => session_id,
@@ -6150,6 +7497,108 @@ begin
   return true;
 end;
 $$;
+
+create or replace function "better_supabase"."end_support_session_internal"(
+  session_id uuid,
+  ended_by text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  ended jsonb;
+begin
+  update "better_supabase"."support_sessions" s set "ended_at" = now(), "ended_by" = end_support_session_internal.ended_by
+  where s."id" = session_id and s."ended_at" is null
+  returning jsonb_build_object(
+    'id', s."id",
+    'admin_id', s."admin_id",
+    'target_user_id', s."target_id",
+    'reason', s."reason",
+    'tenant', s."org_id",
+    'read_only', s."read_only",
+    'started_at', s."started_at",
+    'expires_at', s."expires_at",
+    'ended_at', s."ended_at",
+    'ended_by', s."ended_by",
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
+  ) into ended;
+  if ended is null then
+    return null;
+  end if;
+  declare
+    v_hook regprocedure := to_regprocedure('"public"."after_support_end"(uuid)');
+  begin
+    if v_hook is not null then
+      execute format('select %s($1::uuid)', v_hook::oid::regproc)
+        using session_id;
+    end if;
+  end;
+  perform better_supabase.audit_event(
+    event_type => 'support_session.ended',
+    category => 'security',
+    target_type => 'user',
+    record_id => ended ->> 'target_user_id',
+    tenant => ((ended ->> 'tenant')::uuid)::uuid,
+    metadata => jsonb_build_object('session_id', session_id, 'ended_by', ended_by, 'kind', ended ->> 'kind'),
+    idempotency_key => 'support_session.ended:' || session_id,
+    actor_id => (ended ->> 'admin_id')::uuid,
+    support_session => session_id,
+    impersonated_by => (ended ->> 'admin_id')::uuid,
+    impersonation_reason => ended ->> 'reason'
+  );
+  return ended;
+end;
+$$;
+
+create or replace function "better_supabase"."apply_support_grant_end"(grant_ref text, admin uuid default null)
+returns setof jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  ended_id uuid;
+  ended jsonb;
+begin
+  if grant_ref is null or btrim(grant_ref) = '' then
+    raise exception 'grant_ref is required' using errcode = '22023', hint = 'IMPERSONATION_GRANT_REQUIRED';
+  end if;
+  for ended_id in
+    select s."id" from "better_supabase"."support_sessions" s
+    where s."grant_ref" = apply_support_grant_end.grant_ref
+      and s."ended_at" is null
+      and (apply_support_grant_end.admin is null or s."admin_id" = apply_support_grant_end.admin)
+    for update
+  loop
+    ended := "better_supabase"."end_support_session_internal"(ended_id, 'grant_revoked');
+    if ended is not null then
+      return next ended;
+    end if;
+  end loop;
+end;
+$$;
+
+create or replace function "better_supabase"."end_support_sessions_by_grant"(grant_ref text)
+returns setof jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role ends support sessions by grant' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
+  end if;
+  return query select "better_supabase"."apply_support_grant_end"(grant_ref);
+end;
+$$;
+
+
 
 -- Ends the sessions past their expiry, each with ended_by 'expired', and
 -- returns them. Run it from a cron job as the service role.
@@ -6183,7 +7632,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) from "better_supabase"."support_sessions" s where s."id" = expired_id);
     end if;
   end loop;
@@ -6217,7 +7669,10 @@ as $$
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   )
   from "better_supabase"."support_sessions" s
   where s."id" = $1
@@ -6252,7 +7707,10 @@ as $$
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   )
   from "better_supabase"."support_sessions" s
   where (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
@@ -6360,7 +7818,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -6393,7 +7854,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -6426,7 +7890,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -6459,7 +7926,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -6492,7 +7962,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -6525,7 +7998,10 @@ begin
     'expires_at', s."expires_at",
     'ended_at', s."ended_at",
     'ended_by', s."ended_by",
-    'metadata', s."metadata"
+    'metadata', s."metadata",
+    'kind', s."kind",
+    'tenant_scoped', s."tenant_scoped",
+    'grant_ref', s."grant_ref"
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
@@ -6589,12 +8065,18 @@ begin
     'expires_at', v_row."expires_at",
     'ended_at', v_row."ended_at",
     'ended_by', v_row."ended_by",
-    'metadata', v_row."metadata"
+    'metadata', v_row."metadata",
+    'kind', v_row."kind",
+    'tenant_scoped', v_row."tenant_scoped",
+    'grant_ref', v_row."grant_ref"
   );
 end;
 $$;
 
-create or replace function "better_supabase"."support_target_claims"(target uuid)
+create or replace function "better_supabase"."support_target_claims"(
+  target uuid,
+  session_id uuid default null
+)
 returns jsonb
 language plpgsql
 security definer
@@ -6602,6 +8084,11 @@ set search_path = ''
 as $$
 declare
   base jsonb;
+  claims jsonb;
+  session_kind text;
+  session_tenant uuid;
+  session_scoped boolean;
+  session_grant text;
 begin
   select jsonb_build_object(
     'user_id', u.id,
@@ -6624,12 +8111,29 @@ begin
   if base is null then
     raise exception 'No user %', target using errcode = 'P0002', hint = 'IMPERSONATION_TARGET_MISSING';
   end if;
-  return base -> 'claims';
+  claims := base -> 'claims';
+  if session_id is not null then
+    select s."kind", s."org_id", s."tenant_scoped", s."grant_ref"
+      into session_kind, session_tenant, session_scoped, session_grant
+    from "better_supabase"."support_sessions" s
+    where s."id" = session_id and s."target_id" = target and s."ended_at" is null;
+    if session_kind is null then
+      raise exception 'support session not found' using errcode = 'P0002', hint = 'IMPERSONATION_SESSION_NOT_FOUND';
+    end if;
+    claims := claims || jsonb_build_object('session_kind', session_kind);
+    if session_scoped then
+      claims := claims || jsonb_build_object('tenant_id', session_tenant);
+    end if;
+    if session_grant is not null then
+      claims := claims || jsonb_build_object('grant_ref', session_grant);
+    end if;
+  end if;
+  return claims;
 end;
 $$;
 
-revoke execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid, text) from public, anon;
+grant execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid, text) to authenticated, service_role;
 revoke execute on function "better_supabase"."end_support_session"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."end_support_session"(uuid, text) to authenticated, service_role;
 revoke execute on function "better_supabase"."active_support_session"(uuid, uuid) from public, anon;
@@ -6648,10 +8152,12 @@ revoke execute on function "better_supabase"."support_request"(uuid) from public
 grant execute on function "better_supabase"."support_request"(uuid) to authenticated, service_role;
 revoke execute on function "better_supabase"."approved_support_request"(uuid, uuid, boolean, uuid) from public, anon;
 grant execute on function "better_supabase"."approved_support_request"(uuid, uuid, boolean, uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."support_target_claims"(uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."support_target_claims"(uuid) to service_role;
+revoke execute on function "better_supabase"."support_target_claims"(uuid, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."support_target_claims"(uuid, uuid) to service_role;
 revoke execute on function "better_supabase"."expire_support_sessions"() from public, anon, authenticated;
 grant execute on function "better_supabase"."expire_support_sessions"() to service_role;
+revoke execute on function "better_supabase"."end_support_sessions_by_grant"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."end_support_sessions_by_grant"(text) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -6698,13 +8204,13 @@ create index "support_requests_tenant_idx" on "better_supabase"."support_request
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block-data impersonation
--- @bsb-hash sha256:ea4c369286ceb0802093ae9b99a1268bd521184e493b6816545641d5102f4467
+-- @bsb-hash sha256:1414ad5c6f66b3243dfb6865b6b4c0ccecfd513f25230520ffd7af4c1645b27f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('impersonation', 3, 'managed')
+values ('impersonation', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

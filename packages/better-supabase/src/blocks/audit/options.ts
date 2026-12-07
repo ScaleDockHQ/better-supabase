@@ -74,7 +74,12 @@ export type AuditSqlOptions = {
    * reports it as a BS315 error.
    */
   readonly exempt?: readonly (string | AuditExemption)[];
-  readonly impersonators?: string;
+  readonly impersonators?: unknown;
+  /**
+   * `act.session_kind` to the actor kind stored for a support session. Unlisted
+   * kinds stay `support`.
+   */
+  readonly actorKinds?: unknown;
   /**
    * The header `request_ip()` reads; defaults to the last `x-forwarded-for`
    * hop.
@@ -112,7 +117,8 @@ export const auditSqlOptions: BlockOptionsSchema<AuditSqlOptions> =
     trustedRoles: option.strings({ default: [] }),
     eventSource: option.string({ default: "app" }),
     exempt: option.unknown(),
-    impersonators: option.string({ default: "show" }),
+    impersonators: option.unknown(),
+    actorKinds: option.unknown(),
     ipHeader: option.unknown(),
     keepMappedMetadata: option.boolean({ default: false }),
     metadataColumns: option.unknown(),

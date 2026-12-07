@@ -945,6 +945,11 @@
       "types": "./dist/blocks/impersonation/index.d.ts",
       "default": "./dist/blocks/impersonation/index.js"
     },
+    "./blocks/partners": {
+      "@better-supabase/source": "./src/blocks/partners/index.ts",
+      "types": "./dist/blocks/partners/index.d.ts",
+      "default": "./dist/blocks/partners/index.js"
+    },
     "./blocks/vercel-marketplace": {
       "@better-supabase/source": "./src/blocks/vercel-marketplace/index.ts",
       "types": "./dist/blocks/vercel-marketplace/index.d.ts",
@@ -2323,6 +2328,10 @@
       "./blocks/impersonation": {
         "types": "./dist/blocks/impersonation/index.d.ts",
         "default": "./dist/blocks/impersonation/index.js"
+      },
+      "./blocks/partners": {
+        "types": "./dist/blocks/partners/index.d.ts",
+        "default": "./dist/blocks/partners/index.js"
       },
       "./blocks/vercel-marketplace": {
         "types": "./dist/blocks/vercel-marketplace/index.d.ts",

@@ -608,13 +608,13 @@ actor claim, which OAuth clients and agent chains carry too. Its `kind`
 says which of them a token is, and `session.actor` and `session.impersonator`
 always agree:
 
-| `act`                                                                             | `session.actor.kind`                       | `session.impersonator` | `session.delegation`            |
-| --------------------------------------------------------------------------------- | ------------------------------------------ | ---------------------- | ------------------------------- |
-| `{ kind: "support", sub, reason, session_id, read_only }`, from a support session | `support`, with `sessionId` and `readOnly` | set                    | never                           |
-| `{ kind: "impersonation", sub, reason }`, from `actingAs`                         | `impersonation`                            | set                    | never                           |
-| `{ kind: "agent", sub, tools, read_only }`, from `agentClaims`                    | `agent`, with `tools`, `readOnly`, `chain` | not set                | the `scope` claim, when set     |
-| no `kind`, from an OAuth client or an agent chain                                 | `oauth-client`, with the `chain`           | not set                | the `scope` claim and the chain |
-| none, with a `client_id` (Supabase's OAuth server)                                | `oauth-client`                             | not set                | the `scope` claim               |
+| `act`                                                                                           | `session.actor.kind`                                      | `session.impersonator` | `session.delegation`            |
+| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ---------------------- | ------------------------------- |
+| `{ kind: "support", sub, reason, session_id, session_kind, read_only }`, from a support session | `support`, with `sessionId`, `sessionKind` and `readOnly` | set                    | never                           |
+| `{ kind: "impersonation", sub, reason }`, from `actingAs`                                       | `impersonation`                                           | set                    | never                           |
+| `{ kind: "agent", sub, tools, read_only }`, from `agentClaims`                                  | `agent`, with `tools`, `readOnly`, `chain`                | not set                | the `scope` claim, when set     |
+| no `kind`, from an OAuth client or an agent chain                                               | `oauth-client`, with the `chain`                          | not set                | the `scope` claim and the chain |
+| none, with a `client_id` (Supabase's OAuth server)                                              | `oauth-client`                                            | not set                | the `scope` claim               |
 
 An `oauth-client` actor is limited to the scopes the user delegated, and so
 is an `agent` on a token that carries a `scope`: the `scopes` guard option
@@ -689,7 +689,7 @@ import {
 } from "better-supabase/testing";
 
 const { claims, expect: read } = supabaseClaimFixtures.supportSessionReadOnly;
-// read.actor: { kind: "support", id, sessionId, readOnly: true, reason }
+// read.actor: { kind: "support", id, sessionId, sessionKind: "support", readOnly: true, reason }
 
 const legacy = supabaseInvalidClaimFixtures.legacySupportSession;
 // legacy.expect: { kind: "invalid", reason: "actor", code: "ACTOR_INVALID" }
@@ -708,3 +708,53 @@ for (const { name, claims, valid } of cases.cases) {
   test(name, () => expect(myParser(claims).ok).toBe(valid));
 }
 ```
+
+## Session kinds
+
+`act.kind` stays `support` for every session. A session also carries
+`act.session_kind` (default `support`) and, when the kind is scoped to one
+tenant, `act.tenant_id`.
+
+`blocks.impersonation.options.authorize` is a list of SQL functions tried after
+`better_supabase.platform_support_authorizer`. The first row wins. Each
+function takes the admin, the target, the organization id and metadata, and
+returns `kind`, `read_only_forced`, `max_ttl` and `grant_ref`.
+
+`kinds` names the kinds an authorizer may return. A scoped kind requires the
+organization id and an active membership. `excludeTargets` lists predicates
+that refuse a target for every kind. When `reseller_support` is configured and
+`partners` is installed, `is_partner_member` is on that list unless you set
+`excludeTargets` yourself, including to an empty list. A kind's `deny` list
+keeps named functions, tables or blocks read-only even when the session allows
+writes. `deny.permissions` is a list of permission keys. For that kind,
+`can()`, `tenant_ids_with`, `member_can` and `platform_can` return false for
+those keys, reads included. `support_kind_allows_permission(permission)` is the
+function a provider calls for the same answer. `{sessionKind}` in a provider
+template expands to `support_session_kind()`.
+
+`kinds.reseller_support.permission` is the key the partner authorizer checks.
+It defaults to `partner.user.impersonate`.
+
+`better_supabase.support_session_live()` is true when the token has no `act`,
+and when `act.kind` is not `support`. A support token is live only while its
+`support_sessions` row is open and unexpired, so ending the row denies the
+minted token on the next statement. `support_tenant_id()` and
+`support_session_kind()` return null unless that function is true. Those two
+are what an authorization provider calls, so the provider and better-supabase
+narrow by the same rule. The session claim also carries `act.grant_ref`.
+
+When `act.tenant_id` is set, or the support session is no longer live,
+`is_platform`, `platform_can` and the platform arm of `can()` are false. The
+target's platform roles do not apply inside a scoped session.
+
+Ownership transfer stays on the interactive-only list, so a support session
+cannot call it. The actor guard already refuses writes the session is not
+allowed to make.
+
+A four-argument `before_support_start` hook still runs. The six-argument form
+also receives the kind and the organization id.
+
+Run `better-supabase upgrade`, generate a migration, then `add --adopt`. That
+moves impersonation from 3 to 4 and audit from 16 to 17. Audit 17 stores
+`support_kind` and `grant_ref`. Nothing changes until `authorize` or `kinds`
+is set.

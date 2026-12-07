@@ -252,6 +252,8 @@ export const PRESET_CATALOG: PresetCatalog = {
       "integrates": [
         "invitations",
         "approvals",
+        "memberships",
+        "partners",
         "housekeeping"
       ],
       "manifest": "impersonation",
@@ -642,7 +644,8 @@ export const PRESET_CATALOG: PresetCatalog = {
       "integrates": [
         "ledger",
         "organizations",
-        "usage"
+        "usage",
+        "partners"
       ],
       "manifest": "billing",
       "scopes": [
@@ -12627,6 +12630,26 @@ export const PRESET_CATALOG: PresetCatalog = {
           "manage": "option_sets.manage"
         }
       }
+    },
+    {
+      "name": "partners",
+      "title": "Partners",
+      "category": "tenancy",
+      "requires": [
+        "permissions",
+        "organizations"
+      ],
+      "integrates": [
+        "impersonation",
+        "audit",
+        "outbox",
+        "sessions",
+        "billing"
+      ],
+      "manifest": "partners",
+      "scopes": [
+        "tenant"
+      ]
     },
     {
       "name": "projects",
@@ -36722,6 +36745,31 @@ export const PRESET_CATALOG: PresetCatalog = {
             "active"
           ]
         }
+      }
+    },
+    {
+      "name": "partners",
+      "sql": [
+        "partners"
+      ],
+      "category": "tenancy",
+      "client": {
+        "export": "partnersBlock",
+        "subpath": "better-supabase/blocks/partners"
+      },
+      "consumes": {},
+      "provides": [],
+      "events": {
+        "type": "PartnersEvents",
+        "types": [
+          "partner.assigned",
+          "partner.detached",
+          "partner.disabled",
+          "partner.member_added",
+          "partner.member_role_changed",
+          "partner.member_removed",
+          "partner.tenant_created"
+        ]
       }
     },
     {

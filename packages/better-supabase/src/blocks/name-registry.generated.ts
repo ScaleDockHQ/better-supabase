@@ -349,7 +349,7 @@ export interface BlockNameRegistry {
   };
   readonly "audit": {
     readonly tables: {
-      readonly "log": "id" | "table" | "record" | "op" | "old" | "new" | "changed" | "actor" | "actorRole" | "tenant" | "occurredAt" | "impersonatedBy" | "impersonationReason" | "supportSession" | "eventType" | "category" | "outcome" | "source" | "targetType" | "metadata" | "idempotencyKey" | "actorKind" | "actorLabel" | "tenantLabel" | "targetLabel" | "summary" | "summaryKey" | "summaryParams" | "requestId" | "correlationId" | "scope";
+      readonly "log": "id" | "table" | "record" | "op" | "old" | "new" | "changed" | "actor" | "actorRole" | "tenant" | "occurredAt" | "impersonatedBy" | "impersonationReason" | "supportSession" | "supportKind" | "grantRef" | "eventType" | "category" | "outcome" | "source" | "targetType" | "metadata" | "idempotencyKey" | "actorKind" | "actorLabel" | "tenantLabel" | "targetLabel" | "summary" | "summaryKey" | "summaryParams" | "requestId" | "correlationId" | "scope";
       readonly "restricted": "entry" | "old" | "new" | "ip" | "userAgent" | "metadata" | "sessionId" | "changedValues";
       readonly "registry": "target" | "ignore" | "keyColumns" | "redact" | "category" | "eventPrefix" | "targetType" | "tenantColumn" | "labelColumn";
     };
@@ -417,7 +417,7 @@ export interface BlockNameRegistry {
       readonly "subscriptions": "tenant" | "subscription" | "status" | "price" | "plan" | "periodEnd" | "cancelAt" | "eventAt" | "updatedAt";
     };
     readonly functions: "billing_account" | "billing_all_customers" | "billing_all_invoices" | "billing_all_subscriptions" | "billing_customer" | "billing_customer_details" | "billing_customer_tenant" | "billing_invoices" | "billing_overview" | "billing_payment_methods" | "billing_plan_price" | "billing_platform_customers" | "billing_platform_invoices" | "billing_platform_subscriptions" | "billing_seat_count" | "billing_status" | "billing_stripe_rows" | "billing_subscription" | "billing_subscription_item" | "billing_tax_ids" | "billing_tenant_subscription" | "cancel_native_subscription" | "create_native_subscription" | "link_billing_account" | "link_billing_customer" | "prorate_change";
-    readonly actions: "read" | "manage" | "readAll";
+    readonly actions: "read" | "manage" | "readAll" | "offerContract" | "acceptContract" | "commissionStatus";
     readonly hooks: never;
     readonly entities: {};
     readonly primary: never;
@@ -1181,10 +1181,10 @@ export interface BlockNameRegistry {
   };
   readonly "impersonation": {
     readonly tables: {
-      readonly "sessions": "id" | "admin" | "target" | "reason" | "tenant" | "readOnly" | "startedAt" | "expiresAt" | "endedAt" | "endedBy" | "metadata";
+      readonly "sessions": "id" | "admin" | "target" | "reason" | "tenant" | "readOnly" | "startedAt" | "expiresAt" | "endedAt" | "endedBy" | "metadata" | "kind" | "tenantScoped" | "grantRef";
       readonly "requests": "id" | "admin" | "target" | "reason" | "tenant" | "readOnly" | "metadata" | "requestedAt" | "expiresAt" | "approvedBy" | "approvedAt" | "session";
     };
-    readonly functions: "active_support_session" | "apply_support_approval" | "approve_support_request" | "approved_support_request" | "end_support_session" | "expire_support_sessions" | "get_support_session" | "list_support_sessions" | "page_support_sessions" | "request_support_session" | "start_support_session" | "support_request" | "support_target_claims";
+    readonly functions: "active_support_session" | "apply_support_approval" | "apply_support_grant_end" | "approve_support_request" | "approved_support_request" | "end_support_session" | "end_support_session_internal" | "end_support_sessions_by_grant" | "expire_support_sessions" | "get_support_session" | "list_support_sessions" | "page_support_sessions" | "platform_support_authorizer" | "request_support_session" | "start_support_session" | "support_request" | "support_target_claims";
     readonly actions: "start" | "read" | "revoke" | "approve";
     readonly hooks: "before_support_start" | "after_support_start" | "after_support_end";
     readonly entities: {};
@@ -1764,6 +1764,18 @@ export interface BlockNameRegistry {
     };
     readonly functions: "emit_event" | "outbox_ack" | "outbox_claim" | "outbox_dead_letters" | "outbox_fail" | "outbox_has_work" | "outbox_history" | "outbox_notify" | "outbox_register" | "outbox_row_event" | "outbox_stamp_xid" | "outbox_unregister" | "purge_outbox" | "track_events";
     readonly actions: never;
+    readonly hooks: never;
+    readonly entities: {};
+    readonly primary: never;
+  };
+  readonly "partners": {
+    readonly tables: {
+      readonly "partners": "id" | "name" | "slug" | "disabledAt";
+      readonly "members": "partner" | "user" | "role" | "disabledAt";
+      readonly "scopes": "partner" | "scope" | "value";
+    };
+    readonly functions: "add_partner_member" | "assign_tenant_partner" | "create_partner_tenant" | "detach_tenant_partner" | "disable_partner" | "disable_partner_member" | "is_partner_member" | "partner_can" | "partner_tenant_ids" | "partner_tenants" | "remove_partner_member" | "set_partner_member_role";
+    readonly actions: "assign" | "read" | "disable";
     readonly hooks: never;
     readonly entities: {};
     readonly primary: never;

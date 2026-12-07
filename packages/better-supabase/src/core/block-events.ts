@@ -20,9 +20,22 @@ export interface SupportEventData {
   /** `support_session.denied`: which check refused it. */
   readonly denial?: "authorize" | "permission" | "policy" | "store";
   /** `support_session.ended`: who or what ended it. */
-  readonly endedBy?: "admin" | "expired" | "revoked";
+  readonly endedBy?: "admin" | "expired" | "revoked" | "grant_revoked";
   /** The organization the session is scoped to, when it has one. */
   readonly organizationId?: string | null;
+  /** Session kind. `support` is the platform default. */
+  readonly kind?: string;
+  /** True when `organizationId` constrains the session. */
+  readonly tenantScoped?: boolean;
+}
+
+/** `partner.*`: a tenant's partner changed, or a partner was disabled. */
+export interface PartnerEventData {
+  readonly partnerId: string;
+  readonly organizationId?: string;
+  readonly userId?: string;
+  readonly role?: string;
+  readonly previousRole?: string;
 }
 
 /** `organization.*`: organizations and their members. */

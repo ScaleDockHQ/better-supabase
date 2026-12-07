@@ -20,6 +20,7 @@ import {
   fail,
   raise,
 } from "../shared.ts";
+import { billingContractsSql } from "./billing-contracts.ts";
 import {
   itemPrice,
   liveItem,
@@ -54,7 +55,14 @@ const EVENTS: BlockSqlEvents<BillingEvents> = {
 const NAMES: BlockSqlNames = {
   events: EVENTS,
   reads: BILLING_READS,
-  options: ["seatRoles", "plans", "tenantKey", "subscriptions"],
+  options: [
+    "seatRoles",
+    "plans",
+    "tenantKey",
+    "subscriptions",
+    "contracts",
+    "partnerCommission",
+  ],
   tables: {
     native: NATIVE_TABLE,
     customers: {
@@ -259,6 +267,10 @@ function tenantReference(ctx: BlockSqlContext): string | undefined {
 }
 
 function build(ctx: BlockSqlContext): string {
+  return `${billingBody(ctx)}\n${billingContractsSql(ctx)}`;
+}
+
+function billingBody(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom") {
     return "";
   }
@@ -856,7 +868,7 @@ export const BILLING: BlockSqlDefinition = {
   description:
     "Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.",
   requires: ["memberships", "permissions"],
-  integrates: ["ledger", "organizations", "usage"],
+  integrates: ["ledger", "organizations", "usage", "partners"],
   target: "schema",
   modes: ["managed", "custom"],
   version: 6,

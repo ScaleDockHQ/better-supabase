@@ -168,7 +168,10 @@ describe.skipIf(!live)("PostgREST integration", () => {
     const allPrimary = await admin.customers
       .list({
         select: ["id"],
-        where: { locations: { every: { isPrimary: true } } },
+        where: {
+          id: { in: FIXTURE_CUSTOMERS },
+          locations: { every: { isPrimary: true } },
+        },
         orderBy: { name: "asc" },
       })
       .orThrow();

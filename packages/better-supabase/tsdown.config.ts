@@ -99,6 +99,7 @@ const entries = [
   "blocks/automations/index",
   "blocks/field-encryption/index",
   "blocks/impersonation/index",
+  "blocks/partners/index",
   "blocks/vercel-marketplace/index",
   "blocks/reviews/index",
   "blocks/leave/index",

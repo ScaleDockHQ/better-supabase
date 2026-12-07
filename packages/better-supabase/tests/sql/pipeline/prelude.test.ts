@@ -26,6 +26,11 @@ describe("prelude", () => {
 
     for (const name of [
       "actor_may_write",
+      "support_session_live",
+      "support_tenant_id",
+      "support_session_kind",
+      "support_platform_suppressed",
+      "support_kind_allows_permission",
       "raise_actor_readonly",
       "acting_member",
       "as_column_type",

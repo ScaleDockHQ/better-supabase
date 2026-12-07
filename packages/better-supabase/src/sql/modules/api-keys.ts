@@ -770,7 +770,23 @@ function scopeCatalog(
     return undefined;
   }
 
-  return `(select scope_key from (select p.${access.col("permissions", "key")}::text as scope_key from ${access.table("permissions")} p) c${skip})`;
+  // A platform-only key is inserted into the catalog and no tenant role holds
+  // it. * must not require it, or a tenant owner who holds every tenant key
+  // is refused (API_KEY_SCOPE_NOT_HELD).
+  const tenantHeld =
+    accessModel(ctx) === "catalog" &&
+    access.hasTable("rolePermissions") &&
+    access.hasTable("roles")
+      ? ` where exists (
+          select 1 from ${access.table("rolePermissions")} rp
+          join ${access.table("roles")} r
+            on r.${access.col("roles", "id")} = rp.${access.col("rolePermissions", "role")}
+          where rp.${access.col("rolePermissions", "permission")} = p.${access.col("permissions", "id")}
+            and r.${access.col("roles", "scope")} is distinct from 'platform'
+        )`
+      : "";
+
+  return `(select scope_key from (select p.${access.col("permissions", "key")}::text as scope_key from ${access.table("permissions")} p${tenantHeld}) c${skip})`;
 }
 
 interface HeldScopeCheck {

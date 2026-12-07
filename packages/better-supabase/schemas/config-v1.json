@@ -1550,6 +1550,9 @@
                 "function": {
                   "type": "string",
                   "pattern": "^[a-z_][a-z0-9_$]*\\.[a-z_][a-z0-9_$]*$"
+                },
+                "bump": {
+                  "type": "string"
                 }
               },
               "required": ["function"],
@@ -2228,6 +2231,7 @@
               "orders",
               "organizations",
               "outbox",
+              "partners",
               "passes",
               "payroll-export",
               "periods",
@@ -2426,6 +2430,7 @@
                   "orders",
                   "organizations",
                   "outbox",
+                  "partners",
                   "passes",
                   "payroll-export",
                   "periods",
@@ -2846,6 +2851,9 @@
             },
             "outbox": {
               "$ref": "#/$defs/blocks/outbox"
+            },
+            "partners": {
+              "$ref": "#/$defs/blocks/partners"
             },
             "passes": {
               "$ref": "#/$defs/blocks/passes"
@@ -5490,10 +5498,8 @@
                 "default": "app"
               },
               "exempt": {},
-              "impersonators": {
-                "type": "string",
-                "default": "show"
-              },
+              "impersonators": {},
+              "actorKinds": {},
               "ipHeader": {},
               "keepMappedMetadata": {
                 "type": "boolean",
@@ -5623,7 +5629,9 @@
               "subscriptions": {
                 "type": "string",
                 "default": "sync-engine"
-              }
+              },
+              "contracts": {},
+              "partnerCommission": {}
             }
           }
         }
@@ -6702,7 +6710,10 @@
               "auditCategory": {},
               "claimsHook": {},
               "maxTtl": {},
-              "requireReason": {}
+              "requireReason": {},
+              "authorize": {},
+              "kinds": {},
+              "excludeTargets": {}
             }
           }
         }
@@ -7704,6 +7715,24 @@
                 "type": "string",
                 "default": "5 seconds"
               }
+            }
+          }
+        }
+      },
+      "partners": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "tenantKey": {},
+              "assignPermission": {},
+              "roles": {},
+              "permissions": {},
+              "assigns": {},
+              "ownerRole": {}
             }
           }
         }

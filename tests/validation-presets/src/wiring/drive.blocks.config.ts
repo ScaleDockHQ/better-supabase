@@ -141,6 +141,9 @@ export const permissions = {
     read: "billing.read",
     manage: "billing.manage",
     readAll: "billing.read",
+    offerContract: "billing.contracts.offer",
+    acceptContract: "billing.contracts.accept",
+    commissionStatus: "billing.commission.status",
   },
   drive: {
     read: "drive.read",
@@ -215,4 +218,4 @@ export const permissions = {
  * the `permission` of actions and routes.
  * @public
  */
-export type PermissionKey = "api_keys.manage" | "api_keys.own" | "attachments.manage" | "attachments.read" | "attachments.upload" | "audit.read" | "audit.revert" | "billing.manage" | "billing.read" | "drive.create" | "drive.manage" | "drive.read" | "enrollments.enroll" | "enrollments.manage" | "enrollments.read" | "members.invite" | "members.read" | "members.remove" | "members.update_role" | "notifications.read" | "notifications.send" | "onboarding.complete" | "onboarding.read" | "organization.delete" | "organization.transfer_ownership" | "organization.update" | "search.read" | "settings.manage" | "settings.read" | "settings.update" | "share_links.create" | "share_links.read" | "subjects.manage" | "teams.manage" | "teams.read" | "trash.create" | "trash.manage" | "trash.read" | "trash.restore" | "versions.create" | "versions.manage" | "versions.read" | "versions.restore";
+export type PermissionKey = "api_keys.manage" | "api_keys.own" | "attachments.manage" | "attachments.read" | "attachments.upload" | "audit.read" | "audit.revert" | "billing.commission.status" | "billing.contracts.accept" | "billing.contracts.offer" | "billing.manage" | "billing.read" | "drive.create" | "drive.manage" | "drive.read" | "enrollments.enroll" | "enrollments.manage" | "enrollments.read" | "members.invite" | "members.read" | "members.remove" | "members.update_role" | "notifications.read" | "notifications.send" | "onboarding.complete" | "onboarding.read" | "organization.delete" | "organization.transfer_ownership" | "organization.update" | "search.read" | "settings.manage" | "settings.read" | "settings.update" | "share_links.create" | "share_links.read" | "subjects.manage" | "teams.manage" | "teams.read" | "trash.create" | "trash.manage" | "trash.read" | "trash.restore" | "versions.create" | "versions.manage" | "versions.read" | "versions.restore";

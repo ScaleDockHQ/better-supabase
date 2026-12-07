@@ -691,4 +691,40 @@ export const POLICY_RULES: readonly Rule[] = [
       });
     },
   },
+  {
+    code: "BS119",
+    severity: "warning",
+    title: "Partner check in a tenant table policy",
+    description:
+      "partner_tenant_ids and partner_can belong on partners, partner_members and partner_scopes. A tenant data table that calls either exposes every column the policy can see. Partners read tenant metadata through partner_tenants().",
+    check: (context) => {
+      const allowed = new Set([
+        "partners",
+        "partner_members",
+        "partner_scopes",
+      ]);
+
+      return exposed(context).flatMap((table) => {
+        if (allowed.has(table.name)) {
+          return [];
+        }
+
+        return table.policies.flatMap((policy): FindingInput[] => {
+          const text = policyText(policy);
+
+          if (!/partner_tenant_ids\s*\(|partner_can\s*\(/.test(text)) {
+            return [];
+          }
+
+          return [
+            {
+              message: `Policy "${policy.name}" on ${qualified(table)} calls partner_tenant_ids or partner_can. Tenant data tables must not. Read partner metadata through better_supabase.partner_tenants().`,
+              target: `${qualified(table)}.${policy.name}`,
+              object: policyObject(table, policy),
+            },
+          ];
+        });
+      });
+    },
+  },
 ];

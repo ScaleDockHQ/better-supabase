@@ -156,6 +156,8 @@ const NO_FIELDS: readonly string[] = [
   // Option sets are fixed records; app data goes on the subject.
   "option-sets",
   "outbox",
+  // Partner rows are the block's own records. App data stays on the tenant.
+  "partners",
   // A pass is an admission credential; what it admits to lives on its booking or record.
   "passes",
   // Payroll runs and lines are fixed records that come from other blocks.

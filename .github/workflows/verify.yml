@@ -102,14 +102,17 @@ jobs:
           - name: Audit
             if: matrix.lane == 'checks'
             run: pnpm run audit:high
-          - name: Publish checks
-            if: matrix.lane == 'type matrix'
-            run: pnpm run check:publish
           - name: Lint the PR title
             if: ${{ github.event_name == 'pull_request' && matrix.lane == 'lint' }}
             env:
               TITLE: ${{ github.event.pull_request.title }}
             run: printf '%s\n' "$TITLE" | pnpm exec commitlint
+
+      # After the workspace tasks: two turbo runs that both build better-supabase race on `dist`, and
+      # the one that loses caches a build without `dist/cli` for every later lane.
+      - name: Publish checks
+        if: matrix.lane == 'type matrix'
+        run: pnpm run check:publish
 
       # `doctor:sarif` is the only doctor run in CI: it prints the findings and restores `doctor.sarif` on a cache hit.
       - name: Upload doctor findings

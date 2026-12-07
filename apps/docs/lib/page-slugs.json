@@ -166,6 +166,7 @@
   "blocks/organizations",
   "blocks/outbox",
   "blocks/own-schemas",
+  "blocks/partners",
   "blocks/passes",
   "blocks/payroll-export",
   "blocks/people",

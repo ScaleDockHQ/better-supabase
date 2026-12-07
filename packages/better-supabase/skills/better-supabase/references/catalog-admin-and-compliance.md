@@ -23,7 +23,7 @@ Lets platform staff view the app as a user: time-limited, read-only by default, 
 - Client: `impersonationBlock` from `better-supabase/blocks/impersonation`
 - Modes: `managed`, `custom`
 - Requires: `permissions`, `audit`, `housekeeping`
-- Works with: `invitations`, `approvals`, `housekeeping`
+- Works with: `invitations`, `approvals`, `memberships`, `partners`, `housekeeping`
 - Events (`ImpersonationEvents`): `support_session.ended`, `support_session.started`
 
 ## data-lifecycle

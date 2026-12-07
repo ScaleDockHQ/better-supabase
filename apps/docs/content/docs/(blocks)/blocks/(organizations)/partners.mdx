@@ -1,0 +1,104 @@
+---
+title: Partners
+description: Partner companies that manage tenants, with member roles, metadata reads, and support sessions that end when the grant does.
+---
+
+`partners` stores partner companies and the tenants each one manages. Nothing
+here runs until the block is installed. An install that sets no option keeps
+the defaults below.
+
+```bash
+better-supabase add partners
+```
+
+```ts
+import { createPartners } from "better-supabase/blocks/partners";
+
+const partners = createPartners({ transport });
+await partners.assign({ tenant: tenantId, partner: partnerId }).orThrow();
+```
+
+## Permissions
+
+`blocks.partners.options.permissions` replaces any of these keys. The reseller
+authorizer reads `kinds.reseller_support.permission` when that is set, and
+otherwise `userImpersonate`.
+
+| Key                  | Default                       |
+| -------------------- | ----------------------------- |
+| `organizationRead`   | `partner.organization.read`   |
+| `organizationCreate` | `partner.organization.create` |
+| `memberManage`       | `partner.member.manage`       |
+| `contractOffer`      | `partner.contract.offer`      |
+| `commissionRead`     | `partner.commission.read`     |
+| `auditRead`          | `partner.auditLog.read`       |
+| `userImpersonate`    | `partner.user.impersonate`    |
+
+`blocks.partners.options.roles` maps a role to those keys when no authorization
+provider resolves the `partner` scope. `assigns` maps a role to the roles that
+may grant it, used only when the provider has no `canAssign` template. With a
+provider, `canAssign` is called with `scope` `partner`. `ownerRole` defaults to
+`partner_owner`. Only the platform permission `partners.assign` (or
+`assignPermission`) may assign or remove that role, and a partner keeps at
+least one owner.
+
+## Who may call partner_can
+
+`partner_can(partner, permission)` is the check the other functions use.
+Without a provider it is false unless `interactive_session()` is true, so an
+API key (`api_key`), an OAuth token (`client_id`) and any `act` claim fail it.
+With a provider, a key fails only when the provider lists it as interactive-only
+and the session is not interactive. `partner_tenant_ids(permission)` is empty
+for a session that is not interactive. It memoizes the set for the transaction.
+Assigning a tenant, detaching one, disabling a partner or changing members
+drops that memo and bumps authorization versions for the affected members.
+Set `authorization.versions.bump` to a SQL expression that uses `{users}` (a
+`uuid[]`). When it is absent and the sessions module is installed, the block
+calls `better_supabase.bump_authz_versions`.
+
+## Tenant metadata
+
+`partner_tenants(permission)` returns `id`, `name`, `slug`, `partner_id`,
+`created_at` and `disabled_at`, plus `plan` and `status`. Those two come
+from `billing_subscriptions` when billing stores subscriptions in that table,
+and are null otherwise. The default permission is `partner.organization.read`.
+It reads `partner_tenant_ids` and does not add a policy branch to a tenant
+table.
+Tenant data tables must not call `partner_tenant_ids` or `partner_can`. Doctor
+check BS119 flags either call in a policy on any other table.
+
+`create_partner_tenant(partner, name, slug, owner_email)` requires
+`partner.organization.create`, inserts the organization with `partner_id` set
+in one transaction, and records `partner.tenant_created`. When `owner_email`
+matches a user, that user becomes the organization's owner.
+
+## Members
+
+`add_partner_member(partner, user, role)`, `set_partner_member_role(partner, user, role)`
+and `remove_partner_member(partner, user)` require `partner.member.manage`.
+Removing a member, or changing their role, ends that member's open support
+sessions whose `grant_ref` is `partners/<id>`. Disabling the partner ends every
+open session with that grant.
+
+## Audit
+
+`partner.assigned`, `partner.detached`, `partner.disabled`, member add, role
+change, member removal and `partner.tenant_created` are audited. Audit rows
+store `grant_ref` next to `support_kind`. `partner_audit(partner, before, page_limit)`
+lists the rows for `partners/<id>` and requires `partner.auditLog.read`.
+
+## Contracts
+
+When billing contracts are installed, `offer_billing_contract` also accepts a
+caller who holds `partner.contract.offer` on the tenant's partner. The
+discount stays inside the partner cap. `partner_commission_entries_for(partner)`
+requires `partner.commission.read`.
+
+## Reseller sessions
+
+When impersonation declares `reseller_support`, this block creates
+`reseller_support_authorizer`. Impersonation then refuses
+`is_partner_member` as a support target unless `excludeTargets` is set,
+including to an empty list. An authorization provider narrows the session with
+`support_tenant_id()` and `support_session_kind()`, the same functions
+better-supabase uses.

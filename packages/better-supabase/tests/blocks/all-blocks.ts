@@ -118,6 +118,7 @@ import type { optionSetsBlock } from "../../src/blocks/option-sets/manifest.ts";
 import type { ordersBlock } from "../../src/blocks/orders/manifest.ts";
 import type { organizationsBlock } from "../../src/blocks/organizations/manifest.ts";
 import type { outboxBlock } from "../../src/blocks/outbox/manifest.ts";
+import type { partnersBlock } from "../../src/blocks/partners/manifest.ts";
 import type { passesBlock } from "../../src/blocks/passes/manifest.ts";
 import type { payrollExportBlock } from "../../src/blocks/payroll-export/manifest.ts";
 import type { peopleBlock } from "../../src/blocks/people/manifest.ts";
@@ -385,6 +386,7 @@ export type AllBlocks = {
   readonly streams: typeof streamsBlock;
   readonly subjects: typeof subjectsBlock;
   readonly supportSessions: typeof impersonationBlock;
+  readonly partners: typeof partnersBlock;
   readonly tags: typeof tagsBlock;
   readonly targets: typeof goalsBlock;
   readonly teams: typeof teamsBlock;

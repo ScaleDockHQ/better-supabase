@@ -34,6 +34,9 @@ export function moduleLayout(
           authzVersionsProvider: {
             name: config.authorization.name,
             function: config.authorization.versions.function,
+            ...(config.authorization.versions.bump === undefined
+              ? {}
+              : { bump: config.authorization.versions.bump }),
           },
         }
       : {}),
