@@ -6,12 +6,12 @@
     "version": 1,
     "schemas": [
       {
-        "id": 4000000,
+        "id": 5933706117710279,
         "name": "better_supabase",
         "owner": "postgres"
       },
       {
-        "id": 2200,
+        "id": 2997672348544041,
         "name": "public",
         "owner": "pg_database_owner"
       }
@@ -24,7 +24,8 @@
     "primaryKeys": [],
     "relationships": [],
     "functions": [],
-    "types": []
+    "types": [],
+    "rpcFunctions": []
   },
   "extras": {
     "tables": [],

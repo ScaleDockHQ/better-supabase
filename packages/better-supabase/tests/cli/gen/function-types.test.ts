@@ -156,7 +156,9 @@ describe("block not-null results", () => {
         args: [],
         argument_types: "",
         identity_argument_types: "",
-        return_type_id: 16,
+        // Snapshot ids are hashed, so look the type up rather than use its oid.
+        return_type_id: generator.types.find((type) => type.name === "bool")!
+          .id,
         return_type: "boolean",
       });
     });

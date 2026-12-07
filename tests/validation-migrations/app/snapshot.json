@@ -6,19 +6,19 @@
     "version": 1,
     "schemas": [
       {
-        "id": 4000000,
+        "id": 5933706117710279,
         "name": "better_supabase",
         "owner": "postgres"
       },
       {
-        "id": 2200,
+        "id": 2997672348544041,
         "name": "public",
         "owner": "pg_database_owner"
       }
     ],
     "tables": [
       {
-        "id": 1000000,
+        "id": 3060932446442356,
         "schema": "better_supabase",
         "name": "blocks",
         "rls_enabled": true,
@@ -31,7 +31,7 @@
         "comment": null
       },
       {
-        "id": 1000001,
+        "id": 8166841628395057,
         "schema": "public",
         "name": "memberships",
         "rls_enabled": true,
@@ -44,7 +44,7 @@
         "comment": null
       },
       {
-        "id": 1000003,
+        "id": 4631158702144032,
         "schema": "public",
         "name": "organizations",
         "rls_enabled": true,
@@ -57,7 +57,7 @@
         "comment": null
       },
       {
-        "id": 1000004,
+        "id": 818058524456616,
         "schema": "public",
         "name": "profiles",
         "rls_enabled": true,
@@ -70,7 +70,7 @@
         "comment": null
       },
       {
-        "id": 1000005,
+        "id": 5884807637524508,
         "schema": "public",
         "name": "projects",
         "rls_enabled": true,
@@ -86,7 +86,7 @@
     "foreignTables": [],
     "views": [
       {
-        "id": 1000002,
+        "id": 7780782312940527,
         "schema": "public",
         "name": "my_organizations",
         "is_updatable": true,
@@ -98,10 +98,10 @@
     "materializedViews": [],
     "columns": [
       {
-        "table_id": 1000000,
+        "table_id": 3060932446442356,
         "schema": "better_supabase",
         "table": "blocks",
-        "id": "1000000.2",
+        "id": "3060932446442356.2",
         "ordinal_position": 2,
         "name": "block",
         "default_value": null,
@@ -119,10 +119,10 @@
         "comment": null
       },
       {
-        "table_id": 1000000,
+        "table_id": 3060932446442356,
         "schema": "better_supabase",
         "table": "blocks",
-        "id": "1000000.5",
+        "id": "3060932446442356.5",
         "ordinal_position": 5,
         "name": "installed_at",
         "default_value": "now()",
@@ -140,10 +140,10 @@
         "comment": null
       },
       {
-        "table_id": 1000000,
+        "table_id": 3060932446442356,
         "schema": "better_supabase",
         "table": "blocks",
-        "id": "1000000.4",
+        "id": "3060932446442356.4",
         "ordinal_position": 4,
         "name": "mode",
         "default_value": null,
@@ -161,10 +161,10 @@
         "comment": null
       },
       {
-        "table_id": 1000000,
+        "table_id": 3060932446442356,
         "schema": "better_supabase",
         "table": "blocks",
-        "id": "1000000.1",
+        "id": "3060932446442356.1",
         "ordinal_position": 1,
         "name": "name",
         "default_value": null,
@@ -182,10 +182,10 @@
         "comment": null
       },
       {
-        "table_id": 1000000,
+        "table_id": 3060932446442356,
         "schema": "better_supabase",
         "table": "blocks",
-        "id": "1000000.6",
+        "id": "3060932446442356.6",
         "ordinal_position": 6,
         "name": "updated_at",
         "default_value": "now()",
@@ -203,10 +203,10 @@
         "comment": null
       },
       {
-        "table_id": 1000000,
+        "table_id": 3060932446442356,
         "schema": "better_supabase",
         "table": "blocks",
-        "id": "1000000.3",
+        "id": "3060932446442356.3",
         "ordinal_position": 3,
         "name": "version",
         "default_value": null,
@@ -224,10 +224,10 @@
         "comment": null
       },
       {
-        "table_id": 1000001,
+        "table_id": 8166841628395057,
         "schema": "public",
         "table": "memberships",
-        "id": "1000001.5",
+        "id": "8166841628395057.5",
         "ordinal_position": 5,
         "name": "created_at",
         "default_value": "now()",
@@ -245,10 +245,10 @@
         "comment": null
       },
       {
-        "table_id": 1000001,
+        "table_id": 8166841628395057,
         "schema": "public",
         "table": "memberships",
-        "id": "1000001.1",
+        "id": "8166841628395057.1",
         "ordinal_position": 1,
         "name": "id",
         "default_value": "gen_random_uuid()",
@@ -266,10 +266,10 @@
         "comment": null
       },
       {
-        "table_id": 1000001,
+        "table_id": 8166841628395057,
         "schema": "public",
         "table": "memberships",
-        "id": "1000001.6",
+        "id": "8166841628395057.6",
         "ordinal_position": 6,
         "name": "invited_by",
         "default_value": null,
@@ -287,10 +287,10 @@
         "comment": "The member who sent the invitation."
       },
       {
-        "table_id": 1000001,
+        "table_id": 8166841628395057,
         "schema": "public",
         "table": "memberships",
-        "id": "1000001.8",
+        "id": "8166841628395057.8",
         "ordinal_position": 8,
         "name": "last_used_at",
         "default_value": null,
@@ -308,10 +308,10 @@
         "comment": null
       },
       {
-        "table_id": 1000001,
+        "table_id": 8166841628395057,
         "schema": "public",
         "table": "memberships",
-        "id": "1000001.2",
+        "id": "8166841628395057.2",
         "ordinal_position": 2,
         "name": "organization_id",
         "default_value": null,
@@ -329,10 +329,10 @@
         "comment": null
       },
       {
-        "table_id": 1000001,
+        "table_id": 8166841628395057,
         "schema": "public",
         "table": "memberships",
-        "id": "1000001.4",
+        "id": "8166841628395057.4",
         "ordinal_position": 4,
         "name": "role",
         "default_value": "'member'::text",
@@ -350,10 +350,10 @@
         "comment": null
       },
       {
-        "table_id": 1000001,
+        "table_id": 8166841628395057,
         "schema": "public",
         "table": "memberships",
-        "id": "1000001.7",
+        "id": "8166841628395057.7",
         "ordinal_position": 7,
         "name": "updated_at",
         "default_value": "now()",
@@ -371,10 +371,10 @@
         "comment": null
       },
       {
-        "table_id": 1000001,
+        "table_id": 8166841628395057,
         "schema": "public",
         "table": "memberships",
-        "id": "1000001.3",
+        "id": "8166841628395057.3",
         "ordinal_position": 3,
         "name": "user_id",
         "default_value": null,
@@ -392,10 +392,10 @@
         "comment": null
       },
       {
-        "table_id": 1000002,
+        "table_id": 7780782312940527,
         "schema": "public",
         "table": "my_organizations",
-        "id": "1000002.1",
+        "id": "7780782312940527.1",
         "ordinal_position": 1,
         "name": "id",
         "default_value": null,
@@ -413,10 +413,10 @@
         "comment": null
       },
       {
-        "table_id": 1000002,
+        "table_id": 7780782312940527,
         "schema": "public",
         "table": "my_organizations",
-        "id": "1000002.2",
+        "id": "7780782312940527.2",
         "ordinal_position": 2,
         "name": "name",
         "default_value": null,
@@ -434,10 +434,10 @@
         "comment": null
       },
       {
-        "table_id": 1000002,
+        "table_id": 7780782312940527,
         "schema": "public",
         "table": "my_organizations",
-        "id": "1000002.3",
+        "id": "7780782312940527.3",
         "ordinal_position": 3,
         "name": "slug",
         "default_value": null,
@@ -455,10 +455,10 @@
         "comment": null
       },
       {
-        "table_id": 1000003,
+        "table_id": 4631158702144032,
         "schema": "public",
         "table": "organizations",
-        "id": "1000003.4",
+        "id": "4631158702144032.4",
         "ordinal_position": 4,
         "name": "created_at",
         "default_value": "now()",
@@ -476,10 +476,10 @@
         "comment": null
       },
       {
-        "table_id": 1000003,
+        "table_id": 4631158702144032,
         "schema": "public",
         "table": "organizations",
-        "id": "1000003.5",
+        "id": "4631158702144032.5",
         "ordinal_position": 5,
         "name": "created_by",
         "default_value": null,
@@ -497,10 +497,10 @@
         "comment": null
       },
       {
-        "table_id": 1000003,
+        "table_id": 4631158702144032,
         "schema": "public",
         "table": "organizations",
-        "id": "1000003.7",
+        "id": "4631158702144032.7",
         "ordinal_position": 7,
         "name": "deleted_at",
         "default_value": null,
@@ -518,10 +518,10 @@
         "comment": null
       },
       {
-        "table_id": 1000003,
+        "table_id": 4631158702144032,
         "schema": "public",
         "table": "organizations",
-        "id": "1000003.6",
+        "id": "4631158702144032.6",
         "ordinal_position": 6,
         "name": "disabled_at",
         "default_value": null,
@@ -539,10 +539,10 @@
         "comment": null
       },
       {
-        "table_id": 1000003,
+        "table_id": 4631158702144032,
         "schema": "public",
         "table": "organizations",
-        "id": "1000003.1",
+        "id": "4631158702144032.1",
         "ordinal_position": 1,
         "name": "id",
         "default_value": "gen_random_uuid()",
@@ -560,10 +560,10 @@
         "comment": null
       },
       {
-        "table_id": 1000003,
+        "table_id": 4631158702144032,
         "schema": "public",
         "table": "organizations",
-        "id": "1000003.2",
+        "id": "4631158702144032.2",
         "ordinal_position": 2,
         "name": "name",
         "default_value": null,
@@ -581,10 +581,10 @@
         "comment": null
       },
       {
-        "table_id": 1000003,
+        "table_id": 4631158702144032,
         "schema": "public",
         "table": "organizations",
-        "id": "1000003.3",
+        "id": "4631158702144032.3",
         "ordinal_position": 3,
         "name": "slug",
         "default_value": null,
@@ -602,10 +602,10 @@
         "comment": null
       },
       {
-        "table_id": 1000003,
+        "table_id": 4631158702144032,
         "schema": "public",
         "table": "organizations",
-        "id": "1000003.8",
+        "id": "4631158702144032.8",
         "ordinal_position": 8,
         "name": "updated_at",
         "default_value": "now()",
@@ -623,10 +623,10 @@
         "comment": null
       },
       {
-        "table_id": 1000004,
+        "table_id": 818058524456616,
         "schema": "public",
         "table": "profiles",
-        "id": "1000004.10",
+        "id": "818058524456616.10",
         "ordinal_position": 10,
         "name": "active_organization_id",
         "default_value": null,
@@ -644,10 +644,10 @@
         "comment": null
       },
       {
-        "table_id": 1000004,
+        "table_id": 818058524456616,
         "schema": "public",
         "table": "profiles",
-        "id": "1000004.11",
+        "id": "818058524456616.11",
         "ordinal_position": 11,
         "name": "active_team_id",
         "default_value": null,
@@ -665,10 +665,10 @@
         "comment": null
       },
       {
-        "table_id": 1000004,
+        "table_id": 818058524456616,
         "schema": "public",
         "table": "profiles",
-        "id": "1000004.9",
+        "id": "818058524456616.9",
         "ordinal_position": 9,
         "name": "avatar_url",
         "default_value": null,
@@ -686,10 +686,10 @@
         "comment": null
       },
       {
-        "table_id": 1000004,
+        "table_id": 818058524456616,
         "schema": "public",
         "table": "profiles",
-        "id": "1000004.3",
+        "id": "818058524456616.3",
         "ordinal_position": 3,
         "name": "created_at",
         "default_value": "now()",
@@ -707,10 +707,10 @@
         "comment": null
       },
       {
-        "table_id": 1000004,
+        "table_id": 818058524456616,
         "schema": "public",
         "table": "profiles",
-        "id": "1000004.13",
+        "id": "818058524456616.13",
         "ordinal_position": 13,
         "name": "disabled_at",
         "default_value": null,
@@ -728,10 +728,10 @@
         "comment": null
       },
       {
-        "table_id": 1000004,
+        "table_id": 818058524456616,
         "schema": "public",
         "table": "profiles",
-        "id": "1000004.2",
+        "id": "818058524456616.2",
         "ordinal_position": 2,
         "name": "display_name",
         "default_value": null,
@@ -749,10 +749,10 @@
         "comment": null
       },
       {
-        "table_id": 1000004,
+        "table_id": 818058524456616,
         "schema": "public",
         "table": "profiles",
-        "id": "1000004.4",
+        "id": "818058524456616.4",
         "ordinal_position": 4,
         "name": "email",
         "default_value": null,
@@ -770,10 +770,10 @@
         "comment": null
       },
       {
-        "table_id": 1000004,
+        "table_id": 818058524456616,
         "schema": "public",
         "table": "profiles",
-        "id": "1000004.7",
+        "id": "818058524456616.7",
         "ordinal_position": 7,
         "name": "first_name",
         "default_value": null,
@@ -791,10 +791,10 @@
         "comment": null
       },
       {
-        "table_id": 1000004,
+        "table_id": 818058524456616,
         "schema": "public",
         "table": "profiles",
-        "id": "1000004.6",
+        "id": "818058524456616.6",
         "ordinal_position": 6,
         "name": "full_name",
         "default_value": null,
@@ -812,10 +812,10 @@
         "comment": null
       },
       {
-        "table_id": 1000004,
+        "table_id": 818058524456616,
         "schema": "public",
         "table": "profiles",
-        "id": "1000004.8",
+        "id": "818058524456616.8",
         "ordinal_position": 8,
         "name": "last_name",
         "default_value": null,
@@ -833,10 +833,10 @@
         "comment": null
       },
       {
-        "table_id": 1000004,
+        "table_id": 818058524456616,
         "schema": "public",
         "table": "profiles",
-        "id": "1000004.12",
+        "id": "818058524456616.12",
         "ordinal_position": 12,
         "name": "onboarding",
         "default_value": "'{}'::jsonb",
@@ -854,10 +854,10 @@
         "comment": null
       },
       {
-        "table_id": 1000004,
+        "table_id": 818058524456616,
         "schema": "public",
         "table": "profiles",
-        "id": "1000004.14",
+        "id": "818058524456616.14",
         "ordinal_position": 14,
         "name": "updated_at",
         "default_value": "now()",
@@ -875,10 +875,10 @@
         "comment": null
       },
       {
-        "table_id": 1000004,
+        "table_id": 818058524456616,
         "schema": "public",
         "table": "profiles",
-        "id": "1000004.1",
+        "id": "818058524456616.1",
         "ordinal_position": 1,
         "name": "user_id",
         "default_value": null,
@@ -896,10 +896,10 @@
         "comment": null
       },
       {
-        "table_id": 1000004,
+        "table_id": 818058524456616,
         "schema": "public",
         "table": "profiles",
-        "id": "1000004.5",
+        "id": "818058524456616.5",
         "ordinal_position": 5,
         "name": "username",
         "default_value": null,
@@ -917,10 +917,10 @@
         "comment": null
       },
       {
-        "table_id": 1000005,
+        "table_id": 5884807637524508,
         "schema": "public",
         "table": "projects",
-        "id": "1000005.4",
+        "id": "5884807637524508.4",
         "ordinal_position": 4,
         "name": "archived_at",
         "default_value": null,
@@ -938,10 +938,10 @@
         "comment": null
       },
       {
-        "table_id": 1000005,
+        "table_id": 5884807637524508,
         "schema": "public",
         "table": "projects",
-        "id": "1000005.5",
+        "id": "5884807637524508.5",
         "ordinal_position": 5,
         "name": "created_at",
         "default_value": "now()",
@@ -959,10 +959,10 @@
         "comment": null
       },
       {
-        "table_id": 1000005,
+        "table_id": 5884807637524508,
         "schema": "public",
         "table": "projects",
-        "id": "1000005.1",
+        "id": "5884807637524508.1",
         "ordinal_position": 1,
         "name": "id",
         "default_value": "gen_random_uuid()",
@@ -980,10 +980,10 @@
         "comment": null
       },
       {
-        "table_id": 1000005,
+        "table_id": 5884807637524508,
         "schema": "public",
         "table": "projects",
-        "id": "1000005.3",
+        "id": "5884807637524508.3",
         "ordinal_position": 3,
         "name": "name",
         "default_value": null,
@@ -1001,10 +1001,10 @@
         "comment": null
       },
       {
-        "table_id": 1000005,
+        "table_id": 5884807637524508,
         "schema": "public",
         "table": "projects",
-        "id": "1000005.2",
+        "id": "5884807637524508.2",
         "ordinal_position": 2,
         "name": "organization_id",
         "default_value": null,
@@ -1024,31 +1024,31 @@
     ],
     "primaryKeys": [
       {
-        "table_id": 1000000,
+        "table_id": 3060932446442356,
         "schema": "better_supabase",
         "table_name": "blocks",
         "name": "name"
       },
       {
-        "table_id": 1000001,
+        "table_id": 8166841628395057,
         "schema": "public",
         "table_name": "memberships",
         "name": "id"
       },
       {
-        "table_id": 1000003,
+        "table_id": 4631158702144032,
         "schema": "public",
         "table_name": "organizations",
         "name": "id"
       },
       {
-        "table_id": 1000004,
+        "table_id": 818058524456616,
         "schema": "public",
         "table_name": "profiles",
         "name": "user_id"
       },
       {
-        "table_id": 1000005,
+        "table_id": 5884807637524508,
         "schema": "public",
         "table_name": "projects",
         "name": "id"
@@ -1138,7 +1138,7 @@
     ],
     "functions": [
       {
-        "id": 3000000,
+        "id": 3084427987725355,
         "schema": "better_supabase",
         "name": "acting_member",
         "language": "plpgsql",
@@ -1147,7 +1147,7 @@
         "args": [],
         "argument_types": "",
         "identity_argument_types": "",
-        "return_type_id": 2950,
+        "return_type_id": 2234752933116849,
         "return_type": "uuid",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1159,7 +1159,7 @@
         }
       },
       {
-        "id": 3000001,
+        "id": 2634175591038911,
         "schema": "better_supabase",
         "name": "actor_may_write",
         "language": "sql",
@@ -1168,7 +1168,7 @@
         "args": [],
         "argument_types": "",
         "identity_argument_types": "",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1180,7 +1180,7 @@
         }
       },
       {
-        "id": 3000002,
+        "id": 7343898230717356,
         "schema": "better_supabase",
         "name": "allocate_username",
         "language": "plpgsql",
@@ -1190,19 +1190,19 @@
           {
             "mode": "in",
             "name": "base",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "user_id",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": true
           }
         ],
         "argument_types": "base text, user_id uuid DEFAULT NULL::uuid",
         "identity_argument_types": "base text, user_id uuid",
-        "return_type_id": 25,
+        "return_type_id": 6255758965107677,
         "return_type": "text",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1214,7 +1214,7 @@
         }
       },
       {
-        "id": 3000003,
+        "id": 3435241760610331,
         "schema": "better_supabase",
         "name": "as_column_type",
         "language": "plpgsql",
@@ -1224,19 +1224,19 @@
           {
             "mode": "in",
             "name": "target",
-            "type_id": 2283,
+            "type_id": 752081658435432,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "value",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "value text, target anyelement",
         "identity_argument_types": "value text, target anyelement",
-        "return_type_id": 2283,
+        "return_type_id": 752081658435432,
         "return_type": "anyelement",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1248,7 +1248,7 @@
         }
       },
       {
-        "id": 3000004,
+        "id": 8313921904282257,
         "schema": "better_supabase",
         "name": "backfill_profiles",
         "language": "sql",
@@ -1257,7 +1257,7 @@
         "args": [],
         "argument_types": "",
         "identity_argument_types": "",
-        "return_type_id": 23,
+        "return_type_id": 1135353274569209,
         "return_type": "integer",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1269,7 +1269,7 @@
         }
       },
       {
-        "id": 3000005,
+        "id": 588827805807584,
         "schema": "better_supabase",
         "name": "can",
         "language": "sql",
@@ -1279,25 +1279,25 @@
           {
             "mode": "in",
             "name": "permission",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "scope",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "scope_id",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "scope text, scope_id uuid, permission text",
         "identity_argument_types": "scope text, scope_id uuid, permission text",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1309,7 +1309,7 @@
         }
       },
       {
-        "id": 3000006,
+        "id": 2775620299843376,
         "schema": "better_supabase",
         "name": "can_assign",
         "language": "sql",
@@ -1319,19 +1319,19 @@
           {
             "mode": "in",
             "name": "role",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "tenant",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "tenant uuid, role text",
         "identity_argument_types": "tenant uuid, role text",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1343,7 +1343,7 @@
         }
       },
       {
-        "id": 3000007,
+        "id": 891076017620744,
         "schema": "better_supabase",
         "name": "can_assign_as",
         "language": "sql",
@@ -1353,25 +1353,25 @@
           {
             "mode": "in",
             "name": "member",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "role",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "tenant",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "member uuid, tenant uuid, role text",
         "identity_argument_types": "member uuid, tenant uuid, role text",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1383,7 +1383,7 @@
         }
       },
       {
-        "id": 3000008,
+        "id": 1278495657262915,
         "schema": "better_supabase",
         "name": "can_user",
         "language": "sql",
@@ -1393,31 +1393,31 @@
           {
             "mode": "in",
             "name": "member",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "permission",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "scope",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "scope_id",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "member uuid, scope text, scope_id uuid, permission text",
         "identity_argument_types": "member uuid, scope text, scope_id uuid, permission text",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1429,7 +1429,7 @@
         }
       },
       {
-        "id": 3000009,
+        "id": 3859154584626775,
         "schema": "better_supabase",
         "name": "cap_allows",
         "language": "sql",
@@ -1439,13 +1439,13 @@
           {
             "mode": "in",
             "name": "permission",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "permission text",
         "identity_argument_types": "permission text",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1457,7 +1457,7 @@
         }
       },
       {
-        "id": 3000010,
+        "id": 8612505142147086,
         "schema": "better_supabase",
         "name": "column_default",
         "language": "plpgsql",
@@ -1467,25 +1467,25 @@
           {
             "mode": "in",
             "name": "name",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "relation",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "target",
-            "type_id": 2283,
+            "type_id": 752081658435432,
             "has_default": false
           }
         ],
         "argument_types": "relation text, name text, target anyelement",
         "identity_argument_types": "relation text, name text, target anyelement",
-        "return_type_id": 2283,
+        "return_type_id": 752081658435432,
         "return_type": "anyelement",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1497,7 +1497,7 @@
         }
       },
       {
-        "id": 3000011,
+        "id": 5053197234375842,
         "schema": "better_supabase",
         "name": "create_organization",
         "language": "plpgsql",
@@ -1507,13 +1507,13 @@
           {
             "mode": "in",
             "name": "attrs",
-            "type_id": 3802,
+            "type_id": 8227894881689444,
             "has_default": false
           }
         ],
         "argument_types": "attrs jsonb",
         "identity_argument_types": "attrs jsonb",
-        "return_type_id": 2950,
+        "return_type_id": 2234752933116849,
         "return_type": "uuid",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1525,7 +1525,7 @@
         }
       },
       {
-        "id": 3000012,
+        "id": 55167144245136,
         "schema": "better_supabase",
         "name": "current_tenant_id",
         "language": "sql",
@@ -1534,7 +1534,7 @@
         "args": [],
         "argument_types": "",
         "identity_argument_types": "",
-        "return_type_id": 2950,
+        "return_type_id": 2234752933116849,
         "return_type": "uuid",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1546,23 +1546,29 @@
         }
       },
       {
-        "id": 3000013,
+        "id": 183044325653919,
         "schema": "better_supabase",
-        "name": "delete_organization",
+        "name": "delete_member",
         "language": "plpgsql",
-        "definition": "\n#variable_conflict use_variable\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.member_can(auth.uid(), organization, 'organization.delete'), false) then\n    raise exception 'Not allowed to delete the organization' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';\n  end if;\n  delete from \"public\".\"organizations\" where \"id\" = organization;\n  if not found then\n    return false;\n  end if;\n  delete from \"public\".\"memberships\" where \"organization_id\" = organization;\n  null;\n  return true;\nend;\n",
-        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.delete_organization(organization uuid)\n RETURNS boolean\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n#variable_conflict use_variable\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.member_can(auth.uid(), organization, 'organization.delete'), false) then\n    raise exception 'Not allowed to delete the organization' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';\n  end if;\n  delete from \"public\".\"organizations\" where \"id\" = organization;\n  if not found then\n    return false;\n  end if;\n  delete from \"public\".\"memberships\" where \"organization_id\" = organization;\n  null;\n  return true;\nend;\n$function$\n",
+        "definition": "\n#variable_conflict use_variable\ndeclare\n  current_role_value text;\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  if member = auth.uid() then\n    raise exception 'Leave the organization instead' using errcode = '22023', hint = 'ORGANIZATION_SELF';\n  end if;\n  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.member_can(auth.uid(), organization, 'members.remove'), false)) then\n    raise exception 'Not allowed to remove members' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';\n  end if;\n  select m.\"role\"::text into current_role_value from \"public\".\"memberships\" m where m.\"organization_id\" = organization and m.\"user_id\" = member;\n  if not found then\n    raise exception 'Not a member' using errcode = 'P0002', hint = 'ORGANIZATION_NOT_MEMBER';\n  end if;\n  if not better_supabase.can_assign(organization, current_role_value) then\n    raise exception 'That member''s role is above your own' using errcode = '42501', hint = 'ORGANIZATION_ROLE_CEILING';\n  end if;\n  delete from \"public\".\"memberships\" where \"organization_id\" = organization and \"user_id\" = member;\n  declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"after_member_change\"(uuid, uuid, text)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)\n        using organization, member, 'removed';\n    end if;\n  end;\n  null;\n  return true;\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.delete_member(organization uuid, member uuid)\n RETURNS boolean\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n#variable_conflict use_variable\ndeclare\n  current_role_value text;\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  if member = auth.uid() then\n    raise exception 'Leave the organization instead' using errcode = '22023', hint = 'ORGANIZATION_SELF';\n  end if;\n  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.member_can(auth.uid(), organization, 'members.remove'), false)) then\n    raise exception 'Not allowed to remove members' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';\n  end if;\n  select m.\"role\"::text into current_role_value from \"public\".\"memberships\" m where m.\"organization_id\" = organization and m.\"user_id\" = member;\n  if not found then\n    raise exception 'Not a member' using errcode = 'P0002', hint = 'ORGANIZATION_NOT_MEMBER';\n  end if;\n  if not better_supabase.can_assign(organization, current_role_value) then\n    raise exception 'That member''s role is above your own' using errcode = '42501', hint = 'ORGANIZATION_ROLE_CEILING';\n  end if;\n  delete from \"public\".\"memberships\" where \"organization_id\" = organization and \"user_id\" = member;\n  declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"after_member_change\"(uuid, uuid, text)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)\n        using organization, member, 'removed';\n    end if;\n  end;\n  null;\n  return true;\nend;\n$function$\n",
         "args": [
           {
             "mode": "in",
+            "name": "member",
+            "type_id": 2234752933116849,
+            "has_default": false
+          },
+          {
+            "mode": "in",
             "name": "organization",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
-        "argument_types": "organization uuid",
-        "identity_argument_types": "organization uuid",
-        "return_type_id": 16,
+        "argument_types": "organization uuid, member uuid",
+        "identity_argument_types": "organization uuid, member uuid",
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1574,7 +1580,35 @@
         }
       },
       {
-        "id": 3000014,
+        "id": 5729812358064489,
+        "schema": "better_supabase",
+        "name": "delete_organization",
+        "language": "plpgsql",
+        "definition": "\n#variable_conflict use_variable\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.member_can(auth.uid(), organization, 'organization.delete'), false) then\n    raise exception 'Not allowed to delete the organization' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';\n  end if;\n  delete from \"public\".\"organizations\" where \"id\" = organization;\n  if not found then\n    return false;\n  end if;\n  delete from \"public\".\"memberships\" where \"organization_id\" = organization;\n  null;\n  return true;\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.delete_organization(organization uuid)\n RETURNS boolean\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n#variable_conflict use_variable\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.member_can(auth.uid(), organization, 'organization.delete'), false) then\n    raise exception 'Not allowed to delete the organization' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';\n  end if;\n  delete from \"public\".\"organizations\" where \"id\" = organization;\n  if not found then\n    return false;\n  end if;\n  delete from \"public\".\"memberships\" where \"organization_id\" = organization;\n  null;\n  return true;\nend;\n$function$\n",
+        "args": [
+          {
+            "mode": "in",
+            "name": "organization",
+            "type_id": 2234752933116849,
+            "has_default": false
+          }
+        ],
+        "argument_types": "organization uuid",
+        "identity_argument_types": "organization uuid",
+        "return_type_id": 1699184415256694,
+        "return_type": "boolean",
+        "return_type_relation_id": null,
+        "is_set_returning_function": false,
+        "prorows": null,
+        "behavior": "VOLATILE",
+        "security_definer": true,
+        "config_params": {
+          "search_path": "\"\""
+        }
+      },
+      {
+        "id": 142161428343912,
         "schema": "better_supabase",
         "name": "guard_membership_role",
         "language": "plpgsql",
@@ -1584,37 +1618,37 @@
           {
             "mode": "in",
             "name": "previous_role",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "previous_tenant",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "target_member",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "target_role",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "target_tenant",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "target_tenant uuid, target_member uuid, target_role text, previous_tenant uuid, previous_role text",
         "identity_argument_types": "target_tenant uuid, target_member uuid, target_role text, previous_tenant uuid, previous_role text",
-        "return_type_id": 2278,
+        "return_type_id": 6449145894389840,
         "return_type": "void",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1626,7 +1660,7 @@
         }
       },
       {
-        "id": 3000015,
+        "id": 8391721755883385,
         "schema": "better_supabase",
         "name": "has_organization_role",
         "language": "sql",
@@ -1636,19 +1670,19 @@
           {
             "mode": "in",
             "name": "organization",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "roles",
-            "type_id": 1009,
+            "type_id": 7543997482493834,
             "has_default": true
           }
         ],
         "argument_types": "organization uuid, roles text[] DEFAULT NULL::text[]",
         "identity_argument_types": "organization uuid, roles text[]",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1660,7 +1694,7 @@
         }
       },
       {
-        "id": 3000016,
+        "id": 399630266445009,
         "schema": "better_supabase",
         "name": "import_run",
         "language": "sql",
@@ -1669,7 +1703,7 @@
         "args": [],
         "argument_types": "",
         "identity_argument_types": "",
-        "return_type_id": 2950,
+        "return_type_id": 2234752933116849,
         "return_type": "uuid",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1681,7 +1715,7 @@
         }
       },
       {
-        "id": 3000017,
+        "id": 2386480518058996,
         "schema": "better_supabase",
         "name": "is_platform",
         "language": "sql",
@@ -1691,13 +1725,13 @@
           {
             "mode": "in",
             "name": "permission",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "permission text",
         "identity_argument_types": "permission text",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1709,7 +1743,7 @@
         }
       },
       {
-        "id": 3000018,
+        "id": 943674940548739,
         "schema": "better_supabase",
         "name": "leave_organization",
         "language": "plpgsql",
@@ -1719,13 +1753,13 @@
           {
             "mode": "in",
             "name": "organization",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "organization uuid",
         "identity_argument_types": "organization uuid",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1737,7 +1771,7 @@
         }
       },
       {
-        "id": 3000019,
+        "id": 8439754638376660,
         "schema": "better_supabase",
         "name": "list_members",
         "language": "plpgsql",
@@ -1747,25 +1781,25 @@
           {
             "mode": "in",
             "name": "organization",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           },
           {
             "mode": "table",
             "name": "role",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": null
           },
           {
             "mode": "table",
             "name": "user_id",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": null
           }
         ],
         "argument_types": "organization uuid",
         "identity_argument_types": "organization uuid",
-        "return_type_id": 2249,
+        "return_type_id": 172783616499575,
         "return_type": "TABLE(user_id uuid, role text)",
         "return_type_relation_id": null,
         "is_set_returning_function": true,
@@ -1777,7 +1811,7 @@
         }
       },
       {
-        "id": 3000020,
+        "id": 757390460303326,
         "schema": "better_supabase",
         "name": "list_my_organizations",
         "language": "sql",
@@ -1787,31 +1821,31 @@
           {
             "mode": "table",
             "name": "id",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": null
           },
           {
             "mode": "table",
             "name": "name",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": null
           },
           {
             "mode": "table",
             "name": "role",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": null
           },
           {
             "mode": "table",
             "name": "slug",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": null
           }
         ],
         "argument_types": "",
         "identity_argument_types": "",
-        "return_type_id": 2249,
+        "return_type_id": 172783616499575,
         "return_type": "TABLE(id uuid, name text, slug text, role text)",
         "return_type_relation_id": null,
         "is_set_returning_function": true,
@@ -1823,7 +1857,7 @@
         }
       },
       {
-        "id": 3000021,
+        "id": 2472139101336849,
         "schema": "better_supabase",
         "name": "mark_used",
         "language": "plpgsql",
@@ -1833,13 +1867,13 @@
           {
             "mode": "in",
             "name": "organization",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "organization uuid",
         "identity_argument_types": "organization uuid",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1851,7 +1885,7 @@
         }
       },
       {
-        "id": 3000022,
+        "id": 6310247065702243,
         "schema": "better_supabase",
         "name": "member_can",
         "language": "sql",
@@ -1861,25 +1895,25 @@
           {
             "mode": "in",
             "name": "member",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "permission",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "tenant",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "member uuid, tenant uuid, permission text",
         "identity_argument_types": "member uuid, tenant uuid, permission text",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1891,7 +1925,7 @@
         }
       },
       {
-        "id": 3000023,
+        "id": 6832536591951452,
         "schema": "better_supabase",
         "name": "member_can_while_deleting",
         "language": "sql",
@@ -1901,25 +1935,25 @@
           {
             "mode": "in",
             "name": "member",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "permission",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "tenant",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "member uuid, tenant uuid, permission text",
         "identity_argument_types": "member uuid, tenant uuid, permission text",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1931,7 +1965,7 @@
         }
       },
       {
-        "id": 3000024,
+        "id": 3243170950158217,
         "schema": "better_supabase",
         "name": "member_organization_ids",
         "language": "sql",
@@ -1941,13 +1975,13 @@
           {
             "mode": "in",
             "name": "roles",
-            "type_id": 1009,
+            "type_id": 7543997482493834,
             "has_default": true
           }
         ],
         "argument_types": "roles text[] DEFAULT NULL::text[]",
         "identity_argument_types": "roles text[]",
-        "return_type_id": 2950,
+        "return_type_id": 2234752933116849,
         "return_type": "SETOF uuid",
         "return_type_relation_id": null,
         "is_set_returning_function": true,
@@ -1959,7 +1993,7 @@
         }
       },
       {
-        "id": 3000025,
+        "id": 3484841368800103,
         "schema": "better_supabase",
         "name": "member_permissions",
         "language": "sql",
@@ -1969,19 +2003,19 @@
           {
             "mode": "in",
             "name": "member",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "tenant",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "member uuid, tenant uuid",
         "identity_argument_types": "member uuid, tenant uuid",
-        "return_type_id": 1009,
+        "return_type_id": 7543997482493834,
         "return_type": "text[]",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -1993,7 +2027,7 @@
         }
       },
       {
-        "id": 3000026,
+        "id": 5378804798955410,
         "schema": "better_supabase",
         "name": "membership_claims",
         "language": "sql",
@@ -2003,13 +2037,13 @@
           {
             "mode": "in",
             "name": "user_id",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "user_id uuid",
         "identity_argument_types": "user_id uuid",
-        "return_type_id": 3802,
+        "return_type_id": 8227894881689444,
         "return_type": "jsonb",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2021,7 +2055,7 @@
         }
       },
       {
-        "id": 3000027,
+        "id": 8967508328981521,
         "schema": "better_supabase",
         "name": "memo_get",
         "language": "sql",
@@ -2031,13 +2065,13 @@
           {
             "mode": "in",
             "name": "key",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "key text",
         "identity_argument_types": "key text",
-        "return_type_id": 25,
+        "return_type_id": 6255758965107677,
         "return_type": "text",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2049,7 +2083,7 @@
         }
       },
       {
-        "id": 3000028,
+        "id": 7888403200162405,
         "schema": "better_supabase",
         "name": "memo_set",
         "language": "sql",
@@ -2059,19 +2093,19 @@
           {
             "mode": "in",
             "name": "key",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "value",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "key text, value text",
         "identity_argument_types": "key text, value text",
-        "return_type_id": 25,
+        "return_type_id": 6255758965107677,
         "return_type": "text",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2083,7 +2117,7 @@
         }
       },
       {
-        "id": 3000029,
+        "id": 80313812580796,
         "schema": "better_supabase",
         "name": "merge_subject_refs",
         "language": "plpgsql",
@@ -2093,25 +2127,25 @@
           {
             "mode": "in",
             "name": "drop",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "keep",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "subject_table",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "subject_table text, keep text, drop text",
         "identity_argument_types": "subject_table text, keep text, drop text",
-        "return_type_id": 2278,
+        "return_type_id": 6449145894389840,
         "return_type": "void",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2123,7 +2157,7 @@
         }
       },
       {
-        "id": 3000030,
+        "id": 7731447058186729,
         "schema": "better_supabase",
         "name": "my_permissions",
         "language": "sql",
@@ -2133,19 +2167,19 @@
           {
             "mode": "in",
             "name": "keys",
-            "type_id": 1009,
+            "type_id": 7543997482493834,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "tenant",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "tenant uuid, keys text[] DEFAULT NULL::text[]",
         "identity_argument_types": "tenant uuid, keys text[]",
-        "return_type_id": 1009,
+        "return_type_id": 7543997482493834,
         "return_type": "text[]",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2157,7 +2191,7 @@
         }
       },
       {
-        "id": 3000031,
+        "id": 5126844108632784,
         "schema": "better_supabase",
         "name": "my_profile",
         "language": "sql",
@@ -2166,7 +2200,7 @@
         "args": [],
         "argument_types": "",
         "identity_argument_types": "",
-        "return_type_id": 3802,
+        "return_type_id": 8227894881689444,
         "return_type": "jsonb",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2178,7 +2212,7 @@
         }
       },
       {
-        "id": 3000032,
+        "id": 6881808832913141,
         "schema": "better_supabase",
         "name": "operation_permission",
         "language": "sql",
@@ -2188,13 +2222,13 @@
           {
             "mode": "in",
             "name": "op",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "op text",
         "identity_argument_types": "op text",
-        "return_type_id": 25,
+        "return_type_id": 6255758965107677,
         "return_type": "text",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2206,7 +2240,7 @@
         }
       },
       {
-        "id": 3000033,
+        "id": 1690047302916714,
         "schema": "better_supabase",
         "name": "organization_member_role",
         "language": "sql",
@@ -2216,19 +2250,19 @@
           {
             "mode": "in",
             "name": "member",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "organization",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "organization uuid, member uuid",
         "identity_argument_types": "organization uuid, member uuid",
-        "return_type_id": 25,
+        "return_type_id": 6255758965107677,
         "return_type": "text",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2240,7 +2274,7 @@
         }
       },
       {
-        "id": 3000034,
+        "id": 6277102055710881,
         "schema": "better_supabase",
         "name": "organization_member_roles",
         "language": "sql",
@@ -2250,19 +2284,19 @@
           {
             "mode": "in",
             "name": "member",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "organization",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "organization uuid, member uuid",
         "identity_argument_types": "organization uuid, member uuid",
-        "return_type_id": 1009,
+        "return_type_id": 7543997482493834,
         "return_type": "text[]",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2274,7 +2308,7 @@
         }
       },
       {
-        "id": 3000035,
+        "id": 4906571767940997,
         "schema": "better_supabase",
         "name": "organization_overview",
         "language": "plpgsql",
@@ -2284,13 +2318,13 @@
           {
             "mode": "in",
             "name": "organization",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "organization uuid",
         "identity_argument_types": "organization uuid",
-        "return_type_id": 3802,
+        "return_type_id": 8227894881689444,
         "return_type": "jsonb",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2302,7 +2336,7 @@
         }
       },
       {
-        "id": 3000036,
+        "id": 3514392275284955,
         "schema": "better_supabase",
         "name": "organization_slug_problem",
         "language": "sql",
@@ -2312,19 +2346,19 @@
           {
             "mode": "in",
             "name": "except_organization",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "value",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "value text, except_organization uuid DEFAULT NULL::uuid",
         "identity_argument_types": "value text, except_organization uuid",
-        "return_type_id": 25,
+        "return_type_id": 6255758965107677,
         "return_type": "text",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2336,7 +2370,7 @@
         }
       },
       {
-        "id": 3000037,
+        "id": 2064981172907089,
         "schema": "better_supabase",
         "name": "permission_claims",
         "language": "sql",
@@ -2346,13 +2380,13 @@
           {
             "mode": "in",
             "name": "user_id",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "user_id uuid",
         "identity_argument_types": "user_id uuid",
-        "return_type_id": 3802,
+        "return_type_id": 8227894881689444,
         "return_type": "jsonb",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2364,7 +2398,7 @@
         }
       },
       {
-        "id": 3000038,
+        "id": 8987023570857022,
         "schema": "better_supabase",
         "name": "permission_claims",
         "language": "sql",
@@ -2374,19 +2408,19 @@
           {
             "mode": "in",
             "name": "tenant",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "user_id",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "user_id uuid, tenant uuid",
         "identity_argument_types": "user_id uuid, tenant uuid",
-        "return_type_id": 3802,
+        "return_type_id": 8227894881689444,
         "return_type": "jsonb",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2398,7 +2432,7 @@
         }
       },
       {
-        "id": 3000039,
+        "id": 7783218931320839,
         "schema": "better_supabase",
         "name": "permission_matches",
         "language": "sql",
@@ -2408,19 +2442,19 @@
           {
             "mode": "in",
             "name": "granted",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "wanted",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "granted text, wanted text",
         "identity_argument_types": "granted text, wanted text",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2432,7 +2466,7 @@
         }
       },
       {
-        "id": 3000040,
+        "id": 8168680567612263,
         "schema": "better_supabase",
         "name": "platform_can",
         "language": "sql",
@@ -2442,19 +2476,19 @@
           {
             "mode": "in",
             "name": "member",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "permission",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "member uuid, permission text",
         "identity_argument_types": "member uuid, permission text",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2466,7 +2500,7 @@
         }
       },
       {
-        "id": 3000041,
+        "id": 7393510355430855,
         "schema": "better_supabase",
         "name": "raise_actor_readonly",
         "language": "plpgsql",
@@ -2475,7 +2509,7 @@
         "args": [],
         "argument_types": "",
         "identity_argument_types": "",
-        "return_type_id": 2278,
+        "return_type_id": 6449145894389840,
         "return_type": "void",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2487,41 +2521,7 @@
         }
       },
       {
-        "id": 3000042,
-        "schema": "better_supabase",
-        "name": "delete_member",
-        "language": "plpgsql",
-        "definition": "\n#variable_conflict use_variable\ndeclare\n  current_role_value text;\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  if member = auth.uid() then\n    raise exception 'Leave the organization instead' using errcode = '22023', hint = 'ORGANIZATION_SELF';\n  end if;\n  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.member_can(auth.uid(), organization, 'members.remove'), false)) then\n    raise exception 'Not allowed to remove members' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';\n  end if;\n  select m.\"role\"::text into current_role_value from \"public\".\"memberships\" m where m.\"organization_id\" = organization and m.\"user_id\" = member;\n  if not found then\n    raise exception 'Not a member' using errcode = 'P0002', hint = 'ORGANIZATION_NOT_MEMBER';\n  end if;\n  if not better_supabase.can_assign(organization, current_role_value) then\n    raise exception 'That member''s role is above your own' using errcode = '42501', hint = 'ORGANIZATION_ROLE_CEILING';\n  end if;\n  delete from \"public\".\"memberships\" where \"organization_id\" = organization and \"user_id\" = member;\n  declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"after_member_change\"(uuid, uuid, text)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)\n        using organization, member, 'removed';\n    end if;\n  end;\n  null;\n  return true;\nend;\n",
-        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.delete_member(organization uuid, member uuid)\n RETURNS boolean\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n#variable_conflict use_variable\ndeclare\n  current_role_value text;\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  if member = auth.uid() then\n    raise exception 'Leave the organization instead' using errcode = '22023', hint = 'ORGANIZATION_SELF';\n  end if;\n  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.member_can(auth.uid(), organization, 'members.remove'), false)) then\n    raise exception 'Not allowed to remove members' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';\n  end if;\n  select m.\"role\"::text into current_role_value from \"public\".\"memberships\" m where m.\"organization_id\" = organization and m.\"user_id\" = member;\n  if not found then\n    raise exception 'Not a member' using errcode = 'P0002', hint = 'ORGANIZATION_NOT_MEMBER';\n  end if;\n  if not better_supabase.can_assign(organization, current_role_value) then\n    raise exception 'That member''s role is above your own' using errcode = '42501', hint = 'ORGANIZATION_ROLE_CEILING';\n  end if;\n  delete from \"public\".\"memberships\" where \"organization_id\" = organization and \"user_id\" = member;\n  declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"after_member_change\"(uuid, uuid, text)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid, $2::uuid, $3::text)', v_hook::oid::regproc)\n        using organization, member, 'removed';\n    end if;\n  end;\n  null;\n  return true;\nend;\n$function$\n",
-        "args": [
-          {
-            "mode": "in",
-            "name": "member",
-            "type_id": 2950,
-            "has_default": false
-          },
-          {
-            "mode": "in",
-            "name": "organization",
-            "type_id": 2950,
-            "has_default": false
-          }
-        ],
-        "argument_types": "organization uuid, member uuid",
-        "identity_argument_types": "organization uuid, member uuid",
-        "return_type_id": 16,
-        "return_type": "boolean",
-        "return_type_relation_id": null,
-        "is_set_returning_function": false,
-        "prorows": null,
-        "behavior": "VOLATILE",
-        "security_definer": true,
-        "config_params": {
-          "search_path": "\"\""
-        }
-      },
-      {
-        "id": 3000043,
+        "id": 1877505948965520,
         "schema": "better_supabase",
         "name": "replace_equivalent_triggers",
         "language": "plpgsql",
@@ -2531,31 +2531,31 @@
           {
             "mode": "in",
             "name": "module_trigger",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "pattern",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "replace_trigger",
-            "type_id": 16,
+            "type_id": 1699184415256694,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "target",
-            "type_id": 2205,
+            "type_id": 5817433938427580,
             "has_default": false
           }
         ],
         "argument_types": "target regclass, module_trigger text, pattern text, replace_trigger boolean",
         "identity_argument_types": "target regclass, module_trigger text, pattern text, replace_trigger boolean",
-        "return_type_id": 2278,
+        "return_type_id": 6449145894389840,
         "return_type": "void",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2567,7 +2567,7 @@
         }
       },
       {
-        "id": 3000044,
+        "id": 2374737304331819,
         "schema": "better_supabase",
         "name": "role_grants",
         "language": "sql",
@@ -2577,19 +2577,19 @@
           {
             "mode": "in",
             "name": "permission",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "role",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "role text, permission text",
         "identity_argument_types": "role text, permission text",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2601,7 +2601,7 @@
         }
       },
       {
-        "id": 3000045,
+        "id": 2582904751023746,
         "schema": "better_supabase",
         "name": "role_permissions",
         "language": "sql",
@@ -2611,13 +2611,13 @@
           {
             "mode": "in",
             "name": "role",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "role text",
         "identity_argument_types": "role text",
-        "return_type_id": 1009,
+        "return_type_id": 7543997482493834,
         "return_type": "text[]",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2629,7 +2629,7 @@
         }
       },
       {
-        "id": 3000046,
+        "id": 3317812949426264,
         "schema": "better_supabase",
         "name": "scope_permissions",
         "language": "sql",
@@ -2639,13 +2639,13 @@
           {
             "mode": "in",
             "name": "scope",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "scope text",
         "identity_argument_types": "scope text",
-        "return_type_id": 1009,
+        "return_type_id": 7543997482493834,
         "return_type": "text[]",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2657,7 +2657,7 @@
         }
       },
       {
-        "id": 3000047,
+        "id": 3426228174164276,
         "schema": "better_supabase",
         "name": "seed_tenant_defaults",
         "language": "plpgsql",
@@ -2667,25 +2667,25 @@
           {
             "mode": "in",
             "name": "p_locale",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "p_tenant",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "p_variants",
-            "type_id": 3802,
+            "type_id": 8227894881689444,
             "has_default": true
           }
         ],
         "argument_types": "p_tenant uuid, p_variants jsonb DEFAULT '{}'::jsonb, p_locale text DEFAULT 'en'::text",
         "identity_argument_types": "p_tenant uuid, p_variants jsonb, p_locale text",
-        "return_type_id": 2278,
+        "return_type_id": 6449145894389840,
         "return_type": "void",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2697,7 +2697,7 @@
         }
       },
       {
-        "id": 3000048,
+        "id": 4042846441688448,
         "schema": "better_supabase",
         "name": "switch_organization",
         "language": "plpgsql",
@@ -2707,13 +2707,13 @@
           {
             "mode": "in",
             "name": "organization",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "organization uuid",
         "identity_argument_types": "organization uuid",
-        "return_type_id": 3802,
+        "return_type_id": 8227894881689444,
         "return_type": "jsonb",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2725,7 +2725,7 @@
         }
       },
       {
-        "id": 3000049,
+        "id": 3798980162636831,
         "schema": "better_supabase",
         "name": "sync_profile",
         "language": "plpgsql",
@@ -2735,13 +2735,13 @@
           {
             "mode": "in",
             "name": "user_id",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "user_id uuid",
         "identity_argument_types": "user_id uuid",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2753,7 +2753,7 @@
         }
       },
       {
-        "id": 3000050,
+        "id": 4806638210086070,
         "schema": "better_supabase",
         "name": "tenant_disabled",
         "language": "sql",
@@ -2763,13 +2763,13 @@
           {
             "mode": "in",
             "name": "tenant",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "tenant uuid",
         "identity_argument_types": "tenant uuid",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2781,7 +2781,7 @@
         }
       },
       {
-        "id": 3000051,
+        "id": 1587874469637044,
         "schema": "better_supabase",
         "name": "tenant_ids_with",
         "language": "sql",
@@ -2791,13 +2791,13 @@
           {
             "mode": "in",
             "name": "permission",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "permission text",
         "identity_argument_types": "permission text",
-        "return_type_id": 2950,
+        "return_type_id": 2234752933116849,
         "return_type": "SETOF uuid",
         "return_type_relation_id": null,
         "is_set_returning_function": true,
@@ -2809,7 +2809,7 @@
         }
       },
       {
-        "id": 3000052,
+        "id": 6500550528417006,
         "schema": "better_supabase",
         "name": "track_updated_at",
         "language": "plpgsql",
@@ -2819,25 +2819,25 @@
           {
             "mode": "in",
             "name": "column_name",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "replace_trigger",
-            "type_id": 16,
+            "type_id": 1699184415256694,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "target",
-            "type_id": 2205,
+            "type_id": 5817433938427580,
             "has_default": false
           }
         ],
         "argument_types": "target regclass, column_name text DEFAULT 'updated_at'::text, replace_trigger boolean DEFAULT false",
         "identity_argument_types": "target regclass, column_name text, replace_trigger boolean",
-        "return_type_id": 2278,
+        "return_type_id": 6449145894389840,
         "return_type": "void",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2849,7 +2849,7 @@
         }
       },
       {
-        "id": 3000053,
+        "id": 8566417009636605,
         "schema": "better_supabase",
         "name": "transfer_ownership",
         "language": "plpgsql",
@@ -2859,25 +2859,25 @@
           {
             "mode": "in",
             "name": "former_role",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "new_owner",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "organization",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "organization uuid, new_owner uuid, former_role text DEFAULT 'admin'::text",
         "identity_argument_types": "organization uuid, new_owner uuid, former_role text",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2889,7 +2889,7 @@
         }
       },
       {
-        "id": 3000054,
+        "id": 438444581523340,
         "schema": "better_supabase",
         "name": "try_column_type",
         "language": "plpgsql",
@@ -2899,19 +2899,19 @@
           {
             "mode": "in",
             "name": "target",
-            "type_id": 2283,
+            "type_id": 752081658435432,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "value",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "value text, target anyelement",
         "identity_argument_types": "value text, target anyelement",
-        "return_type_id": 2283,
+        "return_type_id": 752081658435432,
         "return_type": "anyelement",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2923,7 +2923,7 @@
         }
       },
       {
-        "id": 3000055,
+        "id": 3914749140289477,
         "schema": "better_supabase",
         "name": "update_member_role",
         "language": "plpgsql",
@@ -2933,25 +2933,25 @@
           {
             "mode": "in",
             "name": "member",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "organization",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "role",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "organization uuid, member uuid, role text",
         "identity_argument_types": "organization uuid, member uuid, role text",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2963,7 +2963,7 @@
         }
       },
       {
-        "id": 3000056,
+        "id": 968546968972874,
         "schema": "better_supabase",
         "name": "update_my_profile",
         "language": "plpgsql",
@@ -2973,13 +2973,13 @@
           {
             "mode": "in",
             "name": "attrs",
-            "type_id": 3802,
+            "type_id": 8227894881689444,
             "has_default": false
           }
         ],
         "argument_types": "attrs jsonb",
         "identity_argument_types": "attrs jsonb",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2991,7 +2991,7 @@
         }
       },
       {
-        "id": 3000057,
+        "id": 6338383846379667,
         "schema": "better_supabase",
         "name": "update_organization",
         "language": "plpgsql",
@@ -3001,19 +3001,19 @@
           {
             "mode": "in",
             "name": "attrs",
-            "type_id": 3802,
+            "type_id": 8227894881689444,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "organization",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "organization uuid, attrs jsonb",
         "identity_argument_types": "organization uuid, attrs jsonb",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3025,7 +3025,7 @@
         }
       },
       {
-        "id": 3000058,
+        "id": 4267944388503702,
         "schema": "better_supabase",
         "name": "user_disabled",
         "language": "sql",
@@ -3035,13 +3035,13 @@
           {
             "mode": "in",
             "name": "user_id",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "user_id uuid",
         "identity_argument_types": "user_id uuid",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3053,7 +3053,7 @@
         }
       },
       {
-        "id": 3000059,
+        "id": 8713788984522020,
         "schema": "better_supabase",
         "name": "value_unsupported",
         "language": "plpgsql",
@@ -3063,13 +3063,13 @@
           {
             "mode": "in",
             "name": "label",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "label text",
         "identity_argument_types": "label text",
-        "return_type_id": 25,
+        "return_type_id": 6255758965107677,
         "return_type": "text",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3083,7 +3083,7 @@
     ],
     "types": [
       {
-        "id": 2000000,
+        "id": 2411928912579999,
         "name": "_blocks",
         "schema": "better_supabase",
         "format": "better_supabase.blocks[]",
@@ -3093,17 +3093,17 @@
         "type_relation_id": null
       },
       {
-        "id": 2000001,
+        "id": 7845737200428864,
         "name": "blocks",
         "schema": "better_supabase",
         "format": "better_supabase.blocks",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000000
+        "type_relation_id": 3060932446442356
       },
       {
-        "id": 1009,
+        "id": 7543997482493834,
         "name": "_text",
         "schema": "pg_catalog",
         "format": "text[]",
@@ -3113,7 +3113,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2283,
+        "id": 752081658435432,
         "name": "anyelement",
         "schema": "pg_catalog",
         "format": "anyelement",
@@ -3123,7 +3123,7 @@
         "type_relation_id": null
       },
       {
-        "id": 16,
+        "id": 1699184415256694,
         "name": "bool",
         "schema": "pg_catalog",
         "format": "boolean",
@@ -3133,7 +3133,7 @@
         "type_relation_id": null
       },
       {
-        "id": 23,
+        "id": 1135353274569209,
         "name": "int4",
         "schema": "pg_catalog",
         "format": "integer",
@@ -3143,7 +3143,7 @@
         "type_relation_id": null
       },
       {
-        "id": 3802,
+        "id": 8227894881689444,
         "name": "jsonb",
         "schema": "pg_catalog",
         "format": "jsonb",
@@ -3153,7 +3153,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2249,
+        "id": 172783616499575,
         "name": "record",
         "schema": "pg_catalog",
         "format": "record",
@@ -3163,7 +3163,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2205,
+        "id": 5817433938427580,
         "name": "regclass",
         "schema": "pg_catalog",
         "format": "regclass",
@@ -3173,7 +3173,7 @@
         "type_relation_id": null
       },
       {
-        "id": 25,
+        "id": 6255758965107677,
         "name": "text",
         "schema": "pg_catalog",
         "format": "text",
@@ -3183,7 +3183,7 @@
         "type_relation_id": null
       },
       {
-        "id": 1184,
+        "id": 514609688234046,
         "name": "timestamptz",
         "schema": "pg_catalog",
         "format": "timestamp with time zone",
@@ -3193,7 +3193,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2950,
+        "id": 2234752933116849,
         "name": "uuid",
         "schema": "pg_catalog",
         "format": "uuid",
@@ -3203,7 +3203,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2278,
+        "id": 6449145894389840,
         "name": "void",
         "schema": "pg_catalog",
         "format": "void",
@@ -3213,7 +3213,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2000013,
+        "id": 41838879840476,
         "name": "_memberships",
         "schema": "public",
         "format": "memberships[]",
@@ -3223,7 +3223,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2000014,
+        "id": 3390830700016308,
         "name": "_my_organizations",
         "schema": "public",
         "format": "my_organizations[]",
@@ -3233,7 +3233,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2000015,
+        "id": 6700057635416381,
         "name": "_organizations",
         "schema": "public",
         "format": "organizations[]",
@@ -3243,7 +3243,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2000016,
+        "id": 6601761667737383,
         "name": "_profiles",
         "schema": "public",
         "format": "profiles[]",
@@ -3253,7 +3253,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2000017,
+        "id": 8646900696696647,
         "name": "_projects",
         "schema": "public",
         "format": "projects[]",
@@ -3263,61 +3263,2364 @@
         "type_relation_id": null
       },
       {
-        "id": 2000018,
+        "id": 4551610311680661,
         "name": "memberships",
         "schema": "public",
         "format": "memberships",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000001
+        "type_relation_id": 8166841628395057
       },
       {
-        "id": 2000019,
+        "id": 3463536143902267,
         "name": "my_organizations",
         "schema": "public",
         "format": "my_organizations",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000002
+        "type_relation_id": 7780782312940527
       },
       {
-        "id": 2000020,
+        "id": 6367317895134884,
         "name": "organizations",
         "schema": "public",
         "format": "organizations",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000003
+        "type_relation_id": 4631158702144032
       },
       {
-        "id": 2000021,
+        "id": 2604955746408500,
         "name": "profiles",
         "schema": "public",
         "format": "profiles",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000004
+        "type_relation_id": 818058524456616
       },
       {
-        "id": 2000022,
+        "id": 6054314935128464,
         "name": "projects",
         "schema": "public",
         "format": "projects",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000005
+        "type_relation_id": 5884807637524508
+      }
+    ],
+    "rpcFunctions": [
+      {
+        "schema": "better_supabase",
+        "name": "acting_member",
+        "overloads": [
+          {
+            "function_id": 3084427987725355,
+            "args": [],
+            "returns": {
+              "type_id": 2234752933116849,
+              "format": "uuid",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "actor_may_write",
+        "overloads": [
+          {
+            "function_id": 2634175591038911,
+            "args": [],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "allocate_username",
+        "overloads": [
+          {
+            "function_id": 7343898230717356,
+            "args": [
+              {
+                "name": "base",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "user_id",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6255758965107677,
+              "format": "text",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "as_column_type",
+        "overloads": [
+          {
+            "function_id": 3435241760610331,
+            "args": [
+              {
+                "name": "target",
+                "mode": "in",
+                "type_id": 752081658435432,
+                "format": "anyelement",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "value",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 752081658435432,
+              "format": "anyelement",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "backfill_profiles",
+        "overloads": [
+          {
+            "function_id": 8313921904282257,
+            "args": [],
+            "returns": {
+              "type_id": 1135353274569209,
+              "format": "int4",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "can",
+        "overloads": [
+          {
+            "function_id": 588827805807584,
+            "args": [
+              {
+                "name": "permission",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "scope",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "scope_id",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "can_assign",
+        "overloads": [
+          {
+            "function_id": 2775620299843376,
+            "args": [
+              {
+                "name": "role",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "tenant",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "can_assign_as",
+        "overloads": [
+          {
+            "function_id": 891076017620744,
+            "args": [
+              {
+                "name": "member",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "role",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "tenant",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "can_user",
+        "overloads": [
+          {
+            "function_id": 1278495657262915,
+            "args": [
+              {
+                "name": "member",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "permission",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "scope",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "scope_id",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "cap_allows",
+        "overloads": [
+          {
+            "function_id": 3859154584626775,
+            "args": [
+              {
+                "name": "permission",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "column_default",
+        "overloads": [
+          {
+            "function_id": 8612505142147086,
+            "args": [
+              {
+                "name": "name",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "relation",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "target",
+                "mode": "in",
+                "type_id": 752081658435432,
+                "format": "anyelement",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 752081658435432,
+              "format": "anyelement",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "create_organization",
+        "overloads": [
+          {
+            "function_id": 5053197234375842,
+            "args": [
+              {
+                "name": "attrs",
+                "mode": "in",
+                "type_id": 8227894881689444,
+                "format": "jsonb",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 2234752933116849,
+              "format": "uuid",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "current_tenant_id",
+        "overloads": [
+          {
+            "function_id": 55167144245136,
+            "args": [],
+            "returns": {
+              "type_id": 2234752933116849,
+              "format": "uuid",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "delete_member",
+        "overloads": [
+          {
+            "function_id": 183044325653919,
+            "args": [
+              {
+                "name": "member",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "organization",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "delete_organization",
+        "overloads": [
+          {
+            "function_id": 5729812358064489,
+            "args": [
+              {
+                "name": "organization",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "guard_membership_role",
+        "overloads": [
+          {
+            "function_id": 142161428343912,
+            "args": [
+              {
+                "name": "previous_role",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "previous_tenant",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "target_member",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "target_role",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "target_tenant",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6449145894389840,
+              "format": "void",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "has_organization_role",
+        "overloads": [
+          {
+            "function_id": 8391721755883385,
+            "args": [
+              {
+                "name": "organization",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "roles",
+                "mode": "in",
+                "type_id": 7543997482493834,
+                "format": "_text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "import_run",
+        "overloads": [
+          {
+            "function_id": 399630266445009,
+            "args": [],
+            "returns": {
+              "type_id": 2234752933116849,
+              "format": "uuid",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "is_platform",
+        "overloads": [
+          {
+            "function_id": 2386480518058996,
+            "args": [
+              {
+                "name": "permission",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "leave_organization",
+        "overloads": [
+          {
+            "function_id": 943674940548739,
+            "args": [
+              {
+                "name": "organization",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "list_members",
+        "overloads": [
+          {
+            "function_id": 8439754638376660,
+            "args": [
+              {
+                "name": "organization",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 172783616499575,
+              "format": "record",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": [
+                {
+                  "name": "role",
+                  "type_id": 6255758965107677,
+                  "format": "text",
+                  "type_schema": "pg_catalog",
+                  "is_nullable": true
+                },
+                {
+                  "name": "user_id",
+                  "type_id": 2234752933116849,
+                  "format": "uuid",
+                  "type_schema": "pg_catalog",
+                  "is_nullable": true
+                }
+              ]
+            },
+            "is_set_returning": true,
+            "rows_estimate": 1000,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "list_my_organizations",
+        "overloads": [
+          {
+            "function_id": 757390460303326,
+            "args": [],
+            "returns": {
+              "type_id": 172783616499575,
+              "format": "record",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": [
+                {
+                  "name": "id",
+                  "type_id": 2234752933116849,
+                  "format": "uuid",
+                  "type_schema": "pg_catalog",
+                  "is_nullable": true
+                },
+                {
+                  "name": "name",
+                  "type_id": 6255758965107677,
+                  "format": "text",
+                  "type_schema": "pg_catalog",
+                  "is_nullable": true
+                },
+                {
+                  "name": "role",
+                  "type_id": 6255758965107677,
+                  "format": "text",
+                  "type_schema": "pg_catalog",
+                  "is_nullable": true
+                },
+                {
+                  "name": "slug",
+                  "type_id": 6255758965107677,
+                  "format": "text",
+                  "type_schema": "pg_catalog",
+                  "is_nullable": true
+                }
+              ]
+            },
+            "is_set_returning": true,
+            "rows_estimate": 1000,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "mark_used",
+        "overloads": [
+          {
+            "function_id": 2472139101336849,
+            "args": [
+              {
+                "name": "organization",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "member_can",
+        "overloads": [
+          {
+            "function_id": 6310247065702243,
+            "args": [
+              {
+                "name": "member",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "permission",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "tenant",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "member_can_while_deleting",
+        "overloads": [
+          {
+            "function_id": 6832536591951452,
+            "args": [
+              {
+                "name": "member",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "permission",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "tenant",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "member_organization_ids",
+        "overloads": [
+          {
+            "function_id": 3243170950158217,
+            "args": [
+              {
+                "name": "roles",
+                "mode": "in",
+                "type_id": 7543997482493834,
+                "format": "_text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 2234752933116849,
+              "format": "uuid",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": true,
+            "rows_estimate": 1,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "member_permissions",
+        "overloads": [
+          {
+            "function_id": 3484841368800103,
+            "args": [
+              {
+                "name": "member",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "tenant",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 7543997482493834,
+              "format": "_text",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "membership_claims",
+        "overloads": [
+          {
+            "function_id": 5378804798955410,
+            "args": [
+              {
+                "name": "user_id",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 8227894881689444,
+              "format": "jsonb",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "memo_get",
+        "overloads": [
+          {
+            "function_id": 8967508328981521,
+            "args": [
+              {
+                "name": "key",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6255758965107677,
+              "format": "text",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "memo_set",
+        "overloads": [
+          {
+            "function_id": 7888403200162405,
+            "args": [
+              {
+                "name": "key",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "value",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6255758965107677,
+              "format": "text",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "merge_subject_refs",
+        "overloads": [
+          {
+            "function_id": 80313812580796,
+            "args": [
+              {
+                "name": "drop",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "keep",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "subject_table",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6449145894389840,
+              "format": "void",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "my_permissions",
+        "overloads": [
+          {
+            "function_id": 7731447058186729,
+            "args": [
+              {
+                "name": "keys",
+                "mode": "in",
+                "type_id": 7543997482493834,
+                "format": "_text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "tenant",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 7543997482493834,
+              "format": "_text",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "my_profile",
+        "overloads": [
+          {
+            "function_id": 5126844108632784,
+            "args": [],
+            "returns": {
+              "type_id": 8227894881689444,
+              "format": "jsonb",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "operation_permission",
+        "overloads": [
+          {
+            "function_id": 6881808832913141,
+            "args": [
+              {
+                "name": "op",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6255758965107677,
+              "format": "text",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "organization_member_role",
+        "overloads": [
+          {
+            "function_id": 1690047302916714,
+            "args": [
+              {
+                "name": "member",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "organization",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6255758965107677,
+              "format": "text",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "organization_member_roles",
+        "overloads": [
+          {
+            "function_id": 6277102055710881,
+            "args": [
+              {
+                "name": "member",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "organization",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 7543997482493834,
+              "format": "_text",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "organization_overview",
+        "overloads": [
+          {
+            "function_id": 4906571767940997,
+            "args": [
+              {
+                "name": "organization",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 8227894881689444,
+              "format": "jsonb",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "organization_slug_problem",
+        "overloads": [
+          {
+            "function_id": 3514392275284955,
+            "args": [
+              {
+                "name": "except_organization",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "value",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6255758965107677,
+              "format": "text",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "permission_claims",
+        "overloads": [
+          {
+            "function_id": 2064981172907089,
+            "args": [
+              {
+                "name": "user_id",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 8227894881689444,
+              "format": "jsonb",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          },
+          {
+            "function_id": 8987023570857022,
+            "args": [
+              {
+                "name": "tenant",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "user_id",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 8227894881689444,
+              "format": "jsonb",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "permission_matches",
+        "overloads": [
+          {
+            "function_id": 7783218931320839,
+            "args": [
+              {
+                "name": "granted",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "wanted",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "platform_can",
+        "overloads": [
+          {
+            "function_id": 8168680567612263,
+            "args": [
+              {
+                "name": "member",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "permission",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "raise_actor_readonly",
+        "overloads": [
+          {
+            "function_id": 7393510355430855,
+            "args": [],
+            "returns": {
+              "type_id": 6449145894389840,
+              "format": "void",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "replace_equivalent_triggers",
+        "overloads": [
+          {
+            "function_id": 1877505948965520,
+            "args": [
+              {
+                "name": "module_trigger",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "pattern",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "replace_trigger",
+                "mode": "in",
+                "type_id": 1699184415256694,
+                "format": "bool",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "target",
+                "mode": "in",
+                "type_id": 5817433938427580,
+                "format": "regclass",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6449145894389840,
+              "format": "void",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "role_grants",
+        "overloads": [
+          {
+            "function_id": 2374737304331819,
+            "args": [
+              {
+                "name": "permission",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "role",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "role_permissions",
+        "overloads": [
+          {
+            "function_id": 2582904751023746,
+            "args": [
+              {
+                "name": "role",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 7543997482493834,
+              "format": "_text",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "scope_permissions",
+        "overloads": [
+          {
+            "function_id": 3317812949426264,
+            "args": [
+              {
+                "name": "scope",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 7543997482493834,
+              "format": "_text",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "seed_tenant_defaults",
+        "overloads": [
+          {
+            "function_id": 3426228174164276,
+            "args": [
+              {
+                "name": "p_locale",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "p_tenant",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "p_variants",
+                "mode": "in",
+                "type_id": 8227894881689444,
+                "format": "jsonb",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6449145894389840,
+              "format": "void",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "switch_organization",
+        "overloads": [
+          {
+            "function_id": 4042846441688448,
+            "args": [
+              {
+                "name": "organization",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 8227894881689444,
+              "format": "jsonb",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "sync_profile",
+        "overloads": [
+          {
+            "function_id": 3798980162636831,
+            "args": [
+              {
+                "name": "user_id",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "tenant_disabled",
+        "overloads": [
+          {
+            "function_id": 4806638210086070,
+            "args": [
+              {
+                "name": "tenant",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "tenant_ids_with",
+        "overloads": [
+          {
+            "function_id": 1587874469637044,
+            "args": [
+              {
+                "name": "permission",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 2234752933116849,
+              "format": "uuid",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": true,
+            "rows_estimate": 1,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "track_updated_at",
+        "overloads": [
+          {
+            "function_id": 6500550528417006,
+            "args": [
+              {
+                "name": "column_name",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "replace_trigger",
+                "mode": "in",
+                "type_id": 1699184415256694,
+                "format": "bool",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "target",
+                "mode": "in",
+                "type_id": 5817433938427580,
+                "format": "regclass",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6449145894389840,
+              "format": "void",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "transfer_ownership",
+        "overloads": [
+          {
+            "function_id": 8566417009636605,
+            "args": [
+              {
+                "name": "former_role",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "new_owner",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "organization",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "try_column_type",
+        "overloads": [
+          {
+            "function_id": 438444581523340,
+            "args": [
+              {
+                "name": "target",
+                "mode": "in",
+                "type_id": 752081658435432,
+                "format": "anyelement",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "value",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 752081658435432,
+              "format": "anyelement",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "update_member_role",
+        "overloads": [
+          {
+            "function_id": 3914749140289477,
+            "args": [
+              {
+                "name": "member",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "organization",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "role",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "update_my_profile",
+        "overloads": [
+          {
+            "function_id": 968546968972874,
+            "args": [
+              {
+                "name": "attrs",
+                "mode": "in",
+                "type_id": 8227894881689444,
+                "format": "jsonb",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "update_organization",
+        "overloads": [
+          {
+            "function_id": 6338383846379667,
+            "args": [
+              {
+                "name": "attrs",
+                "mode": "in",
+                "type_id": 8227894881689444,
+                "format": "jsonb",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "organization",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "user_disabled",
+        "overloads": [
+          {
+            "function_id": 4267944388503702,
+            "args": [
+              {
+                "name": "user_id",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "value_unsupported",
+        "overloads": [
+          {
+            "function_id": 8713788984522020,
+            "args": [
+              {
+                "name": "label",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6255758965107677,
+              "format": "text",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
       }
     ]
   },
   "extras": {
     "tables": [
       {
-        "id": 1000000,
+        "id": 3060932446442356,
         "schema": "better_supabase",
         "name": "blocks",
         "primaryKey": ["name"],
@@ -3346,7 +5649,7 @@
         "columnGrants": []
       },
       {
-        "id": 1000001,
+        "id": 8166841628395057,
         "schema": "public",
         "name": "memberships",
         "primaryKey": ["id"],
@@ -3496,7 +5799,7 @@
         "columnGrants": []
       },
       {
-        "id": 1000002,
+        "id": 7780782312940527,
         "schema": "public",
         "name": "my_organizations",
         "primaryKey": [],
@@ -3519,7 +5822,7 @@
         "columnGrants": []
       },
       {
-        "id": 1000003,
+        "id": 4631158702144032,
         "schema": "public",
         "name": "organizations",
         "primaryKey": ["id"],
@@ -3617,7 +5920,7 @@
         "columnGrants": []
       },
       {
-        "id": 1000004,
+        "id": 818058524456616,
         "schema": "public",
         "name": "profiles",
         "primaryKey": ["user_id"],
@@ -3700,7 +6003,7 @@
         "columnGrants": []
       },
       {
-        "id": 1000005,
+        "id": 5884807637524508,
         "schema": "public",
         "name": "projects",
         "primaryKey": ["id"],

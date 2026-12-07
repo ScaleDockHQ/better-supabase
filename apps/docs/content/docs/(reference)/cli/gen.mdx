@@ -906,14 +906,17 @@ at 10,000 rows or more only get `large: true`, which the
 [`unbounded-read`](/docs/repository/lint#unbounded-read) lint rule reads.
 
 The output is the same after `supabase db reset` and on every machine:
-object ids come from names, and the arguments of each function keep their
-declaration order. That matters for extension functions with unnamed
-arguments, such as pgvector's distance functions and citext's casts, whose
-argument order the catalog query alone does not fix. The snapshot leaves out
-`rpcFunctions`, which postgrest-typegen derives from `functions`; the
-generator resolves it again from the stable, ordered functions. A
-`GeneratorMetadata` document passed to `gen --metadata` is treated the same
-way, so `rpcFunctions` never names a schema `gen` doesn't generate.
+postgrest-typegen's `stabilizeGeneratorMetadata` replaces each oid with a hash
+of the object's kind and name (and argument types, for a function), and the
+arguments of each function keep their declaration order. That matters for
+extension functions with unnamed arguments, such as pgvector's distance
+functions and citext's casts, whose argument order the catalog query alone
+does not fix. The snapshot keeps `rpcFunctions`, which postgrest-typegen
+derives from `functions` before the ids are hashed: PostgREST's rules
+recognize json, jsonb and text by their oids, so they can't be derived again
+from the hashed document. `gen` keeps only the `rpcFunctions` of the schemas
+it generates. A `GeneratorMetadata` document passed to `gen --metadata` is
+stabilized the same way.
 
 ## From a GeneratorMetadata document
 
@@ -935,7 +938,8 @@ It follows the registry's contract for an out-of-process tool:
   `@supabase/postgrest-typegen` installed), 2 on a usage error, and 65 (the code the registry
   maps to `MetadataRejectedError`, as for Dart's `supabase_typegen`) when it
   can't read the document, the document is not JSON, its `version` is not the
-  `GENERATOR_METADATA_VERSION` this release reads, or the schema rejects it.
+  `GENERATOR_METADATA_VERSION` this release reads, the schema rejects it, or
+  it refers to an object it does not contain, which can't get a stable id.
   The reason is on stderr.
 - It reads `better-supabase.config.ts` from the working directory when there
   is one (`casing`, `schemas`, `tables`, `codecs`, generator options), and the
