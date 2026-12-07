@@ -14,7 +14,7 @@ import type {
   UploadOptions,
   UrlOptions,
 } from "./bucket.ts";
-import type { ListedObject } from "./listing.ts";
+import type { FolderLister, ListedObject } from "./listing.ts";
 import type { StoragePath } from "./path.ts";
 import type { StorageSignedUrlEntry } from "./storage-api.ts";
 import type { TenantGuard } from "./tenant-scope.ts";
@@ -26,7 +26,6 @@ import { temporalMissing } from "../core/temporal-required.ts";
 import { isInstant, optionalTemporal } from "../core/temporal.ts";
 import { fromStorageError } from "./errors.ts";
 import { inScope } from "./layouts.ts";
-import { folderLister } from "./listing.ts";
 import { sendable, xhrConstructor, xhrUpload } from "./progress.ts";
 import { resumableEndpoint, uploadTokenExpiry } from "./resumable.ts";
 import { storageApiOf } from "./storage-api.ts";
@@ -404,7 +403,17 @@ export function connectBucket<
     };
   };
 
-  const page = folderLister(api, bucket.id);
+  // The lister loads on the first listing, so a page that only uploads,
+  // downloads or signs doesn't ship it in its first-load JavaScript.
+  let lister: Promise<FolderLister> | undefined;
+
+  const page: FolderLister = async (folder, cursor, signal) => {
+    lister ??= import("./listing.ts").then((listing) =>
+      listing.folderLister(api, bucket.id),
+    );
+
+    return (await lister)(folder, cursor, signal);
+  };
 
   const walk = async (
     folder: string,
@@ -565,44 +574,22 @@ export function connectBucket<
     });
 
   /**
-   * Checks the stored object against the bucket's size and type limits, and
-   * removes it when they refuse it. The client controls what a signed upload
-   * sends, so only the stored object tells what arrived. Makes no request for a
-   * bucket without limits.
+   * Checks the stored object against the bucket's limits (`stored-check.ts`,
+   * loaded on first use). Makes no request for a bucket without limits.
    */
-  const verifyStored = (path: string): AsyncResult<string> => {
-    if (
-      (bucket.allowedMimeTypes?.length ?? 0) === 0 &&
-      bucket.fileSizeLimit === undefined
-    ) {
-      return AsyncResult.ok(path);
-    }
-
-    return AsyncResult.from(async () => {
-      const info = await run(() => api().info(path));
-
-      if (!info.ok) {
-        return info;
-      }
-
-      const problem = bucket.check({
-        ...(typeof info.data.size === "number" ? { size: info.data.size } : {}),
-        type: info.data.contentType ?? OCTET_STREAM,
-      });
-
-      if (!problem) {
-        return ok(path);
-      }
-
-      const removed = await run(() => api().remove([path]));
-
-      if (removed.ok) {
-        evict([path]);
-      }
-
-      return err(problem);
-    });
-  };
+  const verifyStored = (path: string): AsyncResult<string> =>
+    (bucket.allowedMimeTypes?.length ?? 0) === 0 &&
+    bucket.fileSizeLimit === undefined
+      ? AsyncResult.ok(path)
+      : AsyncResult.from(async () =>
+          (await import("./stored-check.ts")).verifyStored(
+            bucket,
+            api,
+            run,
+            evict,
+            path,
+          ),
+        );
 
   return {
     bucket,
