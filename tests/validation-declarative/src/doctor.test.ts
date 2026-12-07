@@ -162,7 +162,7 @@ describe("doctor on the declarative fixture", () => {
       const found = await seeded((_dir, app) =>
         app(
           "020_app_extensions.sql",
-          `create policy projects_member_select_again on public.projects for select to authenticated using (organization_id in (select better_supabase.member_organization_ids()));`,
+          `create policy projects_member_select_again on public.projects for select to authenticated using (organization_id = any(array(select better_supabase.member_organization_ids())));`,
         ),
       );
 
