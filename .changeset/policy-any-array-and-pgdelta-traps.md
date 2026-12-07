@@ -1,0 +1,13 @@
+---
+"better-supabase": minor
+---
+
+Breaking: generated policies test set membership with `= any(array(select ...))`, and doctor gains checks for hand-written policies and pg-delta traps.
+
+- Breaking: every generated tenant policy, tag policy and the audit read policy now reads `column = any(array(select better_supabase.tenant_ids_with(...)))` instead of `column in (select ...)` (ADR 1301). The rows each role can read do not change, but the tenant index now narrows the scan: a member count on 500,000 rows went from 35 ms to 0.8 ms. The array form needs an index that leads with the tenant column; tables the blocks create have one, and doctor BS247 names any app table that lacks it, so add that index before you apply the migration. Run `better-supabase upgrade` and then `supabase db schema declarative sync` (or `pnpm supabase:diff`); the migration recreates those policies. Review it like any policy migration, and apply it in a quiet window on large tables, since each `create policy` takes a short exclusive lock.
+- The audit read policy uses the new security definer `audit_read_tenants()`, so platform staff and tenant members both read the log through its tenant index.
+- The drive tables read policy wraps `auth.uid()` in a sub-select, so it runs once per statement.
+- The queue module sets aggressive autovacuum on queue tables, also on the queues that already exist. The module version moves from 16 to 17.
+- The housekeeping module purges `cron.job_run_details` and prunes revoked refresh tokens and expired sessions in `auth` every hour (ADR 1302). The Auth audit log is pruned only when you pass `audit_log_older_than`.
+- New doctor checks: BS120 (a `using` or `with check` clause the command ignores), BS121 (a permissive policy without a condition), BS122 (a duplicate policy name), BS123 (a policy that reads its own table, which fails with 42P17), BS124 (`storage.foldername` in a storage policy), BS246 (`col in (select fn())` on a column an index leads with), BS247 (`col = any(array(select fn()))` on a column without such an index), and BS735 to BS738 for schema-file statements pg-delta plans wrong (validating a not valid constraint, renaming an enum label, column statistics and attribute options or `cluster on`, and objects owned by another role).
+- BS114 also reports `user_metadata` in a policy's text. BS200 and BS216 correct splinter's unindexed foreign key and unused index lints: a partial index counts as cover only with `col is not null`, composite keys compare as sets, and an index that is the only cover of a foreign key or backs an exclusion constraint is not called unused.

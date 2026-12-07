@@ -90,6 +90,16 @@ repositories share one clock in tests.
 Any number of workers can run side by side: pgmq hides a claimed message for
 the length of its lease.
 
+A claim takes up to `batch` messages through `pgmq.read`. Claim a batch per
+transaction and commit before the work starts: a claim held open in a long
+transaction keeps its row locks and keeps autovacuum from cleaning the table.
+Queue tables get aggressive autovacuum settings
+(`autovacuum_vacuum_scale_factor = 0` and a threshold of 1,000 rows), because
+every claim updates a row and every completion deletes one. `pgmq.read` orders
+by message id, so a queue with many delayed messages at its head claims more
+slowly; [pgmq/pgmq#606](https://github.com/pgmq/pgmq/issues/606) tracks reading
+in visibility order.
+
 ```ts title="worker.ts"
 const controller = new AbortController();
 await jobs.work(

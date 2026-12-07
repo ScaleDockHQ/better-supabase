@@ -679,6 +679,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1298](1298-metered-billing-mode.md)                                                 | A yearly contract can bill metered usage monthly, in one flexible schedule or a separate subscription                                                                                      |
 | [1299](1299-support-session-liveness.md)                                             | A support token is live only while its session row is open and unexpired                                                                                                                   |
 | [1300](1300-metadata-only-partner-reads.md)                                          | Partners read a fixed tenant metadata set through `partner_tenants`, never a branch on a tenant table                                                                                      |
+| [1301](1301-policies-use-any-array-for-set-membership.md)                            | Policies test set membership with `= any(array(select ...))` so the tenant index narrows the scan                                                                                          |
+| [1302](1302-housekeeping-prunes-cron-and-auth-tables.md)                             | Housekeeping prunes `cron.job_run_details`, revoked refresh tokens and expired sessions every hour                                                                                         |
 
 ## Archive
 
