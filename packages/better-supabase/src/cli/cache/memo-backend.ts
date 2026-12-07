@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
+import type { DiskStore } from "./disk-store.ts";
 import type { DiskModuleStore } from "./module-store.ts";
 
 import {
@@ -8,9 +9,12 @@ import {
   setMemoBackend,
   setModuleRenderStore,
 } from "../../sql/index.ts";
+import { setFactStore } from "../schema-reader/index.ts";
 import { generatorHash } from "../sql/generator-hash.ts";
 import { VERSION } from "../version.ts";
+import { createFactStore } from "./fact-store.ts";
 import { createDiskModuleStore } from "./module-store.ts";
+import { pruneCache } from "./prune.ts";
 import { cacheEnabled, cacheRoot } from "./store.ts";
 
 /** Results kept per namespace, newest last, so the file stays small. */
@@ -99,20 +103,23 @@ function diskBackend(folder: string, salt: string) {
   };
 }
 
-let active: { modules: DiskModuleStore } | undefined;
+let active: { modules: DiskModuleStore; facts: DiskStore } | undefined;
 let registered = false;
 
 /**
- * Points the generator's `memoized` calls at the project's cache folder, or at
- * nothing when this run has no cache. Call it once the config is known.
+ * Points the generator's `memoized` calls and the schema reader at the
+ * project's cache folder, or at nothing when this run has no cache, and prunes
+ * the folder. Call it once the config is known.
  */
 export async function installMemo(root: string): Promise<void> {
   clearMemo();
   active?.modules.flush();
+  active?.facts.flush();
 
   if (!cacheEnabled()) {
     setMemoBackend(undefined);
     setModuleRenderStore(undefined);
+    setFactStore(undefined);
     active = undefined;
 
     return;
@@ -122,13 +129,18 @@ export async function installMemo(root: string): Promise<void> {
   setMemoBackend(diskBackend(cacheRoot(root), salt));
   const modules = createDiskModuleStore(cacheRoot(root), salt);
   setModuleRenderStore(modules);
-  active = { modules };
+  const facts = createFactStore(cacheRoot(root), salt);
+  setFactStore(facts);
+  active = { modules, facts };
+
+  await pruneCache(root);
 
   // The stores write once, when the process ends, instead of once per entry.
   if (!registered) {
     registered = true;
     process.once("exit", () => {
       active?.modules.flush();
+      active?.facts.flush();
     });
   }
 }

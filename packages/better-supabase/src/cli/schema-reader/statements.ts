@@ -11,35 +11,12 @@ export interface SqlStatement {
   readonly line: number;
 }
 
-/**
- * The statement `tokens` make, with a line comment dropped and a block comment
- * turned into one space, so the text reads like the source without notes.
- */
-function textOf(
-  source: Source,
-  first: ScanToken,
-  last: ScanToken,
-): SqlStatement {
-  let text = "";
-  let at = first.start;
-
-  for (const comment of source.comments) {
-    if (comment.start < at || comment.end > last.end) {
-      continue;
-    }
-
-    text += source.slice(at, comment.start);
-
-    if (comment.kind === "C_COMMENT") {
-      text += ` ${"\n".repeat(source.slice(comment.start, comment.end).split("\n").length - 1)}`;
-    }
-
-    at = comment.end;
-  }
-
-  text += source.slice(at, last.end);
-
-  return { text: text.trim(), line: source.lineAt(first.start) };
+/** Where a statement runs in its text, in string (UTF-16) offsets. */
+export interface StatementSpan {
+  readonly start: number;
+  readonly end: number;
+  /** The line (1-based) the statement starts on. */
+  readonly line: number;
 }
 
 /** The scanner tokens of `source` that end a statement (see `statementEnds`). */
@@ -48,27 +25,36 @@ function endsOf(source: Source): ReadonlySet<number> {
 }
 
 /**
- * The statements of a scanned text, split at the semicolons the scanner reports
- * outside quotes, dollar quotes and comments, and outside parentheses and
- * `begin atomic` bodies.
+ * Where the statements of a scanned text run, split at the semicolons the
+ * scanner reports outside quotes, dollar quotes and comments, and outside
+ * parentheses and `begin atomic` bodies. Each span runs from the first token to
+ * the end of the last, so it leaves out the semicolon and the comments around.
  *
  * @param source - The scanned text.
- * @returns The statements in source order, empty ones left out.
+ * @returns The spans in source order, empty statements left out.
  */
-export function statementsFrom(source: Source): SqlStatement[] {
-  const statements: SqlStatement[] = [];
+export function statementSpansFrom(source: Source): StatementSpan[] {
+  const spans: StatementSpan[] = [];
   let first: ScanToken | undefined;
   let last: ScanToken | undefined;
   const ends = endsOf(source);
 
+  const close = (): void => {
+    if (first !== undefined && last !== undefined) {
+      spans.push({
+        start: source.charOffset(first.start),
+        end: source.charOffset(last.end),
+        line: source.lineAt(first.start),
+      });
+    }
+
+    first = undefined;
+    last = undefined;
+  };
+
   for (const [at, token] of source.tokens.entries()) {
     if (ends.has(at)) {
-      if (first !== undefined && last !== undefined) {
-        statements.push(textOf(source, first, last));
-      }
-
-      first = undefined;
-      last = undefined;
+      close();
       continue;
     }
 
@@ -76,8 +62,55 @@ export function statementsFrom(source: Source): SqlStatement[] {
     last = token;
   }
 
-  if (first !== undefined && last !== undefined) {
-    statements.push(textOf(source, first, last));
+  close();
+
+  return spans;
+}
+
+/**
+ * The statements at `spans`, read from the parts of their text: a line comment
+ * is dropped and a block comment turned into one space plus its newlines, so
+ * each reads like the source without notes.
+ *
+ * @param parts - The text's parts (`partsFrom`).
+ * @param spans - Where its statements run (`statementSpansFrom`).
+ * @returns The statements in source order.
+ */
+export function statementsFromSpans(
+  parts: readonly SqlPart[],
+  spans: readonly StatementSpan[],
+): SqlStatement[] {
+  const statements: SqlStatement[] = [];
+  let index = 0;
+  let partStart = 0;
+
+  for (const span of spans) {
+    while (
+      index < parts.length &&
+      partStart + parts[index]!.text.length <= span.start
+    ) {
+      partStart += parts[index]!.text.length;
+      index += 1;
+    }
+
+    let text = "";
+    let at = index;
+    let atStart = partStart;
+
+    while (at < parts.length && atStart < span.end) {
+      const part = parts[at]!;
+      const from = Math.max(span.start, atStart) - atStart;
+      const to = Math.min(span.end, atStart + part.text.length) - atStart;
+
+      text +=
+        part.kind === "comment"
+          ? blankedFrom([part])
+          : part.text.slice(from, to);
+      atStart += part.text.length;
+      at += 1;
+    }
+
+    statements.push({ text: text.trim(), line: span.line });
   }
 
   return statements;
@@ -117,24 +150,21 @@ export function rawStatementsFrom(source: Source): string[] {
  * comment turned into one space plus its newlines, strings, quoted names and
  * dollar quotes untouched.
  *
- * @param source - The scanned text.
+ * @param parts - The text's parts (`partsFrom`).
  * @returns The text without comments.
  */
-export function blankedFrom(source: Source): string {
-  let text = "";
-  let at = 0;
+export function blankedFrom(parts: readonly SqlPart[]): string {
+  return parts
+    .map((part) => {
+      if (part.kind !== "comment") {
+        return part.text;
+      }
 
-  for (const comment of source.comments) {
-    text += source.slice(at, comment.start);
-
-    if (comment.kind === "C_COMMENT") {
-      text += ` ${"\n".repeat(source.slice(comment.start, comment.end).split("\n").length - 1)}`;
-    }
-
-    at = comment.end;
-  }
-
-  return text + source.slice(at, source.bytes.length);
+      return part.text.startsWith("/*")
+        ? ` ${"\n".repeat(part.text.split("\n").length - 1)}`
+        : "";
+    })
+    .join("");
 }
 
 /**

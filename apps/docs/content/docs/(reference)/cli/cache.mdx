@@ -14,12 +14,36 @@ a fresh result, never a stale one.
 | `render-blocks.json`   | The files `upgrade`, `doctor` and `gen` render for the blocks, one entry overwritten in place |
 | `memo/<name>.json`     | Results the renderer derives from the config, such as the columns each block writes as text   |
 | `modules/renders.json` | The files each block module rendered, with the layout inputs it read; see below               |
+| `facts/files.json`     | What the SQL reader found in each schema file, migration excerpt and rendered module          |
 | The catalog snapshot   | The schema `gen` read from the database, reused while the catalog fingerprint is unchanged    |
 | The downloaded lints   | The pinned `splinter.sql` that `doctor` checks against its hash                               |
 
 Each file holds one result, or the last few, and is overwritten in place, so
 the folder stays small. A cached file whose `@bsb-hash` line no longer matches
 its body is dropped.
+
+## SQL facts
+
+`gen`, `doctor` and `upgrade` read every schema file with the Postgres parser.
+`facts/files.json` keeps what the reader found in each text (tables, policies,
+functions, grants and where each statement starts), keyed by a hash of the text
+and the Postgres grammar, and salted with the CLI version, a hash of its code
+and the parser version. An unchanged file is not scanned or parsed again. On a
+project with 53 MB of SQL in 901 migrations, a `gen` that changes nothing takes
+3 seconds of CPU instead of 17 to 20, and the file is about 25 MB.
+
+Migrations are not read whole. `gen` keeps only the statements of a migration
+that can change audit registrations or install `vector` (calls to `audit` and
+`unaudit`, `bsb_audit` triggers, `drop table`, `alter table ... rename to`,
+`create extension`, and the `set search_path` lines they depend on), and parses
+those.
+
+## Pruning
+
+Each run removes what no current entry uses: the `parse` and `parsed-ok`
+folders that earlier releases wrote, and all but the three most recently used
+catalog snapshots. A database each worktree's stack runs on gets its own
+snapshot of 20 MB or more on a large schema, so these used to pile up.
 
 ## Per-module renders
 
