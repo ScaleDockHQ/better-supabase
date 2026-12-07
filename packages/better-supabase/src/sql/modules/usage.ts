@@ -277,9 +277,20 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
 
   const entitled = ctx.entitlements("tenant");
 
-  const stripeCustomer =
+  const entitlementsCustomer =
     ctx.installed("entitlements") &&
     (layout.entitlements?.source ?? "stripe-sync") === "stripe-sync";
+
+  const billing =
+    ctx.installed("billing") && ctx.of("billing").manages
+      ? ctx.of("billing")
+      : undefined;
+
+  const stripeCustomer = entitlementsCustomer
+    ? "better_supabase.tenant_stripe_customer(p.tenant)"
+    : billing === undefined
+      ? undefined
+      : `(select bc.${billing.col("customers", "customer")} from ${billing.table("customers")} bc where bc.${billing.col("customers", "tenant")} = p.tenant)`;
 
   const planMatches = entitled
     ? `q.${qc("plan")} = '*' or q.${qc("plan")} = any (${entitled})${planKeys}`
@@ -1122,7 +1133,7 @@ begin${
           ? ""
           : `
   if reportable_usage.tenants is null then
-    ${fail("USAGE_TENANTS_REQUIRED", "Without the entitlements customer source, pass the tenants to report", "22023")}
+    ${fail("USAGE_TENANTS_REQUIRED", "Without the entitlements customer source or the billing block, pass the tenants to report", "22023")}
   end if;`
       }
   with pending as materialized (
@@ -1132,7 +1143,7 @@ begin${
       and c.${cc("day")} >= oldest
   ),
   payer as materialized (
-    select p.tenant, ${stripeCustomer ? "case when reportable_usage.tenants is null then better_supabase.tenant_stripe_customer(p.tenant) end" : "null::text"} as customer
+    select p.tenant, ${stripeCustomer ? `case when reportable_usage.tenants is null then ${stripeCustomer} end` : "null::text"} as customer
     from (select distinct pending.tenant from pending) p
   ),
   eligible as materialized (
@@ -1433,7 +1444,7 @@ export const USAGE: BlockSqlDefinition = {
   description:
     "Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.",
   requires: ["memberships", "permissions", "housekeeping"],
-  integrates: ["entitlements", "data-lifecycle", "invoices"],
+  integrates: ["entitlements", "billing", "data-lifecycle", "invoices"],
   providerFunctions: ["memberIds"],
   target: "schema",
   modes: ["managed", "custom"],

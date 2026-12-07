@@ -1,6 +1,6 @@
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:793876111bb918ea2beb4867c287fab329b14adce5ecd6225171acd4948ae07c
+-- @bsb-hash sha256:563052c555ac8f5dae2393e0cbe0f1612ccc6300b9d0a225c761fa6d801113fd
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -744,9 +744,6 @@ declare
   oldest date := current_date - greatest(coalesce(reportable_usage.max_age_days, 34), 0);
   report jsonb;
 begin
-  if reportable_usage.tenants is null then
-    raise exception 'Without the entitlements customer source, pass the tenants to report' using errcode = '22023', hint = 'USAGE_TENANTS_REQUIRED';
-  end if;
   with pending as materialized (
     select c."tenant_id" as tenant, c."meter" as meter
     from "better_supabase"."usage_counters" c
@@ -754,7 +751,7 @@ begin
       and c."day" >= oldest
   ),
   payer as materialized (
-    select p.tenant, null::text as customer
+    select p.tenant, case when reportable_usage.tenants is null then (select bc."stripe_customer_id" from "better_supabase"."billing_customers" bc where bc."tenant_id" = p.tenant) end as customer
     from (select distinct pending.tenant from pending) p
   ),
   eligible as materialized (

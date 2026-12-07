@@ -276,3 +276,54 @@ describe("module upgrade steps", () => {
     },
   );
 });
+
+describe("module upgrade step constraints", () => {
+  const CONSTRAINT =
+    /\b(add|drop|validate)\s+constraint\s+(?:if\s+exists\s+)?("[^"]+"|[\w$]+)/gi;
+
+  it.each(Object.values(SQL_MODULES).filter((module) => module.upgrades))(
+    "names the checks of $name as the module file does, and drops each once",
+    (module) => {
+      const plan = upgradePlan(
+        [{ module: module.name, version: upgradeFloor(module.name) }],
+        { modules: {} },
+      );
+
+      for (const step of plan[0]?.steps ?? []) {
+        const found = [...step.sql.matchAll(CONSTRAINT)].map(
+          ([, verb, name]) => [verb!.toLowerCase(), name!.replaceAll('"', "")],
+        );
+
+        expect(
+          found.filter(
+            ([, name]) => !name!.startsWith("bsb_") && name!.endsWith("_check"),
+          ),
+        ).toEqual([]);
+
+        const drops = found
+          .filter(([verb]) => verb === "drop")
+          .map(([, name]) => name);
+
+        expect(drops).toEqual([...new Set(drops)]);
+      }
+    },
+  );
+
+  it("replaces the impersonation ended_by check in place", () => {
+    const [plan] = upgradePlan([{ module: "impersonation", version: 3 }], {
+      modules: {},
+    });
+
+    const sql = plan!.steps.map((step) => step.sql).join("\n");
+
+    expect(
+      sql.match(
+        /drop constraint if exists bsb_support_sessions_ended_by_check;/g,
+      ),
+    ).toHaveLength(1);
+    expect(sql).toContain(
+      "add constraint bsb_support_sessions_ended_by_check check (\"ended_by\" in ('admin', 'expired', 'revoked', 'grant_revoked'));",
+    );
+    expect(sql).not.toMatch(/\bsupport_sessions_ended_by_check/);
+  });
+});

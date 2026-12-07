@@ -87,11 +87,17 @@ function contractsConfig(ctx: BlockSqlContext): ContractsConfig | undefined {
     offerPermission:
       typeof value["offerPermission"] === "string"
         ? value["offerPermission"]
-        : OPERATIONS["billing.offerContract"],
+        : ctx.permissionKey(
+            "offerContract",
+            OPERATIONS["billing.offerContract"],
+          ),
     acceptPermission:
       typeof value["acceptPermission"] === "string"
         ? value["acceptPermission"]
-        : OPERATIONS["billing.acceptContract"],
+        : ctx.permissionKey(
+            "acceptContract",
+            OPERATIONS["billing.acceptContract"],
+          ),
     metered: metered ?? "auto",
   };
 }
@@ -375,7 +381,10 @@ function commissionTables(
   const statusPermission =
     isRecord(value) && typeof value["statusPermission"] === "string"
       ? value["statusPermission"]
-      : OPERATIONS["billing.commissionStatus"];
+      : ctx.permissionKey(
+          "commissionStatus",
+          OPERATIONS["billing.commissionStatus"],
+        );
 
   const isPlatform = ctx.of("permissions").fn("is_platform");
   const rates = `${schema}.partner_commission_rates`;

@@ -221,17 +221,74 @@ $$;`,
     ).rejects.toThrow(/decisionFields/);
   });
 
-  it("refuses a decision field the database could not leave null", () => {
+  it("resets a not null decision field with a default to that default", async () => {
+    await expect(
+      run(
+        `do $$
+declare
+  v_id uuid;
+  v_token text;
+begin
+  ${SERVICE}
+  ${sentQuote}
+  if (select (terms_version, consent) from better_supabase.quotes where id = v_id)
+    is distinct from ('v1'::text, 'none'::text) then
+    raise exception 'insert %', (select to_jsonb(q) from better_supabase.quotes q where id = v_id);
+  end if;
+  perform better_supabase.decide_quote(v_id, 'changes_requested', 'cheaper', 'Ann', null, null, '{"terms_version": "v3", "consent": "it''s signed"}'::jsonb);
+  if (select (terms_version, consent) from better_supabase.quotes where id = v_id)
+    is distinct from ('v3'::text, 'it''s signed'::text) then
+    raise exception 'decision %', (select to_jsonb(q) from better_supabase.quotes q where id = v_id);
+  end if;
+  perform better_supabase.revise_quote(v_id);
+  v_token := better_supabase.send_quote(v_id) ->> 'token';
+  if (select (terms_version, consent) from better_supabase.quotes where id = v_id)
+    is distinct from ('v1'::text, 'none'::text) then
+    raise exception 'send %', (select to_jsonb(q) from better_supabase.quotes q where id = v_id);
+  end if;
+  perform better_supabase.decide_quote(v_id, 'changes_requested', 'again', 'Ann', null, null, '{"consent": null}'::jsonb);
+  if (select (terms_version, consent) from better_supabase.quotes where id = v_id)
+    is distinct from ('v1'::text, 'none'::text) then
+    raise exception 'absent keys %', (select to_jsonb(q) from better_supabase.quotes q where id = v_id);
+  end if;
+  perform better_supabase.revise_quote(v_id);
+  v_token := better_supabase.send_quote(v_id) ->> 'token';
+  update better_supabase.quotes set terms_version = 'preset' where id = v_id;
+  perform better_supabase.respond_to_quote(v_token, 'accepted', 'Ann', null);
+  if (select (status::text, terms_version) from better_supabase.quotes where id = v_id)
+    is distinct from ('accepted'::text, 'v1'::text) then
+    raise exception 'response %', (select to_jsonb(q) from better_supabase.quotes q where id = v_id);
+  end if;
+end;
+$$;`,
+        {
+          quotes: {
+            options: {
+              resend: true,
+              extraColumns: {
+                terms_version: "text not null default 'v1'",
+                consent: "text default 'none' not null check (consent <> '')",
+                signature_hash: "text",
+              },
+              decisionFields: ["terms_version", "consent"],
+            },
+          },
+        },
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("refuses a not null decision field without a default", () => {
     expect(() =>
       sqlOf({
         quotes: {
           options: {
-            extraColumns: { terms_version: "text not null default 'v1'" },
+            extraColumns: { terms_version: "text not null" },
             decisionFields: ["terms_version"],
           },
         },
       }),
-    ).toThrow(/"terms_version" is declared not null/);
+    ).toThrow(/"terms_version" is declared not null without a default/);
   });
 
   it("drops the earlier decide_quote overloads, the API wrappers too, when it reruns", () => {
@@ -252,7 +309,9 @@ $$;`,
   it("refuses a decision field that is not an extra column, and needs no option", () => {
     expect(() =>
       sqlOf({ quotes: { options: { decisionFields: ["signed_at"] } } }),
-    ).toThrow(/"signed_at" is not a column your schema files add/);
+    ).toThrow(
+      /"signed_at" is not a column your schema files add to the quotes table; for a quotes table your app creates, list the column in the table's `@bsb fields` comment/,
+    );
     expect(sqlOf({})).toContain(
       '"decide_quote"(uuid, text, text, text, jsonb, jsonb, jsonb)',
     );

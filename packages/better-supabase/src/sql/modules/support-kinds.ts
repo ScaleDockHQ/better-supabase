@@ -520,8 +520,7 @@ export function impersonationUpgradeSql(ctx: BlockSqlContext): string {
 alter table ${sessions} add column if not exists ${c("tenantScoped")} boolean not null default false;
 alter table ${sessions} add column if not exists ${c("grantRef")} text;
 create index if not exists support_sessions_grant_idx on ${sessions} (${c("grantRef")}) where ${c("endedAt")} is null;
-alter table ${sessions} drop constraint if exists support_sessions_ended_by_check;
-alter table ${sessions} add constraint support_sessions_ended_by_check check (${c("endedBy")} in ('admin', 'expired', 'revoked', 'grant_revoked'));
+alter table ${sessions} add constraint bsb_support_sessions_ended_by_check check (${c("endedBy")} in ('admin', 'expired', 'revoked', 'grant_revoked'));
 drop function if exists ${ctx.fn("start_support_session")}(uuid, text, interval, boolean, jsonb, ${id}, uuid);
 drop function if exists ${ctx.fn("support_target_claims")}(uuid);
 drop function if exists ${ctx.fn("apply_support_grant_end")}(text);`;
