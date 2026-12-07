@@ -655,22 +655,19 @@ export interface ReportUsageOptions {
   readonly transport: BlockTransport;
   readonly stripe: StripeSource;
   readonly schema?: string;
+  /**
+   * The Stripe meter's `event_name` for each meter to report. The database
+   * reads only these meters. Default: every meter, under its own name.
+   */
   readonly eventNames?: Readonly<Record<string, string>>;
   /**
-   * The Stripe meter's `event_name` for a meter; default the meter itself.
-   * Deprecated: `eventNames` filters the meters in the database.
+   * The Stripe customer of each tenant with unreported usage, in one call.
+   * Default: `tenant_stripe_customer()` from the `entitlements` module
+   * (`config.entitlements.customer`), else the `billing` block's customers.
    */
-  readonly eventName?: (meter: string) => string | undefined;
   readonly customers?: (
     organizationIds: readonly string[],
   ) => Promise<ReadonlyMap<string, string>>;
-  /**
-   * The tenant's Stripe customer. Default: `tenant_stripe_customer()` from the
-   * `entitlements` module (`config.entitlements.customer`), else the `billing`
-   * block's customers. Deprecated: `customers` looks up every tenant in one
-   * call.
-   */
-  readonly customer?: (organizationId: string) => Promise<string | undefined>;
   /** Counters per run, default 500. */
   readonly batch?: number;
   readonly maxAgeDays?: number;
@@ -738,67 +735,31 @@ export async function reportUsageToStripe(
   const call = blockCall(options.transport, options.schema);
   const stripe = await lazyStripe(options.stripe)();
   const maxAgeDays = options.maxAgeDays;
-  const legacyEventName = options.eventNames ? undefined : options.eventName;
-
-  const lookup =
-    options.customers !== undefined || options.customer !== undefined;
-
   const resolved = new Map<string, string>();
   let customerErrors = 0;
 
-  let meters = options.eventNames ? Object.keys(options.eventNames) : undefined;
+  const meters = options.eventNames
+    ? Object.keys(options.eventNames)
+    : undefined;
+
   let tenants: string[] | undefined;
 
-  if (legacyEventName !== undefined || lookup) {
+  if (options.customers !== undefined) {
     const scope = await call(
       "unreported_usage_scope",
       { max_age_days: maxAgeDays },
       scopeOf,
     ).orThrow();
 
-    if (legacyEventName !== undefined) {
-      meters = scope.meters.filter(
-        (meter) => legacyEventName(meter) !== undefined,
-      );
-    }
-
-    if (options.customers !== undefined) {
-      try {
-        for (const [id, customer] of await options.customers(scope.tenants)) {
-          resolved.set(id, customer);
-        }
-      } catch {
-        customerErrors += scope.tenants.length;
+    try {
+      for (const [id, customer] of await options.customers(scope.tenants)) {
+        resolved.set(id, customer);
       }
-    } else if (options.customer !== undefined) {
-      const customerOf = options.customer;
-
-      const limit = options.batch ?? 500;
-
-      for (
-        let start = 0;
-        start < scope.tenants.length && resolved.size < limit;
-        start += REPORT_CONCURRENCY
-      ) {
-        const wave = scope.tenants.slice(start, start + REPORT_CONCURRENCY);
-
-        const found = await Promise.allSettled(
-          wave.map(async (id) => customerOf(id)),
-        );
-
-        for (const [index, outcome] of found.entries()) {
-          if (outcome.status === "rejected") {
-            customerErrors += 1;
-          } else if (outcome.value !== undefined) {
-            resolved.set(wave[index]!, outcome.value);
-          }
-        }
-      }
+    } catch {
+      customerErrors += scope.tenants.length;
     }
 
-    if (lookup) {
-      tenants = scope.tenants.filter((id) => resolved.has(id));
-    }
+    tenants = scope.tenants.filter((id) => resolved.has(id));
   }
 
   const report = await call(
@@ -813,11 +774,7 @@ export async function reportUsageToStripe(
   ).orThrow();
 
   const eventNameOf = (meter: string): string | undefined =>
-    options.eventNames
-      ? options.eventNames[meter]
-      : legacyEventName
-        ? legacyEventName(meter)
-        : meter;
+    options.eventNames ? options.eventNames[meter] : meter;
 
   const sends: PendingReport[] = [];
   const quiet: Record<string, unknown>[] = [];

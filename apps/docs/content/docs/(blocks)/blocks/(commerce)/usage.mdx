@@ -541,14 +541,6 @@ customers: async (organizationIds) => {
 When `customers` throws, the run sends nothing for those tenants, counts
 each of them in `customerErrors` and leaves their usage for a later run.
 
-The older `eventName` and `customer` callbacks still work and are
-deprecated: with them the run first asks `unreported_usage_scope()` for the
-meters and tenants with unreported usage, calls them once per meter and tenant,
-and passes the result to `reportable_usage`. `customer` is asked for the
-tenants with the oldest usage first, 8 at a time, until `batch` tenants have a
-customer. A tenant whose lookup throws is left for a later run and counted in
-`customerErrors`; the run goes on.
-
 When a plan includes an allowance and Stripe bills only what goes over it,
 pass `overage: true`: in each quota window, usage up to the tenant's quota
 is marked reported without an event, and only the units above it are sent.
