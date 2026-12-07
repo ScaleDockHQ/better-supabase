@@ -551,7 +551,7 @@ describe("env", () => {
     expect(result.stdout).toContain("VITE_SUPABASE_PUBLISHABLE_KEY=eyJlegacy");
   });
 
-  it("falls back to status --env for the native stack", async () => {
+  it("reads status --env for the native stack", async () => {
     await project({});
     const bin = join(dir, "fake-supabase");
     await writeFile(

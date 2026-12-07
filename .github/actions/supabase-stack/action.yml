@@ -2,8 +2,8 @@ name: Supabase stack
 description: >-
   Starts the fixture stack with the catalog's Supabase CLI and writes its URLs, keys and runtime
   to .env.development.local. Steps that need them load the file with dotenv. A job that sets
-  SUPABASE_EXPERIMENTAL_STACK=0 gets the legacy Docker stack; otherwise the stack engine runs
-  natively.
+  SUPABASE_EXPERIMENTAL_STACK_ENABLED=0 (CLI 3.6.0) or SUPABASE_EXPERIMENTAL_STACK=0 gets the
+  legacy Docker stack; otherwise the stack engine runs natively.
 
 runs:
   using: composite
@@ -15,7 +15,9 @@ runs:
     # The native runtime downloads each service's binaries on first start.
     # An unset variable is null, and Actions coerces null and '0' to the
     # number 0; format() makes it '' so the comparison stays a string one.
-    - if: format('{0}', env.SUPABASE_EXPERIMENTAL_STACK) != '0'
+    - if: >-
+        format('{0}', env.SUPABASE_EXPERIMENTAL_STACK) != '0' &&
+        format('{0}', env.SUPABASE_EXPERIMENTAL_STACK_ENABLED) != '0'
       uses: actions/cache@v6
       with:
         path: ~/.supabase/cache/stack/slim-services
@@ -23,7 +25,8 @@ runs:
 
     - shell: bash
       run: |
-        if [ "${SUPABASE_EXPERIMENTAL_STACK:-}" = 0 ]; then
+        # CLI 3.6.0 renames the variable (supabase/cli#7847); read both until 3.6.0 is the floor.
+        if [ "${SUPABASE_EXPERIMENTAL_STACK_ENABLED:-${SUPABASE_EXPERIMENTAL_STACK:-}}" = 0 ]; then
           pnpm exec supabase start
         else
           pnpm exec supabase start --runtime native

@@ -13,6 +13,7 @@ import {
   spawnInherited,
   supabaseCli,
   supabaseCliVersion,
+  withoutStackDeprecation,
 } from "../../src/cli/exec.ts";
 
 const MISSING = "bsb-no-such-command-4f1c";
@@ -196,5 +197,21 @@ describe("supabaseCliVersion and requireCli", () => {
     await expect(
       requireCli("stack prune", dir, await fake("garbage")),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("withoutStackDeprecation", () => {
+  it("drops the 3.6.0 stack opt-in warnings and keeps every other line", () => {
+    const stderr = [
+      "Warning: `SUPABASE_EXPERIMENTAL_STACK` is deprecated; use `SUPABASE_EXPERIMENTAL_STACK_ENABLED`.",
+      "Warning: setting `experimental.stack` to a boolean is deprecated; set [experimental.stack] enabled = true.",
+      "Warning: stack logs is deprecated and will be removed in v4.",
+      "error: boom",
+    ].join("\n");
+
+    expect(withoutStackDeprecation(stderr)).toBe(
+      "Warning: stack logs is deprecated and will be removed in v4.\nerror: boom",
+    );
+    expect(withoutStackDeprecation("plain")).toBe("plain");
   });
 });

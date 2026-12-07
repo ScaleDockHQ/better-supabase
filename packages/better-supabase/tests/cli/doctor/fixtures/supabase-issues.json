@@ -1,0 +1,62 @@
+{
+  "issues": [
+    {
+      "id": "extension_in_public",
+      "title": "Extension in Public",
+      "description": "Detects extensions installed in the `public` schema.",
+      "severity": "warning",
+      "category": "security",
+      "source": "lint",
+      "docs_url": "https://supabase.com/docs/guides/database/database-linter?lint=0014_extension_in_public",
+      "affected": [
+        {
+          "id": "extension_in_public_citext",
+          "resource": {
+            "type": "extension",
+            "name": "citext",
+            "schema": "public"
+          },
+          "detail": "Extension `citext` is installed in the public schema. Move it to another schema.",
+          "severity": "warning",
+          "docs_url": "https://supabase.com/docs/guides/database/database-linter?lint=0014_extension_in_public",
+          "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0014_extension_in_public",
+          "metadata": {
+            "name": "citext",
+            "type": "extension",
+            "schema": "public"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rls_enabled_no_policy",
+      "title": "RLS Enabled No Policy",
+      "description": "Detects cases where row level security (RLS) has been enabled on a table but no RLS policies have been created.",
+      "severity": "info",
+      "category": "security",
+      "source": "lint",
+      "docs_url": "https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy",
+      "affected": [
+        {
+          "id": "rls_enabled_no_policy_public_notes",
+          "resource": { "type": "table", "name": "notes", "schema": "public" },
+          "detail": "Table `public.notes` has RLS enabled, but no policies exist",
+          "severity": "info",
+          "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy",
+          "metadata": { "name": "notes", "type": "table", "schema": "public" }
+        },
+        {
+          "id": "rls_enabled_no_policy_public_tags",
+          "resource": { "type": "table", "name": "tags", "schema": "public" },
+          "detail": "Table `public.tags` has RLS enabled, but no policies exist",
+          "severity": "critical",
+          "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy",
+          "metadata": { "name": "tags", "type": "table", "schema": "public" }
+        }
+      ]
+    }
+  ],
+  "checks": [{ "type": "security", "status": "complete" }],
+  "message": "issues",
+  "target": { "kind": "db-url", "host": "127.0.0.1", "port": 54322 }
+}
