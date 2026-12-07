@@ -175,6 +175,6 @@ and `ctx.sql` aren't limited. The rules, scopes and counters are on the
 
 ## Moving from `blocks/queue`
 
-`createRateLimit`, `rateLimited` and their types still import from
-`better-supabase/blocks/queue`, marked deprecated. Change the import path to
-`better-supabase/rate-limit`; the API is the same.
+`createRateLimit`, `rateLimited` and their types import from
+`better-supabase/rate-limit`. `better-supabase/blocks/queue` no longer exports
+them, so change an import that still names it; the API is the same.
