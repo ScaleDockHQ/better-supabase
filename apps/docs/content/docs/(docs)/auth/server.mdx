@@ -119,6 +119,36 @@ together, because signing keys rotate. After you revoke a signing key, call
 `purgeKeys()` for every set and imported secret), and the next request
 fetches it again.
 
+### Local verification
+
+A Supabase Auth user token signed with an asymmetric key (ES256, RS256, PS256
+or EdDSA) is verified in process with WebCrypto. The key imported for a JWK is
+kept, so a request pays for the signature check and not for importing the key
+again. The check refuses a token past `exp`, before `nbf` by more than 60
+seconds, for another audience, or from another issuer, with the same
+`INVALID_JWT` error `@supabase/server` returns. Other tokens, such as
+shared-secret ones, go through `@supabase/server`.
+
+### Custom access token hook
+
+A custom access token hook runs on every sign-in and every refresh, inside the
+refresh transaction while Auth holds the session row. Auth gives a Postgres
+hook 2 seconds and answers a timeout with a generic 500.
+
+- Write it as a Postgres function, not an HTTP hook. Both cost well under a
+  millisecond, and the HTTP hook adds a network call, a 5 second timeout and
+  retries.
+- Keep it to indexed lookups by user id, with no writes and no exception
+  blocks that hide errors.
+- Budget the bytes the hook adds, not its time. Every cookie, every PostgREST
+  request and every Realtime join carries the token, and PostgREST parses the
+  claims again for each `auth.jwt()` call. The memberships claim keeps to a
+  1,024-byte budget, and the sessions block's `hook: { oauth: "slim" }` gives
+  OAuth client tokens the short form. [BS405](/docs/cli/doctor#bs405) in
+  `better-supabase doctor` measures the claims the hook returns for a user.
+- Stay on ES256 signing keys. RS256 costs more to verify and adds about 260
+  bytes to each token.
+
 ## Env and keys
 
 `createServer` reads its settings from `env`, the first one given wins:

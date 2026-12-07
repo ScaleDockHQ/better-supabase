@@ -88,6 +88,12 @@ chunks next to the old ones and switches `<key>.chunks` to them only once
 all are stored, so a read never joins chunks of two sessions, and a write
 that fails part way keeps the previous session.
 
+Don't pass a `lock` (`processLock` or `navigatorLock`) to the client, as older
+React Native guides do. auth-js is lockless by default and has deprecated the
+option, and a lock puts every `getSession()` behind the one before it: 100
+concurrent reads with a 1 ms storage read take about 127 ms with
+`processLock` and 1.7 ms without it (auth-js 2.120).
+
 ## Refreshing in the foreground
 
 supabase-js refreshes the access token on a timer, but on React Native it
