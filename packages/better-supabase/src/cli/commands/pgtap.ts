@@ -104,7 +104,7 @@ function summary(result: PgtapResult): string {
 }
 
 /** `db test`: pgTAP files on template clones, several at once. */
-export async function runDbTest(
+async function runDbTest(
   args: Flags,
   ctx: TemplateContext,
   signal?: AbortSignal,
