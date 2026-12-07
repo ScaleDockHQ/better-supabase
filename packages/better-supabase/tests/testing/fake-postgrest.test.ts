@@ -63,7 +63,7 @@ describe("createFakePostgrest", () => {
     const api = createFakePostgrest((request) =>
       request.path === "/locked"
         ? { error: { message: "taken", code: "23505" }, status: 409 }
-        : { data: [], status: 503 },
+        : { data: [], status: 500 },
     );
 
     const supabase = api.client();
@@ -72,7 +72,7 @@ describe("createFakePostgrest", () => {
     expect(locked.error?.code).toBe("23505");
 
     const down = await supabase.from("notes").select();
-    expect(down.status).toBe(503);
+    expect(down.status).toBe(500);
   });
 
   it("keeps repeated parameters, the headers and a body that is not JSON", async () => {

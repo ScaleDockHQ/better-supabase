@@ -566,7 +566,9 @@ or to `asUser`'s `fetch` option. Read `requests` for what it saw.
 | `schema`      | `Accept-Profile` or `Content-Profile`, `public` by default                      |
 
 A reply with `status` answers with that HTTP status, such as 401, 403, 409 or
-503, for an error or for rows. Without it the fake answers as PostgREST does:
+500, for an error or for rows. supabase-js retries a read that gets 503 or 520
+with a backoff, so a test of those statuses waits seconds unless the client
+sets `db: { retry: false }`. Without it the fake answers as PostgREST does:
 `Prefer: count=exact` with a `Content-Range` header, `.single()` with a 406
 and `PGRST116` unless exactly one row matches, 201 for an insert and 204 when
 nothing is returned.
