@@ -9,7 +9,15 @@ import { defineCliCommand } from "../core/command.ts";
 import { commandMeta } from "../core/manifest.ts";
 import { assertCliVersion, parseCliVersion, supabaseCli } from "../exec.ts";
 import { getSharedMemory } from "../shm.ts";
-import { branchName, listStacks, prunePlan, reportStacks } from "../stacks.ts";
+import {
+  branchName,
+  emptyStackFolders,
+  listStacks,
+  prunePlan,
+  removeEmptyStackFolders,
+  reportStacks,
+  stacksFolder,
+} from "../stacks.ts";
 
 export interface StackDeps {
   readonly stacks: (
@@ -18,6 +26,9 @@ export interface StackDeps {
     memory: SharedMemoryUsage,
   ) => Promise<readonly StackReport[]>;
   readonly memory: (root: string, env: CliEnv) => Promise<SharedMemoryUsage>;
+  /** The empty `~/.supabase/stacks/<id>` folders `stack destroy` left. */
+  readonly emptyFolders: (env: CliEnv) => readonly string[];
+  readonly removeFolders: (folders: readonly string[]) => readonly string[];
   readonly supabase: (
     args: readonly string[],
     root: string,
@@ -34,6 +45,8 @@ const DEFAULT_DEPS: StackDeps = {
   stacks: async (root, env, memory) =>
     reportStacks(await listStacks(root, env), { root, env, memory }),
   supabase: (args, root, env) => supabaseCli(args, root, env),
+  emptyFolders: (env) => emptyStackFolders(stacksFolder(env)),
+  removeFolders: (folders) => removeEmptyStackFolders(folders),
 };
 
 function memoryLine(memory: SharedMemoryUsage): string | undefined {
@@ -52,6 +65,7 @@ function stackLine(stack: StackReport): string {
   const notes = [
     stack.running ? "running" : "stopped",
     ...(stack.current ? ["this checkout"] : []),
+    ...(stack.ownProject ? [] : ["other project"]),
     ...(stack.worktreeExists ? [] : ["worktree gone"]),
     ...(stack.branchExists === false ? ["branch deleted"] : []),
     ...(stack.segments > 0 ? [`${String(stack.segments)} segment(s)`] : []),
@@ -97,6 +111,11 @@ const PRUNE_ARGS = {
     description:
       "Also stop running stacks of other branches and checkouts (their data stays)",
   },
+  "all-projects": {
+    type: "boolean",
+    description:
+      "Also destroy the stacks of other repositories whose worktree or branch is gone",
+  },
   "dry-run": {
     type: "boolean",
     description:
@@ -132,12 +151,41 @@ export async function runStackPrune(
 ): Promise<CommandResult> {
   const memory = await deps.memory(root, env);
 
-  const plan = prunePlan(await deps.stacks(root, env, memory), {
-    stopIdle: args["stop-idle"] === true,
-  });
+  const { actions: plan, otherProjects } = prunePlan(
+    await deps.stacks(root, env, memory),
+    {
+      stopIdle: args["stop-idle"] === true,
+      allProjects: args["all-projects"] === true,
+    },
+  );
+
+  const folders = deps.emptyFolders(env);
+
+  const notes = [
+    ...(otherProjects.length === 0
+      ? []
+      : [
+          `Kept ${String(otherProjects.length)} stack(s) of other repositories whose worktree or branch is gone; pass --all-projects to destroy them.`,
+        ]),
+    ...(folders.length === 0
+      ? []
+      : [
+          `${args["dry-run"] === true ? "Would remove" : "Removed"} ${String(folders.length)} empty stack folder(s) that supabase stack destroy left.`,
+        ]),
+  ];
+
+  const kept = otherProjects.map((stack) => stack.id);
 
   if (plan.length === 0) {
-    return { code: 0, output: "Nothing to prune.", data: { actions: [] } };
+    if (args["dry-run"] !== true) {
+      deps.removeFolders(folders);
+    }
+
+    return {
+      code: 0,
+      output: ["Nothing to prune.", ...notes].join("\n"),
+      data: { actions: [], otherProjects: kept, emptyFolders: folders.length },
+    };
   }
 
   const actions = plan.map((action) => ({
@@ -149,8 +197,13 @@ export async function runStackPrune(
   if (args["dry-run"] === true) {
     return {
       code: 0,
-      output: plan.map(actionLine).join("\n"),
-      data: { actions, dryRun: true },
+      output: [...plan.map(actionLine), ...notes].join("\n"),
+      data: {
+        actions,
+        otherProjects: kept,
+        emptyFolders: folders.length,
+        dryRun: true,
+      },
     };
   }
 
@@ -164,33 +217,22 @@ export async function runStackPrune(
     });
   }
 
-  // The Supabase CLI owns the missing-directory rule (`supabase stack prune`),
-  // so a directory on an unmounted drive is judged the way the CLI judges it.
-  // This command keeps the branch and idle rules, which the CLI does not know.
-
-  const missing = destroy.filter(
-    (action) => action.reason === "worktree-missing",
-  );
-
-  const deleted = destroy.filter(
-    (action) => action.reason !== "worktree-missing",
-  );
-
   if (destroy.length + stop.length > 0) {
     const { stdout } = await deps.supabase(["--version"], root, env);
 
     assertCliVersion(parseCliVersion(stdout), "dev stack prune");
   }
 
+  // Each stack is named: `supabase stack prune` would also destroy the stacks
+  // of other repositories whose folder is gone.
   const commands: readonly (readonly [string, readonly string[]])[] = [
-    ["prune", missing.length > 0 ? ["stack", "prune", "--yes"] : []],
     [
       "destroy",
-      deleted.length > 0
+      destroy.length > 0
         ? [
             "stack",
             "destroy",
-            ...deleted.flatMap((action) => ["--stack", action.stack.id]),
+            ...destroy.flatMap((action) => ["--stack", action.stack.id]),
             "--yes",
           ]
         : [],
@@ -221,10 +263,26 @@ export async function runStackPrune(
     }
   }
 
+  // The destroyed stacks leave their folders too.
+  const removed = deps.removeFolders(deps.emptyFolders(env));
+
   return {
     code: 0,
-    output: plan.map(actionLine).join("\n"),
-    data: { actions, dryRun: false },
+    output: [
+      ...plan.map(actionLine),
+      ...notes.filter((note) => !note.startsWith("Removed")),
+      ...(removed.length === 0
+        ? []
+        : [
+            `Removed ${String(removed.length)} empty stack folder(s) that supabase stack destroy left.`,
+          ]),
+    ].join("\n"),
+    data: {
+      actions,
+      otherProjects: kept,
+      emptyFolders: removed.length,
+      dryRun: false,
+    },
   };
 }
 

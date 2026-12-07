@@ -1,11 +1,17 @@
 import type { ExecResult } from "../exec.ts";
-import type { AdvisorSource, Lint } from "./advisors.ts";
+import type { AdvisorCategory, AdvisorSource, Lint } from "./advisors.ts";
 
-/** The first Supabase CLI release with `supabase db advisors`. */
-const ADVISORS_CLI_VERSION = "2.81.3";
-
-/** The release that deprecated `--db-url` for `--remote=<url>`. */
+/**
+ * The first Supabase CLI release with `--remote=<url>`, which replaced the
+ * `--db-url` that v4 removes. An older CLI falls back to splinter.
+ */
 const REMOTE_FLAG_CLI_VERSION = "3.0.0";
+
+/**
+ * The first release with `supabase issues`, which replaces the deprecated `db
+ * advisors` (removed in v4).
+ */
+const ISSUES_CLI_VERSION = "3.5.0";
 
 export type RunSupabase = (
   args: readonly string[],
@@ -101,6 +107,66 @@ export function parseAdvisorOutput(text: string): readonly Lint[] {
   return lints;
 }
 
+const LEVELS: Readonly<Record<string, Lint["level"]>> = {
+  critical: "ERROR",
+  error: "ERROR",
+  warning: "WARN",
+  warn: "WARN",
+  info: "INFO",
+};
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const textOf = (value: unknown): string =>
+  typeof value === "string" ? value : "";
+
+/**
+ * The lints of `supabase issues --output-format json` (CLI 3.5.0): one issue
+ * per lint with its `affected` objects, each of which becomes one
+ * splinter-shaped lint. Throws on another shape, so the caller falls back to
+ * `db advisors`.
+ */
+export function parseIssuesOutput(text: string): readonly Lint[] {
+  // SAFETY: JSON.parse returns any, and every field is checked below.
+  const body = JSON.parse(
+    text.slice(Math.max(text.indexOf("{"), 0)),
+  ) as unknown;
+
+  if (!isRecord(body) || !Array.isArray(body["issues"])) {
+    throw new TypeError("supabase issues printed no issues");
+  }
+
+  return body["issues"].flatMap((issue: unknown): Lint[] => {
+    if (!isRecord(issue) || typeof issue["id"] !== "string") {
+      throw new TypeError("supabase issues printed an unknown issue shape");
+    }
+
+    if (issue["source"] !== undefined && issue["source"] !== "lint") {
+      return [];
+    }
+
+    const affected = Array.isArray(issue["affected"]) ? issue["affected"] : [];
+
+    return affected
+      .filter(isRecord)
+      .map((item) => ({
+        name: textOf(issue["id"]),
+        title: textOf(issue["title"]),
+        level:
+          LEVELS[textOf(item["severity"] ?? issue["severity"]).toLowerCase()] ??
+          "WARN",
+        facing: "EXTERNAL",
+        categories: [textOf(issue["category"]).toUpperCase()],
+        description: textOf(issue["description"]),
+        detail: textOf(item["detail"]),
+        remediation: textOf(item["remediation"] ?? issue["docs_url"]),
+        metadata: isRecord(item["metadata"]) ? { ...item["metadata"] } : null,
+        cache_key: textOf(item["id"]),
+      }));
+  });
+}
+
 export interface CliAdvisorOptions {
   readonly run: RunSupabase;
   /**
@@ -129,9 +195,11 @@ function withoutPassword(url: string): {
 }
 
 /**
- * The advisors `supabase db advisors` prints for a local database. `undefined`
- * when the installed CLI is older than 2.81.3 or the URL is not local, so the
- * caller falls back to splinter at the pinned commit.
+ * The advisors the Supabase CLI reports for a local database: `supabase issues
+ * --type <category>` from CLI 3.5.0, else `supabase db advisors`, which 3.5.0
+ * deprecates. `undefined` when the installed CLI is older than 3.0.0 (it only
+ * knows `--db-url`) or the URL is not local, so the caller falls back to
+ * splinter at the pinned commit.
  */
 export async function cliAdvisors(
   options: CliAdvisorOptions,
@@ -146,40 +214,74 @@ export async function cliAdvisors(
   if (
     result.code !== 0 ||
     version === undefined ||
-    !versionAtLeast(version, ADVISORS_CLI_VERSION)
+    !versionAtLeast(version, REMOTE_FLAG_CLI_VERSION)
   ) {
     return undefined;
   }
 
   const { url, password } = withoutPassword(options.dbUrl);
+  const env = password === undefined ? {} : { env: { PGPASSWORD: password } };
+  let issues = versionAtLeast(version, ISSUES_CLI_VERSION);
+
+  const advisors = async (
+    category: AdvisorCategory,
+  ): Promise<readonly Lint[]> => {
+    const output = await options.run(
+      [
+        "db",
+        "advisors",
+        `--remote=${url}`,
+        "--type",
+        category,
+        "--level",
+        "info",
+        "-o",
+        "json",
+      ],
+      env,
+    );
+
+    if (output.code !== 0) {
+      throw new Error(
+        `supabase db advisors exited with ${String(output.code)}: ${output.stderr.trim()}`,
+      );
+    }
+
+    return parseAdvisorOutput(output.stdout);
+  };
 
   return {
-    describe: `database (supabase db advisors ${version})`,
+    describe: `database (supabase ${issues ? "issues" : "db advisors"} ${version})`,
     async lints(category) {
-      const output = await options.run(
-        [
-          "db",
-          "advisors",
-          ...(versionAtLeast(version, REMOTE_FLAG_CLI_VERSION)
-            ? [`--remote=${url}`]
-            : ["--db-url", url]),
-          "--type",
-          category,
-          "--level",
-          "info",
-          "-o",
-          "json",
-        ],
-        password === undefined ? {} : { env: { PGPASSWORD: password } },
-      );
-
-      if (output.code !== 0) {
-        throw new Error(
-          `supabase db advisors exited with ${String(output.code)}: ${output.stderr.trim()}`,
+      if (issues) {
+        const output = await options.run(
+          [
+            "issues",
+            `--remote=${url}`,
+            "--type",
+            category,
+            "--output-format",
+            "json",
+          ],
+          env,
         );
+
+        try {
+          if (output.code !== 0) {
+            throw new Error(
+              `supabase issues exited with ${String(output.code)}`,
+            );
+          }
+
+          return parseIssuesOutput(output.stdout);
+        } catch {
+          // An unavailable category or a changed shape: `db advisors` still
+          // answers on 3.5.0.
+          issues = false;
+        }
       }
 
-      return parseAdvisorOutput(output.stdout);
+      return advisors(category);
     },
   };
 }

@@ -806,6 +806,66 @@ export function diffEngine(toml?: SupabaseConfig): DiffEngine {
   return enabled === true || enabled === "true" ? "pg-delta" : "migra";
 }
 
+const TRUE_VALUES = new Set(["1", "true", "yes", "on"]);
+const FALSE_VALUES = new Set(["0", "false", "no", "off"]);
+
+function booleanText(value: string | undefined): boolean | undefined {
+  const text = value?.trim().toLowerCase();
+
+  if (text === undefined || text === "") {
+    return undefined;
+  }
+
+  return TRUE_VALUES.has(text)
+    ? true
+    : FALSE_VALUES.has(text)
+      ? false
+      : undefined;
+}
+
+/**
+ * Whether the Supabase CLI runs this project on the stack engine. CLI 3.6.0
+ * (supabase/cli#7847) moves the opt-in from `[experimental] stack = true` and
+ * `$SUPABASE_EXPERIMENTAL_STACK` to `[experimental.stack] enabled = true` and
+ * `$SUPABASE_EXPERIMENTAL_STACK_ENABLED`; both forms are read, the new variable
+ * first, then the old one, then the file. `@supabase/config` 1.14 decodes the
+ * table form as `{ enabled }`. `undefined` when nothing says.
+ */
+export function stackEngine(
+  toml: SupabaseConfig | undefined,
+  variables: Readonly<Record<string, string | undefined>> = {},
+): boolean | undefined {
+  const fromEnv =
+    booleanText(variables["SUPABASE_EXPERIMENTAL_STACK_ENABLED"]) ??
+    booleanText(variables["SUPABASE_EXPERIMENTAL_STACK"]);
+
+  if (fromEnv !== undefined) {
+    return fromEnv;
+  }
+
+  const value = tomlGet(toml?.document ?? {}, ["experimental", "stack"]);
+
+  if (typeof value === "boolean") {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    return booleanText(value);
+  }
+
+  const enabled = tomlGet(toml?.document ?? {}, [
+    "experimental",
+    "stack",
+    "enabled",
+  ]);
+
+  return typeof enabled === "boolean"
+    ? enabled
+    : typeof enabled === "string"
+      ? booleanText(enabled)
+      : undefined;
+}
+
 /** Whether `dir` (or a folder below it) holds a `.sql` file. */
 function hasSqlFiles(dir: string): boolean {
   if (!existsSync(dir)) {

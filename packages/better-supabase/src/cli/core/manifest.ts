@@ -716,6 +716,72 @@ export const COMMANDS: readonly CommandSpec[] = [
         ],
         effects: [FILES],
       },
+      {
+        name: "reset",
+        description:
+          "Swaps postgres for a copy of the template database that matches the migrations, seeds and bucket files, in seconds; runs supabase db reset and saves a template when none matches",
+        docs: "/docs/cli/db#reset",
+        examples: [
+          {
+            command: "better-supabase db reset",
+            description:
+              "Resets from the template, or replays everything once and keeps a template",
+          },
+          {
+            command: "better-supabase db reset --full",
+            description:
+              "Replays the migrations and seeds even when a template matches",
+          },
+        ],
+        effects: [{ kind: "database", access: "write" }],
+      },
+      {
+        name: "template",
+        description:
+          "Saves, lists and drops the template databases db reset and db test copy",
+        docs: "/docs/cli/db#template",
+        effects: [{ kind: "database", access: "write" }],
+        subcommands: [
+          {
+            name: "save",
+            description:
+              "Copies postgres as it is now into the template for the files on disk, after a supabase db push or a sync",
+            docs: "/docs/cli/db#template",
+            effects: [{ kind: "database", access: "write" }],
+          },
+          {
+            name: "ls",
+            description: "Lists the template databases in the local stack",
+            docs: "/docs/cli/db#template",
+            effects: [{ kind: "database", access: "read" }],
+          },
+          {
+            name: "drop",
+            description: "Drops every template database in the local stack",
+            docs: "/docs/cli/db#template",
+            effects: [{ kind: "database", access: "write" }],
+          },
+        ],
+      },
+      {
+        name: "test",
+        description:
+          "Runs the pgTAP files on several copies of the database at once, with the 000_ setup files first and a time per file",
+        docs: "/docs/cli/db#test",
+        examples: [
+          {
+            command: "better-supabase db test --shards 4",
+            description: "Runs supabase/tests on four template copies",
+          },
+          {
+            command:
+              "better-supabase db test --shards 1 supabase/tests/database",
+            description:
+              "Runs one folder in postgres itself, like supabase test db",
+          },
+        ],
+        effects: [{ kind: "database", access: "write" }],
+      },
     ],
   },
   {

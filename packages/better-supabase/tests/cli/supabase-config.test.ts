@@ -17,6 +17,7 @@ import {
   readSupabaseConfig,
   schemaPaths,
   sqlWorkflow,
+  stackEngine,
   supabaseDir,
   tomlGet,
   makeSupabaseConfig,
@@ -382,5 +383,39 @@ describe("declarativeSchemasDir", () => {
     expect(declarativeSchemasDir(tomlAt("../../supabase"))).toBe(
       "../../supabase/schemas",
     );
+  });
+});
+
+describe("stackEngine", () => {
+  const legacy = supabaseConfigFromText("[experimental]\nstack = true\n");
+
+  const table = supabaseConfigFromText(
+    "[experimental.stack]\nenabled = true\n",
+  );
+
+  const off = supabaseConfigFromText("[experimental.stack]\nenabled = false\n");
+  const none = supabaseConfigFromText('project_id = "app"\n');
+
+  it("reads the 3.5.0 boolean and the 3.6.0 table", () => {
+    expect(stackEngine(legacy)).toBe(true);
+    expect(stackEngine(table)).toBe(true);
+    expect(stackEngine(off)).toBe(false);
+    expect(stackEngine(none)).toBeUndefined();
+    expect(stackEngine(undefined)).toBeUndefined();
+  });
+
+  it("lets the new variable win over the old one and both over the file", () => {
+    expect(
+      stackEngine(table, {
+        SUPABASE_EXPERIMENTAL_STACK_ENABLED: "0",
+        SUPABASE_EXPERIMENTAL_STACK: "1",
+      }),
+    ).toBe(false);
+    expect(stackEngine(off, { SUPABASE_EXPERIMENTAL_STACK: "true" })).toBe(
+      true,
+    );
+    expect(
+      stackEngine(legacy, { SUPABASE_EXPERIMENTAL_STACK_ENABLED: "" }),
+    ).toBe(true);
   });
 });
