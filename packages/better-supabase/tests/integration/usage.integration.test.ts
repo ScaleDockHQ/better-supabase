@@ -368,6 +368,101 @@ describe.skipIf(!live)("usage", () => {
     }
   });
 
+  describe("reportable_usage without tenants", () => {
+    const pending = async (s: BlockSession) => {
+      await s.clear(["better_supabase.usage_counters"]);
+      const owner = await s.user("owner");
+      const billed = await s.organization(owner);
+      const unbilled = await s.organization(owner);
+      await s.service();
+      await s.rows(
+        `insert into better_supabase.usage_counters (tenant_id, meter, day, value)
+         values ($1, 'api_calls', current_date - 1, 3),
+                ($2, 'api_calls', current_date - 1, 4)`,
+        [billed, unbilled],
+      );
+
+      return { billed, unbilled };
+    };
+
+    const customers = (s: BlockSession) =>
+      s.value<{ rows: Record<string, unknown>[]; skippedTenants: number }>(
+        "better_supabase.reportable_usage(10)",
+      );
+
+    it("reads the billing block's customers", async () => {
+      const s = await BlockSession.open(pool);
+
+      try {
+        await s.install(["organizations", "billing", "usage"]);
+        const { billed } = await pending(s);
+        await s.rows(
+          "insert into better_supabase.billing_customers (tenant_id, stripe_customer_id) values ($1, 'cus_billing')",
+          [billed],
+        );
+
+        const report = await customers(s);
+
+        expect(report.rows).toMatchObject([
+          { organization_id: billed, customer: "cus_billing" },
+        ]);
+        expect(report.skippedTenants).toBe(1);
+      } finally {
+        await s.close();
+      }
+    });
+
+    it("reads the entitlements customer source over the billing block", async () => {
+      const s = await BlockSession.open(pool);
+
+      try {
+        await s.client.query(
+          "create table public.usage_payers (org_id uuid primary key, customer_id text)",
+        );
+        await s.install(["organizations", "billing", "entitlements", "usage"], {
+          entitlements: {
+            table: "public.usage_payers",
+            column: "customer_id",
+            key: "org_id",
+          },
+        });
+        const { billed, unbilled } = await pending(s);
+        await s.rows(
+          "insert into public.usage_payers values ($1, 'cus_entitled')",
+          [billed],
+        );
+        await s.rows(
+          "insert into better_supabase.billing_customers (tenant_id, stripe_customer_id) values ($1, 'cus_billing')",
+          [unbilled],
+        );
+
+        const report = await customers(s);
+
+        expect(report.rows).toMatchObject([
+          { organization_id: billed, customer: "cus_entitled" },
+        ]);
+        expect(report.skippedTenants).toBe(1);
+      } finally {
+        await s.close();
+      }
+    });
+
+    it("needs the tenants without either source", async () => {
+      const s = await BlockSession.open(pool);
+
+      try {
+        await s.install(["organizations", "usage"]);
+        await pending(s);
+
+        expect(
+          await s.hint("select better_supabase.reportable_usage(10)"),
+        ).toBe("USAGE_TENANTS_REQUIRED");
+      } finally {
+        await s.close();
+      }
+    });
+  });
+
   it("lists reportable counters in one call and marks a batch without moving back", async () => {
     const s = await BlockSession.open(pool);
 

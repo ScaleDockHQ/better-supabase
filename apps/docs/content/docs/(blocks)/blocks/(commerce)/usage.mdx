@@ -521,8 +521,9 @@ the duplicate. `eventNames` maps each meter to its Stripe meter's
 is sent under its own name.
 
 The Stripe customer comes from `tenant_stripe_customer()` in the
-`entitlements` module, which `reportable_usage` reads in the database, so a
-run makes the same few calls however many tenants have usage. Without that
+`entitlements` module, or without it from the managed `billing` block's
+`billing_customers` table. `reportable_usage` reads it in the database, so a
+run makes the same few calls however many tenants have usage. Without either
 module, or to read the customer from anywhere else, pass `customers`, which
 gets every tenant with unreported usage in one call:
 
@@ -536,6 +537,9 @@ customers: async (organizationIds) => {
   );
 },
 ```
+
+When `customers` throws, the run sends nothing for those tenants, counts
+each of them in `customerErrors` and leaves their usage for a later run.
 
 The older `eventName` and `customer` callbacks still work and are
 deprecated: with them the run first asks `unreported_usage_scope()` for the

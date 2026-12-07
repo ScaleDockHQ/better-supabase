@@ -188,8 +188,10 @@ export function quoteDecisions(
     n.decisionFields
       .map((extra) =>
         fields === undefined
-          ? `${extra.ident} = null, `
-          : `${extra.ident} = (jsonb_populate_record(null::${t("quotes")}, coalesce(${fields}, '{}'::jsonb))).${extra.ident}, `,
+          ? `${extra.ident} = ${extra.default === undefined ? "null" : "default"}, `
+          : extra.default === undefined
+            ? `${extra.ident} = (jsonb_populate_record(null::${t("quotes")}, coalesce(${fields}, '{}'::jsonb))).${extra.ident}, `
+            : `${extra.ident} = coalesce((jsonb_populate_record(null::${t("quotes")}, coalesce(${fields}, '{}'::jsonb))).${extra.ident}, ${extra.default}), `,
       )
       .join("");
 
