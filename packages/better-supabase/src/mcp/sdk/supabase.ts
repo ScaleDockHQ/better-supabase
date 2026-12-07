@@ -14,6 +14,7 @@ import type { BetterMcpAuth } from "./sdk.ts";
 import { dbError } from "../../core/errors.ts";
 import { problemResponse } from "../../core/problem.ts";
 import {
+  DEFAULT_SUPABASE_MCP_FEATURES,
   isRecord,
   getSupabaseMcp,
   getSupabaseMcpPlatform,
@@ -105,6 +106,11 @@ function onFinish(response: Response, done: () => void): Response {
  * `createMcpAuth`: the bearer check and metadata of `auth.serve`, then
  * `authorize`, then a server built for the request with the Management API
  * token from `credentials`. The server closes when its response ends.
+ *
+ * It serves MCP 2026-07-28 clients only: upstream's handler answers an
+ * `initialize` of an earlier revision (2025-11-25 and older) with HTTP 400 and
+ * offers no option to accept it, unlike better-supabase's own MCP server, which
+ * serves four revisions.
  */
 export function supabaseMcpHandler<
   M extends AnyModels,
@@ -144,8 +150,10 @@ export function supabaseMcpHandler<
         loadPlatform(),
       ]);
 
-      // supabase/mcp#659: the handler binds the platform and token when it is
-      // built, so one is built per request and closed when the response ends.
+      // The handler binds the platform and token when it is built, so one is
+      // built per request and closed when the response ends. Building one
+      // costs the same as reusing one (0.23 to 0.25 ms per tools/list), so
+      // this stays when supabase/mcp#659 adds a per-request resolver.
       const handler = server.createSupabaseMcpHandler({
         platform: platform.createSupabaseApiPlatform({
           accessToken: token.data.token,
@@ -155,9 +163,7 @@ export function supabaseMcpHandler<
         ...(options.projectRef === undefined
           ? {}
           : { projectId: options.projectRef }),
-        ...(options.features === undefined
-          ? {}
-          : { features: [...options.features] }),
+        features: [...(options.features ?? DEFAULT_SUPABASE_MCP_FEATURES)],
       });
 
       let closed = false;

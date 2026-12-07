@@ -38,6 +38,7 @@ import type {
   ToolInfo,
   ToolResult,
 } from "./protocol.ts";
+import type { ListBudget } from "./result-budget.ts";
 
 import { dbError } from "../core/errors.ts";
 import { jsonResponse } from "../core/json.ts";
@@ -96,6 +97,7 @@ import {
   SUPPORTED_VERSIONS,
   textResult,
 } from "./protocol.ts";
+import { budgetFor, listWithin, rowResult } from "./result-budget.ts";
 
 export { MCP_PROTOCOL_VERSION } from "./protocol.ts";
 
@@ -246,6 +248,11 @@ export type ToolResourceOptions<
    * without an entry gets `undefined`.
    */
   readonly meta?: { readonly [K in ResourceOperation]?: unknown };
+  /**
+   * The `<table>_list` tool's row and byte budget; `McpOptions.listBudget` when
+   * unset.
+   */
+  readonly listBudget?: ListBudget;
 };
 
 export type ToolResources<M extends AnyModels, Ref = string> = {
@@ -272,6 +279,13 @@ export interface McpOptions<
    * `_delete`.
    */
   readonly resources?: ToolResources<M, Ref>;
+  /**
+   * The row and byte budget of every generated `<table>_list` tool: 100 rows
+   * and 32,768 bytes of row JSON by default. A page over the byte budget keeps
+   * the rows that fit and says so in `truncated`; with cursor pagination the
+   * page is read again at that size, so `nextCursor` skips no row.
+   */
+  readonly listBudget?: ListBudget;
   readonly tools?: readonly McpTool<M, F, E, C, P, B>[];
   /**
    * The authorization provider's operations (`authorization.operations` in the
@@ -513,6 +527,7 @@ const ANNOTATIONS: { readonly [K in ResourceOperation]: ToolAnnotations } = {
 function tableTools(
   resource: ResourceHandler<unknown>,
   defs: Readonly<Record<string, Json>>,
+  { maxRows }: Required<ListBudget>,
 ): { info: ToolInfo; operation: ResourceOperation }[] {
   const { table, keyParam } = resource;
   const row = defs[`${table}Row`] ?? { type: "object" };
@@ -559,14 +574,11 @@ function tableTools(
       case "list": {
         // SAFETY: list schemas are JSON Schema objects.
         const { $schema: _, ...listSchema } = (resource.list?.jsonSchema ??
-          pageInputSchema(cursor, resource.maxPageSize)) as Record<
-          string,
-          unknown
-        >;
+          pageInputSchema(cursor, maxRows)) as Record<string, unknown>;
 
         add(
           "list",
-          `List ${table} rows visible to the caller, one page at a time.`,
+          `List ${table} rows visible to the caller, one page at a time, at most ${String(maxRows)} rows per call.`,
           listSchema,
           page,
         );
@@ -745,7 +757,10 @@ export function createMcp<
       server.authorizer,
     );
 
-    for (const { info, operation } of tableTools(resource, defs)) {
+    const own = entry === true ? undefined : entry.listBudget;
+    const budget = budgetFor(resource, options.listBudget, own);
+
+    for (const { info, operation } of tableTools(resource, defs, budget)) {
       const ref: ToolRef = { info, meta: meta?.[operation] };
       register({
         ...ref,
@@ -762,6 +777,10 @@ export function createMcp<
 
           const id = resource.keyParam ? input[resource.keyParam] : undefined;
 
+          if (operation === "list") {
+            return listWithin(resource, ctx.db, input, budget, failure);
+          }
+
           const result = await resource.execute(ctx.db, operation, {
             id,
             query: input,
@@ -772,9 +791,9 @@ export function createMcp<
             return failure(result.error);
           }
 
-          return textResult(
-            operation === "delete" ? { deleted: true } : result.data,
-          );
+          return operation === "delete"
+            ? textResult({ deleted: true })
+            : rowResult(result.data, crypto.randomUUID());
         },
       });
     }

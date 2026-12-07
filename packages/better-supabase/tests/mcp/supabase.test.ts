@@ -205,4 +205,95 @@ describe("supabaseMcpHandler", () => {
       detail: "No Management API token",
     });
   });
+
+  it("lists the default feature groups when features is unset", async () => {
+    const seen: (readonly string[] | undefined)[] = [];
+    const { provider } = credentials("sbp_test");
+
+    const app = supabaseMcpHandler(
+      auth,
+      {
+        credentials: provider,
+        credentialRef: REF,
+        projectRef: "abcdefghijklmnopqrst",
+        authorize: () => true,
+      },
+      {
+        server: async () => {
+          const real = await getSupabaseMcp();
+
+          return {
+            ...real,
+            createSupabaseMcpHandler: (options) => {
+              seen.push(options.features);
+
+              return real.createSupabaseMcpHandler(options);
+            },
+          };
+        },
+      },
+    );
+
+    const client = await connect(
+      app,
+      await signer.sign({ sub: ADMIN, role: "authenticated" }),
+    );
+
+    await client.listTools();
+    await client.close();
+    expect(seen[0]).toEqual(["database", "debugging", "docs"]);
+  });
+
+  // Documents an upstream gap (supabase/mcp#351, open on 0.21.0): the branch
+  // tools take a caller's branch_id and never check that it belongs to the
+  // scoped project. When this fails, upstream confines them; update the
+  // readOnly doc comment and the docs page.
+  it("does not confine branch tools to projectRef when readOnly is false", async () => {
+    const deleted: string[] = [];
+    const { provider } = credentials("sbp_test");
+
+    const branching = {
+      listBranches: () => Promise.resolve([]),
+      createBranch: () => Promise.reject(new Error("not used")),
+      deleteBranch: (branchId: string) => {
+        deleted.push(branchId);
+
+        return Promise.resolve();
+      },
+      mergeBranch: () => Promise.resolve(),
+      resetBranch: () => Promise.resolve(),
+      rebaseBranch: () => Promise.resolve(),
+    };
+
+    const app = supabaseMcpHandler(
+      auth,
+      {
+        credentials: provider,
+        credentialRef: REF,
+        projectRef: "abcdefghijklmnopqrst",
+        readOnly: false,
+        features: ["branching"],
+        authorize: () => true,
+      },
+      {
+        platform: async () => ({
+          createSupabaseApiPlatform: () => ({ branching }),
+        }),
+      },
+    );
+
+    const client = await connect(
+      app,
+      await signer.sign({ sub: ADMIN, role: "authenticated" }),
+    );
+
+    const result = await client.callTool({
+      name: "delete_branch",
+      arguments: { branch_id: "branch-of-another-project" },
+    });
+
+    await client.close();
+    expect(result.isError).not.toBe(true);
+    expect(deleted).toEqual(["branch-of-another-project"]);
+  });
 });

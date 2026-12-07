@@ -16,6 +16,18 @@ export type SupabaseMcpFeature =
   | "notebooks"
   | "storage";
 
+/**
+ * The feature groups better-supabase turns on when `features` is unset:
+ * database tools, logs and advisors, and docs search. Supabase's own default
+ * lists 37 tools in 8,565 tokens on every `tools/list`; a project-scoped,
+ * read-only server with `database` and `docs` lists 5 in 1,100.
+ */
+export const DEFAULT_SUPABASE_MCP_FEATURES: readonly SupabaseMcpFeature[] = [
+  "database",
+  "debugging",
+  "docs",
+];
+
 /** Which project and tools a Supabase MCP server exposes. */
 export interface SupabaseMcpScope {
   /**
@@ -23,9 +35,19 @@ export interface SupabaseMcpScope {
    * the Management API token can.
    */
   readonly projectRef?: string;
-  /** Runs SQL read-only and leaves out the tools that write. Defaults to true. */
+  /**
+   * Runs SQL read-only and leaves out the tools that write. Defaults to true.
+   * With `false`, `projectRef` does not confine the branch tools:
+   * `delete_branch`, `merge_branch`, `reset_branch` and `rebase_branch` forward
+   * any `branch_id`, also one of another project (supabase/mcp#351). Leave
+   * `branching` out of `features` when `readOnly` is false.
+   */
   readonly readOnly?: boolean;
-  /** The feature groups to turn on; the server's defaults when unset. */
+  /**
+   * The feature groups to turn on. Defaults to `DEFAULT_SUPABASE_MCP_FEATURES`
+   * (`database`, `debugging` and `docs`), not the server's own larger default;
+   * list the groups to get more.
+   */
   readonly features?: readonly SupabaseMcpFeature[];
 }
 
