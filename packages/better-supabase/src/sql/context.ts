@@ -963,6 +963,12 @@ export function createModuleContext(
   const declared = new Set(names.options);
 
   for (const key of Object.keys(config.options)) {
+    if (key === "auditCategory" && !declared.has(key)) {
+      throw new TypeError(
+        `${where}.options.auditCategory was removed: map the module's audit categories in blocks.audit.options.values.category instead`,
+      );
+    }
+
     if (!declared.has(key)) {
       throw new TypeError(
         `${where}.options: unknown option "${key}". Options: ${[...declared].join(", ") || "none"}`,
@@ -1373,15 +1379,6 @@ export function createModuleContext(
       return "";
     }
 
-    // auditCategory is the deprecated per-module override of every category.
-    const legacy = declared.has("auditCategory")
-      ? config.options["auditCategory"]
-      : undefined;
-
-    if (legacy !== undefined && typeof legacy !== "string") {
-      throw new TypeError(`${where}.options.auditCategory must be a string`);
-    }
-
     const auditIdType =
       modules["audit"]?.idType ??
       modules.permissions?.idType ??
@@ -1390,7 +1387,7 @@ export function createModuleContext(
 
     const args: [string, string | undefined][] = [
       ["event_type", sqlString(action.type)],
-      ["category", sqlString(legacy ?? audit.category)],
+      ["category", sqlString(audit.category)],
       [
         "target_type",
         audit.targetType && sqlString(entityNaming.rename(audit.targetType)),

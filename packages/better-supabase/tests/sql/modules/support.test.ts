@@ -104,7 +104,6 @@ describe("impersonation module", () => {
         claimsHook: "public.custom_access_token_hook",
         requireReason: false,
         maxTtl: "1 hour",
-        auditCategory: "users",
       },
     });
 
@@ -117,7 +116,7 @@ describe("impersonation module", () => {
     );
     expect(sql).not.toContain("IMPERSONATION_REASON_REQUIRED'");
     expect(sql).toContain("'1 hour'::interval");
-    expect(sql).toContain("category => 'users'");
+    expect(sql).toContain("category => 'security'");
   });
 
   it("runs over the app's sessions table without the optional columns", () => {

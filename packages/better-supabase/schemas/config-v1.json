@@ -6707,7 +6707,6 @@
               "allowWrites": {},
               "approval": {},
               "approvalTtl": {},
-              "auditCategory": {},
               "claimsHook": {},
               "maxTtl": {},
               "requireReason": {},
@@ -7637,7 +7636,6 @@
                 },
                 "default": []
               },
-              "auditCategory": {},
               "deleteMode": {
                 "type": "string",
                 "default": "hard"
