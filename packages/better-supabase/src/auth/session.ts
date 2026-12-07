@@ -4,9 +4,9 @@ import {
   combineChunks,
   parseCookieHeader,
   serializeCookieHeader,
-  stringFromBase64URL,
 } from "@supabase/ssr";
 
+import { base64ToText } from "../core/base64.ts";
 import { ambientStats } from "../core/stats.ts";
 
 export type { CookieOptions };
@@ -125,7 +125,9 @@ function countDecode(): void {
 }
 
 // Workaround for supabase/ssr#324: decodes the chunked
-// cookie the way `@supabase/ssr` does, without building a client.
+// cookie the way `@supabase/ssr` does, without building a client. The value is
+// decoded with the platform base64 decoder: `stringFromBase64URL` walks the
+// string one character at a time and costs about 12 times as much (ssr#344).
 async function getStored(
   cookies: readonly CookieRecord[],
   name: string,
@@ -142,7 +144,7 @@ async function getStored(
   try {
     const stored: unknown = JSON.parse(
       value.startsWith("base64-")
-        ? stringFromBase64URL(value.slice("base64-".length))
+        ? base64ToText(value.slice("base64-".length))
         : value,
     );
 

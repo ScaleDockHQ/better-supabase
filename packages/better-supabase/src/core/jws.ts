@@ -274,6 +274,58 @@ function importVerifyKey(
   );
 }
 
+/** Imported public keys by key type and key material, most recent last. */
+const verifyKeys = new Map<string, Promise<SigningCryptoKey>>();
+
+/** Key sets hold a handful of keys; this bounds a stream of attacker-made ones. */
+const VERIFY_KEYS_MAX = 64;
+
+/**
+ * The imported public key of `jwk`, imported once per key: a WebCrypto import
+ * costs about as much as the signature check itself. The cache key is the key
+ * material, not the `kid` alone, so a reused `kid` with other material is a new
+ * key. A failed import is not kept.
+ */
+function cachedVerifyKey(
+  jwk: Jwk,
+  alg: VerifyAlgorithm,
+): Promise<SigningCryptoKey> {
+  const id = [alg, jwk.kty, jwk.crv, jwk.x, jwk.y, jwk.n, jwk.e]
+    .map((member) => (typeof member === "string" ? member : ""))
+    .join("|");
+
+  const known = verifyKeys.get(id);
+
+  if (known) {
+    return known;
+  }
+
+  const imported = importVerifyKey(jwk, alg);
+
+  verifyKeys.set(id, imported);
+
+  imported.catch(() => {
+    if (verifyKeys.get(id) === imported) {
+      verifyKeys.delete(id);
+    }
+  });
+
+  if (verifyKeys.size > VERIFY_KEYS_MAX) {
+    const [oldest] = verifyKeys.keys();
+
+    if (oldest !== undefined) {
+      verifyKeys.delete(oldest);
+    }
+  }
+
+  return imported;
+}
+
+/** Forgets every imported verification key. For tests and benchmarks. */
+export function clearVerifyKeys(): void {
+  verifyKeys.clear();
+}
+
 /**
  * The raw signature of `data`: 64 bytes for Ed25519, `r || s` for ES256 (as JWS
  * needs).
@@ -394,7 +446,7 @@ export async function verifyCompact(
 
   const valid = await crypto.subtle.verify(
     verifyParams(keyAlg),
-    await importVerifyKey(jwk, keyAlg),
+    await cachedVerifyKey(jwk, keyAlg),
     fromBase64(pieces[2] ?? ""),
     encoder.encode(`${pieces[0]}.${pieces[1]}`),
   );
