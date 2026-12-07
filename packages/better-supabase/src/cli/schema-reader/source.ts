@@ -52,6 +52,29 @@ export class Source {
     return offset - this.#lineStarts[this.lineAt(offset) - 1]! + 1;
   }
 
+  /** Where `charOffset` last stopped, so offsets asked in order cost one pass. */
+  #cursor = { byte: 0, char: 0 };
+
+  /**
+   * The string (UTF-16) offset of a byte offset on a character boundary, such
+   * as a token's start or end. It decodes from the last offset asked, so a
+   * reader that asks in source order decodes the text once instead of once per
+   * question.
+   */
+  charOffset(offset: number): number {
+    if (offset < this.#cursor.byte) {
+      this.#cursor = { byte: 0, char: 0 };
+    }
+
+    const char =
+      this.#cursor.char +
+      this.bytes.toString("utf-8", this.#cursor.byte, offset).length;
+
+    this.#cursor = { byte: offset, char };
+
+    return char;
+  }
+
   slice(start: number, end: number): string {
     return this.bytes.toString("utf-8", start, end);
   }

@@ -640,9 +640,12 @@ await logos.connect(supabase).uploadReserved(reservation, file).orThrow();
 await logos.connect(supabase).claimReserved(reservation).orThrow();
 ```
 
-`claimReserved(reservation)` finishes the upload. With supabase-js it
-succeeds without a request, because Storage set the owner from the caller's
-token. In a [support session](/docs/auth/impersonation#storage-in-a-support-session)
+`claimReserved(reservation)` finishes the upload. For a bucket with
+`allowedMimeTypes` or `fileSizeLimit` it reads the stored object's type and
+size first, and removes the object with an `invalid_input` error when the
+limits refuse it: a signed upload runs as the service role, so only the stored
+object shows what arrived. A bucket without limits needs no request, because
+Storage set the owner from the caller's token. In a [support session](/docs/auth/impersonation#storage-in-a-support-session)
 it makes the target the owner of the uploaded object and records the
 session, so call it before you record the file wherever the code may run in
 one.
@@ -659,7 +662,7 @@ out:
 // server
 const upload = await files
   .connect(supabase)
-  .reserveResumable({ organizationId, fileId }, { upsert: false })
+  .reserveResumable({ organizationId, fileId }, { contentType, upsert: false })
   .orThrow();
 // upload: { path, token, signedUrl, bucket, tusEndpoint, expiresAt, headers, metadata }
 ```
@@ -671,11 +674,7 @@ import { Upload } from "tus-js-client";
 new Upload(file, {
   endpoint: upload.tusEndpoint,
   headers: upload.headers,
-  metadata: {
-    ...upload.metadata,
-    contentType: file.type,
-    cacheControl: "3600",
-  },
+  metadata: { ...upload.metadata, cacheControl: "3600" },
   chunkSize: 6 * 1024 * 1024,
   uploadDataDuringCreation: true,
   removeFingerprintOnSuccess: true,
@@ -687,8 +686,14 @@ new Upload(file, {
 | ------------- | ---------------------------------------------------------------------------------------------------------- |
 | `tusEndpoint` | `<storage>/upload/resumable/sign`; on a hosted project the direct `<project-ref>.storage.supabase.co` host |
 | `headers`     | `x-signature` (the signed upload token) and `x-upsert`; send both on every TUS request                     |
-| `metadata`    | `bucketName` and `objectName`; add `contentType` and `cacheControl`                                        |
+| `metadata`    | `bucketName`, `objectName` and `contentType`; add `cacheControl`                                           |
 | `expiresAt`   | When the token expires (ISO 8601, two hours after signing); start the upload before then                   |
+
+`contentType` is checked against the bucket's `allowedMimeTypes` before the
+upload is signed and goes into `metadata`; it defaults to
+`application/octet-stream`. Send the metadata as given. The client controls
+what it uploads, so `claimReserved` checks the stored object's type and size
+against the bucket on the server, and removes an object the bucket refuses.
 
 `{ direct: false }` keeps the project host, and a local stack or a custom
 domain keeps its own. `resumableEndpoint(url)` builds the same endpoint from
@@ -744,6 +749,44 @@ large enough to need resuming, use a TUS client against Storage's
 endpoint. The [attachments block](/docs/blocks/attachments) records each
 upload as a row and scans it before anyone can download it.
 
+### Large files
+
+On a server runtime (Node.js, Deno, Bun, Workers) `upload` and
+`uploadReserved` send a Blob as a stream instead of multipart form data, and
+accept a `ReadableStream`. A file-backed Blob from `fs.openAsBlob(path)` never
+enters memory as a whole. `downloadStream` returns the object as a stream:
+
+```ts
+import { openAsBlob } from "node:fs";
+
+const storage = files.connect(supabase);
+await storage
+  .upload(target, await openAsBlob("export.zip"), {
+    contentType: "application/zip",
+  })
+  .orThrow();
+const body = await storage.downloadStream(target).orThrow();
+return new Response(body, { headers: { "content-type": "application/zip" } });
+```
+
+Measured with supabase-js on a 256 MB object, as the peak of `arrayBuffers`
+over the baseline:
+
+| Body                                       | Peak memory   |
+| ------------------------------------------ | ------------- |
+| Upload a `ReadableStream`                  | +22 to +47 MB |
+| Upload a file-backed Blob                  | +279 MB       |
+| Upload an in-memory Blob as multipart form | +768 MB       |
+| Upload a `Buffer`                          | +834 MB       |
+| `downloadStream`                           | +55 MB        |
+| `download` (a Blob)                        | +790 MB       |
+| `download`, then `blob.arrayBuffer()`      | +1,280 MB     |
+
+A stream or a Blob without a type is stored as `application/octet-stream`,
+so pass `contentType` for a bucket with `allowedMimeTypes`. A browser keeps
+sending the Blob itself, because only Chromium streams a request body, and
+only over HTTP/2.
+
 ### Orphan sweep
 
 Run it from a job to remove objects nothing references anymore:
@@ -766,7 +809,8 @@ const { removed } = await logos
 
 `olderThan` takes a `Temporal.Duration` (a day counts as 24 hours) or a cutoff
 `Temporal.Instant`; see [Temporal](/docs/concepts/temporal).
-Only objects that match a template and every `within` value are candidates,
+A sweep, like `list`, refuses the bucket root unless you pass `root: true`;
+see [Listing](#listing). Only objects that match a template and every `within` value are candidates,
 also when a value sits after a placeholder `within` leaves out. Use `dryRun: true` to see
 the `orphans` without deleting them.
 
@@ -954,10 +998,11 @@ bucket that takes a template target or a path and returns a `Result`:
 | --------------------------------------- | -------------------------------------------- |
 | `.upload(path, file, { upsert })`       | `upload(target, file, { upsert })`           |
 | `.download(path)`                       | `download(target)`                           |
+| `.download(path).asStream()`            | `downloadStream(target)`                     |
 | `.remove([path])`                       | `remove([target])`                           |
 | `.copy(from, to)` and `.move(from, to)` | `copy(from, to)` and `move(from, to)`        |
 | `.exists(path)`                         | `exists(target)`, an error unless 400 or 404 |
-| `.list(folder)`                         | `list(within)`, recursive and paginated      |
+| `.list(folder)`, `.listV2({ prefix })`  | `list(within)`, recursive and paginated      |
 | `.createSignedUrl(path, ttl)`           | `signedUrl(target, { ttl })`                 |
 | `.createSignedUrls(paths, ttl)`         | `signedUrls(targets, { ttl })`               |
 | `.getPublicUrl(path)`                   | `publicUrl(target)`, a `Result`              |
@@ -973,8 +1018,33 @@ bucket that takes a template target or a path and returns a `Result`:
 | `storage.analytics`                     | `defineAnalyticsBucket`                      |
 
 `exists` is `false` only when Storage answers 400 or 404; a denied or failed
-check is an error, not a missing file. `list` walks sibling folders four at
-a time and returns objects in name order.
+check is an error, not a missing file. Storage sends most REST errors as HTTP
+400 with the real status in the JSON `statusCode` (a missing object is
+`"404"`, a held lock `"423"`), and every method maps that `statusCode`, not
+the HTTP status. `signedUrls` signs up to 1,000 paths per request: Storage
+signs 1,000 paths in one 13.7 ms request, against one request and one
+transaction per path with `signedUrl`.
+
+### Listing
+
+`list(within)` walks the folder `within` fills, four sibling folders at a
+time, and returns every object below it ordered by path in byte order. It
+lists with list v2 (`listV2`) and its cursor, and falls back to list v1 with
+offsets when the `StorageApi` has no `listV2` or Storage answers that the
+route is not enabled. `sweep` walks the same way.
+
+List v1 reads every skipped row again on each page, and under row level
+security each of those rows is a sequential scan row. On 100,000 objects with
+policies shaped like a multi-tenant app's, a user waits 287 ms for the first
+page of v1 and 87 s at offset 49,000; v2 answers in about 1 ms at any depth.
+List v1 sorted folders before the objects next to them; both versions now
+come back in byte order of the full path, the order Storage pages in.
+
+`list()` and `sweep()` refuse the bucket root with `invalid_request` unless
+you pass `{ root: true }`. Even with list v2 a user takes 70 ms there,
+because every top-level folder is checked against every policy, against
+0.27 ms inside one tenant's folder. Pass `root` only from a job with the
+secret key.
 
 Store the path a call returns (`StoragePath`) in a `*_path` column and
 resolve URLs when you read the row, so a URL never goes stale in the

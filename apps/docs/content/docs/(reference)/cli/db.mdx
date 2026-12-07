@@ -546,6 +546,7 @@ Side effects: Writes to the database.
 ```bash
 pnpm better-supabase db verify
 pnpm better-supabase db verify --write-tests
+pnpm better-supabase db verify --write-tests --tenant 7f1c4c52-0a43-4a43-9a8e-2b8f3f8b9d11
 ```
 
 `db verify` reads the security facts of the database for the schemas in your
@@ -562,11 +563,21 @@ tenant B, read-only support and the service role) to `--dir`, by default
 personas carry no setup SQL: add the rows and claims they need before you rely
 on those files.
 
-| Flag             | Effect                                                                                        |
-| ---------------- | --------------------------------------------------------------------------------------------- |
-| `--write-tests`  | Writes the pgTAP access matrix files.                                                         |
-| `--dir <path>`   | The folder of those files (default `supabase/tests/database`).                                |
-| `--stack <name>` | Uses the database of `supabase/stacks/<name>/config.toml` (default `$BETTER_SUPABASE_STACK`). |
+When the config has an `authorization` provider with `personas` (or
+`personas: "roles"` and `fixtureRoles`), it also writes one file per role
+persona, `access_matrix_provider_<name>.test.sql`. Each file runs the persona's
+setup SQL, signs in as that user and asks the provider's `idsWith` function
+about every permission marked `sqlComplete`: the keys the role holds must
+reach the tenant and every other key must not. A matrix per role finds what a
+matrix per tenant and anon cannot, such as a member role that reaches an
+owner's permission. `--tenant` is the tenant those memberships are created in.
+
+| Flag              | Effect                                                                                        |
+| ----------------- | --------------------------------------------------------------------------------------------- |
+| `--write-tests`   | Writes the pgTAP access matrix files.                                                         |
+| `--dir <path>`    | The folder of those files (default `supabase/tests/database`).                                |
+| `--tenant <uuid>` | The tenant the provider personas' memberships are created in (default a fixed test id).       |
+| `--stack <name>`  | Uses the database of `supabase/stacks/<name>/config.toml` (default `$BETTER_SUPABASE_STACK`). |
 
 Side effects: Reads the database, writes files with `--write-tests`.
 

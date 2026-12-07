@@ -81,6 +81,76 @@ describe("db verify", () => {
     }
   });
 
+  it("writes one file per role persona of the authorization provider", async () => {
+    const root = await mkdtemp(join(tmpdir(), "bsb-verify-"));
+
+    const provider = {
+      apiVersion: 1,
+      name: "stub",
+      scopes: [{ name: "organization", idType: "uuid" }],
+      tenantScope: "organization",
+      functions: {
+        idsWith: "app.org_ids_with({permission}, {scope})",
+        isPlatform: "app.is_platform({permission})",
+      },
+      permissions: [
+        { key: "tasks.read", sqlComplete: true },
+        { key: "tasks.write", sqlComplete: true },
+      ],
+      personas: "roles",
+      fixtureRoles: [
+        {
+          name: "owner",
+          setup: "insert into app.members values ({user}, {tenant}, 'owner');",
+          permissions: ["tasks.read", "tasks.write"],
+        },
+        {
+          name: "viewer",
+          setup: "insert into app.members values ({user}, {tenant}, 'viewer');",
+          permissions: ["tasks.read"],
+        },
+      ],
+    } as const;
+
+    try {
+      const { connect } = fakeConnect(dbWith({ tables: [], functions: [] }));
+      const config = { ...resolveConfig({}, root), authorization: provider };
+      const tenant = "7f1c4c52-0a43-4a43-9a8e-2b8f3f8b9d11";
+
+      const result = await runVerify(
+        config,
+        args(["--write-tests", "--tenant", tenant]),
+        LOCAL,
+        { open: connect },
+      );
+
+      expect(result.code).toBe(0);
+
+      const directory = join(root, "supabase/tests/database");
+      const files = await readdir(directory);
+
+      expect(files).toHaveLength(8);
+      expect(files).toContain("access_matrix_provider_owner.test.sql");
+
+      const viewer = await readFile(
+        join(directory, "access_matrix_provider_viewer.test.sql"),
+        "utf-8",
+      );
+
+      expect(viewer).toContain(tenant);
+      expect(viewer).toContain("viewer holds tasks.read");
+      expect(viewer).toContain("viewer lacks tasks.write");
+
+      await expect(
+        runVerify(config, args(["--write-tests", "--tenant", "acme"]), LOCAL, {
+          open: fakeConnect(dbWith({ tables: [], functions: [] })).connect,
+        }),
+      ).rejects.toThrow("--tenant must be a uuid");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("reports a failing query as a failed command", async () => {
     const failing: PgQueryable = {
       // SAFETY: the query rejects.

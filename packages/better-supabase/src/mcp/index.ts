@@ -7,6 +7,14 @@ export {
 
 export { answerLine, answerMessage } from "./protocol.ts";
 
+export {
+  DEFAULT_LIST_BUDGET,
+  rowResult,
+  untrustedText,
+} from "./result-budget.ts";
+
+export type { ListBudget, Truncation } from "./result-budget.ts";
+
 export type { ProtocolServer, ServerDescription } from "./protocol.ts";
 
 export type {

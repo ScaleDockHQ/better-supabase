@@ -6,10 +6,12 @@ import type { AnyCommand, CliOptions } from "../core/command.ts";
 import type { CommandResult } from "../core/io.ts";
 import type { CliEnv } from "../env.ts";
 
+import { resolvePersonas } from "../../config/index.ts";
 import {
   accessMatrix,
   accessMatrixTests,
   getSecurityCatalog,
+  providerPersonaTests,
   verifyCatalog,
   verifyQuery,
 } from "../../create/lite/index.ts";
@@ -20,11 +22,22 @@ import { commandMeta } from "../core/manifest.ts";
 import { connect } from "../db.ts";
 import { DB_URL_STDIN_ARG, STACK_ARG } from "./source-args.ts";
 
+/** The tenant the provider personas' setup SQL creates memberships in. */
+const DEFAULT_PERSONA_TENANT = "00000000-0000-4000-8000-0000000000a0";
+
+const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
+
 const ARGS = {
   "write-tests": {
     type: "boolean",
     description:
       "Write the access matrix as one pgTAP file per persona (ADR 0105) to --dir",
+  },
+  tenant: {
+    type: "string",
+    description:
+      "The tenant id (a uuid) the authorization provider's personas get their memberships in (default a fixed test id)",
+    valueHint: "uuid",
   },
   dir: {
     type: "string",
@@ -77,9 +90,26 @@ export async function runVerify(
     if (args["write-tests"] === true) {
       const directory = args.dir ?? "supabase/tests/database";
 
-      for (const file of accessMatrixTests(accessMatrix(catalog), {
-        directory,
-      })) {
+      const tenant = args.tenant ?? DEFAULT_PERSONA_TENANT;
+
+      if (!UUID.test(tenant)) {
+        throw new CliError(
+          "usage",
+          `--tenant must be a uuid, got "${tenant}".`,
+        );
+      }
+
+      // One file per role persona of the authorization provider, next to the
+      // anon, signed-in, member, support and service files.
+      const personaFiles =
+        config.authorization && resolvePersonas(config.authorization).length > 0
+          ? providerPersonaTests(config.authorization, { tenant, directory })
+          : [];
+
+      for (const file of [
+        ...accessMatrixTests(accessMatrix(catalog), { directory }),
+        ...personaFiles,
+      ]) {
         const target = join(config.root, file.path);
         await mkdir(dirname(target), { recursive: true });
         await writeFile(target, file.contents);
