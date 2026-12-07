@@ -168,7 +168,7 @@ begin
   end if;
   v_made := ${fn("create_quote")}(v_src.${q("tenant")}, jsonb_strip_nulls(jsonb_build_object(
     'title', v_src.${q("title")}, 'currency', v_src.${q("currency")}, 'validUntil', v_src.${q("validUntil")},
-    'company', ${party("company")}, 'contact', ${party("contact")}${copied}${extraFieldsJson("v_src", n.extras)})) || coalesce(create_quote_variant.attrs, '{}'::jsonb), null);
+    'company', ${party("company")}, 'contact', ${party("contact")}${copied}${extraFieldsJson("v_src", n.writableExtras)})) || coalesce(create_quote_variant.attrs, '{}'::jsonb), null);
   v_id := (v_made ->> ${id})::uuid;
   insert into ${t("lines")} (${columnList})
   select ${valueList} from ${t("lines")} x where x.${l("parent")} = v_src.${q("id")};

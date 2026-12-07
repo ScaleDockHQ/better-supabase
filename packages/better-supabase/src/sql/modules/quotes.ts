@@ -580,6 +580,12 @@ function build(ctx: BlockSqlContext): string {
       );
     }
 
+    if (/\bnot\s+null\b|\bprimary\s+key\b/iu.test(extra.type)) {
+      throw new TypeError(
+        `blocks.quotes.options.decisionFields: "${name}" is declared not null, but every decision writes it and a missing value is null; make the column nullable`,
+      );
+    }
+
     return extra;
   });
 
@@ -606,6 +612,7 @@ function build(ctx: BlockSqlContext): string {
     // The keys a quote read returns next to its columns.
     extras,
     decisionFields,
+    writableExtras: extras.filter((extra) => !decisionFields.includes(extra)),
     lineExtras: lineExtraColumns(ctx),
     versionLineExtras: versionLinesOn(ctx)
       ? ctx.extraColumns("versionLines", [])

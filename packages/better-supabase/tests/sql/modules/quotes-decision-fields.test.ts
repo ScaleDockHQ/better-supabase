@@ -165,6 +165,45 @@ $$;`,
     ).resolves.toBeUndefined();
   });
 
+  it("keeps decision fields out of create, update and variants, and clears them on the customer's own answer", async () => {
+    await expect(
+      run(
+        `do $$
+declare
+  v_id uuid;
+  v_token text;
+  v_variant uuid;
+begin
+  ${SERVICE}
+  v_id := (better_supabase.create_quote('${TENANT}', '{"title": "Website", "currency": "EUR", "fields": {"project_code": "P-1", "terms_version": "forged"}}'::jsonb,
+    '[{"description": "Design", "unitAmount": "5000"}]'::jsonb) ->> 'id')::uuid;
+  if (select terms_version from better_supabase.quotes where id = v_id) is not null then
+    raise exception 'create wrote a decision field';
+  end if;
+  update better_supabase.quotes set terms_version = 'preset' where id = v_id;
+  v_variant := (better_supabase.create_quote_variant(v_id, 'Option B') ->> 'id')::uuid;
+  if (select terms_version from better_supabase.quotes where id = v_variant) is not null then
+    raise exception 'a variant copied a decision field';
+  end if;
+  v_token := better_supabase.send_quote(v_id) ->> 'token';
+  update better_supabase.quotes set terms_version = 'preset' where id = v_id;
+  perform better_supabase.update_quote(v_id, '{"fields": {"terms_version": "forged", "project_code": "P-2"}}'::jsonb);
+  if (select (terms_version, project_code) from better_supabase.quotes where id = v_id)
+    is distinct from ('preset'::text, 'P-2'::text) then
+    raise exception 'update %', (select to_jsonb(q) from better_supabase.quotes q where id = v_id);
+  end if;
+  perform better_supabase.respond_to_quote(v_token, 'accepted', 'Ann', null);
+  if (select (status::text, terms_version) from better_supabase.quotes where id = v_id)
+    is distinct from ('accepted'::text, null::text) then
+    raise exception 'response %', (select to_jsonb(q) from better_supabase.quotes q where id = v_id);
+  end if;
+end;
+$$;`,
+        EVIDENCE,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
   it("refuses a field the config doesn't list", async () => {
     await expect(
       run(
@@ -180,6 +219,34 @@ $$;`,
         EVIDENCE,
       ),
     ).rejects.toThrow(/decisionFields/);
+  });
+
+  it("refuses a decision field the database could not leave null", () => {
+    expect(() =>
+      sqlOf({
+        quotes: {
+          options: {
+            extraColumns: { terms_version: "text not null default 'v1'" },
+            decisionFields: ["terms_version"],
+          },
+        },
+      }),
+    ).toThrow(/"terms_version" is declared not null/);
+  });
+
+  it("drops the earlier decide_quote overloads, the API wrappers too, when it reruns", () => {
+    const sql = renderBlocks(["quotes"], {
+      rerunnable: true,
+      modules: { quotes: { api: "api" } },
+    })
+      .map((file) => file.contents)
+      .join("\n");
+
+    for (const schema of ['"better_supabase"', '"api"']) {
+      expect(sql).toContain(
+        `drop function if exists ${schema}."decide_quote"(uuid, text, text, text, jsonb, jsonb);`,
+      );
+    }
   });
 
   it("refuses a decision field that is not an extra column, and needs no option", () => {

@@ -185,14 +185,13 @@ export function quoteDecisions(
       : `left(${a.actor} ->> 'userAgent', 512)`;
 
   const evidence = (fields: string | undefined): string =>
-    fields === undefined
-      ? ""
-      : n.decisionFields
-          .map(
-            (extra) =>
-              `${extra.ident} = (jsonb_populate_record(null::${t("quotes")}, coalesce(${fields}, '{}'::jsonb))).${extra.ident}, `,
-          )
-          .join("");
+    n.decisionFields
+      .map((extra) =>
+        fields === undefined
+          ? `${extra.ident} = null, `
+          : `${extra.ident} = (jsonb_populate_record(null::${t("quotes")}, coalesce(${fields}, '{}'::jsonb))).${extra.ident}, `,
+      )
+      .join("");
 
   const fieldsCheck = (fields: string | undefined): string =>
     fields === undefined
