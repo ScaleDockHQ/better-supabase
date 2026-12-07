@@ -29,6 +29,33 @@ const customers = await bsb.db.customers
 - `bsb.supabase` is the supabase-js client, for auth flows, storage and
   anything else.
 
+## Expired tokens
+
+The client's fetch answers a PostgREST 401 with a JWT code (`PGRST301` to
+`PGRST303`, such as a token that expired on the way) by refreshing the session
+once and sending the request again with the new token. Concurrent 401s share
+one refresh. Only a request that sent a user token and whose body can be sent
+again is retried, so a streamed upload is not. supabase-js sends each request
+once and has no retry hook, so this is a workaround in the client's fetch.
+
+`refreshRetryFetch({ refresh })` from `better-supabase/client` is the same fetch
+for a supabase-js client you build yourself:
+
+```ts
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { refreshRetryFetch } from "better-supabase/client";
+
+const supabase: SupabaseClient = createClient(url, publishableKey, {
+  global: {
+    fetch: refreshRetryFetch({
+      refresh: async () =>
+        (await supabase.auth.refreshSession()).data.session?.access_token ??
+        null,
+    }),
+  },
+});
+```
+
 ## Block hooks
 
 The block hooks, such as `useComments`, `useReactions` and `useTagInput`,

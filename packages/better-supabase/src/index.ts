@@ -41,6 +41,19 @@ export type {
 } from "./core/result.ts";
 
 export {
+  isPostgrestErrorCode,
+  isPostgrestJwtError,
+  POSTGREST_ERRORS,
+  postgrestErrorCode,
+} from "./core/postgrest-codes.ts";
+
+export type {
+  PostgrestErrorCode,
+  PostgrestErrorInfo,
+  PostgrestJwtErrorCode,
+} from "./core/postgrest-codes.ts";
+
+export {
   DbException,
   dbError,
   dbErrorOfStatus,
