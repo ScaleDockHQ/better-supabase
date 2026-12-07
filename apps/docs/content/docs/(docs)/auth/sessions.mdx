@@ -172,9 +172,7 @@ if (status === "ended") {
 
 `sessionStatus` takes a request or an access token. From a request it reads
 the bearer token, then the session cookie (`cookieName` overrides
-`sb-<project>-auth-token`). It asks Auth (`GET /auth/v1/user`, or
-`GET /auth/v1/oauth/userinfo` for a token Auth issued to an OAuth client, which
-carries `client_id`) with a plain `fetch` and returns:
+`sb-<project>-auth-token`). It asks Auth (`GET /auth/v1/user`) and returns:
 
 | Status      | When                                                                                          |
 | ----------- | --------------------------------------------------------------------------------------------- |

@@ -224,10 +224,8 @@ resource URL your authorization server puts in `aud`, so a token issued for
 another resource is refused before any tool runs.
 
 Supabase Auth limits an OAuth client's access token to its OAuth endpoints and
-`GET /auth/v1/user`, and Auth marks the `GET /auth/v1/user` access as
-temporary. better-supabase verifies the token locally and checks an ended
-session of an OAuth client token with `GET /auth/v1/oauth/userinfo`, so neither
-is affected. Calls a tool
+`GET /auth/v1/user`. better-supabase verifies the token locally and checks an
+ended session with `GET /auth/v1/user`, so neither is affected. Calls a tool
 makes to other Auth endpoints with `ctx.supabase.auth`, such as
 `updateUser()` or MFA enrollment, are refused for that token; do them with the
 admin client or in the user's own app. A client that asks for
