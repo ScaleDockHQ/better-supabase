@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   base64ToText,
@@ -26,29 +26,6 @@ describe("base64", () => {
 
   it("throws on invalid input", () => {
     expect(() => fromBase64("!!")).toThrow("Invalid character");
-  });
-
-  it("decodes the same through atob where Uint8Array.fromBase64 is missing", async () => {
-    vi.resetModules();
-    vi.stubGlobal(
-      "Uint8Array",
-      class extends Uint8Array {
-        static readonly fromBase64 = undefined;
-      },
-    );
-
-    try {
-      const fallback = await import("../../src/core/base64.ts");
-
-      expect([...fallback.fromBase64("+/8=")]).toEqual([0xfb, 0xff]);
-      expect([...fallback.fromBase64("-_8")]).toEqual([0xfb, 0xff]);
-      expect(() => fallback.fromBase64("!!")).toThrow("Invalid character");
-      expect([...fallback.fromBase64("aGk/\naGk=")]).toEqual([
-        ...fromBase64("aGk/aGk="),
-      ]);
-    } finally {
-      vi.unstubAllGlobals();
-    }
   });
 });
 

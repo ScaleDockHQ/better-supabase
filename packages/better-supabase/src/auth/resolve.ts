@@ -27,7 +27,6 @@ import type { CookieRefresh } from "./ssr-client.ts";
 import { decodeJwtHeader, decodeJwtPayload } from "../core/base64.ts";
 import { dbError } from "../core/errors.ts";
 import { clearJwksCache, purgeJwks, sharedJwks } from "../core/jwks-cache.ts";
-import { clearVerifyKeys } from "../core/jws.ts";
 import { consoleLogger } from "../core/logger.ts";
 import { actorOf, invalidActorError } from "./actor.ts";
 import { sessionStatus } from "./ended.ts";
@@ -45,7 +44,6 @@ import {
   NO_STORE,
   refreshCookieSession,
 } from "./ssr-client.ts";
-import { verifiesLocally, verifyUserJwt } from "./verify-jwt.ts";
 
 /**
  * Who is calling. `C` is the claims type from `betterSupabase.claims(schema)`;
@@ -412,8 +410,7 @@ async function keysFor(
     result = await sharedJwks(source, true, shared);
   }
 
-  // SAFETY: the issuer's JWK Set as served; the verifier and jose validate
-  // each key they import.
+  // SAFETY: the issuer's JWK Set as served; jose validates each key it imports.
   return result.ok ? (result.data as InlineJwks) : result.error;
 }
 
@@ -436,7 +433,6 @@ function serverEnv(options: ResolveAuthOptions, jwks: InlineJwks): SupabaseEnv {
 export function clearKeyCaches(): void {
   clearHs256Keys();
   clearJwksCache();
-  clearVerifyKeys();
 }
 
 /**
@@ -687,43 +683,6 @@ async function verifyOnce(
 
   if (!("keys" in keys)) {
     return { kind: "invalid", reason: "token", error: keys };
-  }
-
-  if (
-    token &&
-    modes.length === 1 &&
-    modes[0] === "user" &&
-    verifiesLocally(token)
-  ) {
-    const verified = await verifyUserJwt(token, keys, {
-      audience: options.audience ?? USER_AUDIENCE,
-      ...(issuer === undefined ? {} : { issuer }),
-      now: Math.floor((options.now ?? Date.now)() / 1000),
-    });
-
-    if (!verified.ok) {
-      return {
-        kind: "invalid",
-        reason: "token",
-        error: dbError(
-          "unauthorized",
-          `The JWT in the Authorization header failed verification: ${verified.reason}.`,
-          { code: "INVALID_JWT" },
-        ),
-      };
-    }
-
-    return (
-      foreignIssuer(options, verified.claims) ?? {
-        kind: "user",
-        token,
-        claims: verified.claims,
-        user: verified.user,
-        source,
-        expiresAt:
-          typeof verified.claims.exp === "number" ? verified.claims.exp : null,
-      }
-    );
   }
 
   const { data, error } = await verifyCredentials(credentials, {

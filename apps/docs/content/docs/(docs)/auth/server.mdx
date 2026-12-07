@@ -119,16 +119,6 @@ together, because signing keys rotate. After you revoke a signing key, call
 `purgeKeys()` for every set and imported secret), and the next request
 fetches it again.
 
-### Local verification
-
-A Supabase Auth user token signed with an asymmetric key (ES256, RS256, PS256
-or EdDSA) is verified in process with WebCrypto. The key imported for a JWK is
-kept, so a request pays for the signature check and not for importing the key
-again. The check refuses a token past `exp`, before `nbf` by more than 60
-seconds, for another audience, or from another issuer, with the same
-`INVALID_JWT` error `@supabase/server` returns. Other tokens, such as
-shared-secret ones, go through `@supabase/server`.
-
 ### Custom access token hook
 
 A custom access token hook runs on every sign-in and every refresh, inside the
