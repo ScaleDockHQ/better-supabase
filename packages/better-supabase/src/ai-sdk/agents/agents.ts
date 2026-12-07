@@ -23,7 +23,9 @@ import type {
   KnowledgeHit,
   KnowledgeSearchOptions,
 } from "../../blocks/knowledge/knowledge.ts";
+import type { AnyAuthorizer } from "../../core/authorizer.ts";
 import type { OperationTable } from "../../core/operations.ts";
+import type { RequestContext } from "../../core/plugin.ts";
 import type {
   ResultsFilter,
   SearchToolOptions,
@@ -38,6 +40,7 @@ import type {
   AgentToolOperation,
   AgentToolOperations,
   AgentToolPermissions,
+  AgentUntrustedCheck,
 } from "./authorization.ts";
 
 import { DbException } from "../../core/db-exception.ts";
@@ -48,6 +51,7 @@ import {
   agentToolOperation,
   assertModelAllowed,
   assertToolDelegated,
+  authorizedToolOutcome,
   toolDelegated,
   toolPermitted,
 } from "./authorization.ts";
@@ -132,6 +136,9 @@ interface ApprovalChecks {
   /** The tenant's `ask` tools and the provider's high-risk ones. */
   readonly ask: Readonly<Record<string, "user-approval">>;
   readonly authorizeTool: AgentToolAuthorizer | undefined;
+  readonly authorizer: AnyAuthorizer | undefined;
+  readonly context: RequestContext | undefined;
+  readonly untrusted: AgentUntrustedCheck | undefined;
   readonly operation: (name: string) => AgentToolOperation;
   readonly run: AgentRunContext;
 }
@@ -159,6 +166,28 @@ function composedApproval(checks: ApprovalChecks): AgentToolApprovalFunction {
       };
     }
 
+    let authorizerAsk = false;
+
+    if (checks.authorizer !== undefined) {
+      const operation = checks.operation(toolName);
+
+      const outcome = await authorizedToolOutcome(
+        checks.authorizer,
+        operation,
+        { ...checks.run, toolName, operation: operation.operation, input },
+        checks.context,
+        checks.untrusted,
+      );
+
+      if (outcome === "denied") {
+        return { type: "denied", reason: "The caller may not use this tool" };
+      }
+
+      if (outcome === "approval-required") {
+        authorizerAsk = true;
+      }
+    }
+
     if (checks.authorizeTool !== undefined) {
       const operation = checks.operation(toolName);
 
@@ -184,7 +213,7 @@ function composedApproval(checks: ApprovalChecks): AgentToolApprovalFunction {
       }
     }
 
-    const asked = checks.ask[toolName] !== undefined;
+    const asked = authorizerAsk || checks.ask[toolName] !== undefined;
 
     return asked &&
       APPROVAL_RANK[approvalType(status)] < APPROVAL_RANK["user-approval"]
@@ -268,6 +297,25 @@ export interface AgentRuntimeOptions {
    * check that returns `false` or throws.
    */
   readonly authorizeTool?: AgentToolAuthorizer;
+  /**
+   * The server's `Authorizer`, checked on each tool call with the tool's
+   * declared permission (`operations` or `permissions`). `approval-required`
+   * waits for the user's approval (`user-approval`), and any other non-grant
+   * denies.
+   */
+  readonly authorizer?: AnyAuthorizer;
+  /**
+   * The verified request context (`ctx.db.$context`) passed to `authorizer`
+   * along with its runtime (`memo` and `sessionKey`).
+   */
+  readonly context?: RequestContext;
+  /**
+   * Answers whether the run has read content from outside the app (such as an
+   * email or a web page). Sets `AuthorizationContext.untrusted` on `authorizer`
+   * checks so an authorizer may require approval after untrusted content. A
+   * throw counts as untrusted.
+   */
+  readonly untrusted?: AgentUntrustedCheck;
   /**
    * AI Gateway attribution for every model call: the caller's id as `user`, and
    * the tenant, `feature` (default `agent`), `agent:<id>` and `tags` as tags.
@@ -502,6 +550,7 @@ export function agentRuntimeParts(
     toolApproval:
       options.toolApproval === undefined &&
       options.authorizeTool === undefined &&
+      options.authorizer === undefined &&
       options.actor === undefined
         ? ask
         : composedApproval({
@@ -509,6 +558,9 @@ export function agentRuntimeParts(
             approve: options.toolApproval,
             ask,
             authorizeTool: options.authorizeTool,
+            authorizer: options.authorizer,
+            context: options.context,
+            untrusted: options.untrusted,
             operation,
             run,
           }),

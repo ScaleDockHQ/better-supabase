@@ -33,6 +33,7 @@ import { contextClaims, narrowCap } from "../auth/delegation.ts";
 import { actClaim, userContext } from "../auth/impersonation.ts";
 import { getJwks } from "../auth/resolve.ts";
 import { sessionCookieName } from "../auth/session.ts";
+import { sessionCacheKey, snapshotOf } from "../auth/snapshot.ts";
 import { bindAuthorizer, requestMemo } from "../core/authorizer.ts";
 import { hooksApiProblem } from "../core/contracts/authorization-hooks.ts";
 import { provideConnectionRuntime } from "../core/define-runtime-full.ts";
@@ -288,20 +289,28 @@ export function createServer<
     : supportOff;
 
   /**
-   * The authorization scope of one context: its memo and the request id every
-   * check in the scope shares.
+   * The authorization scope of one context: its memo, its session cache key
+   * when there is a verified user session, and the request id every check in
+   * the scope shares.
    */
   const authzScope = (
     ids: ScopeIds,
+    auth?: AuthState<C, P>,
   ): {
     readonly memo: RequestMemo;
     readonly requestId?: string;
     readonly approval?: string;
-  } => ({
-    memo: requestMemo(),
-    ...(ids.requestId === undefined ? {} : { requestId: ids.requestId }),
-    ...(ids.approval === undefined ? {} : { approval: ids.approval }),
-  });
+    readonly sessionKey?: string;
+  } => {
+    const snapshot = auth ? snapshotOf(auth) : null;
+
+    return {
+      memo: requestMemo(),
+      ...(ids.requestId === undefined ? {} : { requestId: ids.requestId }),
+      ...(ids.approval === undefined ? {} : { approval: ids.approval }),
+      ...(snapshot ? { sessionKey: sessionCacheKey(snapshot) } : {}),
+    };
+  };
 
   /**
    * The target's context in a support session. Queries run over direct Postgres
@@ -468,7 +477,7 @@ export function createServer<
   ): ServerContext<M, F, E, C, P, B> => {
     const scope = tenant ?? auth.organizationId;
     const base = authContext(auth);
-    const authz = authzScope(ids);
+    const authz = authzScope(ids, auth);
 
     const context: RequestContext = {
       ...base,
@@ -576,7 +585,7 @@ export function createServer<
       );
     }
 
-    const authz = authzScope(ids);
+    const authz = authzScope(ids, auth);
 
     const context: RequestContext = {
       ...authContext(auth),
@@ -646,6 +655,9 @@ export function createServer<
       ...credentials,
       ...ids,
       memo: authz.memo,
+      ...(authz.sessionKey === undefined
+        ? {}
+        : { sessionKey: authz.sessionKey }),
       auth,
       resolution,
       get supabase() {

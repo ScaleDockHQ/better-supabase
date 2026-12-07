@@ -22,6 +22,8 @@ export {
   type AgentActor,
   type AgentCaller,
   type AgentModelAuthorizer,
+  agentPermittedTools,
+  type AgentPermittedToolsOptions,
   type AgentResultsContext,
   agentRunContext,
   type AgentRunContext,
@@ -31,7 +33,9 @@ export {
   type AgentToolOperation,
   type AgentToolOperations,
   type AgentToolPermissions,
+  type AgentUntrustedCheck,
   assertToolDelegated,
+  authorizedToolOutcome,
   type ToolDelegation,
   toolDelegated,
 } from "./authorization.ts";

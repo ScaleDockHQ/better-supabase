@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { AuthorizationRequest } from "../../src/core/authorizer.ts";
 
-import { defineAuthorizer } from "../../src/core/authorizer.ts";
+import { defineAuthorizer, requestMemo } from "../../src/core/authorizer.ts";
 import { createSupabase } from "../../src/core/define.ts";
 import { createMcp } from "../../src/mcp/index.ts";
 import {
@@ -250,6 +250,51 @@ describe("checkTool", () => {
   it("reads no context from a value without one", () => {
     expect(contextOf(undefined)).toBeUndefined();
     expect(contextOf({})).toBeUndefined();
+  });
+
+  it("passes memo and sessionKey from the request context to checkTool and permittedTools", async () => {
+    const runtimes: unknown[] = [];
+    const memo = requestMemo();
+
+    const authorizer = defineAuthorizer({
+      name: "test",
+      key: String,
+      evaluate: (_request, runtime) => {
+        runtimes.push(runtime);
+
+        return { outcome: "granted" };
+      },
+      evaluations: (requests, runtime) => {
+        runtimes.push(runtime);
+
+        return Promise.resolve(
+          requests.map(() => ({ outcome: "granted" as const })),
+        );
+      },
+    });
+
+    const context = {
+      actor: { kind: "user" as const, id: USER },
+      memo,
+      sessionKey: `${USER}:sess-mcp:2`,
+    };
+
+    await checkTool(
+      authorizer,
+      { info: { name: "send" }, permission: "send" },
+      {},
+      { $context: context },
+    );
+    await permittedTools(
+      authorizer,
+      [{ name: "send", permission: "send" }],
+      context,
+    );
+
+    expect(runtimes).toEqual([
+      { memo, sessionKey: `${USER}:sess-mcp:2` },
+      { memo, sessionKey: `${USER}:sess-mcp:2` },
+    ]);
   });
 });
 

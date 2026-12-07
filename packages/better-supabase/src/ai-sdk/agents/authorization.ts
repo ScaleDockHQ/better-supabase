@@ -3,8 +3,19 @@ import type { LanguageModel } from "ai";
 import type { AgentActOptions, SessionActor } from "../../auth/actor.ts";
 import type { Agent } from "../../blocks/agents/agents.ts";
 import type { AuthorizationOperation } from "../../config/authorization.ts";
+import type {
+  AnyAuthorizer,
+  AuthorizationOutcome,
+  AuthorizationPurpose,
+} from "../../core/authorizer.ts";
 import type { OperationTable } from "../../core/operations.ts";
+import type { RequestContext } from "../../core/plugin.ts";
 
+import {
+  checkPermission,
+  outcomesOfMany,
+  runtimeOfContext,
+} from "../../core/authorizer.ts";
 import { DbException } from "../../core/db-exception.ts";
 import { dbError } from "../../core/errors.ts";
 import {
@@ -197,6 +208,14 @@ export type AgentToolAuthorizer = (
   context: AgentToolCallContext,
 ) => boolean | PromiseLike<boolean>;
 
+/**
+ * Answers whether the run has read content from outside the app, such as an
+ * email or a web page. A throw counts as untrusted (fail closed).
+ */
+export type AgentUntrustedCheck = (
+  run: AgentRunContext,
+) => boolean | PromiseLike<boolean>;
+
 /** The id `authorizeModel` gets: the string itself, or the model's `modelId`. */
 function modelIdOf(model: LanguageModel): string {
   return typeof model === "string" ? model : model.modelId;
@@ -262,4 +281,198 @@ export async function toolPermitted(
   } catch {
     return false;
   }
+}
+
+function toolPurpose(operation: AgentToolOperation): AuthorizationPurpose {
+  const readOnly =
+    operation.effects !== undefined &&
+    operation.effects.length > 0 &&
+    operation.effects.every((effect) => effect === "read");
+
+  return { operation: "tool", intent: readOnly ? "read" : "write" };
+}
+
+async function isUntrusted(
+  check: AgentUntrustedCheck | undefined,
+  run: AgentRunContext,
+): Promise<boolean> {
+  if (check === undefined) {
+    return false;
+  }
+
+  try {
+    const value: unknown = await check(run);
+
+    return value === true;
+  } catch {
+    return true;
+  }
+}
+
+function withRunTenant(
+  requestContext: RequestContext | undefined,
+  run: AgentRunContext,
+): RequestContext | undefined {
+  if (run.organizationId === undefined) {
+    return requestContext;
+  }
+
+  if (requestContext === undefined) {
+    return { tenant: run.organizationId };
+  }
+
+  return requestContext.tenant === undefined
+    ? { ...requestContext, tenant: run.organizationId }
+    : requestContext;
+}
+
+/**
+ * Checks one tool call against an `Authorizer`: a tool outside `act.tools` or
+ * without a declared permission is denied, a public one (`permission: false`)
+ * is granted without a check, and `untrusted` sets
+ * `AuthorizationContext.untrusted` on the request.
+ */
+export async function authorizedToolOutcome(
+  authorizer: AnyAuthorizer | undefined,
+  operation: AgentToolOperation,
+  context: AgentToolCallContext,
+  requestContext: RequestContext | undefined,
+  untrusted?: AgentUntrustedCheck,
+): Promise<AuthorizationOutcome["outcome"]> {
+  if (!toolDelegated({ kind: "agent", ...context.act }, context.toolName)) {
+    return "denied";
+  }
+
+  if (operation.permission === false) {
+    return "granted";
+  }
+
+  if (operation.permission === undefined) {
+    return "denied";
+  }
+
+  const effectiveContext = withRunTenant(requestContext, context);
+  const runtime = runtimeOfContext(effectiveContext);
+  const untrustedFlag = await isUntrusted(untrusted, context);
+
+  const isObject =
+    typeof context.input === "object" &&
+    context.input !== null &&
+    !Array.isArray(context.input);
+
+  // SAFETY: a non-array object is a JSON object of tool arguments.
+  const properties = isObject
+    ? (context.input as Readonly<Record<string, unknown>>)
+    : undefined;
+
+  const result = await checkPermission({
+    authorizer,
+    permission: operation.permission,
+    resource: {
+      type: "ai_tool",
+      id: context.toolName,
+      ...(properties ? { properties, source: "input" } : {}),
+    },
+    context: effectiveContext,
+    ...toolPurpose(operation),
+    ...(runtime ? { runtime } : {}),
+    ...(untrustedFlag ? { untrusted: true } : {}),
+  });
+
+  if (result.ok) {
+    return "granted";
+  }
+
+  return result.error.code === "APPROVAL_REQUIRED"
+    ? "approval-required"
+    : "denied";
+}
+
+/** Options for `agentPermittedTools`. */
+export interface AgentPermittedToolsOptions {
+  readonly context: RequestContext | undefined;
+  readonly run: AgentRunContext;
+  readonly operations?: OperationTable;
+  readonly permissions?: AgentToolPermissions;
+  readonly toolOperations?: AgentToolOperations;
+  readonly untrusted?: AgentUntrustedCheck;
+}
+
+/**
+ * Which tools the caller may use, in `names` order: one `evaluations` batch
+ * through `outcomesOfMany`, so an app can hide tools the caller cannot use
+ * before the model sees them. A tool outside `run.act.tools`, without a
+ * declared permission or with an unknown permission key is `false`; a public
+ * tool (`permission: false`) is `true`; a tool that needs approval stays `true`
+ * so the run can pause for approval when the model calls it.
+ */
+export async function agentPermittedTools(
+  authorizer: AnyAuthorizer | undefined,
+  names: readonly string[],
+  options: AgentPermittedToolsOptions,
+): Promise<readonly boolean[]> {
+  const shown = names.map(() => false);
+
+  const pending: {
+    readonly index: number;
+    readonly name: string;
+    readonly operation: AgentToolOperation;
+  }[] = [];
+
+  for (const [index, name] of names.entries()) {
+    if (!toolDelegated({ kind: "agent", ...options.run.act }, name)) {
+      continue;
+    }
+
+    const operation = agentToolOperation(
+      name,
+      options.operations,
+      options.permissions,
+      options.toolOperations,
+    );
+
+    if (operation.permission === false) {
+      shown[index] = true;
+      continue;
+    }
+
+    if (operation.permission === undefined || !authorizer) {
+      continue;
+    }
+
+    try {
+      authorizer.key(operation.permission);
+      pending.push({ index, name, operation });
+    } catch {
+      // An unknown permission leaves the tool hidden.
+    }
+  }
+
+  if (pending.length === 0) {
+    return shown;
+  }
+
+  const untrustedFlag = await isUntrusted(options.untrusted, options.run);
+  const requestContext = withRunTenant(options.context, options.run);
+
+  const outcomes = await outcomesOfMany(
+    authorizer,
+    pending.map(({ name, operation }) => ({
+      permission: operation.permission,
+      resource: { type: "ai_tool", id: name },
+      purpose: toolPurpose(operation),
+      ...(untrustedFlag ? { untrusted: true } : {}),
+    })),
+    requestContext,
+    runtimeOfContext(requestContext),
+  );
+
+  for (const [position, entry] of pending.entries()) {
+    const outcome = outcomes[position];
+
+    shown[entry.index] =
+      outcome === "granted" || outcome === "approval-required";
+  }
+
+  return shown;
 }
