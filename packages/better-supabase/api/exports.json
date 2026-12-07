@@ -3734,6 +3734,7 @@
       "ImageBucketOptions",
       "ImageTransform",
       "ImageVariant",
+      "ListOptions",
       "ObjectTarget",
       "ObjectVersion",
       "OrganizationLogoBucketOptions",

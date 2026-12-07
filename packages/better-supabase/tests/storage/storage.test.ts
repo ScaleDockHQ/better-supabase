@@ -662,6 +662,11 @@ describe("fromStorageError", () => {
     [{ statusCode: "408" }, "network"],
     [{ status: 429 }, "network"],
     [{ status: 502 }, "network"],
+    // Storage sends every non-500 REST error as HTTP 400 and keeps the real
+    // status in the body's statusCode.
+    [{ status: 400, statusCode: "404" }, "not_found"],
+    [{ status: 400, statusCode: "423" }, "network"],
+    [{ status: 400, statusCode: "503" }, "network"],
     [{ status: 418 }, "unexpected"],
     [{}, "unexpected"],
     [{ code: "AccessDenied" }, "forbidden"],
@@ -776,8 +781,102 @@ describe("BucketClient upload and download", () => {
         contentType: "application/pdf",
       }),
     ).toMatchObject({ ok: false, error: { status: 415 } });
+    // A Blob without a type is judged as application/octet-stream, the type
+    // Storage records for it.
+    expect(await bucket.upload(A, new Blob(["x"]))).toMatchObject({
+      ok: false,
+      error: { status: 415 },
+    });
     expect(calls).toEqual([]);
-    expect((await bucket.upload(A, new Blob(["x"]))).ok).toBe(true);
+    expect(
+      (await bucket.upload(A, new Blob(["x"], { type: "text/plain" }))).ok,
+    ).toBe(true);
+  });
+
+  it("uploads a Blob as a stream on a server runtime", async () => {
+    const { client, calls } = fakeStorage();
+    const bucket = docs.connect(client);
+
+    await bucket
+      .upload(A, new Blob(["x"], { type: "text/plain" }), { upsert: true })
+      .orThrow();
+
+    const [, body, options] = calls[0]!.args;
+    expect(body).toBeInstanceOf(ReadableStream);
+    expect(options).toMatchObject({ contentType: "text/plain", upsert: true });
+  });
+
+  it("keeps sending a Blob in a browser, where fetch buffers streamed bodies", async () => {
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Macintosh)" });
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+
+    const { client, calls } = fakeStorage();
+    const blob = new Blob(["x"], { type: "text/plain" });
+    await docs.connect(client).upload(A, blob).orThrow();
+    expect(calls[0]!.args[1]).toBe(blob);
+  });
+
+  it("uploads a stream as application/octet-stream unless a type is given", async () => {
+    const open = defineBucket({ id: "open", path: "{organizationId}/{file}" });
+    const { client, calls } = fakeStorage();
+    const bucket = open.connect(client);
+    const target = { organizationId: "o1", file: "a.bin" };
+    const stream = () => new Blob(["x"]).stream();
+
+    await bucket.upload(target, stream()).orThrow();
+    await bucket
+      .upload(target, stream(), { contentType: "text/csv", upsert: true })
+      .orThrow();
+
+    expect(calls.map((call) => call.args[2])).toMatchObject([
+      { contentType: "application/octet-stream" },
+      { contentType: "text/csv" },
+    ]);
+    expect(await docs.connect(client).upload(A, stream())).toMatchObject({
+      ok: false,
+      error: { status: 415 },
+    });
+  });
+
+  it("downloads as a stream through asStream, or from the Blob", async () => {
+    const chunks = new Blob(["streamed"]).stream();
+    const asStream = vi.fn(async () => ({ data: chunks, error: null }));
+
+    const download = vi.fn(() =>
+      Object.assign(
+        Promise.resolve({ data: new Blob(["blob"]), error: null }),
+        { asStream },
+      ),
+    );
+
+    const streamed = await docs
+      .connect(stubClient({ download }))
+      .downloadStream(A, { versionId: "v1" })
+      .orThrow();
+
+    expect(streamed).toBe(chunks);
+    expect(download).toHaveBeenCalledWith(
+      "o1/u1/a.txt",
+      { versionId: "v1" },
+      {},
+    );
+
+    const plain = await docs
+      .connect(
+        stubClient({
+          download: async () => ({ data: new Blob(["blob"]), error: null }),
+        }),
+      )
+      .downloadStream(A)
+      .orThrow();
+
+    expect(await new Response(plain).text()).toBe("blob");
+
+    const missing = await docs.connect(fakeStorage().client).downloadStream(A);
+
+    expect(missing).toMatchObject({ ok: false, error: { kind: "not_found" } });
   });
 
   it("rejects paths that do not match the template and aborted signals", async () => {
@@ -938,7 +1037,7 @@ describe("BucketClient remove and list", () => {
         from: (id: string) => {
           const api = from(id);
 
-          const list = async (...args: Parameters<typeof api.list>) => {
+          const listV2 = async (...args: Parameters<typeof api.listV2>) => {
             active += 1;
             peak = Math.max(peak, active);
             await new Promise((resolve) => {
@@ -946,17 +1045,17 @@ describe("BucketClient remove and list", () => {
             });
             active -= 1;
 
-            return api.list(...args);
+            return api.listV2(...args);
           };
 
-          return Object.assign(Object.create(api) as typeof api, { list });
+          return Object.assign(Object.create(api) as typeof api, { listV2 });
         },
       },
     };
 
     const paths = await docs
       .connect(slow as never)
-      .list()
+      .list(undefined, { root: true })
       .map((objects) => objects.map((object) => object.path))
       .orThrow();
 
@@ -979,7 +1078,7 @@ describe("BucketClient remove and list", () => {
     await bucket.upload({ ...A, file: "d.png" }, "png", {
       contentType: "image/png",
     });
-    expect(await bucket.list().orThrow()).toEqual([
+    expect(await bucket.list(undefined, { root: true }).orThrow()).toEqual([
       {
         path: "o1/u1/a.txt",
         size: 3,
@@ -998,12 +1097,17 @@ describe("BucketClient remove and list", () => {
     ]);
     const within = await bucket.list({ organizationId: "o2" }).orThrow();
     expect(within.map((object) => object.path)).toEqual(["o2/u1/c.txt"]);
-    expect(calls.findLast((call) => call.method === "list")?.args[0]).toBe(
-      "o2/u1",
+    expect(calls.findLast((call) => call.method === "listV2")?.args[0]).toEqual(
+      {
+        prefix: "o2/u1/",
+        limit: 1000,
+        with_delimiter: true,
+        sortBy: { column: "name", order: "asc" },
+      },
     );
   });
 
-  it("pages through folders of more than 1000 entries", async () => {
+  it("pages through folders of more than 1000 entries with the list v2 cursor", async () => {
     const files: Record<string, string> = {};
 
     for (let index = 0; index < 1001; index += 1) {
@@ -1011,6 +1115,43 @@ describe("BucketClient remove and list", () => {
     }
 
     const { client, calls } = fakeStorage({ files });
+
+    const listed = await docs
+      .connect(client)
+      .list({ organizationId: "o1", userId: "u1" });
+
+    expect(listed.ok && listed.data).toHaveLength(1001);
+    expect(calls.map((call) => [call.method, call.args[0]])).toEqual([
+      [
+        "listV2",
+        {
+          prefix: "o1/u1/",
+          limit: 1000,
+          with_delimiter: true,
+          sortBy: { column: "name", order: "asc" },
+        },
+      ],
+      [
+        "listV2",
+        {
+          prefix: "o1/u1/",
+          limit: 1000,
+          with_delimiter: true,
+          sortBy: { column: "name", order: "asc" },
+          cursor: "o1/u1/0999.txt",
+        },
+      ],
+    ]);
+  });
+
+  it("pages with offsets through list v1 when the client has no listV2", async () => {
+    const files: Record<string, string> = {};
+
+    for (let index = 0; index < 1001; index += 1) {
+      files[`docs/o1/u1/${String(index).padStart(4, "0")}.txt`] = "x";
+    }
+
+    const { client, calls } = fakeStorage({ files, v1: true });
 
     const listed = await docs
       .connect(client)
@@ -1027,6 +1168,75 @@ describe("BucketClient remove and list", () => {
         { limit: 1000, offset: 1000, sortBy: { column: "name", order: "asc" } },
       ],
     ]);
+  });
+
+  it("falls back to list v1 for the connection when Storage has no list v2", async () => {
+    const { client, calls } = fakeStorage({
+      files: { "docs/o1/u1/a.txt": "a", "docs/o1/u2/b.txt": "b" },
+      fail: {
+        listV2: storageError("This feature is not available for your tenant", {
+          statusCode: "400",
+          code: "FeatureNotEnabled",
+        }),
+      },
+    });
+
+    const paths = await docs
+      .connect(client)
+      .list({ organizationId: "o1" })
+      .map((objects) => objects.map((object) => object.path))
+      .orThrow();
+
+    expect(paths).toEqual(["o1/u1/a.txt", "o1/u2/b.txt"]);
+    expect(calls.map((call) => call.method)).toEqual([
+      "listV2",
+      "list",
+      "list",
+      "list",
+    ]);
+  });
+
+  it("orders entries by full path in byte order on both list versions", async () => {
+    const files = {
+      "docs/o1/u1/b.txt": "b",
+      "docs/o1/u1/B.txt": "B",
+      "docs/o1/u1/a/c.txt": "c",
+    };
+
+    for (const v1 of [false, true]) {
+      const paths = await docs
+        .connect(fakeStorage({ files, v1 }).client)
+        .list({ organizationId: "o1", userId: "u1" })
+        .map((objects) => objects.map((object) => object.path))
+        .orThrow();
+
+      expect(paths).toEqual(["o1/u1/B.txt", "o1/u1/a/c.txt", "o1/u1/b.txt"]);
+    }
+  });
+
+  it("refuses to list or sweep the bucket root unless root is set", async () => {
+    const { client, calls } = fakeStorage({
+      files: { "docs/o1/u1/a.txt": "a" },
+    });
+
+    const bucket = docs.connect(client);
+
+    const refused = {
+      ok: false,
+      error: { kind: "invalid_request", table: "docs" },
+    };
+
+    expect(await bucket.list()).toMatchObject(refused);
+    expect(
+      await bucket.sweep({
+        olderThan: Temporal.Duration.from({ seconds: 0 }),
+        referenced: () => [],
+      }),
+    ).toMatchObject(refused);
+    expect(calls).toEqual([]);
+    expect(await bucket.list(undefined, { root: true }).orThrow()).toHaveLength(
+      1,
+    );
   });
 
   it("omits metadata Storage did not return and passes the signal", async () => {
@@ -1066,17 +1276,16 @@ describe("BucketClient remove and list", () => {
 
   it("returns list failures with the bucket as table", async () => {
     const { client } = fakeStorage({
-      fail: { list: storageError("denied", { statusCode: "403" }) },
+      fail: { listV2: storageError("denied", { statusCode: "403" }) },
     });
 
-    expect(await docs.connect(client).list()).toMatchObject({
-      ok: false,
-      error: { kind: "forbidden", table: "docs" },
-    });
+    expect(
+      await docs.connect(client).list(undefined, { root: true }),
+    ).toMatchObject({ ok: false, error: { kind: "forbidden", table: "docs" } });
 
     const aborted = await docs
       .connect(fakeStorage().client)
-      .list(undefined, { signal: AbortSignal.abort() });
+      .list(undefined, { signal: AbortSignal.abort(), root: true });
 
     expect(aborted).toMatchObject({
       ok: false,
@@ -1193,6 +1402,30 @@ describe("BucketClient URLs", () => {
 
     const bucket = docs.connect(client);
     expect(await bucket.signedUrls([])).toEqual(ok([]));
+
+    const many = Array.from(
+      { length: 2001 },
+      (_, index) => `o1/u1/${String(index)}.txt`,
+    );
+
+    const createSignedUrls = vi.fn(async (paths: string[]) => ({
+      data: paths.map((path) => ({
+        path,
+        error: null,
+        signedUrl: `u/${path}`,
+      })),
+      error: null,
+    }));
+
+    expect(
+      await docs
+        .connect(stubClient({ createSignedUrls }))
+        .signedUrls(many)
+        .map((urls) => urls.length),
+    ).toEqual(ok(2001));
+    expect(createSignedUrls.mock.calls.map(([paths]) => paths.length)).toEqual([
+      1000, 1000, 1,
+    ]);
     expect(calls).toEqual([]);
     expect(
       await bucket
@@ -1503,16 +1736,53 @@ describe("BucketClient claimReserved", () => {
     };
   };
 
-  it("succeeds without a request when Storage has no claim step", async () => {
+  it("succeeds without a request when Storage has no claim step and the bucket no limits", async () => {
+    const open = defineBucket({ id: "open", path: "{organizationId}/{file}" });
     const { client, calls } = fakeStorage();
     expect(
-      await docs.connect(client).claimReserved({ path: "o1/u1/a.txt" }),
-    ).toEqual(ok({ path: "o1/u1/a.txt" }));
+      await open.connect(client).claimReserved({ path: "o1/a.txt" }),
+    ).toEqual(ok({ path: "o1/a.txt" }));
     expect(calls).toEqual([]);
+  });
+
+  it("checks the stored object against the limits and removes a refused one", async () => {
+    const { client, calls, files } = fakeStorage();
+    const bucket = docs.connect(client);
+
+    await bucket.upload(A, "ok", { contentType: "text/plain" }).orThrow();
+    expect(await bucket.claimReserved({ path: "o1/u1/a.txt" })).toEqual(
+      ok({ path: "o1/u1/a.txt" }),
+    );
+
+    // A TUS upload without contentType metadata is stored as
+    // application/octet-stream, which this bucket does not allow.
+    files.set("docs/o1/u1/b.bin", {
+      body: "x",
+      contentType: undefined,
+      size: 1,
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+
+    expect(await bucket.claimReserved({ path: "o1/u1/b.bin" })).toMatchObject({
+      ok: false,
+      error: { kind: "invalid_input", status: 415 },
+    });
+    expect(files.has("docs/o1/u1/b.bin")).toBe(false);
+    expect(calls.map((call) => call.method)).toEqual([
+      "upload",
+      "info",
+      "info",
+      "remove",
+    ]);
   });
 
   it("claims through a Storage API that has the step", async () => {
     const claimed: string[] = [];
+
+    const docs = defineBucket({
+      id: "docs",
+      path: "{organizationId}/{userId}/{file}",
+    });
 
     const bucket = docs.connect(
       claiming({ data: { path: "o1/u1/a.txt" }, error: null }, claimed),
@@ -1573,6 +1843,7 @@ describe("BucketClient sweep", () => {
     const result = await docs
       .connect(storage.client)
       .sweep({
+        root: true,
         olderThan: Temporal.Duration.from({ hours: 1 }),
         now: () => NOW,
         referenced,
@@ -1619,6 +1890,7 @@ describe("BucketClient sweep", () => {
     const referenced = vi.fn(() => []);
     expect(
       await bucket.sweep({
+        root: true,
         olderThan: Temporal.Duration.from({ days: 2 }),
         now: () => NOW,
         referenced,
@@ -1626,6 +1898,7 @@ describe("BucketClient sweep", () => {
     ).toEqual(ok({ scanned: 4, orphans: [], removed: [] }));
     expect(
       await bucket.sweep({
+        root: true,
         olderThan: Temporal.Instant.from("2025-12-31T00:00:00Z"),
         referenced,
       }),
@@ -1633,6 +1906,7 @@ describe("BucketClient sweep", () => {
     expect(referenced).not.toHaveBeenCalled();
 
     const old = await bucket.sweep({
+      root: true,
       olderThan: Temporal.Instant.from("2026-01-02T00:00:00Z"),
       referenced: async () => new Set(["o1/u1/a.txt", "o1/u1/b.txt"]),
     });
@@ -1647,7 +1921,13 @@ describe("BucketClient sweep", () => {
     onTestFinished(() => {
       vi.unstubAllGlobals();
     });
-    const result = await bucket.sweep({ olderThan, referenced: () => [] });
+
+    const result = await bucket.sweep({
+      olderThan,
+      referenced: () => [],
+      root: true,
+    });
+
     expect(result.error).toMatchObject({ kind: "unexpected" });
   });
 
@@ -1672,6 +1952,7 @@ describe("BucketClient sweep", () => {
     });
 
     const result = await bucket.sweep({
+      root: true,
       olderThan,
       referenced: async () => new Set(["o1/u1/a.txt", "o1/u1/b.txt"]),
     });
@@ -1686,6 +1967,7 @@ describe("BucketClient sweep", () => {
     const result = await docs
       .connect(storage.client)
       .sweep({
+        root: true,
         olderThan: Temporal.Duration.from({ seconds: 1 }),
         referenced: () => [],
         dryRun: true,
@@ -1700,6 +1982,7 @@ describe("BucketClient sweep", () => {
     const result = await docs
       .connect(storage.client)
       .sweep({
+        root: true,
         olderThan: Temporal.Duration.from({ seconds: 0 }),
         now: () => NOW,
         referenced: () => [],
@@ -1823,13 +2106,14 @@ describe("BucketClient sweep", () => {
 
   it("returns list and remove failures", async () => {
     const listing = fakeStorage({
-      fail: { list: storageError("denied", { statusCode: "403" }) },
+      fail: { listV2: storageError("denied", { statusCode: "403" }) },
     });
 
     expect(
       await docs
         .connect(listing.client)
         .sweep({
+          root: true,
           olderThan: Temporal.Duration.from({ seconds: 0 }),
           referenced: () => [],
         }),
@@ -1844,6 +2128,7 @@ describe("BucketClient sweep", () => {
       await docs
         .connect(storage.client)
         .sweep({
+          root: true,
           olderThan: Temporal.Duration.from({ seconds: 0 }),
           now: () => NOW,
           referenced: () => [],
@@ -1854,6 +2139,7 @@ describe("BucketClient sweep", () => {
       await docs
         .connect(files().client)
         .sweep({
+          root: true,
           olderThan: Temporal.Duration.from({ seconds: 0 }),
           referenced: () => [],
           signal: AbortSignal.abort(),

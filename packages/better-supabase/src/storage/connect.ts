@@ -1,4 +1,5 @@
 import type { DbError } from "../core/errors.ts";
+import type { Result } from "../core/result.ts";
 import type { TemplateValues } from "../core/template.ts";
 import type {
   ClientBucket,
@@ -13,25 +14,35 @@ import type {
   UploadOptions,
   UrlOptions,
 } from "./bucket.ts";
+import type { ListedObject } from "./listing.ts";
 import type { StoragePath } from "./path.ts";
+import type { StorageSignedUrlEntry } from "./storage-api.ts";
 import type { TenantGuard } from "./tenant-scope.ts";
 import type { ObjectVersion } from "./versioning.ts";
 
-import { DbException, dbError } from "../core/errors.ts";
+import { dbError } from "../core/errors.ts";
 import { AsyncResult, err, ok, toDbError } from "../core/result.ts";
 import { temporalMissing } from "../core/temporal-required.ts";
 import { isInstant, optionalTemporal } from "../core/temporal.ts";
 import { fromStorageError } from "./errors.ts";
 import { inScope } from "./layouts.ts";
+import { folderLister } from "./listing.ts";
 import { sendable, xhrConstructor, xhrUpload } from "./progress.ts";
 import { resumableEndpoint, uploadTokenExpiry } from "./resumable.ts";
 import { storageApiOf } from "./storage-api.ts";
+import { chunks, OCTET_STREAM, rawBody } from "./transfer.ts";
 import { ttlSeconds } from "./ttl.ts";
 import { transformFor } from "./variants.ts";
 import { toVersion } from "./versioning.ts";
 
 /** Folder listings in flight at once while `list` walks a tree. */
 const LIST_CONCURRENCY = 4;
+
+/**
+ * Paths per batch signing request. Storage signs 1,000 paths in one 13.7 ms
+ * request against 1,000 requests of one transaction each.
+ */
+const SIGN_BATCH = 1000;
 
 /** Signed URLs kept per connected bucket; the oldest goes first. */
 const SIGNED_CACHE_SIZE = 500;
@@ -227,7 +238,8 @@ export function connectBucket<
       options?.signal?.throwIfAborted();
       const path = resolve(target);
       const contentType = options?.contentType;
-      const problem = bucket.check(bodyInfo(body, contentType));
+      const raw = rawBody(body, contentType);
+      const problem = bucket.check(bodyInfo(body, raw.contentType));
 
       if (problem) {
         return err(problem);
@@ -286,7 +298,7 @@ export function connectBucket<
       // early instead of cancelling the request.
       return run(() =>
         abortable(
-          api().upload(path, body, fileOptions(options, contentType)),
+          api().upload(path, raw.body, fileOptions(options, raw.contentType)),
           options?.signal,
         ),
       ).map(() => {
@@ -375,15 +387,7 @@ export function connectBucket<
       }
     });
 
-  type Listed = {
-    name: string;
-    id: string | null;
-    metadata: unknown;
-    created_at: string | null;
-    updated_at: string | null;
-  };
-
-  const toObject = (path: string, item: Listed): StoredObject => {
+  const toObject = (item: ListedObject): StoredObject => {
     // SAFETY: Storage returns object metadata as JSON with optional size
     // and type fields.
     const metadata = (item.metadata ?? {}) as {
@@ -392,7 +396,7 @@ export function connectBucket<
     };
 
     return {
-      path,
+      path: item.path,
       ...(typeof metadata.size === "number" ? { size: metadata.size } : {}),
       ...(metadata.mimetype ? { contentType: metadata.mimetype } : {}),
       createdAt: item.created_at,
@@ -400,27 +404,7 @@ export function connectBucket<
     };
   };
 
-  const PAGE = 1000;
-
-  const page = async (
-    folder: string,
-    offset: number,
-    signal: AbortSignal | undefined,
-  ): Promise<readonly Listed[]> => {
-    signal?.throwIfAborted();
-
-    const { data, error } = await api().list(
-      folder,
-      { limit: PAGE, offset, sortBy: { column: "name", order: "asc" } },
-      signal ? { signal } : {},
-    );
-
-    if (error) {
-      throw new DbException(fromStorageError(error, bucket.id));
-    }
-
-    return data;
-  };
+  const page = folderLister(api, bucket.id);
 
   const walk = async (
     folder: string,
@@ -429,26 +413,26 @@ export function connectBucket<
   ): Promise<StoredObject[]> => {
     const parts: (StoredObject | Promise<StoredObject[]>)[] = [];
 
-    for (let offset = 0; ; offset += PAGE) {
-      const data = await request(() => page(folder, offset, signal));
+    for (let cursor: string | number | undefined; ;) {
+      const listed = await request(() => page(folder, cursor, signal));
 
-      for (const item of data) {
-        const path = folder ? `${folder}/${item.name}` : item.name;
-
-        if (item.id === null) {
-          const nested = walk(path, signal, request);
+      for (const entry of listed.entries) {
+        if (entry.folder) {
+          const nested = walk(entry.path, signal, request);
           // Awaited below in order; this only keeps an early failure from
           // going unhandled while an earlier sibling is still pending.
           nested.catch(() => undefined);
           parts.push(nested);
         } else {
-          parts.push(toObject(path, item));
+          parts.push(toObject(entry.object));
         }
       }
 
-      if (data.length < PAGE) {
+      if (listed.next === undefined) {
         break;
       }
+
+      cursor = listed.next;
     }
 
     const out: StoredObject[] = [];
@@ -475,35 +459,60 @@ export function connectBucket<
     folder: string,
     signal: AbortSignal | undefined,
   ): AsyncGenerator<StoredObject> {
-    for (let offset = 0; ; offset += PAGE) {
-      const data = await page(folder, offset, signal);
+    for (let cursor: string | number | undefined; ;) {
+      const listed = await page(folder, cursor, signal);
 
-      for (const item of data) {
-        const path = folder ? `${folder}/${item.name}` : item.name;
-
-        if (item.id === null) {
-          yield* stream(path, signal);
+      for (const entry of listed.entries) {
+        if (entry.folder) {
+          yield* stream(entry.path, signal);
         } else {
-          yield toObject(path, item);
+          yield toObject(entry.object);
         }
       }
 
-      if (data.length < PAGE) {
+      if (listed.next === undefined) {
         return;
       }
+
+      cursor = listed.next;
     }
   }
 
+  /**
+   * The folder to walk, or an error for the bucket root without `root: true`:
+   * under row level security every top-level folder is checked against every
+   * policy, so even list v2 takes 70 ms there on 100,000 objects against 0.27
+   * ms inside one tenant's folder.
+   */
+  const walkRoot = (
+    within: Partial<TemplateValues<P>> | undefined,
+    root: boolean | undefined,
+  ): Result<string> => {
+    const folder = bucket.prefix(scopedWithin(within));
+
+    return folder === "" && root !== true
+      ? err(
+          dbError(
+            "invalid_request",
+            `Listing the root of bucket ${bucket.id} reads every top-level folder. Pass \`within\` to list one folder, or \`root: true\` with the secret key.`,
+            { table: bucket.id },
+          ),
+        )
+      : ok(folder);
+  };
+
   const list: BucketClient<P, Id>["list"] = (within, options) =>
-    AsyncResult.from(async () =>
-      ok(
-        await walk(
-          bucket.prefix(scopedWithin(within)),
-          options?.signal,
-          pool(LIST_CONCURRENCY),
-        ),
-      ),
-    ).mapError((error) => ({ ...error, table: bucket.id }));
+    AsyncResult.from(async () => {
+      const folder = walkRoot(within, options?.root);
+
+      if (!folder.ok) {
+        return folder;
+      }
+
+      return ok(
+        await walk(folder.data, options?.signal, pool(LIST_CONCURRENCY)),
+      );
+    }).mapError((error) => ({ ...error, table: bucket.id }));
 
   const signedUrl: BucketClient<P, Id, V>["signedUrl"] = (target, options) =>
     AsyncResult.from(async () => {
@@ -555,6 +564,46 @@ export function connectBucket<
       return result;
     });
 
+  /**
+   * Checks the stored object against the bucket's size and type limits, and
+   * removes it when they refuse it. The client controls what a signed upload
+   * sends, so only the stored object tells what arrived. Makes no request for a
+   * bucket without limits.
+   */
+  const verifyStored = (path: string): AsyncResult<string> => {
+    if (
+      (bucket.allowedMimeTypes?.length ?? 0) === 0 &&
+      bucket.fileSizeLimit === undefined
+    ) {
+      return AsyncResult.ok(path);
+    }
+
+    return AsyncResult.from(async () => {
+      const info = await run(() => api().info(path));
+
+      if (!info.ok) {
+        return info;
+      }
+
+      const problem = bucket.check({
+        ...(typeof info.data.size === "number" ? { size: info.data.size } : {}),
+        type: info.data.contentType ?? OCTET_STREAM,
+      });
+
+      if (!problem) {
+        return ok(path);
+      }
+
+      const removed = await run(() => api().remove([path]));
+
+      if (removed.ok) {
+        evict([path]);
+      }
+
+      return err(problem);
+    });
+  };
+
   return {
     bucket,
     path: (target) => {
@@ -575,6 +624,27 @@ export function connectBucket<
             options?.versionId ? { versionId: options.versionId } : {},
             options?.signal ? { signal: options.signal } : {},
           ),
+        );
+      }),
+    downloadStream: (target, options) =>
+      AsyncResult.from(async () => {
+        const path = resolve(target);
+
+        const pending = api().download(
+          path,
+          options?.versionId ? { versionId: options.versionId } : {},
+          options?.signal ? { signal: options.signal } : {},
+        );
+
+        if (typeof pending.asStream === "function") {
+          const streamed = pending.asStream();
+
+          return run(() => streamed);
+        }
+
+        // A StorageApi without `asStream` holds the body as a Blob already.
+        return run(() => pending).map((blob): ReadableStream<Uint8Array> =>
+          blob.stream(),
         );
       }),
     exists: (target) =>
@@ -645,12 +715,26 @@ export function connectBucket<
           return ok([]);
         }
 
-        return run(() =>
-          api().createSignedUrls(paths, ttlSeconds(options?.ttl), {
-            ...download(options?.download),
-            ...(options?.cacheNonce ? { cacheNonce: options.cacheNonce } : {}),
-          }),
-        ).andThen((data) => {
+        const extras = {
+          ...download(options?.download),
+          ...(options?.cacheNonce ? { cacheNonce: options.cacheNonce } : {}),
+        };
+
+        const signedBatches: StorageSignedUrlEntry[] = [];
+
+        for (const batch of chunks(paths, SIGN_BATCH)) {
+          const signedBatch = await run(() =>
+            api().createSignedUrls(batch, ttlSeconds(options?.ttl), extras),
+          );
+
+          if (!signedBatch.ok) {
+            return signedBatch;
+          }
+
+          signedBatches.push(...signedBatch.data);
+        }
+
+        return AsyncResult.ok(signedBatches).andThen((data) => {
           const failed = data.find(
             (entry) => entry.error !== null || !entry.signedUrl,
           );
@@ -774,6 +858,12 @@ export function connectBucket<
       AsyncResult.from(async () => {
         const path = resolve(target);
         const upsert = options?.upsert ?? false;
+        const contentType = options?.contentType ?? OCTET_STREAM;
+        const problem = bucket.check({ type: contentType });
+
+        if (problem) {
+          return err(problem);
+        }
 
         return run(() =>
           api().createSignedUploadUrl(path, upsert ? { upsert } : undefined),
@@ -794,14 +884,21 @@ export function connectBucket<
             "x-signature": data.token,
             "x-upsert": upsert ? "true" : "false",
           },
-          metadata: { bucketName: bucket.id, objectName: data.path },
+          // Always name the type, so Storage records it; `claimReserved`
+          // checks the stored object against the bucket as well.
+          metadata: {
+            bucketName: bucket.id,
+            objectName: data.path,
+            contentType,
+          },
         }));
       }),
     uploadReserved: (reservation, body, options) =>
       AsyncResult.from(async () => {
         options?.signal?.throwIfAborted();
         const path = resolve(reservation.path);
-        const problem = bucket.check(bodyInfo(body, options?.contentType));
+        const raw = rawBody(body, options?.contentType);
+        const problem = bucket.check(bodyInfo(body, raw.contentType));
 
         if (problem) {
           return err(problem);
@@ -811,8 +908,8 @@ export function connectBucket<
           api().uploadToSignedUrl(
             path,
             reservation.token,
-            body,
-            fileOptions(options, options?.contentType),
+            raw.body,
+            fileOptions(options, raw.contentType),
           ),
         ).map(() => {
           evict([path]);
@@ -823,6 +920,11 @@ export function connectBucket<
     claimReserved: (reservation) =>
       AsyncResult.from(async () => {
         const path = resolve(reservation.path);
+        const stored = await verifyStored(path);
+
+        if (!stored.ok) {
+          return stored;
+        }
 
         return claim(path).map(() => ({ path }));
       }),
@@ -841,6 +943,12 @@ export function connectBucket<
           : now.epochMilliseconds - options.olderThan.total("milliseconds");
 
         const scope = scopedWithin(options.within);
+        const folder = walkRoot(options.within, options.root);
+
+        if (!folder.ok) {
+          return folder;
+        }
+
         const size = options.batchSize ?? 100;
         const orphans: string[] = [];
         const removed: string[] = [];
@@ -861,10 +969,7 @@ export function connectBucket<
         };
 
         try {
-          for await (const object of stream(
-            bucket.prefix(scope),
-            options.signal,
-          )) {
+          for await (const object of stream(folder.data, options.signal)) {
             scanned += 1;
 
             if (!inScope(bucket.match(object.path), scope)) {
@@ -894,8 +999,8 @@ export function connectBucket<
           return err({ ...toDbError(cause), table: bucket.id });
         }
 
-        // Removing only after the walk keeps offset paging from skipping
-        // objects that shift into an already listed page.
+        // Removing only after the walk keeps a page from shifting under a
+        // cursor or, on list v1, an offset.
         for (let index = 0; index < orphans.length && !options.dryRun;) {
           options.signal?.throwIfAborted();
           const chunk = orphans.slice(index, index + size);
