@@ -11,7 +11,7 @@ const blank = (text: string): string => text.replaceAll(/[^\n]/g, " ");
  * `text` with comments and the inside of string literals blanked, keeping every
  * offset, so a line number still points at the statement.
  */
-export const codeOf = (text: string): string =>
+const codeOf = (text: string): string =>
   text.replaceAll(
     /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|\$([\w]*)\$[\s\S]*?\$\1\$/g,
     (found) =>
@@ -23,7 +23,7 @@ export const codeOf = (text: string): string =>
   );
 
 /** `text` with everything inside parentheses blanked, keeping offsets. */
-export function topLevel(text: string): string {
+function topLevel(text: string): string {
   let depth = 0;
   let out = "";
 

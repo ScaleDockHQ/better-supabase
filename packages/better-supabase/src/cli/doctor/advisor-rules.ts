@@ -106,7 +106,7 @@ where c.contype = 'x'`,
  *   an index, and for an index behind an exclusion constraint (only known when
  *   doctor has the database).
  */
-export async function correctLints(
+async function correctLints(
   context: DoctorContext,
   lints: readonly Lint[],
 ): Promise<Lint[]> {
