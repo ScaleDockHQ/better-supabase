@@ -10917,6 +10917,7 @@
       "FakeClient",
       "FakeHandler",
       "FakePostgrest",
+      "FakePostgrestClientOptions",
       "FakeReply",
       "FakeRequest",
       "FlagOverrideCookie",

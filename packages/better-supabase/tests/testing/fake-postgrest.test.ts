@@ -58,4 +58,42 @@ describe("createFakePostgrest", () => {
     expect((await supabase.rpc("boom")).error?.code).toBe("42501");
     expect((await supabase.rpc("count_notes")).data).toBe(3);
   });
+
+  it("answers with the handler's status, for errors and for rows", async () => {
+    const api = createFakePostgrest((request) =>
+      request.path === "/locked"
+        ? { error: { message: "taken", code: "23505" }, status: 409 }
+        : { data: [], status: 503 },
+    );
+
+    const supabase = api.client();
+    const locked = await supabase.from("locked").insert({ a: 1 });
+    expect(locked.status).toBe(409);
+    expect(locked.error?.code).toBe("23505");
+
+    const down = await supabase.from("notes").select();
+    expect(down.status).toBe(503);
+  });
+
+  it("keeps repeated parameters, the headers and a body that is not JSON", async () => {
+    const api = createFakePostgrest(() => ({ data: [] }));
+    const supabase = api.client({ accessToken: "user-token" });
+
+    await supabase.from("notes").select("id").gte("n", 1).lte("n", 5);
+    expect(api.requests[0]?.params?.getAll("n")).toEqual(["gte.1", "lte.5"]);
+    expect(api.requests[0]?.headers?.["authorization"]).toBe(
+      "Bearer user-token",
+    );
+
+    await api.fetch("http://fake-postgrest.test/rest/v1/files", {
+      method: "POST",
+      body: "raw bytes",
+      headers: { "x-upsert": "true" },
+    });
+
+    expect(api.requests[1]).toMatchObject({
+      body: "raw bytes",
+      headers: { "x-upsert": "true" },
+    });
+  });
 });
