@@ -57,28 +57,28 @@
     "raw": 3909430
   },
   "/[locale]/(app)/assistant/activity/page": {
-    "raw": 5481825
+    "raw": 5482430
   },
   "/[locale]/(app)/assistant/agents/[id]/page": {
-    "raw": 5509161
+    "raw": 5509766
   },
   "/[locale]/(app)/assistant/agents/approvals/page": {
-    "raw": 5493276
+    "raw": 5493881
   },
   "/[locale]/(app)/assistant/agents/memory/page": {
-    "raw": 5483778
+    "raw": 5484383
   },
   "/[locale]/(app)/assistant/agents/page": {
-    "raw": 5494457
+    "raw": 5495062
   },
   "/[locale]/(app)/assistant/agents/runs/[id]/page": {
-    "raw": 5495888
+    "raw": 5496493
   },
   "/[locale]/(app)/assistant/agents/runs/page": {
     "raw": 3927764
   },
   "/[locale]/(app)/assistant/agents/tools/page": {
-    "raw": 5485819
+    "raw": 5486424
   },
   "/[locale]/(app)/assistant/evals/[name]/page": {
     "raw": 3918329
@@ -159,7 +159,7 @@
     "raw": 3978630
   },
   "/[locale]/(app)/change-requests/page": {
-    "raw": 5443812
+    "raw": 5444417
   },
   "/[locale]/(app)/chat/page": {
     "raw": 3907108
@@ -816,22 +816,22 @@
     "raw": 3923665
   },
   "/[locale]/(app)/workflows/[definition]/page": {
-    "raw": 5444106
+    "raw": 5444711
   },
   "/[locale]/(app)/workflows/builder/[definition]/page": {
-    "raw": 5441674
+    "raw": 5442279
   },
   "/[locale]/(app)/workflows/page": {
-    "raw": 5446027
+    "raw": 5446632
   },
   "/[locale]/(app)/workflows/runs/[run]/page": {
-    "raw": 5447083
+    "raw": 5447688
   },
   "/[locale]/(app)/workflows/runs/page": {
-    "raw": 5444549
+    "raw": 5445154
   },
   "/[locale]/(app)/workflows/templates/page": {
-    "raw": 5439532
+    "raw": 5440137
   },
   "/[locale]/(auth)/book/[token]/page": {
     "raw": 3129851
@@ -951,13 +951,13 @@
     "raw": 3472783
   },
   "/api/chat/durable/[id]/stop/route": {
-    "raw": 5097522
+    "raw": 5098116
   },
   "/api/chat/durable/[id]/stream/route": {
-    "raw": 5097668
+    "raw": 5098262
   },
   "/api/chat/durable/route": {
-    "raw": 5097629
+    "raw": 5098223
   },
   "/api/chat/route": {
     "raw": 3473186
@@ -1083,7 +1083,7 @@
     "raw": 2892153
   },
   "/api/jobs/drain/route": {
-    "raw": 5066179
+    "raw": 5066773
   },
   "/api/jobs/list/route": {
     "raw": 1558732
@@ -1131,7 +1131,7 @@
     "raw": 2890832
   },
   "/api/outbox/route": {
-    "raw": 4985861
+    "raw": 4986455
   },
   "/api/passes/list/route": {
     "raw": 2888725
@@ -1173,7 +1173,7 @@
     "raw": 661558
   },
   "/api/queues/block-ticks/route": {
-    "raw": 5064802
+    "raw": 5065396
   },
   "/api/queues/schedules/route": {
     "raw": 351589
@@ -1257,16 +1257,16 @@
     "raw": 2889183
   },
   "/api/workflows/definitions/list/route": {
-    "raw": 5008478
+    "raw": 5009072
   },
   "/api/workflows/hooks/[token]/route": {
-    "raw": 3565635
+    "raw": 3566223
   },
   "/api/workflows/runs/list/route": {
-    "raw": 5008467
+    "raw": 5009061
   },
   "/api/workflows/tick/route": {
-    "raw": 5002714
+    "raw": 5003308
   },
   "/manifest.webmanifest/route": {
     "raw": 184099
