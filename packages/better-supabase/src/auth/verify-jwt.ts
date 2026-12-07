@@ -20,7 +20,10 @@ const LOCAL_ALGORITHMS: readonly JwsAlgorithm[] = [
 /**
  * How far in the future `nbf` may be: Supabase's `get_claims` spec (sdk#419)
  * allows 60 seconds of clock skew on local verification. `exp` has no leeway,
- * as before.
+ * as before. auth-js `getClaims` skips the `nbf` check today
+ * (supabase/supabase-js#3026, fixed by PR #3027 with the same skew). The `iss`
+ * and `aud` checks here are not part of the merged `get_claims` spec, so they
+ * stay local.
  */
 export const NBF_SKEW_SECONDS = 60;
 
@@ -101,7 +104,9 @@ function signatureReason(error: unknown): string {
  * `verifiesLocally` accepts.
  *
  * `@supabase/server` builds a jose key set per call, so it imports the key on
- * every verification (supabase/server#199); this path skips that import.
+ * every verification (supabase/server#199); this path skips that import. Remove
+ * it, and call `verifyCredentials` again, once supabase/server#199 caches
+ * imported keys.
  */
 export async function verifyUserJwt(
   token: string,

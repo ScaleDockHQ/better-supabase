@@ -132,6 +132,9 @@ export interface RealtimeTokenMemoOptions {
  * call reads again. A client with Auth forgets the memo on every auth event and
  * calls `setAuth()` again, so a sign-out reaches Realtime at once. Calling it
  * twice on one client does nothing.
+ *
+ * Workaround for supabase/supabase-js#3030: remove it once PR #3031 stops
+ * calling the callback on every successful join.
  */
 export function memoizeRealtimeToken(
   client: RealtimeAuthClient,

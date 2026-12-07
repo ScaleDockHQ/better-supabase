@@ -1,4 +1,4 @@
-import { isPostgrestJwtError } from "../core/postgrest-codes.ts";
+import { isPostgrestJwtError } from "../core/postgrest-jwt.ts";
 
 export interface RefreshRetryOptions {
   /** The fetch to send with. Defaults to the global one. */
@@ -58,7 +58,8 @@ async function jwtRefused(response: Response): Promise<boolean> {
  * one refresh. Other requests and answers pass through unchanged.
  *
  * Workaround: supabase-js sends each request once (`fetchWithAuth` in
- * `supabase-js/src/lib/fetch.ts`) and has no retry hook.
+ * `supabase-js/src/lib/fetch.ts`) and has no retry hook. Remove it once the
+ * opt-in refresh and retry on 401 in supabase/supabase-js#3036 ships.
  */
 export function refreshRetryFetch(options: RefreshRetryOptions): typeof fetch {
   let refreshing: Promise<string | null> | undefined;

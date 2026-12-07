@@ -1,3 +1,7 @@
+export { isPostgrestJwtError } from "./postgrest-jwt.ts";
+
+export type { PostgrestJwtErrorCode } from "./postgrest-jwt.ts";
+
 /** A PostgREST code `POSTGREST_ERRORS` lists. */
 export type PostgrestErrorCode =
   | "PGRST000"
@@ -36,6 +40,10 @@ export interface PostgrestErrorInfo {
  * string and exports no list (supabase/supabase-js#1905 added only the
  * `success` discriminator), so each consumer used to match strings by hand.
  * Source: the PostgREST 14 error reference.
+ *
+ * Workaround for supabase/supabase-js#3028: once PR #3029 ships a typed
+ * `PostgrestError.code` and an `isPostgrestError` guard, re-export its
+ * `PostgrestErrorCode` and drop this table. The names here match it.
  */
 export const POSTGREST_ERRORS: Readonly<
   Record<PostgrestErrorCode, PostgrestErrorInfo>
@@ -70,9 +78,6 @@ export const POSTGREST_ERRORS: Readonly<
   PGRST303: { status: 401, meaning: "jwt" },
 });
 
-/** The JWT codes: a refreshed token may succeed where these failed. */
-export type PostgrestJwtErrorCode = "PGRST301" | "PGRST302" | "PGRST303";
-
 /** Whether `code` is one of the codes `POSTGREST_ERRORS` lists. */
 export function isPostgrestErrorCode(
   code: unknown,
@@ -92,15 +97,4 @@ export function postgrestErrorCode(
   }
 
   return isPostgrestErrorCode(error.code) ? error.code : undefined;
-}
-
-/**
- * Whether PostgREST refused the request's token: the JWT codes PGRST301 to
- * PGRST303, which a refreshed token can fix. PGRST300 is a server setting and
- * is not one of them.
- */
-export function isPostgrestJwtError(error: unknown): boolean {
-  const code = postgrestErrorCode(error);
-
-  return code === "PGRST301" || code === "PGRST302" || code === "PGRST303";
 }
