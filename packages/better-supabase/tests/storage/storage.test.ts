@@ -1426,6 +1426,23 @@ describe("BucketClient URLs", () => {
     expect(createSignedUrls.mock.calls.map(([paths]) => paths.length)).toEqual([
       1000, 1000, 1,
     ]);
+
+    // A failed batch fails the whole call and signs nothing after it.
+    const failing = vi.fn(async (paths: string[]) =>
+      paths[0] === "o1/u1/1000.txt"
+        ? { data: null, error: storageError("denied", { statusCode: "403" }) }
+        : {
+            data: paths.map((path) => ({ path, error: null, signedUrl: path })),
+            error: null,
+          },
+    );
+
+    expect(
+      await docs
+        .connect(stubClient({ createSignedUrls: failing }))
+        .signedUrls(many),
+    ).toMatchObject({ ok: false, error: { kind: "forbidden" } });
+    expect(failing).toHaveBeenCalledTimes(2);
     expect(calls).toEqual([]);
     expect(
       await bucket
@@ -1774,6 +1791,35 @@ describe("BucketClient claimReserved", () => {
       "info",
       "remove",
     ]);
+  });
+
+  it("returns the info failure and keeps the object when removing a refused one fails", async () => {
+    const missing = fakeStorage({
+      fail: { info: storageError("not found", { statusCode: "404" }) },
+    });
+
+    expect(
+      await docs.connect(missing.client).claimReserved({ path: "o1/u1/a.txt" }),
+    ).toMatchObject({ ok: false, error: { kind: "not_found" } });
+
+    const { client, files } = fakeStorage({
+      fail: { remove: storageError("denied", { statusCode: "403" }) },
+    });
+
+    files.set("docs/o1/u1/b.bin", {
+      body: "x",
+      contentType: "application/zip",
+      size: 1,
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+
+    expect(
+      await docs.connect(client).claimReserved({ path: "o1/u1/b.bin" }),
+    ).toMatchObject({
+      ok: false,
+      error: { kind: "invalid_input", status: 415 },
+    });
+    expect(files.has("docs/o1/u1/b.bin")).toBe(true);
   });
 
   it("claims through a Storage API that has the step", async () => {

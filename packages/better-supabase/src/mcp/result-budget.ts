@@ -115,7 +115,7 @@ export function rowResult(value: unknown, id: string): ToolResult {
  * page numbers the result says which `size` to ask for.
  */
 export async function listWithin(
-  resource: ResourceHandler<unknown>,
+  resource: Pick<ResourceHandler<unknown>, "execute" | "pagination">,
   db: Parameters<ResourceHandler<unknown>["execute"]>[0],
   input: Record<string, unknown>,
   budget: Required<ListBudget>,
