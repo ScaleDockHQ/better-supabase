@@ -437,6 +437,109 @@ database afterwards.
 
 Side effects: Writes files.
 
+## reset
+
+```bash
+pnpm better-supabase db reset --yes
+pnpm better-supabase db reset --no-seed --yes
+pnpm better-supabase db reset --full --yes
+```
+
+`db reset` resets the local stack's `postgres` database in a few seconds
+instead of a minute. After each real reset it keeps a template database,
+`bsb_template_<key>`, whose key is a hash of the migrations, the seed files,
+the bucket folders' files and `[storage.buckets]`. When a template with the
+current key exists, the command swaps `postgres` for a copy of it: it closes
+the database, ends its sessions, drops it, copies the template with
+`create database ... strategy file_copy`, and restores the owner, the grants,
+the database settings (such as `app.settings.jwt_secret`) and the comment,
+which a copy leaves out. When no template matches, or with `--full`, it runs
+`supabase db reset` and saves a new template afterwards. It keeps the two
+newest templates.
+
+A swap has limits:
+
+- Only the database changes. The services keep running and reconnect on their
+  next query; the command waits until REST, Auth and Storage answer. Realtime
+  can miss a subscription made in the first seconds after a swap and accepts
+  the next one. The `pg_cron` and `pg_net` workers reconnect on their own.
+- Storage files live on disk, outside the database. A bucket seed file whose
+  row came back while its file was deleted is uploaded again. Other objects
+  whose file is gone are counted, and a `--full` reset restores them.
+- `supabase db reset` replaces the whole database, so it removes every
+  template too. The command saves a new one after it; after a reset you ran
+  yourself, run `db template save` or the next `db reset` runs a full reset.
+- Templates only exist in a local stack. A remote database is refused.
+
+| Flag                 | Effect                                                                                      |
+| -------------------- | ------------------------------------------------------------------------------------------- |
+| `--no-seed`          | Leaves out the seed files and bucket objects, as `supabase db reset --no-seed` does.        |
+| `--sql-paths <glob>` | Loads these seed files instead of `[db.seed] sql_paths`; repeat it or separate with commas. |
+| `--keep <n>`         | Keeps this many templates in the stack, the newest first (default 2).                       |
+| `--full`             | Runs `supabase db reset` even when a template matches, and saves a new one.                 |
+
+In agent mode the command needs the user's consent first
+([Agent mode](/docs/cli/agent-mode)).
+
+Side effects: Writes to the database.
+
+## template
+
+```bash
+pnpm better-supabase db template save
+pnpm better-supabase db template ls
+pnpm better-supabase db template drop
+```
+
+`db template save` copies `postgres` as it is now into a template under the
+key of the current migrations and seed files, so the next `db reset` swaps it
+in. Run it after a `supabase db reset` or `supabase start` you ran yourself.
+Copying closes `postgres` for about a second and ends its sessions, which
+reconnect. It takes `--no-seed`, `--sql-paths` and `--keep` as `db reset`
+does; the key must describe what the database holds. `db template ls` lists
+the templates with their size and age, and `db template drop` drops them all.
+
+Side effects of db template save: Writes to the database.
+
+Side effects of db template ls: Reads the database.
+
+Side effects of db template drop: Writes to the database.
+
+## test
+
+```bash
+pnpm better-supabase db test
+pnpm better-supabase db test supabase/tests/database --shards 4
+pnpm better-supabase db test --shards 1
+```
+
+`db test` runs pgTAP files the way `pg_prove` does, several at once. With one
+shard the files run in `postgres`, like `supabase test db`. With more, the
+command copies the matching template (or `postgres` when none matches) into
+one database per shard, runs the setup files once in the first copy, copies
+that into the others, and lets every shard take the next file from one queue,
+slowest first by the last run. The copies are dropped at the end, and copies
+left by a run that died are dropped by the next one.
+
+Setup files are the files named `000_*`, or the ones `--setup` names. Put the
+helpers every file needs there, such as `create extension pgtap` and shared
+test functions: a helper each file creates for itself makes parallel files
+wait on each other, and gains nothing from shards.
+
+The command prints a line every minute while a file runs, and warns about
+files that ran longer than five minutes: `supabase test db` fails a file that
+prints nothing for about six minutes (supabase/cli#8001), so split those
+files. A failed file gives exit code 1 and `check_failed`. Run times per file
+are saved in `node_modules/.cache/better-supabase/pgtap-timings.json`.
+
+| Flag                                | Effect                                                                                      |
+| ----------------------------------- | ------------------------------------------------------------------------------------------- |
+| `--shards <n>`                      | Runs this many databases at once; 1 runs in `postgres` (default half the cores, at most 4). |
+| `--setup <file>`                    | Runs these files first, once, and every shard inherits their changes (default `000_*`).     |
+| `--from <auto\|template\|postgres>` | Copies the matching template, else `postgres` (`auto`), or only one of them.                |
+
+Side effects: Writes to the database.
+
 ## verify
 
 ```bash

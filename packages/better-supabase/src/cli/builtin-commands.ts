@@ -54,6 +54,23 @@ const LOADERS: readonly (readonly [string, Loader])[] = [
     () => import("./commands/squash.ts").then((m) => m.dbSquashCommand),
   ],
   [
+    "db reset",
+    () => import("./commands/reset.ts").then((m) => m.dbResetCommand),
+  ],
+  [
+    "db template save",
+    () => import("./commands/reset.ts").then((m) => m.dbTemplateSaveCommand),
+  ],
+  [
+    "db template ls",
+    () => import("./commands/reset.ts").then((m) => m.dbTemplateLsCommand),
+  ],
+  [
+    "db template drop",
+    () => import("./commands/reset.ts").then((m) => m.dbTemplateDropCommand),
+  ],
+  ["db test", () => import("./commands/pgtap.ts").then((m) => m.dbTestCommand)],
+  [
     "baseline build",
     () => import("./commands/baseline.ts").then((m) => m.baselineBuildCommand),
   ],
