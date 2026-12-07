@@ -4642,6 +4642,8 @@ DROP POLICY "bsb_tenant_scope_select" ON "public"."memberships";
 
 DROP POLICY "bsb_tenant_scope_update" ON "public"."memberships";
 
+-- The view lists housekeeping's own jobs now; it is created again below with the same columns.
+-- squawk-ignore ban-drop-view
 DROP VIEW "better_supabase"."maintenance_jobs";
 
 CREATE OR REPLACE FUNCTION api.prune_auth_tables (
