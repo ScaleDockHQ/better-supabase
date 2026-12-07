@@ -108,6 +108,41 @@ await jobs.work(
   `last_error` is kept on the message. After `maxAttempts` (5 by default) it
   is archived with `dead: true`. A job whose worker died on its last attempt
   is archived as dead by the next claim instead of running again.
+- A handler that has nothing to do returns `skipJob(reason)`. The job is
+  archived as done with `outcome: "skipped"` and the reason, `get` shows
+  both, `drain` counts it in `succeeded` and in `skipped`, and `onError`
+  does not fire. Only the branded value `skipJob` returns counts; a plain
+  object with the same fields is an ordinary return value.
+- A handler that can never succeed throws `PermanentJobError`, or returns a
+  failed `Result` whose error has `retry: false`. Any other thrown error
+  retries, also one with a `retry` field. The job is
+  archived as dead on that attempt with `dead_reason: "permanent"`, so
+  `listDead` returns it with `reason: "permanent"` (`"attempts"` for one that
+  ran out of attempts), `withDeadLetters` hands it to its sink, and `onError`
+  fires. `jobs.fail({ job, error, retry: false })` does the same when you
+  drive the queue yourself. A payload its schema refuses still retries.
+  `complete_job` takes only `skipped` as an outcome (`QUEUE_OUTCOME_INVALID`).
+  Over `pgmq_public` and Vercel Queues, which can't change a message, the skip
+  reason and `dead_reason` aren't stored; `withDeadLetters` passes the reason
+  to its sink instead. Apply the SQL migration before you deploy code that
+  skips or fails jobs permanently, since the new arguments have no fallback on
+  the older functions.
+
+```ts
+import { PermanentJobError, skipJob } from "better-supabase/blocks/queue";
+
+const handler = async ({ customerId }: { customerId: string }) => {
+  const customer = await findCustomer(customerId);
+  if (customer === undefined) {
+    throw new PermanentJobError(`No customer ${customerId}`);
+  }
+  if (customer.unsubscribed) {
+    return skipJob("unsubscribed");
+  }
+  await sendEmail(customer);
+};
+```
+
 - `jobs.replay(queue, id)` (SQL `better_supabase.replay_dead_job`) enqueues
   a dead letter again with its payload, attempts and dedupe key, and removes
   it from the archive.
@@ -194,7 +229,8 @@ const job = await jobs.get(jobId).orThrow();
 // { status: "pending" | "running" | "completed" | "failed", done, error, ... }
 
 const run = await queue.get({ queue: "send_email", id: 42 }).orThrow();
-// { state, attempts, maxAttempts, enqueuedAt, finishedAt, lastError } or null
+// { state, attempts, maxAttempts, enqueuedAt, finishedAt, lastError } or null,
+// with outcome: "skipped" and skipReason for a skipped job
 ```
 
 A message that waits, including one that waits out a retry backoff, is
@@ -659,8 +695,10 @@ A [Vercel schedule](https://vercel.com/docs/schedules) with a path target
 sends `Authorization: Bearer <CRON_SECRET>`; a request without it gets
 `401`. To run the drain as a private function instead, see
 [Private drain](#private-drain). The response is JSON: `schedules` (runs enqueued), `queues` (the
-succeeded and failed counts per queue), `budgetExhausted` and `errors` (the
-schedule and queue runs that failed as a whole). Keep `budgetMs` below the
+succeeded and failed counts per queue, with `skipped` when a job was
+skipped), `budgetExhausted`, `errors` (the schedule and queue runs that
+failed as a whole) and `skipped` (the skipped jobs of every queue, when
+there were any). Keep `budgetMs` below the
 function's maximum duration. `drain` takes the same `budgetMs` when you call
 it yourself.
 
@@ -845,6 +883,8 @@ group, so two routes on one topic both get every message.
 A failed delivery comes back after `retryAfter` seconds (default 30). The
 delivery that reaches the job's `maxAttempts` is acknowledged and dropped,
 since Vercel Queues keeps no dead letters; `onError` gets `dead: true` for it.
+A `PermanentJobError` is acknowledged on the delivery that threw it, also
+with `dead: true`, and a skipped job is acknowledged like a done one.
 `visibilityTimeoutSeconds` (default 300) is the lock on a message while its
 handler runs.
 
@@ -915,12 +955,19 @@ import {
 } from "better-supabase/blocks/queue";
 
 const backend = withDeadLetters(vercelQueueProvider(client), {
-  onDead: (job, error) => saveDeadJob(job, error),
+  onDead: (job, error, reason) => saveDeadJob(job, error, reason),
 });
 ```
 
-An error in `onDead` doesn't change the outcome: the job stays dead. Push
-routes see the last attempt in `onError` with `dead: true`.
+`reason` is `"permanent"` for a permanent failure and `"attempts"` for one
+past its last attempt. An error in `onDead` doesn't change the outcome: the
+job stays dead. Push
+routes see the last attempt in `onError` with `dead: true`. A permanent
+failure reaches the sink on its first attempt: a backend that can't move a
+message to dead letters early acknowledges it and returns `dead`, and never
+retries it. A `QueueProvider` of your own takes the outcome as the second
+argument of `complete(job, outcome)` and the permanent flag as the fourth of
+`fail(job, error, retryIn, permanent)`; `testQueueProvider` checks both.
 
 #### Cost
 

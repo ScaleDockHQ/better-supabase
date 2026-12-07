@@ -70,6 +70,8 @@ export interface QuoteNames {
    * `attrs.fields`.
    */
   readonly extras: readonly ExtraColumn[];
+  readonly decisionFields: readonly ExtraColumn[];
+  readonly writableExtras: readonly ExtraColumn[];
   readonly lineExtras: readonly ExtraColumn[];
   /** The columns your schema files add, copied from the line of the same name. */
   readonly versionLineExtras: readonly ExtraColumn[];
@@ -113,7 +115,10 @@ export function quoteFunctions(ctx: BlockSqlContext, n: QuoteNames): string {
   ]
     .filter(has)
     .map((column) => `${q(column)} = null, `)
-    .join("");
+    .join("")
+    .concat(
+      n.decisionFields.map((extra) => `${extra.ident} = null, `).join(""),
+    );
 
   const templateColumns = quoteTemplatesOn(ctx)
     ? `, ${q("template")}${ctx.has("quotes", "sourceTemplate") ? `, ${q("sourceTemplate")}` : ""}`
@@ -501,7 +506,7 @@ begin
   )}
   begin
     insert into ${t("quotes")} (${q("tenant")}, ${q("number")}, ${q("identifier")}, ${q("title")}${[...k.partyFields("company"), ...k.partyFields("contact")].map((field) => `, ${q(field)}`).join("")},
-      ${q("owner")}, ${q("currency")}, ${q("validUntil")}${also("terms")}${also("note")}${also("originType")}${also("originId")}${also("pricesIncludeTax")}${also("discountBps")}${also("discountAmount")}${also("depositBps")}${also("depositAmount")}${also("depositRequired")}${also("createdBy")}${templateColumns}${insertExtraColumns(t("quotes"), n.extras, "coalesce(create_quote.attrs -> 'fields', '{}'::jsonb)").columns})
+      ${q("owner")}, ${q("currency")}, ${q("validUntil")}${also("terms")}${also("note")}${also("originType")}${also("originId")}${also("pricesIncludeTax")}${also("discountBps")}${also("discountAmount")}${also("depositBps")}${also("depositAmount")}${also("depositRequired")}${also("createdBy")}${templateColumns}${insertExtraColumns(t("quotes"), n.writableExtras, "coalesce(create_quote.attrs -> 'fields', '{}'::jsonb)").columns})
     values (${valueLines(
       "      ",
       [
@@ -551,7 +556,7 @@ begin
         ),
         present("createdBy", "auth.uid()"),
       ],
-    )}${templateValues}${insertExtraColumns(t("quotes"), n.extras, "coalesce(create_quote.attrs -> 'fields', '{}'::jsonb)").values})
+    )}${templateValues}${insertExtraColumns(t("quotes"), n.writableExtras, "coalesce(create_quote.attrs -> 'fields', '{}'::jsonb)").values})
     returning * into v_row;
   exception when check_violation or invalid_text_representation or datetime_field_overflow or numeric_value_out_of_range then
     ${fail("QUOTE_ATTRS_INVALID", "a quote field has an invalid value", "22023")}
@@ -601,9 +606,9 @@ begin
       ${q("updatedAt")} = now()
     where x.${q("id")} = v_row.${q("id")}
     returning * into v_row;${
-      n.extras.length === 0
+      n.writableExtras.length === 0
         ? ""
-        : `${writeExtraColumns(t("quotes"), n.extras, "(update_quote.attrs -> 'fields')", `x.${q("id")} = v_row.${q("id")}`)}
+        : `${writeExtraColumns(t("quotes"), n.writableExtras, "(update_quote.attrs -> 'fields')", `x.${q("id")} = v_row.${q("id")}`)}
     select * into v_row from ${t("quotes")} x where x.${q("id")} = v_row.${q("id")};`
     }
   exception when check_violation or invalid_text_representation or datetime_field_overflow or numeric_value_out_of_range then
@@ -684,7 +689,7 @@ begin
   where x.${q("id")} = v_row.${q("id")}
   returning * into v_row;
   insert into ${t("versions")} (${v("tenant")}, ${v("quote")}, ${v("revision")}, ${v("snapshot")}, ${v("total")}, ${v("currency")}${ctx.has("versions", "publishedBy") ? `, ${v("publishedBy")}` : ""})
-  values (v_row.${q("tenant")}, v_row.${q("id")}, v_row.${q("revision")}, ${row("v_row")}, v_row.${q("total")}, v_row.${q("currency")}${ctx.has("versions", "publishedBy") ? `, ${publishedBy}` : ""})
+  values (v_row.${q("tenant")}, v_row.${q("id")}, v_row.${q("revision")}, ${k.snapshotJson("v_row")}, v_row.${q("total")}, v_row.${q("currency")}${ctx.has("versions", "publishedBy") ? `, ${publishedBy}` : ""})
   returning ${v("id")} into v_version;${versionLinesCopy}${holdsOnSend(ctx, n)}
   ${record("quote.sent", "v_row", `, 'revision', v_row.${q("revision")}`)}
   ${ctx.hook("after_quote_send", [["uuid", `v_row.${q("id")}`]])}

@@ -140,6 +140,8 @@ const NAMES: BlockSqlNames = {
   },
 };
 
+const REPORT_MAX_AGE_DAYS = 34;
+
 function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   if (ctx.mode === "custom") {
     return "";
@@ -274,6 +276,10 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
       : "";
 
   const entitled = ctx.entitlements("tenant");
+
+  const stripeCustomer =
+    ctx.installed("entitlements") &&
+    (layout.entitlements?.source ?? "stripe-sync") === "stripe-sync";
 
   const planMatches = entitled
     ? `q.${qc("plan")} = '*' or q.${qc("plan")} = any (${entitled})${planKeys}`
@@ -1094,6 +1100,183 @@ ${
 }
 $$;
 
+create or replace function ${fn("reportable_usage")}(
+  max_rows integer default 500,
+  meters text[] default null,
+  tenants ${id}[] default null,
+  max_age_days integer default ${REPORT_MAX_AGE_DAYS}
+)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+${
+  hasCounter("reported")
+    ? `declare
+  oldest date := current_date - greatest(coalesce(reportable_usage.max_age_days, ${REPORT_MAX_AGE_DAYS}), 0);
+  report jsonb;
+begin${
+        stripeCustomer
+          ? ""
+          : `
+  if reportable_usage.tenants is null then
+    ${fail("USAGE_TENANTS_REQUIRED", "Without the entitlements customer source, pass the tenants to report", "22023")}
+  end if;`
+      }
+  with pending as materialized (
+    select c.${cc("tenant")} as tenant, c.${cc("meter")} as meter
+    from ${counters} c
+    where c.${cc("value")} > c.${cc("reported")}
+      and c.${cc("day")} >= oldest
+  ),
+  payer as materialized (
+    select p.tenant, ${stripeCustomer ? "case when reportable_usage.tenants is null then better_supabase.tenant_stripe_customer(p.tenant) end" : "null::text"} as customer
+    from (select distinct pending.tenant from pending) p
+  ),
+  eligible as materialized (
+    select payer.tenant, payer.customer
+    from payer
+    where case
+      when reportable_usage.tenants is null then payer.customer is not null
+      else payer.tenant = any (reportable_usage.tenants)
+    end
+  ),
+  c as materialized (
+    select c.*, e.customer as stripe_customer
+    from ${counters} c
+    join eligible e on e.tenant = c.${cc("tenant")}
+    where c.${cc("value")} > c.${cc("reported")}
+      and c.${cc("day")} >= oldest
+      and (reportable_usage.meters is null or c.${cc("meter")} = any (reportable_usage.meters))
+    order by c.${cc("day")}
+    limit greatest(coalesce(reportable_usage.max_rows, 500), 0)
+  ),
+  billed as materialized (
+    select b.tenant${entitled ? `, ${ctx.entitlements("b.tenant")}::text[] as entitled` : ""}${planKeys === "" ? "" : ", better_supabase.tenant_plans(b.tenant)::text[] as plans"}
+    from (select distinct c.${cc("tenant")} as tenant from c) b
+  ),
+  quota as materialized (
+    select distinct on (p.tenant, p.meter) p.tenant, p.meter, q.${qc("limit")} as quota_limit, ${quotaPeriod("q")} as period
+    from (select distinct c.${cc("tenant")} as tenant, c.${cc("meter")} as meter from c) p
+    join billed t on t.tenant = p.tenant
+    join ${quotas} q on q.${qc("meter")} = p.meter
+      and (q.${qc("tenant")} = p.tenant or (q.${qc("tenant")} is null and (q.${qc("plan")} = '*'${entitled ? ` or q.${qc("plan")} = any (t.entitled)` : ""}${planKeys === "" ? "" : ` or q.${qc("plan")} = any (t.plans)`})))
+    order by p.tenant, p.meter, (q.${qc("tenant")} is not null) desc, q.${qc("limit")} desc nulls first
+  ),
+  win as materialized (
+    select d.tenant, d.period, d.day, ${fn("usage_window_start")}(d.tenant, d.period, d.day) as since
+    from (
+      select distinct c.${cc("tenant")} as tenant, q.period, c.${cc("day")} as day
+      from c
+      left join quota q on q.tenant = c.${cc("tenant")} and q.meter = c.${cc("meter")}
+    ) d
+  ),
+  verdict as materialized (
+    select p.tenant, p.meter,
+      (reportable_usage.meters is null or p.meter = any (reportable_usage.meters)) as meter_ok,
+      exists (select 1 from eligible e where e.tenant = p.tenant) as tenant_ok
+    from pending p
+  )
+  select jsonb_build_object(
+    'rows', (
+      select coalesce(jsonb_agg(jsonb_build_object(
+        'organization_id', c.${cc("tenant")},
+        'meter', c.${cc("meter")},
+        'day', c.${cc("day")},
+        'value', c.${cc("value")},
+        'reported_value', c.${cc("reported")},
+        'customer', c.stripe_customer,
+        'included', q.quota_limit,
+        'unlimited', q.period is not null and q.quota_limit is null,
+        'window_before', (
+          select coalesce(sum(o.${cc("value")}), 0)
+          from ${counters} o
+          where o.${cc("tenant")} = c.${cc("tenant")} and o.${cc("meter")} = c.${cc("meter")}
+            and o.${cc("day")} < c.${cc("day")}
+            and o.${cc("day")} >= w.since
+        )
+      ) order by c.${cc("day")}, c.${cc("meter")}), '[]'::jsonb)
+      from c
+      left join quota q on q.tenant = c.${cc("tenant")} and q.meter = c.${cc("meter")}
+      join win w on w.tenant = c.${cc("tenant")} and w.period is not distinct from q.period and w.day = c.${cc("day")}
+    ),
+    'skipped', (select count(*) from verdict v where not (v.meter_ok and v.tenant_ok)),
+    'skippedMeters', (select coalesce(jsonb_agg(distinct v.meter), '[]'::jsonb) from verdict v where not v.meter_ok),
+    'skippedTenants', (select count(distinct v.tenant) from verdict v where v.meter_ok and not v.tenant_ok),
+    'expired', (
+      select count(*) from ${counters} c
+      where c.${cc("value")} > c.${cc("reported")}
+        and c.${cc("day")} < oldest
+    )
+  )
+  into report;
+  return report;
+end;`
+    : `begin
+  return jsonb_build_object('rows', '[]'::jsonb, 'skipped', 0, 'skippedMeters', '[]'::jsonb, 'skippedTenants', 0, 'expired', 0);
+end;`
+}
+$$;
+
+create or replace function ${fn("unreported_usage_scope")}(max_age_days integer default ${REPORT_MAX_AGE_DAYS})
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+${
+  hasCounter("reported")
+    ? `  with pending as materialized (
+    select c.${cc("tenant")} as tenant, c.${cc("meter")} as meter, c.${cc("day")} as day
+    from ${counters} c
+    where c.${cc("value")} > c.${cc("reported")}
+      and c.${cc("day")} >= current_date - greatest(coalesce(unreported_usage_scope.max_age_days, ${REPORT_MAX_AGE_DAYS}), 0)
+  )
+  select jsonb_build_object(
+    'meters', (select coalesce(jsonb_agg(distinct p.meter), '[]'::jsonb) from pending p),
+    'tenants', (
+      select coalesce(jsonb_agg(t.tenant order by t.first, t.tenant), '[]'::jsonb)
+      from (select p.tenant, min(p.day) as first from pending p group by p.tenant) t
+    )
+  )`
+    : "  select jsonb_build_object('meters', '[]'::jsonb, 'tenants', '[]'::jsonb)"
+}
+$$;
+
+create or replace function ${fn("mark_usage_reported_batch")}(entries jsonb)
+returns integer
+language sql
+security definer
+set search_path = ''
+as $$
+${
+  hasCounter("reported")
+    ? `  with e as (
+    select x.organization_id as tenant, x.meter, x.day, max(x.value) as value
+    from jsonb_to_recordset(
+      case when jsonb_typeof(mark_usage_reported_batch.entries) = 'string'
+        then (mark_usage_reported_batch.entries #>> '{}')::jsonb
+        else mark_usage_reported_batch.entries
+      end
+    ) as x(organization_id ${id}, meter text, day date, value numeric)
+    group by x.organization_id, x.meter, x.day
+  ),
+  updated as (
+    update ${counters} c set ${cc("reported")} = greatest(c.${cc("reported")}, e.value)
+    from e
+    where c.${cc("tenant")} = e.tenant
+      and c.${cc("meter")} = e.meter
+      and c.${cc("day")} = e.day
+    returning 1
+  )
+  select count(*)::integer from updated`
+    : "  select 0"
+}
+$$;
+
 ${usageHistorySql(ctx, { canRead, partitioned })}
 -- Deletes up to batch idempotency keys older than older_than; returns how
 -- many. A retry with a purged key counts again, so keep them longer than
@@ -1158,6 +1341,12 @@ grant execute on function ${fn("record_usage")}(${id}, text, numeric, text, text
 grant execute on function ${fn("consume_quota")}(${id}, text, numeric, text, text, jsonb, uuid) to authenticated, service_role;
 grant execute on function ${fn("unreported_usage")}(integer, text[], ${id}[]) to service_role;
 grant execute on function ${fn("mark_usage_reported")}(${id}, text, date, numeric) to service_role;
+revoke execute on function ${fn("reportable_usage")}(integer, text[], ${id}[], integer) from public, anon, authenticated;
+grant execute on function ${fn("reportable_usage")}(integer, text[], ${id}[], integer) to service_role;
+revoke execute on function ${fn("unreported_usage_scope")}(integer) from public, anon, authenticated;
+grant execute on function ${fn("unreported_usage_scope")}(integer) to service_role;
+revoke execute on function ${fn("mark_usage_reported_batch")}(jsonb) from public, anon, authenticated;
+grant execute on function ${fn("mark_usage_reported_batch")}(jsonb) to service_role;
 ${usageKindsSql(ctx)}${usageBillingSql(ctx)}`;
 }
 
@@ -1226,6 +1415,13 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       args: ["{id}", "text", "date", "numeric"],
       returns: "boolean",
     },
+    {
+      name: "reportable_usage",
+      args: ["integer", "text[]", "{id}[]", "integer"],
+      returns: "jsonb",
+    },
+    { name: "unreported_usage_scope", args: ["integer"], returns: "jsonb" },
+    { name: "mark_usage_reported_batch", args: ["jsonb"], returns: "integer" },
   ];
 }
 
@@ -1235,7 +1431,7 @@ export const USAGE: BlockSqlDefinition = {
   scopes: ["tenant"],
   title: "Usage metering and quotas",
   description:
-    "Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. unreported_usage() feeds reportUsageToStripe.",
+    "Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.",
   requires: ["memberships", "permissions", "housekeeping"],
   integrates: ["entitlements", "data-lifecycle", "invoices"],
   providerFunctions: ["memberIds"],

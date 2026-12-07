@@ -114,6 +114,7 @@ const NAMES: BlockSqlNames = {
     "discountMatrix",
     "templates",
     "requireParty",
+    "decisionFields",
   ],
   tables: {
     quotes: {
@@ -568,6 +569,26 @@ function build(ctx: BlockSqlContext): string {
     );
   }
 
+  const extras = ctx.extraColumns("quotes", ["lines", "token", "fields"]);
+
+  const decisionFields = ctx.list("decisionFields", []).map((name) => {
+    const extra = extras.find((column) => column.name === name);
+
+    if (extra === undefined) {
+      throw new TypeError(
+        `blocks.quotes.options.decisionFields: "${name}" is not a column your schema files add to the quotes table`,
+      );
+    }
+
+    if (/\bnot\s+null\b|\bprimary\s+key\b/iu.test(extra.type)) {
+      throw new TypeError(
+        `blocks.quotes.options.decisionFields: "${name}" is declared not null, but every decision writes it and a missing value is null; make the column nullable`,
+      );
+    }
+
+    return extra;
+  });
+
   const n: QuoteNames = {
     fn: (name) => ctx.fn(name),
     t: (table) => ctx.table(table),
@@ -589,7 +610,9 @@ function build(ctx: BlockSqlContext): string {
     validDays,
     service: "(auth.role() = 'service_role')",
     // The keys a quote read returns next to its columns.
-    extras: ctx.extraColumns("quotes", ["lines", "token", "fields"]),
+    extras,
+    decisionFields,
+    writableExtras: extras.filter((extra) => !decisionFields.includes(extra)),
     lineExtras: lineExtraColumns(ctx),
     versionLineExtras: versionLinesOn(ctx)
       ? ctx.extraColumns("versionLines", [])
@@ -618,7 +641,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     { name: "send_quote", args: ["uuid", "jsonb"], returns: "jsonb" },
     {
       name: "decide_quote",
-      args: ["uuid", "text", "text", "text", "jsonb", "jsonb"],
+      args: ["uuid", "text", "text", "text", "jsonb", "jsonb", "jsonb"],
       returns: "jsonb",
     },
     { name: "revise_quote", args: ["uuid", "jsonb"], returns: "jsonb" },

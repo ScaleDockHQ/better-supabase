@@ -51,6 +51,7 @@ interface Answer {
   readonly actor?: string;
   /** Whether a required deposit stops the answer (`QUOTE_DEPOSIT_REQUIRED`). */
   readonly deposit: boolean;
+  readonly fields?: string;
 }
 
 /**
@@ -138,13 +139,16 @@ export function quoteDecisions(
     "depositRequired",
   ].filter(has);
 
+  const decided = new Set(n.decisionFields.map((extra) => extra.name));
+  const restoredExtras = n.extras.filter((extra) => !decided.has(extra.name));
+
   const restore = k.workingCopy
     ? `
     if v_row.${q("unpublishedChanges")} then
       select v.${n.c("versions", "snapshot")} into v_snap from ${t("versions")} v where v.${n.c("versions", "id")} = ${k.latestVersion("v_row")};
       if v_snap is not null then
-        v_pub := ${snapshotRecord([...restored, ...n.extras.map((extra) => extra.name)])};
-        update ${t("quotes")} x set ${[...restored.map(q), ...n.extras.map((extra) => extra.ident)].map((column) => `${column} = v_pub.${column}`).join(", ")}
+        v_pub := ${snapshotRecord([...restored, ...restoredExtras.map((extra) => extra.name)])};
+        update ${t("quotes")} x set ${[...restored.map(q), ...restoredExtras.map((extra) => extra.ident)].map((column) => `${column} = v_pub.${column}`).join(", ")}
         where x.${q("id")} = v_row.${q("id")};
         perform ${fn("quote_lines_restore")}(v_row.${q("id")}, coalesce(v_snap -> 'lines', '[]'::jsonb));
         select * into v_row from ${t("quotes")} x where x.${q("id")} = v_row.${q("id")};
@@ -180,10 +184,30 @@ export function quoteDecisions(
       ? "left(v_headers ->> 'user-agent', 512)"
       : `left(${a.actor} ->> 'userAgent', 512)`;
 
+  const evidence = (fields: string | undefined): string =>
+    n.decisionFields
+      .map((extra) =>
+        fields === undefined
+          ? `${extra.ident} = null, `
+          : `${extra.ident} = (jsonb_populate_record(null::${t("quotes")}, coalesce(${fields}, '{}'::jsonb))).${extra.ident}, `,
+      )
+      .join("");
+
+  const fieldsCheck = (fields: string | undefined): string =>
+    fields === undefined
+      ? ""
+      : `
+  if ${fields} is not null and (jsonb_typeof(${fields}) <> 'object' or exists (
+    select 1 from jsonb_object_keys(${fields}) f(key)
+    where f.key <> all (array[${n.decisionFields.map((extra) => sqlString(extra.name)).join(", ")}]::text[])
+  )) then
+    ${fail("QUOTE_FIELD_UNKNOWN", "fields takes only the columns blocks.quotes.options.decisionFields lists", "22023")}
+  end if;`;
+
   const answer = (a: Answer): string => `
   if ${a.name}.decision not in ('accepted', 'rejected', 'changes_requested') then
     ${fail("QUOTE_DECISION_INVALID", "answer accepted, rejected or changes_requested", "22023")}
-  end if;
+  end if;${fieldsCheck(a.fields)}
   if ${st(`v_row.${q("status")}`, ["sent", "viewed"], true)} then
     ${fail("QUOTE_NOT_OPEN", "this quote no longer takes an answer", "55000")}
   end if;${
@@ -228,7 +252,7 @@ export function quoteDecisions(
     ${ctx.hook("before_quote_accept", [["uuid", `v_row.${q("id")}`]])}
   end if;
   ${a.customer ? "" : `${transitionReasonSql(`${a.name}.note`)}\n  `}update ${t("quotes")} x set ${q("status")} = ${ctx.cast("quotes", "status", `${a.name}.decision`)}, ${q("decidedAt")} = now(), ${q("decidedBy")} = nullif(trim(${a.by}), ''),
-    ${has("decisionNote") ? `${q("decisionNote")} = nullif(trim(${a.name}.note), ''), ` : ""}${client("decidedUser", a.actor === undefined ? "auth.uid()" : `coalesce(nullif(${a.actor} ->> 'id', '')::uuid, auth.uid())`)}${client("decidedIp", a.customer || a.actor !== undefined ? actorIp(a) : "null")}${client("decidedUserAgent", a.customer || a.actor !== undefined ? actorAgent(a) : "null")}${k.workingCopy ? `${q("unpublishedChanges")} = case when ${a.name}.decision = 'accepted' then false else x.${q("unpublishedChanges")} end, ` : ""}${q("updatedAt")} = now()
+    ${has("decisionNote") ? `${q("decisionNote")} = nullif(trim(${a.name}.note), ''), ` : ""}${client("decidedUser", a.actor === undefined ? "auth.uid()" : `coalesce(nullif(${a.actor} ->> 'id', '')::uuid, auth.uid())`)}${client("decidedIp", a.customer || a.actor !== undefined ? actorIp(a) : "null")}${client("decidedUserAgent", a.customer || a.actor !== undefined ? actorAgent(a) : "null")}${evidence(a.fields)}${k.workingCopy ? `${q("unpublishedChanges")} = case when ${a.name}.decision = 'accepted' then false else x.${q("unpublishedChanges")} end, ` : ""}${q("updatedAt")} = now()
   where x.${q("id")} = v_row.${q("id")}
   returning * into v_row;${a.customer ? "" : `\n  ${transitionReasonSql()}`}
   case ${a.name}.decision
@@ -300,7 +324,16 @@ export function quoteDecisions(
 -- quote is returned.
 drop function if exists ${fn("decide_quote")}(uuid, text, text, text);
 drop function if exists ${fn("decide_quote")}(uuid, text, text, text, jsonb);
-create or replace function ${fn("decide_quote")}(quote uuid, decision text, note text, by text, selected jsonb default null, actor jsonb default null)
+drop function if exists ${fn("decide_quote")}(uuid, text, text, text, jsonb, jsonb);
+create or replace function ${fn("decide_quote")}(
+  quote uuid,
+  decision text,
+  note text,
+  by text,
+  selected jsonb default null,
+  actor jsonb default null,
+  fields jsonb default null
+)
 returns jsonb
 language plpgsql
 security definer
@@ -314,11 +347,11 @@ begin
   if v_row.${q("id")} is null then
     ${fail("QUOTE_NOT_FOUND", "no such quote you can edit", "P0002")}
   end if;
-  ${quoteTemplatesOn(ctx) ? `if v_row.${q("template")} is not null then\n    ${fail("QUOTE_TEMPLATE", "a template quote cannot be decided", "22023")}\n  end if;` : ""}${answer({ name: "decide_quote", by: "coalesce(nullif(trim(decide_quote.by), ''), nullif(trim(decide_quote.actor ->> 'name'), ''), decide_quote.actor ->> 'email')", customer: false, expires: "decide_quote.actor is not null", actor: "decide_quote.actor", deposit: false })}
+  ${quoteTemplatesOn(ctx) ? `if v_row.${q("template")} is not null then\n    ${fail("QUOTE_TEMPLATE", "a template quote cannot be decided", "22023")}\n  end if;` : ""}${answer({ name: "decide_quote", by: "coalesce(nullif(trim(decide_quote.by), ''), nullif(trim(decide_quote.actor ->> 'name'), ''), decide_quote.actor ->> 'email')", customer: false, expires: "decide_quote.actor is not null", actor: "decide_quote.actor", deposit: false, fields: "decide_quote.fields" })}
   return ${row("v_row")};
 end;
 $$;
-${userGrant(`${fn("decide_quote")}(uuid, text, text, text, jsonb, jsonb)`)}
+${userGrant(`${fn("decide_quote")}(uuid, text, text, text, jsonb, jsonb, jsonb)`)}
 
 -- What the customer sees through the link: the quote without internal
 -- notes. Opening a sent quote marks it viewed. Callable without signing in.

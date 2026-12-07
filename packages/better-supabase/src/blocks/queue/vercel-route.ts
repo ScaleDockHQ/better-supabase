@@ -16,6 +16,7 @@ import type {
 
 import { isRecord } from "../../core/guards.ts";
 import { BLOCK_SCHEDULE_PREFIX, BLOCK_TICKS_QUEUE } from "./block-schedules.ts";
+import { PERMANENT_JOB_CODE } from "./outcome.ts";
 import {
   isVercelScheduleMessage,
   vercelScheduleNameFrom,
@@ -191,7 +192,9 @@ function consumerOf<Q extends QueueSchemas, C>(
       return;
     }
 
-    const dead = metadata.deliveryCount >= maxAttempts;
+    const dead =
+      result.error.code === PERMANENT_JOB_CODE ||
+      metadata.deliveryCount >= maxAttempts;
 
     options.onError?.(result.error, {
       queue,

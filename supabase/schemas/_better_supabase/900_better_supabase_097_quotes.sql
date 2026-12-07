@@ -1,6 +1,6 @@
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
--- @bsb-hash sha256:d296a003aad695fcfa690ca04919264b7145f27232429ed795123fa28c427241
+-- @bsb-hash sha256:a32d823d8638ac1f8691d8de3720fd8ddb703ccaa3bd306562f9113e99276b0e
 -- Quotes with sections, optional lines, discounts, prices with or without tax, tax per rate and a deposit; published versions; a public link or the signed-in portal the customer accepts, rejects or asks changes through; expiry; and quotes from deals. With catalog, a line that names a product variant takes its price and title.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -992,7 +992,15 @@ grant execute on function "better_supabase"."withdraw_quote"(uuid, jsonb, text) 
 -- history; a quote past its valid date then expires instead, and the expired
 -- quote is returned.
 
-create or replace function "better_supabase"."decide_quote"(quote uuid, decision text, note text, by text, selected jsonb default null, actor jsonb default null)
+create or replace function "better_supabase"."decide_quote"(
+  quote uuid,
+  decision text,
+  note text,
+  by text,
+  selected jsonb default null,
+  actor jsonb default null,
+  fields jsonb default null
+)
 returns jsonb
 language plpgsql
 security definer
@@ -1012,6 +1020,12 @@ begin
   
   if decide_quote.decision not in ('accepted', 'rejected', 'changes_requested') then
     raise exception 'answer accepted, rejected or changes_requested' using errcode = '22023', hint = 'QUOTE_DECISION_INVALID';
+  end if;
+  if decide_quote.fields is not null and (jsonb_typeof(decide_quote.fields) <> 'object' or exists (
+    select 1 from jsonb_object_keys(decide_quote.fields) f(key)
+    where f.key <> all (array[]::text[])
+  )) then
+    raise exception 'fields takes only the columns blocks.quotes.options.decisionFields lists' using errcode = '22023', hint = 'QUOTE_FIELD_UNKNOWN';
   end if;
   if v_row."status" not in ('sent', 'viewed') then
     raise exception 'this quote no longer takes an answer' using errcode = '55000', hint = 'QUOTE_NOT_OPEN';
@@ -1101,8 +1115,8 @@ begin
   return (to_jsonb(v_row) - 'token_hash') || jsonb_build_object('number', v_row."number"::text, 'list_total', v_row."list_total"::text, 'discount_total', v_row."discount_total"::text, 'subtotal', v_row."subtotal"::text, 'tax_total', v_row."tax_total"::text, 'total', v_row."total"::text, 'discount_amount', v_row."discount_amount"::text, 'deposit_due', v_row."deposit_due"::text) || jsonb_build_object('lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql."position", 'description', ql."description", 'quantity', ql."quantity", 'unitAmount', ql."unit_amount"::text, 'discountBps', ql."discount_bps", 'taxRateBps', ql."tax_rate_bps", 'taxCode', ql."tax_code", 'section', ql."section", 'optional', ql."optional", 'selected', ql."selected", 'periods', ql."periods", 'unit', ql."unit", 'discountKind', ql."discount_kind", 'taxCodeId', ql."tax_code_id", 'unitCost', ql."unit_cost"::text, 'discountAmount', ql."discount_amount"::text, 'costSource', ql."cost_source", 'locationId', ql."location_id", 'binId', ql."bin_id", 'billingParty', ql."billing_party", 'billingPartyId', ql."billing_party_id", 'billingAccountId', ql."billing_account_id", 'product', case when ql."product_type" is null then null else jsonb_build_object('type', ql."product_type", 'id', ql."product_id") end) order by ql."position") from "better_supabase"."quote_lines" ql where ql."parent_id" = v_row."id"), '[]'::jsonb), 'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl."tax_rate_bps", 'taxCode', tl."tax_code", 'net', tl."net"::text, 'tax', tl."tax"::text, 'gross', tl."gross"::text, 'discount', tl."discount"::text) order by tl."tax_rate_bps", tl."tax_code" nulls first) from "better_supabase"."quote_tax_lines" tl where tl."parent_id" = v_row."id"), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."decide_quote"(uuid, text, text, text, jsonb, jsonb) from public, anon;
-grant execute on function "better_supabase"."decide_quote"(uuid, text, text, text, jsonb, jsonb) to authenticated, service_role;
+revoke execute on function "better_supabase"."decide_quote"(uuid, text, text, text, jsonb, jsonb, jsonb) from public, anon;
+grant execute on function "better_supabase"."decide_quote"(uuid, text, text, text, jsonb, jsonb, jsonb) to authenticated, service_role;
 
 -- What the customer sees through the link: the quote without internal
 -- notes. Opening a sent quote marks it viewed. Callable without signing in.
@@ -2475,14 +2489,14 @@ as $$ select "better_supabase"."withdraw_quote"($1, $2, $3) $$;
 revoke execute on function "api"."withdraw_quote"(uuid, jsonb, text) from public, anon;
 grant execute on function "api"."withdraw_quote"(uuid, jsonb, text) to authenticated, service_role;
 
-create or replace function "api"."decide_quote"(quote uuid, decision text, note text, by text, selected jsonb default null, actor jsonb default null)
+create or replace function "api"."decide_quote"(quote uuid, decision text, note text, by text, selected jsonb default null, actor jsonb default null, fields jsonb default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."decide_quote"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."decide_quote"(uuid, text, text, text, jsonb, jsonb) from public, anon;
-grant execute on function "api"."decide_quote"(uuid, text, text, text, jsonb, jsonb) to authenticated, service_role;
+as $$ select "better_supabase"."decide_quote"($1, $2, $3, $4, $5, $6, $7) $$;
+revoke execute on function "api"."decide_quote"(uuid, text, text, text, jsonb, jsonb, jsonb) from public, anon;
+grant execute on function "api"."decide_quote"(uuid, text, text, text, jsonb, jsonb, jsonb) to authenticated, service_role;
 
 create or replace function "api"."public_quote"(token text)
 returns jsonb

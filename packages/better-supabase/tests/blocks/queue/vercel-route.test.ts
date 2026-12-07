@@ -11,6 +11,8 @@ import type {
 
 import {
   createQueue,
+  PermanentJobError,
+  skipJob,
   vercelQueueNodeRoute,
   vercelQueueProvider,
   vercelQueueRoute,
@@ -143,6 +145,47 @@ describe("vercelQueueRoute", () => {
       { queue: "emails", messageId: "m1", attempt: 1, dead: false },
       { queue: "emails", messageId: "m1", attempt: 2, dead: true },
     ]);
+  });
+
+  it("acknowledges a permanent failure on its first delivery and a skipped job", async () => {
+    const client = callbackClient();
+    const onError = vi.fn();
+
+    const route = vercelQueueRoute(jobs, {
+      client,
+      onError,
+      handlers: {
+        emails: (payload) => {
+          if (payload.to === "a@example.com") {
+            throw new PermanentJobError("unknown recipient");
+          }
+
+          return skipJob("unsubscribed");
+        },
+      },
+    });
+
+    await route(
+      post({
+        topicName: "emails",
+        body: { payload: { to: "a@example.com" }, max_attempts: 5 },
+        deliveryCount: 1,
+      }),
+    );
+
+    const skipped = await route(
+      post({
+        topicName: "emails",
+        body: { payload: { to: "b@example.com" }, max_attempts: 5 },
+        deliveryCount: 1,
+      }),
+    );
+
+    expect(client.directives).toEqual([{ acknowledge: true }]);
+    expect(onError.mock.calls.map(([, delivery]) => delivery)).toEqual([
+      { queue: "emails", messageId: "m1", attempt: 1, dead: true },
+    ]);
+    expect(await skipped.json()).toEqual({ status: "success" });
   });
 
   it("rejects a payload its schema refuses, and a topic without a handler", async () => {

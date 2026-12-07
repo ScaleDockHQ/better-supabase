@@ -12,7 +12,6 @@ import { tenantOf } from "../../core/tenant-key.ts";
 import { amountText } from "../money-codec.ts";
 import {
   blockCall,
-  DEFAULT_BLOCK_SCHEMA,
   eachLimit,
   isRecord,
   optionalText,
@@ -656,15 +655,24 @@ export interface ReportUsageOptions {
   readonly transport: BlockTransport;
   readonly stripe: StripeSource;
   readonly schema?: string;
-  /** The Stripe meter's `event_name` for a meter; default the meter itself. */
+  readonly eventNames?: Readonly<Record<string, string>>;
+  /**
+   * The Stripe meter's `event_name` for a meter; default the meter itself.
+   * Deprecated: `eventNames` filters the meters in the database.
+   */
   readonly eventName?: (meter: string) => string | undefined;
+  readonly customers?: (
+    organizationIds: readonly string[],
+  ) => Promise<ReadonlyMap<string, string>>;
   /**
    * The tenant's Stripe customer. Default: `tenant_stripe_customer()` from the
-   * `entitlements` module (`config.entitlements.customer`).
+   * `entitlements` module (`config.entitlements.customer`). Deprecated:
+   * `customers` looks up every tenant in one call.
    */
   readonly customer?: (organizationId: string) => Promise<string | undefined>;
   /** Counters per run, default 500. */
   readonly batch?: number;
+  readonly maxAgeDays?: number;
   /**
    * Send only the usage above the tenant's quota (the allowance its plan
    * includes) in each quota window, instead of every unit. A meter without a
@@ -673,7 +681,6 @@ export interface ReportUsageOptions {
   readonly overage?: boolean;
 }
 
-/** Customer lookups, and meter events with their marks, in flight at once. */
 const REPORT_CONCURRENCY = 8;
 
 interface PendingReport {
@@ -698,7 +705,25 @@ export interface ReportUsageResult {
    * hold up the other counters of the batch.
    */
   readonly skipped: number;
+  readonly skippedMeters: string[];
+  readonly skippedTenants: number;
+  readonly expired: number;
+  readonly customerErrors: number;
 }
+
+interface UsageScope {
+  readonly meters: readonly string[];
+  readonly tenants: readonly string[];
+}
+
+const textsOf = (value: unknown): string[] =>
+  Array.isArray(value) ? value.map(String) : [];
+
+const scopeOf = (value: unknown): UsageScope => {
+  const row = isRecord(value) ? value : {};
+
+  return { meters: textsOf(row["meters"]), tenants: textsOf(row["tenants"]) };
+};
 
 /**
  * Sends unreported usage to Stripe as meter events, one per counter and delta.
@@ -710,164 +735,194 @@ export async function reportUsageToStripe(
   options: ReportUsageOptions,
 ): Promise<ReportUsageResult> {
   const call = blockCall(options.transport, options.schema);
-  const entitlements = blockCall(options.transport, DEFAULT_BLOCK_SCHEMA);
   const stripe = await lazyStripe(options.stripe)();
-  const customers = new Map<string, string | undefined>();
+  const maxAgeDays = options.maxAgeDays;
+  const legacyEventName = options.eventNames ? undefined : options.eventName;
 
-  const customerOf =
-    options.customer ??
-    (async (organizationId: string) =>
-      entitlements(
-        "tenant_stripe_customer",
-        { tenant: organizationId },
-        optionalText,
-      ).orThrow());
+  const lookup =
+    options.customers !== undefined || options.customer !== undefined;
 
-  const limit = options.batch ?? 500;
-  const skipMeters = new Set<string>();
-  const skipTenants = new Set<string>();
+  const resolved = new Map<string, string>();
+  let customerErrors = 0;
 
-  /**
-   * Sends the meter event when there is a delta, then marks the total; `true`
-   * when it sent one.
-   */
-  const send = async (pending: PendingReport): Promise<boolean> => {
-    const { organizationId, meter, day, value, delta, identifier } = pending;
+  let meters = options.eventNames ? Object.keys(options.eventNames) : undefined;
+  let tenants: string[] | undefined;
 
-    if (delta > 0) {
-      await stripe.billing.meterEvents.create(
-        {
-          event_name: pending.eventName,
-          payload: {
-            stripe_customer_id: pending.customer,
-            value: String(delta),
-          },
-          identifier,
-          timestamp: Math.floor(
-            Math.min(Date.now(), Date.parse(`${day}T23:59:59Z`)) / 1000,
-          ),
-        },
-        { idempotencyKey: identifier },
+  if (legacyEventName !== undefined || lookup) {
+    const scope = await call(
+      "unreported_usage_scope",
+      { max_age_days: maxAgeDays },
+      scopeOf,
+    ).orThrow();
+
+    if (legacyEventName !== undefined) {
+      meters = scope.meters.filter(
+        (meter) => legacyEventName(meter) !== undefined,
       );
     }
 
-    await call(
-      "mark_usage_reported",
-      { tenant: organizationId, meter, day, value },
-      () => undefined,
-    ).orThrow();
+    if (options.customers !== undefined) {
+      for (const [id, customer] of await options.customers(scope.tenants)) {
+        resolved.set(id, customer);
+      }
+    } else if (options.customer !== undefined) {
+      const customerOf = options.customer;
 
-    return delta > 0;
-  };
+      const limit = options.batch ?? 500;
 
-  let reported = 0;
-  let skipped = 0;
-  let handled = 0;
-
-  for (;;) {
-    const rows = await call(
-      "unreported_usage",
-      {
-        max_rows: limit - handled,
-        skip_meters: [...skipMeters],
-        skip_tenants: [...skipTenants],
-      },
-      (value) => recordsOf(value, "unreported_usage"),
-    ).orThrow();
-
-    let passedOver = false;
-
-    const eventNameOf = (meter: string): string | undefined =>
-      options.eventName ? options.eventName(meter) : meter;
-
-    const lookups = new Set<string>();
-
-    for (const row of rows) {
-      const organizationId = textOf(tenantOf(row));
-
-      if (
-        !customers.has(organizationId) &&
-        !skipTenants.has(organizationId) &&
-        eventNameOf(textOf(row["meter"])) !== undefined
+      for (
+        let start = 0;
+        start < scope.tenants.length && resolved.size < limit;
+        start += REPORT_CONCURRENCY
       ) {
-        lookups.add(organizationId);
+        const wave = scope.tenants.slice(start, start + REPORT_CONCURRENCY);
+
+        const found = await Promise.allSettled(
+          wave.map(async (id) => customerOf(id)),
+        );
+
+        for (const [index, outcome] of found.entries()) {
+          if (outcome.status === "rejected") {
+            customerErrors += 1;
+          } else if (outcome.value !== undefined) {
+            resolved.set(wave[index]!, outcome.value);
+          }
+        }
       }
     }
 
-    await eachLimit(
-      [...lookups],
-      REPORT_CONCURRENCY,
-      async (organizationId) => {
-        customers.set(organizationId, await customerOf(organizationId));
-      },
-    );
-    const sends: PendingReport[] = [];
-
-    for (const row of rows) {
-      const organizationId = textOf(tenantOf(row));
-      const meter = textOf(row["meter"]);
-
-      if (skipMeters.has(meter) || skipTenants.has(organizationId)) {
-        skipped += 1;
-        continue;
-      }
-
-      const eventName = eventNameOf(meter);
-
-      if (eventName === undefined) {
-        skipMeters.add(meter);
-        skipped += 1;
-        passedOver = true;
-        continue;
-      }
-
-      const customer = customers.get(organizationId);
-
-      if (customer === undefined) {
-        skipTenants.add(organizationId);
-        skipped += 1;
-        passedOver = true;
-        continue;
-      }
-
-      handled += 1;
-      const day = textOf(row["day"]).slice(0, 10);
-      const value = numberOf(row["value"]);
-      const previous = numberOf(row["reported_value"]);
-      const included = optionalNumber(row["included"]);
-      const before = numberOf(row["window_before"] ?? 0);
-
-      const delta =
-        options.overage === true && row["unlimited"] === true
-          ? 0
-          : options.overage === true && included !== undefined
-            ? Math.max(0, before + value - included) -
-              Math.max(0, before + previous - included)
-            : value - previous;
-
-      const identifier = `${organizationId}:${meter}:${day}:${String(value)}`;
-      sends.push({
-        organizationId,
-        meter,
-        day,
-        value,
-        delta,
-        eventName,
-        customer,
-        identifier,
-      });
-    }
-
-    const sent: boolean[] = [];
-    await eachLimit(sends, REPORT_CONCURRENCY, async (pending, index) => {
-      sent[index] = await send(pending);
-    });
-    reported += sent.filter(Boolean).length;
-
-    if (!passedOver || handled >= limit || rows.length === 0) {
-      break;
+    if (lookup) {
+      tenants = scope.tenants.filter((id) => resolved.has(id));
     }
   }
 
-  return { reported, skipped };
+  const report = await call(
+    "reportable_usage",
+    {
+      max_rows: options.batch ?? 500,
+      meters,
+      tenants,
+      max_age_days: maxAgeDays,
+    },
+    (value) => recordOf(value, "reportable_usage"),
+  ).orThrow();
+
+  const eventNameOf = (meter: string): string | undefined =>
+    options.eventNames
+      ? options.eventNames[meter]
+      : legacyEventName
+        ? legacyEventName(meter)
+        : meter;
+
+  const sends: PendingReport[] = [];
+  const quiet: Record<string, unknown>[] = [];
+  let skipped = numberOf(report["skipped"] ?? 0);
+
+  for (const row of recordsOf(report["rows"], "reportable_usage")) {
+    const organizationId = textOf(tenantOf(row));
+    const meter = textOf(row["meter"]);
+    const eventName = eventNameOf(meter);
+
+    const customer =
+      resolved.get(organizationId) ?? optionalText(row["customer"]);
+
+    if (eventName === undefined || customer === undefined) {
+      skipped += 1;
+      continue;
+    }
+
+    const day = textOf(row["day"]).slice(0, 10);
+    const value = numberOf(row["value"]);
+    const previous = numberOf(row["reported_value"]);
+    const included = optionalNumber(row["included"]);
+    const before = numberOf(row["window_before"] ?? 0);
+
+    const delta =
+      options.overage === true && row["unlimited"] === true
+        ? 0
+        : options.overage === true && included !== undefined
+          ? Math.max(0, before + value - included) -
+            Math.max(0, before + previous - included)
+          : value - previous;
+
+    if (delta <= 0) {
+      quiet.push({ organization_id: organizationId, meter, day, value });
+      continue;
+    }
+
+    sends.push({
+      organizationId,
+      meter,
+      day,
+      value,
+      delta,
+      eventName,
+      customer,
+      identifier: `${organizationId}:${meter}:${day}:${String(value)}`,
+    });
+  }
+
+  const mark = async (entries: readonly Record<string, unknown>[]) => {
+    if (entries.length > 0) {
+      await call(
+        "mark_usage_reported_batch",
+        { entries: JSON.stringify(entries) },
+        () => undefined,
+      ).orThrow();
+    }
+  };
+
+  await mark(quiet);
+
+  let reported = 0;
+
+  for (let start = 0; start < sends.length; start += REPORT_CONCURRENCY) {
+    const chunk = sends.slice(start, start + REPORT_CONCURRENCY);
+    const done: Record<string, unknown>[] = [];
+    let failure: { cause: unknown } | undefined;
+
+    await eachLimit(chunk, REPORT_CONCURRENCY, async (pending) => {
+      try {
+        await stripe.billing.meterEvents.create(
+          {
+            event_name: pending.eventName,
+            payload: {
+              stripe_customer_id: pending.customer,
+              value: String(pending.delta),
+            },
+            identifier: pending.identifier,
+            timestamp: Math.floor(
+              Math.min(Date.now(), Date.parse(`${pending.day}T23:59:59Z`)) /
+                1000,
+            ),
+          },
+          { idempotencyKey: pending.identifier },
+        );
+        done.push({
+          organization_id: pending.organizationId,
+          meter: pending.meter,
+          day: pending.day,
+          value: pending.value,
+        });
+      } catch (cause) {
+        failure ??= { cause };
+      }
+    });
+
+    await mark(done);
+    reported += done.length;
+
+    if (failure !== undefined) {
+      throw failure.cause;
+    }
+  }
+
+  return {
+    reported,
+    skipped,
+    skippedMeters: textsOf(report["skippedMeters"]),
+    skippedTenants: numberOf(report["skippedTenants"] ?? 0),
+    expired: numberOf(report["expired"] ?? 0),
+    customerErrors,
+  };
 }

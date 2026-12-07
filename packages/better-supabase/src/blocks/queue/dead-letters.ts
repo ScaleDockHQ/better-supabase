@@ -7,7 +7,11 @@ import type { Job } from "./types.ts";
  * backend keeps no dead letters.
  */
 export interface DeadLetterSink {
-  onDead(job: Job, error: string): PromiseLike<void> | void;
+  onDead(
+    job: Job,
+    error: string,
+    reason: "attempts" | "permanent",
+  ): PromiseLike<void> | void;
   listDead?(
     queue: string,
     limit: number,
@@ -38,12 +42,16 @@ export function withDeadLetters(
   return {
     ...provider,
     name: `${provider.name}+dead-letters`,
-    async fail(job, error, retryIn) {
-      const outcome = await provider.fail(job, error, retryIn);
+    async fail(job, error, retryIn, permanent) {
+      const outcome = await provider.fail(job, error, retryIn, permanent);
 
       if (outcome === "dead") {
         try {
-          await sink.onDead(job, error);
+          await sink.onDead(
+            job,
+            error,
+            permanent === true ? "permanent" : "attempts",
+          );
         } catch {
           // The job is already acknowledged; a failing sink can't revive it.
         }

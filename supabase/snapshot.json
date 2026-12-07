@@ -194900,12 +194900,12 @@
         }
       },
       {
-        "id": 8827342884491868,
+        "id": 1770730277387752,
         "schema": "better_supabase",
         "name": "complete_job",
         "language": "plpgsql",
-        "definition": "\ndeclare\n  hit bigint;\nbegin\n  execute format('select msg_id from pgmq.%I where msg_id = $1 and read_ct = $2 for update', 'q_' || queue)\n    into hit using job_id, attempt;\n  if hit is null then\n    return false;\n  end if;\n  return pgmq.archive(queue, job_id);\nend;\n",
-        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.complete_job(queue text, job_id bigint, attempt integer)\n RETURNS boolean\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare\n  hit bigint;\nbegin\n  execute format('select msg_id from pgmq.%I where msg_id = $1 and read_ct = $2 for update', 'q_' || queue)\n    into hit using job_id, attempt;\n  if hit is null then\n    return false;\n  end if;\n  return pgmq.archive(queue, job_id);\nend;\n$function$\n",
+        "definition": "\ndeclare\n  hit bigint;\nbegin\n  execute format('select msg_id from pgmq.%I where msg_id = $1 and read_ct = $2 for update', 'q_' || queue)\n    into hit using job_id, attempt;\n  if complete_job.outcome is not null and complete_job.outcome <> 'skipped' then\n    raise exception 'outcome must be skipped or null' using errcode = '22023', hint = 'QUEUE_OUTCOME_INVALID';\n  end if;\n  if hit is null then\n    return false;\n  end if;\n  if complete_job.outcome is not null then\n    execute format('update pgmq.%I set message = message || jsonb_build_object(''outcome'', $2::text) || case when $3::text is null then ''{}''::jsonb else jsonb_build_object(''skip_reason'', $3::text) end where msg_id = $1', 'q_' || queue)\n      using job_id, complete_job.outcome, left(complete_job.note, 4000);\n  end if;\n  return pgmq.archive(queue, job_id);\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.complete_job(queue text, job_id bigint, attempt integer, outcome text DEFAULT NULL::text, note text DEFAULT NULL::text)\n RETURNS boolean\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare\n  hit bigint;\nbegin\n  execute format('select msg_id from pgmq.%I where msg_id = $1 and read_ct = $2 for update', 'q_' || queue)\n    into hit using job_id, attempt;\n  if complete_job.outcome is not null and complete_job.outcome <> 'skipped' then\n    raise exception 'outcome must be skipped or null' using errcode = '22023', hint = 'QUEUE_OUTCOME_INVALID';\n  end if;\n  if hit is null then\n    return false;\n  end if;\n  if complete_job.outcome is not null then\n    execute format('update pgmq.%I set message = message || jsonb_build_object(''outcome'', $2::text) || case when $3::text is null then ''{}''::jsonb else jsonb_build_object(''skip_reason'', $3::text) end where msg_id = $1', 'q_' || queue)\n      using job_id, complete_job.outcome, left(complete_job.note, 4000);\n  end if;\n  return pgmq.archive(queue, job_id);\nend;\n$function$\n",
         "args": [
           {
             "mode": "in",
@@ -194921,13 +194921,25 @@
           },
           {
             "mode": "in",
+            "name": "note",
+            "type_id": 6255758965107677,
+            "has_default": true
+          },
+          {
+            "mode": "in",
+            "name": "outcome",
+            "type_id": 6255758965107677,
+            "has_default": true
+          },
+          {
+            "mode": "in",
             "name": "queue",
             "type_id": 6255758965107677,
             "has_default": false
           }
         ],
-        "argument_types": "queue text, job_id bigint, attempt integer",
-        "identity_argument_types": "queue text, job_id bigint, attempt integer",
+        "argument_types": "queue text, job_id bigint, attempt integer, outcome text DEFAULT NULL::text, note text DEFAULT NULL::text",
+        "identity_argument_types": "queue text, job_id bigint, attempt integer, outcome text, note text",
         "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
@@ -204137,12 +204149,12 @@
         }
       },
       {
-        "id": 1744298403437912,
+        "id": 3660809462605465,
         "schema": "better_supabase",
         "name": "decide_quote",
         "language": "plpgsql",
-        "definition": "\ndeclare\n  v_row \"better_supabase\".\"quotes\";\n  v_claims text;\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  select * into v_row from \"better_supabase\".\"quotes\" x where x.\"id\" = decide_quote.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x.\"tenant_id\", 'quotes.write'), false)) for update;\n  if v_row.\"id\" is null then\n    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';\n  end if;\n  \n  if decide_quote.decision not in ('accepted', 'rejected', 'changes_requested') then\n    raise exception 'answer accepted, rejected or changes_requested' using errcode = '22023', hint = 'QUOTE_DECISION_INVALID';\n  end if;\n  if v_row.\"status\" not in ('sent', 'viewed') then\n    raise exception 'this quote no longer takes an answer' using errcode = '55000', hint = 'QUOTE_NOT_OPEN';\n  end if;\n  if decide_quote.actor is not null then\n    if jsonb_typeof(decide_quote.actor) <> 'object' then\n      raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'QUOTE_ACTOR_INVALID';\n    end if;\n    begin\n      perform nullif(decide_quote.actor ->> 'ip', '')::inet, nullif(decide_quote.actor ->> 'id', '')::uuid;\n    exception when invalid_text_representation then\n      raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'QUOTE_ACTOR_INVALID';\n    end;\n  end if;\n  perform set_config('better_supabase.transition_actor', coalesce(decide_quote.actor::text, ''), true);\n  if (decide_quote.actor is not null) and v_row.\"valid_until\" < current_date then\n    update \"better_supabase\".\"quotes\" x set \"status\" = 'expired', \"updated_at\" = now() where x.\"id\" = v_row.\"id\"\n    returning * into v_row;\n    perform \"better_supabase\".emit_event('quote.expired', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'quoteId', v_row.\"id\", 'subjectType', 'quote', 'subjectId', v_row.\"id\"::text, 'identifier', v_row.\"identifier\"), 'quotes/' || v_row.\"id\"::text, (v_row.\"tenant_id\"::text)::text, null, 'better-supabase/quotes');\n    return (to_jsonb(v_row) - 'token_hash') || jsonb_build_object('number', v_row.\"number\"::text, 'list_total', v_row.\"list_total\"::text, 'discount_total', v_row.\"discount_total\"::text, 'subtotal', v_row.\"subtotal\"::text, 'tax_total', v_row.\"tax_total\"::text, 'total', v_row.\"total\"::text, 'discount_amount', v_row.\"discount_amount\"::text, 'deposit_due', v_row.\"deposit_due\"::text) || jsonb_build_object('lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql.\"position\", 'description', ql.\"description\", 'quantity', ql.\"quantity\", 'unitAmount', ql.\"unit_amount\"::text, 'discountBps', ql.\"discount_bps\", 'taxRateBps', ql.\"tax_rate_bps\", 'taxCode', ql.\"tax_code\", 'section', ql.\"section\", 'optional', ql.\"optional\", 'selected', ql.\"selected\", 'periods', ql.\"periods\", 'unit', ql.\"unit\", 'discountKind', ql.\"discount_kind\", 'taxCodeId', ql.\"tax_code_id\", 'unitCost', ql.\"unit_cost\"::text, 'discountAmount', ql.\"discount_amount\"::text, 'costSource', ql.\"cost_source\", 'locationId', ql.\"location_id\", 'binId', ql.\"bin_id\", 'billingParty', ql.\"billing_party\", 'billingPartyId', ql.\"billing_party_id\", 'billingAccountId', ql.\"billing_account_id\", 'product', case when ql.\"product_type\" is null then null else jsonb_build_object('type', ql.\"product_type\", 'id', ql.\"product_id\") end) order by ql.\"position\") from \"better_supabase\".\"quote_lines\" ql where ql.\"parent_id\" = v_row.\"id\"), '[]'::jsonb), 'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl.\"tax_rate_bps\", 'taxCode', tl.\"tax_code\", 'net', tl.\"net\"::text, 'tax', tl.\"tax\"::text, 'gross', tl.\"gross\"::text, 'discount', tl.\"discount\"::text) order by tl.\"tax_rate_bps\", tl.\"tax_code\" nulls first) from \"better_supabase\".\"quote_tax_lines\" tl where tl.\"parent_id\" = v_row.\"id\"), '[]'::jsonb));\n  end if;\n  if decide_quote.decision = 'accepted' then\n    if decide_quote.selected is not null then\n      if jsonb_typeof(decide_quote.selected) <> 'array' or exists (\n        select 1 from jsonb_array_elements(decide_quote.selected) e\n        where jsonb_typeof(e.value) not in ('number') or not exists (\n          select 1 from \"better_supabase\".\"quote_lines\" ql\n          where ql.\"parent_id\" = v_row.\"id\" and ql.\"optional\" and ql.\"position\" = (e.value #>> '{}')::numeric\n        )\n      ) then\n        raise exception 'pick optional lines of this quote by position' using errcode = '22023', hint = 'QUOTE_SELECTION_INVALID';\n      end if;\n      update \"better_supabase\".\"quote_lines\" ql set \"selected\" = ql.\"position\" in (select ((e.value #>> '{}')::numeric)::integer from jsonb_array_elements(decide_quote.selected) e)\n      where ql.\"parent_id\" = v_row.\"id\" and ql.\"optional\";\n    end if;\n    declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"before_quote_accept\"(uuid)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid)', v_hook::oid::regproc)\n        using v_row.\"id\";\n    end if;\n  end;\n  end if;\n  perform set_config('better_supabase.transition_reason', coalesce(nullif(trim(decide_quote.note), ''), ''), true);\n  update \"better_supabase\".\"quotes\" x set \"status\" = decide_quote.decision, \"decided_at\" = now(), \"decided_by\" = nullif(trim(coalesce(nullif(trim(decide_quote.by), ''), nullif(trim(decide_quote.actor ->> 'name'), ''), decide_quote.actor ->> 'email')), ''),\n    \"decision_note\" = nullif(trim(decide_quote.note), ''), \"decider_id\" = coalesce(nullif(decide_quote.actor ->> 'id', '')::uuid, auth.uid()), \"decided_ip\" = left(decide_quote.actor ->> 'ip', 64), \"decided_user_agent\" = left(decide_quote.actor ->> 'userAgent', 512), \"updated_at\" = now()\n  where x.\"id\" = v_row.\"id\"\n  returning * into v_row;\n  perform set_config('better_supabase.transition_reason', '', true);\n  case decide_quote.decision\n    when 'accepted' then\n      perform \"better_supabase\".emit_event('quote.accepted', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'quoteId', v_row.\"id\", 'subjectType', 'quote', 'subjectId', v_row.\"id\"::text, 'identifier', v_row.\"identifier\", 'total', v_row.\"total\"::text, 'currency', v_row.\"currency\", 'byName', v_row.\"decided_by\", 'revision', v_row.\"revision\", 'depositDue', v_row.\"deposit_due\"::text), 'quotes/' || v_row.\"id\"::text, (v_row.\"tenant_id\"::text)::text, null, 'better-supabase/quotes');\n    when 'rejected' then\n      perform \"better_supabase\".emit_event('quote.rejected', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'quoteId', v_row.\"id\", 'subjectType', 'quote', 'subjectId', v_row.\"id\"::text, 'identifier', v_row.\"identifier\", 'note', v_row.\"decision_note\"), 'quotes/' || v_row.\"id\"::text, (v_row.\"tenant_id\"::text)::text, null, 'better-supabase/quotes');\n    else\n      perform \"better_supabase\".emit_event('quote.changes_requested', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'quoteId', v_row.\"id\", 'subjectType', 'quote', 'subjectId', v_row.\"id\"::text, 'identifier', v_row.\"identifier\", 'note', v_row.\"decision_note\"), 'quotes/' || v_row.\"id\"::text, (v_row.\"tenant_id\"::text)::text, null, 'better-supabase/quotes');\n  end case;\n  if v_row.\"owner_id\" is not null then\n    if better_supabase.import_run() is null then\n      v_claims := current_setting('request.jwt.claims', true);\n      perform set_config('request.jwt.claims', '{\"role\": \"service_role\"}', true);\n      perform \"better_supabase\".\"notify\"(jsonb_build_object(\n      'type', 'quote.decided',\n      'tenant', v_row.\"tenant_id\",\n      'subject_type', 'quote',\n      'subject_id', v_row.\"id\"::text,\n      'subject_label', v_row.\"identifier\" || ' ' || v_row.\"title\",\n      'summary', v_row.\"identifier\" || ' ' || v_row.\"title\",\n      'recipients', jsonb_build_array(v_row.\"owner_id\"),\n      'key', 'quote.decided:' || v_row.\"id\"::text,\n      'data', jsonb_build_object('quoteId', v_row.\"id\", 'status', v_row.\"status\")\n    ));\n      perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);\n    end if;\n  end if;\n  if decide_quote.decision = 'accepted' then\n    declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"after_quote_accept\"(uuid)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid)', v_hook::oid::regproc)\n        using v_row.\"id\";\n    end if;\n  end;\n  end if;\n  return (to_jsonb(v_row) - 'token_hash') || jsonb_build_object('number', v_row.\"number\"::text, 'list_total', v_row.\"list_total\"::text, 'discount_total', v_row.\"discount_total\"::text, 'subtotal', v_row.\"subtotal\"::text, 'tax_total', v_row.\"tax_total\"::text, 'total', v_row.\"total\"::text, 'discount_amount', v_row.\"discount_amount\"::text, 'deposit_due', v_row.\"deposit_due\"::text) || jsonb_build_object('lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql.\"position\", 'description', ql.\"description\", 'quantity', ql.\"quantity\", 'unitAmount', ql.\"unit_amount\"::text, 'discountBps', ql.\"discount_bps\", 'taxRateBps', ql.\"tax_rate_bps\", 'taxCode', ql.\"tax_code\", 'section', ql.\"section\", 'optional', ql.\"optional\", 'selected', ql.\"selected\", 'periods', ql.\"periods\", 'unit', ql.\"unit\", 'discountKind', ql.\"discount_kind\", 'taxCodeId', ql.\"tax_code_id\", 'unitCost', ql.\"unit_cost\"::text, 'discountAmount', ql.\"discount_amount\"::text, 'costSource', ql.\"cost_source\", 'locationId', ql.\"location_id\", 'binId', ql.\"bin_id\", 'billingParty', ql.\"billing_party\", 'billingPartyId', ql.\"billing_party_id\", 'billingAccountId', ql.\"billing_account_id\", 'product', case when ql.\"product_type\" is null then null else jsonb_build_object('type', ql.\"product_type\", 'id', ql.\"product_id\") end) order by ql.\"position\") from \"better_supabase\".\"quote_lines\" ql where ql.\"parent_id\" = v_row.\"id\"), '[]'::jsonb), 'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl.\"tax_rate_bps\", 'taxCode', tl.\"tax_code\", 'net', tl.\"net\"::text, 'tax', tl.\"tax\"::text, 'gross', tl.\"gross\"::text, 'discount', tl.\"discount\"::text) order by tl.\"tax_rate_bps\", tl.\"tax_code\" nulls first) from \"better_supabase\".\"quote_tax_lines\" tl where tl.\"parent_id\" = v_row.\"id\"), '[]'::jsonb));\nend;\n",
-        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.decide_quote(quote uuid, decision text, note text, by text, selected jsonb DEFAULT NULL::jsonb, actor jsonb DEFAULT NULL::jsonb)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare\n  v_row \"better_supabase\".\"quotes\";\n  v_claims text;\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  select * into v_row from \"better_supabase\".\"quotes\" x where x.\"id\" = decide_quote.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x.\"tenant_id\", 'quotes.write'), false)) for update;\n  if v_row.\"id\" is null then\n    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';\n  end if;\n  \n  if decide_quote.decision not in ('accepted', 'rejected', 'changes_requested') then\n    raise exception 'answer accepted, rejected or changes_requested' using errcode = '22023', hint = 'QUOTE_DECISION_INVALID';\n  end if;\n  if v_row.\"status\" not in ('sent', 'viewed') then\n    raise exception 'this quote no longer takes an answer' using errcode = '55000', hint = 'QUOTE_NOT_OPEN';\n  end if;\n  if decide_quote.actor is not null then\n    if jsonb_typeof(decide_quote.actor) <> 'object' then\n      raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'QUOTE_ACTOR_INVALID';\n    end if;\n    begin\n      perform nullif(decide_quote.actor ->> 'ip', '')::inet, nullif(decide_quote.actor ->> 'id', '')::uuid;\n    exception when invalid_text_representation then\n      raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'QUOTE_ACTOR_INVALID';\n    end;\n  end if;\n  perform set_config('better_supabase.transition_actor', coalesce(decide_quote.actor::text, ''), true);\n  if (decide_quote.actor is not null) and v_row.\"valid_until\" < current_date then\n    update \"better_supabase\".\"quotes\" x set \"status\" = 'expired', \"updated_at\" = now() where x.\"id\" = v_row.\"id\"\n    returning * into v_row;\n    perform \"better_supabase\".emit_event('quote.expired', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'quoteId', v_row.\"id\", 'subjectType', 'quote', 'subjectId', v_row.\"id\"::text, 'identifier', v_row.\"identifier\"), 'quotes/' || v_row.\"id\"::text, (v_row.\"tenant_id\"::text)::text, null, 'better-supabase/quotes');\n    return (to_jsonb(v_row) - 'token_hash') || jsonb_build_object('number', v_row.\"number\"::text, 'list_total', v_row.\"list_total\"::text, 'discount_total', v_row.\"discount_total\"::text, 'subtotal', v_row.\"subtotal\"::text, 'tax_total', v_row.\"tax_total\"::text, 'total', v_row.\"total\"::text, 'discount_amount', v_row.\"discount_amount\"::text, 'deposit_due', v_row.\"deposit_due\"::text) || jsonb_build_object('lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql.\"position\", 'description', ql.\"description\", 'quantity', ql.\"quantity\", 'unitAmount', ql.\"unit_amount\"::text, 'discountBps', ql.\"discount_bps\", 'taxRateBps', ql.\"tax_rate_bps\", 'taxCode', ql.\"tax_code\", 'section', ql.\"section\", 'optional', ql.\"optional\", 'selected', ql.\"selected\", 'periods', ql.\"periods\", 'unit', ql.\"unit\", 'discountKind', ql.\"discount_kind\", 'taxCodeId', ql.\"tax_code_id\", 'unitCost', ql.\"unit_cost\"::text, 'discountAmount', ql.\"discount_amount\"::text, 'costSource', ql.\"cost_source\", 'locationId', ql.\"location_id\", 'binId', ql.\"bin_id\", 'billingParty', ql.\"billing_party\", 'billingPartyId', ql.\"billing_party_id\", 'billingAccountId', ql.\"billing_account_id\", 'product', case when ql.\"product_type\" is null then null else jsonb_build_object('type', ql.\"product_type\", 'id', ql.\"product_id\") end) order by ql.\"position\") from \"better_supabase\".\"quote_lines\" ql where ql.\"parent_id\" = v_row.\"id\"), '[]'::jsonb), 'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl.\"tax_rate_bps\", 'taxCode', tl.\"tax_code\", 'net', tl.\"net\"::text, 'tax', tl.\"tax\"::text, 'gross', tl.\"gross\"::text, 'discount', tl.\"discount\"::text) order by tl.\"tax_rate_bps\", tl.\"tax_code\" nulls first) from \"better_supabase\".\"quote_tax_lines\" tl where tl.\"parent_id\" = v_row.\"id\"), '[]'::jsonb));\n  end if;\n  if decide_quote.decision = 'accepted' then\n    if decide_quote.selected is not null then\n      if jsonb_typeof(decide_quote.selected) <> 'array' or exists (\n        select 1 from jsonb_array_elements(decide_quote.selected) e\n        where jsonb_typeof(e.value) not in ('number') or not exists (\n          select 1 from \"better_supabase\".\"quote_lines\" ql\n          where ql.\"parent_id\" = v_row.\"id\" and ql.\"optional\" and ql.\"position\" = (e.value #>> '{}')::numeric\n        )\n      ) then\n        raise exception 'pick optional lines of this quote by position' using errcode = '22023', hint = 'QUOTE_SELECTION_INVALID';\n      end if;\n      update \"better_supabase\".\"quote_lines\" ql set \"selected\" = ql.\"position\" in (select ((e.value #>> '{}')::numeric)::integer from jsonb_array_elements(decide_quote.selected) e)\n      where ql.\"parent_id\" = v_row.\"id\" and ql.\"optional\";\n    end if;\n    declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"before_quote_accept\"(uuid)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid)', v_hook::oid::regproc)\n        using v_row.\"id\";\n    end if;\n  end;\n  end if;\n  perform set_config('better_supabase.transition_reason', coalesce(nullif(trim(decide_quote.note), ''), ''), true);\n  update \"better_supabase\".\"quotes\" x set \"status\" = decide_quote.decision, \"decided_at\" = now(), \"decided_by\" = nullif(trim(coalesce(nullif(trim(decide_quote.by), ''), nullif(trim(decide_quote.actor ->> 'name'), ''), decide_quote.actor ->> 'email')), ''),\n    \"decision_note\" = nullif(trim(decide_quote.note), ''), \"decider_id\" = coalesce(nullif(decide_quote.actor ->> 'id', '')::uuid, auth.uid()), \"decided_ip\" = left(decide_quote.actor ->> 'ip', 64), \"decided_user_agent\" = left(decide_quote.actor ->> 'userAgent', 512), \"updated_at\" = now()\n  where x.\"id\" = v_row.\"id\"\n  returning * into v_row;\n  perform set_config('better_supabase.transition_reason', '', true);\n  case decide_quote.decision\n    when 'accepted' then\n      perform \"better_supabase\".emit_event('quote.accepted', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'quoteId', v_row.\"id\", 'subjectType', 'quote', 'subjectId', v_row.\"id\"::text, 'identifier', v_row.\"identifier\", 'total', v_row.\"total\"::text, 'currency', v_row.\"currency\", 'byName', v_row.\"decided_by\", 'revision', v_row.\"revision\", 'depositDue', v_row.\"deposit_due\"::text), 'quotes/' || v_row.\"id\"::text, (v_row.\"tenant_id\"::text)::text, null, 'better-supabase/quotes');\n    when 'rejected' then\n      perform \"better_supabase\".emit_event('quote.rejected', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'quoteId', v_row.\"id\", 'subjectType', 'quote', 'subjectId', v_row.\"id\"::text, 'identifier', v_row.\"identifier\", 'note', v_row.\"decision_note\"), 'quotes/' || v_row.\"id\"::text, (v_row.\"tenant_id\"::text)::text, null, 'better-supabase/quotes');\n    else\n      perform \"better_supabase\".emit_event('quote.changes_requested', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'quoteId', v_row.\"id\", 'subjectType', 'quote', 'subjectId', v_row.\"id\"::text, 'identifier', v_row.\"identifier\", 'note', v_row.\"decision_note\"), 'quotes/' || v_row.\"id\"::text, (v_row.\"tenant_id\"::text)::text, null, 'better-supabase/quotes');\n  end case;\n  if v_row.\"owner_id\" is not null then\n    if better_supabase.import_run() is null then\n      v_claims := current_setting('request.jwt.claims', true);\n      perform set_config('request.jwt.claims', '{\"role\": \"service_role\"}', true);\n      perform \"better_supabase\".\"notify\"(jsonb_build_object(\n      'type', 'quote.decided',\n      'tenant', v_row.\"tenant_id\",\n      'subject_type', 'quote',\n      'subject_id', v_row.\"id\"::text,\n      'subject_label', v_row.\"identifier\" || ' ' || v_row.\"title\",\n      'summary', v_row.\"identifier\" || ' ' || v_row.\"title\",\n      'recipients', jsonb_build_array(v_row.\"owner_id\"),\n      'key', 'quote.decided:' || v_row.\"id\"::text,\n      'data', jsonb_build_object('quoteId', v_row.\"id\", 'status', v_row.\"status\")\n    ));\n      perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);\n    end if;\n  end if;\n  if decide_quote.decision = 'accepted' then\n    declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"after_quote_accept\"(uuid)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid)', v_hook::oid::regproc)\n        using v_row.\"id\";\n    end if;\n  end;\n  end if;\n  return (to_jsonb(v_row) - 'token_hash') || jsonb_build_object('number', v_row.\"number\"::text, 'list_total', v_row.\"list_total\"::text, 'discount_total', v_row.\"discount_total\"::text, 'subtotal', v_row.\"subtotal\"::text, 'tax_total', v_row.\"tax_total\"::text, 'total', v_row.\"total\"::text, 'discount_amount', v_row.\"discount_amount\"::text, 'deposit_due', v_row.\"deposit_due\"::text) || jsonb_build_object('lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql.\"position\", 'description', ql.\"description\", 'quantity', ql.\"quantity\", 'unitAmount', ql.\"unit_amount\"::text, 'discountBps', ql.\"discount_bps\", 'taxRateBps', ql.\"tax_rate_bps\", 'taxCode', ql.\"tax_code\", 'section', ql.\"section\", 'optional', ql.\"optional\", 'selected', ql.\"selected\", 'periods', ql.\"periods\", 'unit', ql.\"unit\", 'discountKind', ql.\"discount_kind\", 'taxCodeId', ql.\"tax_code_id\", 'unitCost', ql.\"unit_cost\"::text, 'discountAmount', ql.\"discount_amount\"::text, 'costSource', ql.\"cost_source\", 'locationId', ql.\"location_id\", 'binId', ql.\"bin_id\", 'billingParty', ql.\"billing_party\", 'billingPartyId', ql.\"billing_party_id\", 'billingAccountId', ql.\"billing_account_id\", 'product', case when ql.\"product_type\" is null then null else jsonb_build_object('type', ql.\"product_type\", 'id', ql.\"product_id\") end) order by ql.\"position\") from \"better_supabase\".\"quote_lines\" ql where ql.\"parent_id\" = v_row.\"id\"), '[]'::jsonb), 'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl.\"tax_rate_bps\", 'taxCode', tl.\"tax_code\", 'net', tl.\"net\"::text, 'tax', tl.\"tax\"::text, 'gross', tl.\"gross\"::text, 'discount', tl.\"discount\"::text) order by tl.\"tax_rate_bps\", tl.\"tax_code\" nulls first) from \"better_supabase\".\"quote_tax_lines\" tl where tl.\"parent_id\" = v_row.\"id\"), '[]'::jsonb));\nend;\n$function$\n",
+        "definition": "\ndeclare\n  v_row \"better_supabase\".\"quotes\";\n  v_claims text;\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  select * into v_row from \"better_supabase\".\"quotes\" x where x.\"id\" = decide_quote.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x.\"tenant_id\", 'quotes.write'), false)) for update;\n  if v_row.\"id\" is null then\n    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';\n  end if;\n  \n  if decide_quote.decision not in ('accepted', 'rejected', 'changes_requested') then\n    raise exception 'answer accepted, rejected or changes_requested' using errcode = '22023', hint = 'QUOTE_DECISION_INVALID';\n  end if;\n  if decide_quote.fields is not null and (jsonb_typeof(decide_quote.fields) <> 'object' or exists (\n    select 1 from jsonb_object_keys(decide_quote.fields) f(key)\n    where f.key <> all (array[]::text[])\n  )) then\n    raise exception 'fields takes only the columns blocks.quotes.options.decisionFields lists' using errcode = '22023', hint = 'QUOTE_FIELD_UNKNOWN';\n  end if;\n  if v_row.\"status\" not in ('sent', 'viewed') then\n    raise exception 'this quote no longer takes an answer' using errcode = '55000', hint = 'QUOTE_NOT_OPEN';\n  end if;\n  if decide_quote.actor is not null then\n    if jsonb_typeof(decide_quote.actor) <> 'object' then\n      raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'QUOTE_ACTOR_INVALID';\n    end if;\n    begin\n      perform nullif(decide_quote.actor ->> 'ip', '')::inet, nullif(decide_quote.actor ->> 'id', '')::uuid;\n    exception when invalid_text_representation then\n      raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'QUOTE_ACTOR_INVALID';\n    end;\n  end if;\n  perform set_config('better_supabase.transition_actor', coalesce(decide_quote.actor::text, ''), true);\n  if (decide_quote.actor is not null) and v_row.\"valid_until\" < current_date then\n    update \"better_supabase\".\"quotes\" x set \"status\" = 'expired', \"updated_at\" = now() where x.\"id\" = v_row.\"id\"\n    returning * into v_row;\n    perform \"better_supabase\".emit_event('quote.expired', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'quoteId', v_row.\"id\", 'subjectType', 'quote', 'subjectId', v_row.\"id\"::text, 'identifier', v_row.\"identifier\"), 'quotes/' || v_row.\"id\"::text, (v_row.\"tenant_id\"::text)::text, null, 'better-supabase/quotes');\n    return (to_jsonb(v_row) - 'token_hash') || jsonb_build_object('number', v_row.\"number\"::text, 'list_total', v_row.\"list_total\"::text, 'discount_total', v_row.\"discount_total\"::text, 'subtotal', v_row.\"subtotal\"::text, 'tax_total', v_row.\"tax_total\"::text, 'total', v_row.\"total\"::text, 'discount_amount', v_row.\"discount_amount\"::text, 'deposit_due', v_row.\"deposit_due\"::text) || jsonb_build_object('lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql.\"position\", 'description', ql.\"description\", 'quantity', ql.\"quantity\", 'unitAmount', ql.\"unit_amount\"::text, 'discountBps', ql.\"discount_bps\", 'taxRateBps', ql.\"tax_rate_bps\", 'taxCode', ql.\"tax_code\", 'section', ql.\"section\", 'optional', ql.\"optional\", 'selected', ql.\"selected\", 'periods', ql.\"periods\", 'unit', ql.\"unit\", 'discountKind', ql.\"discount_kind\", 'taxCodeId', ql.\"tax_code_id\", 'unitCost', ql.\"unit_cost\"::text, 'discountAmount', ql.\"discount_amount\"::text, 'costSource', ql.\"cost_source\", 'locationId', ql.\"location_id\", 'binId', ql.\"bin_id\", 'billingParty', ql.\"billing_party\", 'billingPartyId', ql.\"billing_party_id\", 'billingAccountId', ql.\"billing_account_id\", 'product', case when ql.\"product_type\" is null then null else jsonb_build_object('type', ql.\"product_type\", 'id', ql.\"product_id\") end) order by ql.\"position\") from \"better_supabase\".\"quote_lines\" ql where ql.\"parent_id\" = v_row.\"id\"), '[]'::jsonb), 'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl.\"tax_rate_bps\", 'taxCode', tl.\"tax_code\", 'net', tl.\"net\"::text, 'tax', tl.\"tax\"::text, 'gross', tl.\"gross\"::text, 'discount', tl.\"discount\"::text) order by tl.\"tax_rate_bps\", tl.\"tax_code\" nulls first) from \"better_supabase\".\"quote_tax_lines\" tl where tl.\"parent_id\" = v_row.\"id\"), '[]'::jsonb));\n  end if;\n  if decide_quote.decision = 'accepted' then\n    if decide_quote.selected is not null then\n      if jsonb_typeof(decide_quote.selected) <> 'array' or exists (\n        select 1 from jsonb_array_elements(decide_quote.selected) e\n        where jsonb_typeof(e.value) not in ('number') or not exists (\n          select 1 from \"better_supabase\".\"quote_lines\" ql\n          where ql.\"parent_id\" = v_row.\"id\" and ql.\"optional\" and ql.\"position\" = (e.value #>> '{}')::numeric\n        )\n      ) then\n        raise exception 'pick optional lines of this quote by position' using errcode = '22023', hint = 'QUOTE_SELECTION_INVALID';\n      end if;\n      update \"better_supabase\".\"quote_lines\" ql set \"selected\" = ql.\"position\" in (select ((e.value #>> '{}')::numeric)::integer from jsonb_array_elements(decide_quote.selected) e)\n      where ql.\"parent_id\" = v_row.\"id\" and ql.\"optional\";\n    end if;\n    declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"before_quote_accept\"(uuid)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid)', v_hook::oid::regproc)\n        using v_row.\"id\";\n    end if;\n  end;\n  end if;\n  perform set_config('better_supabase.transition_reason', coalesce(nullif(trim(decide_quote.note), ''), ''), true);\n  update \"better_supabase\".\"quotes\" x set \"status\" = decide_quote.decision, \"decided_at\" = now(), \"decided_by\" = nullif(trim(coalesce(nullif(trim(decide_quote.by), ''), nullif(trim(decide_quote.actor ->> 'name'), ''), decide_quote.actor ->> 'email')), ''),\n    \"decision_note\" = nullif(trim(decide_quote.note), ''), \"decider_id\" = coalesce(nullif(decide_quote.actor ->> 'id', '')::uuid, auth.uid()), \"decided_ip\" = left(decide_quote.actor ->> 'ip', 64), \"decided_user_agent\" = left(decide_quote.actor ->> 'userAgent', 512), \"updated_at\" = now()\n  where x.\"id\" = v_row.\"id\"\n  returning * into v_row;\n  perform set_config('better_supabase.transition_reason', '', true);\n  case decide_quote.decision\n    when 'accepted' then\n      perform \"better_supabase\".emit_event('quote.accepted', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'quoteId', v_row.\"id\", 'subjectType', 'quote', 'subjectId', v_row.\"id\"::text, 'identifier', v_row.\"identifier\", 'total', v_row.\"total\"::text, 'currency', v_row.\"currency\", 'byName', v_row.\"decided_by\", 'revision', v_row.\"revision\", 'depositDue', v_row.\"deposit_due\"::text), 'quotes/' || v_row.\"id\"::text, (v_row.\"tenant_id\"::text)::text, null, 'better-supabase/quotes');\n    when 'rejected' then\n      perform \"better_supabase\".emit_event('quote.rejected', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'quoteId', v_row.\"id\", 'subjectType', 'quote', 'subjectId', v_row.\"id\"::text, 'identifier', v_row.\"identifier\", 'note', v_row.\"decision_note\"), 'quotes/' || v_row.\"id\"::text, (v_row.\"tenant_id\"::text)::text, null, 'better-supabase/quotes');\n    else\n      perform \"better_supabase\".emit_event('quote.changes_requested', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'quoteId', v_row.\"id\", 'subjectType', 'quote', 'subjectId', v_row.\"id\"::text, 'identifier', v_row.\"identifier\", 'note', v_row.\"decision_note\"), 'quotes/' || v_row.\"id\"::text, (v_row.\"tenant_id\"::text)::text, null, 'better-supabase/quotes');\n  end case;\n  if v_row.\"owner_id\" is not null then\n    if better_supabase.import_run() is null then\n      v_claims := current_setting('request.jwt.claims', true);\n      perform set_config('request.jwt.claims', '{\"role\": \"service_role\"}', true);\n      perform \"better_supabase\".\"notify\"(jsonb_build_object(\n      'type', 'quote.decided',\n      'tenant', v_row.\"tenant_id\",\n      'subject_type', 'quote',\n      'subject_id', v_row.\"id\"::text,\n      'subject_label', v_row.\"identifier\" || ' ' || v_row.\"title\",\n      'summary', v_row.\"identifier\" || ' ' || v_row.\"title\",\n      'recipients', jsonb_build_array(v_row.\"owner_id\"),\n      'key', 'quote.decided:' || v_row.\"id\"::text,\n      'data', jsonb_build_object('quoteId', v_row.\"id\", 'status', v_row.\"status\")\n    ));\n      perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);\n    end if;\n  end if;\n  if decide_quote.decision = 'accepted' then\n    declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"after_quote_accept\"(uuid)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid)', v_hook::oid::regproc)\n        using v_row.\"id\";\n    end if;\n  end;\n  end if;\n  return (to_jsonb(v_row) - 'token_hash') || jsonb_build_object('number', v_row.\"number\"::text, 'list_total', v_row.\"list_total\"::text, 'discount_total', v_row.\"discount_total\"::text, 'subtotal', v_row.\"subtotal\"::text, 'tax_total', v_row.\"tax_total\"::text, 'total', v_row.\"total\"::text, 'discount_amount', v_row.\"discount_amount\"::text, 'deposit_due', v_row.\"deposit_due\"::text) || jsonb_build_object('lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql.\"position\", 'description', ql.\"description\", 'quantity', ql.\"quantity\", 'unitAmount', ql.\"unit_amount\"::text, 'discountBps', ql.\"discount_bps\", 'taxRateBps', ql.\"tax_rate_bps\", 'taxCode', ql.\"tax_code\", 'section', ql.\"section\", 'optional', ql.\"optional\", 'selected', ql.\"selected\", 'periods', ql.\"periods\", 'unit', ql.\"unit\", 'discountKind', ql.\"discount_kind\", 'taxCodeId', ql.\"tax_code_id\", 'unitCost', ql.\"unit_cost\"::text, 'discountAmount', ql.\"discount_amount\"::text, 'costSource', ql.\"cost_source\", 'locationId', ql.\"location_id\", 'binId', ql.\"bin_id\", 'billingParty', ql.\"billing_party\", 'billingPartyId', ql.\"billing_party_id\", 'billingAccountId', ql.\"billing_account_id\", 'product', case when ql.\"product_type\" is null then null else jsonb_build_object('type', ql.\"product_type\", 'id', ql.\"product_id\") end) order by ql.\"position\") from \"better_supabase\".\"quote_lines\" ql where ql.\"parent_id\" = v_row.\"id\"), '[]'::jsonb), 'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl.\"tax_rate_bps\", 'taxCode', tl.\"tax_code\", 'net', tl.\"net\"::text, 'tax', tl.\"tax\"::text, 'gross', tl.\"gross\"::text, 'discount', tl.\"discount\"::text) order by tl.\"tax_rate_bps\", tl.\"tax_code\" nulls first) from \"better_supabase\".\"quote_tax_lines\" tl where tl.\"parent_id\" = v_row.\"id\"), '[]'::jsonb));\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.decide_quote(quote uuid, decision text, note text, by text, selected jsonb DEFAULT NULL::jsonb, actor jsonb DEFAULT NULL::jsonb, fields jsonb DEFAULT NULL::jsonb)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare\n  v_row \"better_supabase\".\"quotes\";\n  v_claims text;\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  select * into v_row from \"better_supabase\".\"quotes\" x where x.\"id\" = decide_quote.quote and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x.\"tenant_id\", 'quotes.write'), false)) for update;\n  if v_row.\"id\" is null then\n    raise exception 'no such quote you can edit' using errcode = 'P0002', hint = 'QUOTE_NOT_FOUND';\n  end if;\n  \n  if decide_quote.decision not in ('accepted', 'rejected', 'changes_requested') then\n    raise exception 'answer accepted, rejected or changes_requested' using errcode = '22023', hint = 'QUOTE_DECISION_INVALID';\n  end if;\n  if decide_quote.fields is not null and (jsonb_typeof(decide_quote.fields) <> 'object' or exists (\n    select 1 from jsonb_object_keys(decide_quote.fields) f(key)\n    where f.key <> all (array[]::text[])\n  )) then\n    raise exception 'fields takes only the columns blocks.quotes.options.decisionFields lists' using errcode = '22023', hint = 'QUOTE_FIELD_UNKNOWN';\n  end if;\n  if v_row.\"status\" not in ('sent', 'viewed') then\n    raise exception 'this quote no longer takes an answer' using errcode = '55000', hint = 'QUOTE_NOT_OPEN';\n  end if;\n  if decide_quote.actor is not null then\n    if jsonb_typeof(decide_quote.actor) <> 'object' then\n      raise exception 'actor must be an object of id, name, email, ip and userAgent' using errcode = '22023', hint = 'QUOTE_ACTOR_INVALID';\n    end if;\n    begin\n      perform nullif(decide_quote.actor ->> 'ip', '')::inet, nullif(decide_quote.actor ->> 'id', '')::uuid;\n    exception when invalid_text_representation then\n      raise exception 'actor.ip must be an IP address and actor.id a user id' using errcode = '22023', hint = 'QUOTE_ACTOR_INVALID';\n    end;\n  end if;\n  perform set_config('better_supabase.transition_actor', coalesce(decide_quote.actor::text, ''), true);\n  if (decide_quote.actor is not null) and v_row.\"valid_until\" < current_date then\n    update \"better_supabase\".\"quotes\" x set \"status\" = 'expired', \"updated_at\" = now() where x.\"id\" = v_row.\"id\"\n    returning * into v_row;\n    perform \"better_supabase\".emit_event('quote.expired', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'quoteId', v_row.\"id\", 'subjectType', 'quote', 'subjectId', v_row.\"id\"::text, 'identifier', v_row.\"identifier\"), 'quotes/' || v_row.\"id\"::text, (v_row.\"tenant_id\"::text)::text, null, 'better-supabase/quotes');\n    return (to_jsonb(v_row) - 'token_hash') || jsonb_build_object('number', v_row.\"number\"::text, 'list_total', v_row.\"list_total\"::text, 'discount_total', v_row.\"discount_total\"::text, 'subtotal', v_row.\"subtotal\"::text, 'tax_total', v_row.\"tax_total\"::text, 'total', v_row.\"total\"::text, 'discount_amount', v_row.\"discount_amount\"::text, 'deposit_due', v_row.\"deposit_due\"::text) || jsonb_build_object('lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql.\"position\", 'description', ql.\"description\", 'quantity', ql.\"quantity\", 'unitAmount', ql.\"unit_amount\"::text, 'discountBps', ql.\"discount_bps\", 'taxRateBps', ql.\"tax_rate_bps\", 'taxCode', ql.\"tax_code\", 'section', ql.\"section\", 'optional', ql.\"optional\", 'selected', ql.\"selected\", 'periods', ql.\"periods\", 'unit', ql.\"unit\", 'discountKind', ql.\"discount_kind\", 'taxCodeId', ql.\"tax_code_id\", 'unitCost', ql.\"unit_cost\"::text, 'discountAmount', ql.\"discount_amount\"::text, 'costSource', ql.\"cost_source\", 'locationId', ql.\"location_id\", 'binId', ql.\"bin_id\", 'billingParty', ql.\"billing_party\", 'billingPartyId', ql.\"billing_party_id\", 'billingAccountId', ql.\"billing_account_id\", 'product', case when ql.\"product_type\" is null then null else jsonb_build_object('type', ql.\"product_type\", 'id', ql.\"product_id\") end) order by ql.\"position\") from \"better_supabase\".\"quote_lines\" ql where ql.\"parent_id\" = v_row.\"id\"), '[]'::jsonb), 'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl.\"tax_rate_bps\", 'taxCode', tl.\"tax_code\", 'net', tl.\"net\"::text, 'tax', tl.\"tax\"::text, 'gross', tl.\"gross\"::text, 'discount', tl.\"discount\"::text) order by tl.\"tax_rate_bps\", tl.\"tax_code\" nulls first) from \"better_supabase\".\"quote_tax_lines\" tl where tl.\"parent_id\" = v_row.\"id\"), '[]'::jsonb));\n  end if;\n  if decide_quote.decision = 'accepted' then\n    if decide_quote.selected is not null then\n      if jsonb_typeof(decide_quote.selected) <> 'array' or exists (\n        select 1 from jsonb_array_elements(decide_quote.selected) e\n        where jsonb_typeof(e.value) not in ('number') or not exists (\n          select 1 from \"better_supabase\".\"quote_lines\" ql\n          where ql.\"parent_id\" = v_row.\"id\" and ql.\"optional\" and ql.\"position\" = (e.value #>> '{}')::numeric\n        )\n      ) then\n        raise exception 'pick optional lines of this quote by position' using errcode = '22023', hint = 'QUOTE_SELECTION_INVALID';\n      end if;\n      update \"better_supabase\".\"quote_lines\" ql set \"selected\" = ql.\"position\" in (select ((e.value #>> '{}')::numeric)::integer from jsonb_array_elements(decide_quote.selected) e)\n      where ql.\"parent_id\" = v_row.\"id\" and ql.\"optional\";\n    end if;\n    declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"before_quote_accept\"(uuid)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid)', v_hook::oid::regproc)\n        using v_row.\"id\";\n    end if;\n  end;\n  end if;\n  perform set_config('better_supabase.transition_reason', coalesce(nullif(trim(decide_quote.note), ''), ''), true);\n  update \"better_supabase\".\"quotes\" x set \"status\" = decide_quote.decision, \"decided_at\" = now(), \"decided_by\" = nullif(trim(coalesce(nullif(trim(decide_quote.by), ''), nullif(trim(decide_quote.actor ->> 'name'), ''), decide_quote.actor ->> 'email')), ''),\n    \"decision_note\" = nullif(trim(decide_quote.note), ''), \"decider_id\" = coalesce(nullif(decide_quote.actor ->> 'id', '')::uuid, auth.uid()), \"decided_ip\" = left(decide_quote.actor ->> 'ip', 64), \"decided_user_agent\" = left(decide_quote.actor ->> 'userAgent', 512), \"updated_at\" = now()\n  where x.\"id\" = v_row.\"id\"\n  returning * into v_row;\n  perform set_config('better_supabase.transition_reason', '', true);\n  case decide_quote.decision\n    when 'accepted' then\n      perform \"better_supabase\".emit_event('quote.accepted', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'quoteId', v_row.\"id\", 'subjectType', 'quote', 'subjectId', v_row.\"id\"::text, 'identifier', v_row.\"identifier\", 'total', v_row.\"total\"::text, 'currency', v_row.\"currency\", 'byName', v_row.\"decided_by\", 'revision', v_row.\"revision\", 'depositDue', v_row.\"deposit_due\"::text), 'quotes/' || v_row.\"id\"::text, (v_row.\"tenant_id\"::text)::text, null, 'better-supabase/quotes');\n    when 'rejected' then\n      perform \"better_supabase\".emit_event('quote.rejected', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'quoteId', v_row.\"id\", 'subjectType', 'quote', 'subjectId', v_row.\"id\"::text, 'identifier', v_row.\"identifier\", 'note', v_row.\"decision_note\"), 'quotes/' || v_row.\"id\"::text, (v_row.\"tenant_id\"::text)::text, null, 'better-supabase/quotes');\n    else\n      perform \"better_supabase\".emit_event('quote.changes_requested', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'quoteId', v_row.\"id\", 'subjectType', 'quote', 'subjectId', v_row.\"id\"::text, 'identifier', v_row.\"identifier\", 'note', v_row.\"decision_note\"), 'quotes/' || v_row.\"id\"::text, (v_row.\"tenant_id\"::text)::text, null, 'better-supabase/quotes');\n  end case;\n  if v_row.\"owner_id\" is not null then\n    if better_supabase.import_run() is null then\n      v_claims := current_setting('request.jwt.claims', true);\n      perform set_config('request.jwt.claims', '{\"role\": \"service_role\"}', true);\n      perform \"better_supabase\".\"notify\"(jsonb_build_object(\n      'type', 'quote.decided',\n      'tenant', v_row.\"tenant_id\",\n      'subject_type', 'quote',\n      'subject_id', v_row.\"id\"::text,\n      'subject_label', v_row.\"identifier\" || ' ' || v_row.\"title\",\n      'summary', v_row.\"identifier\" || ' ' || v_row.\"title\",\n      'recipients', jsonb_build_array(v_row.\"owner_id\"),\n      'key', 'quote.decided:' || v_row.\"id\"::text,\n      'data', jsonb_build_object('quoteId', v_row.\"id\", 'status', v_row.\"status\")\n    ));\n      perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);\n    end if;\n  end if;\n  if decide_quote.decision = 'accepted' then\n    declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"after_quote_accept\"(uuid)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid)', v_hook::oid::regproc)\n        using v_row.\"id\";\n    end if;\n  end;\n  end if;\n  return (to_jsonb(v_row) - 'token_hash') || jsonb_build_object('number', v_row.\"number\"::text, 'list_total', v_row.\"list_total\"::text, 'discount_total', v_row.\"discount_total\"::text, 'subtotal', v_row.\"subtotal\"::text, 'tax_total', v_row.\"tax_total\"::text, 'total', v_row.\"total\"::text, 'discount_amount', v_row.\"discount_amount\"::text, 'deposit_due', v_row.\"deposit_due\"::text) || jsonb_build_object('lines', coalesce((select jsonb_agg(jsonb_build_object('position', ql.\"position\", 'description', ql.\"description\", 'quantity', ql.\"quantity\", 'unitAmount', ql.\"unit_amount\"::text, 'discountBps', ql.\"discount_bps\", 'taxRateBps', ql.\"tax_rate_bps\", 'taxCode', ql.\"tax_code\", 'section', ql.\"section\", 'optional', ql.\"optional\", 'selected', ql.\"selected\", 'periods', ql.\"periods\", 'unit', ql.\"unit\", 'discountKind', ql.\"discount_kind\", 'taxCodeId', ql.\"tax_code_id\", 'unitCost', ql.\"unit_cost\"::text, 'discountAmount', ql.\"discount_amount\"::text, 'costSource', ql.\"cost_source\", 'locationId', ql.\"location_id\", 'binId', ql.\"bin_id\", 'billingParty', ql.\"billing_party\", 'billingPartyId', ql.\"billing_party_id\", 'billingAccountId', ql.\"billing_account_id\", 'product', case when ql.\"product_type\" is null then null else jsonb_build_object('type', ql.\"product_type\", 'id', ql.\"product_id\") end) order by ql.\"position\") from \"better_supabase\".\"quote_lines\" ql where ql.\"parent_id\" = v_row.\"id\"), '[]'::jsonb), 'taxLines', coalesce((select jsonb_agg(jsonb_build_object('taxRateBps', tl.\"tax_rate_bps\", 'taxCode', tl.\"tax_code\", 'net', tl.\"net\"::text, 'tax', tl.\"tax\"::text, 'gross', tl.\"gross\"::text, 'discount', tl.\"discount\"::text) order by tl.\"tax_rate_bps\", tl.\"tax_code\" nulls first) from \"better_supabase\".\"quote_tax_lines\" tl where tl.\"parent_id\" = v_row.\"id\"), '[]'::jsonb));\nend;\n$function$\n",
         "args": [
           {
             "mode": "in",
@@ -204164,6 +204176,12 @@
           },
           {
             "mode": "in",
+            "name": "fields",
+            "type_id": 8227894881689444,
+            "has_default": true
+          },
+          {
+            "mode": "in",
             "name": "note",
             "type_id": 6255758965107677,
             "has_default": false
@@ -204181,8 +204199,8 @@
             "has_default": true
           }
         ],
-        "argument_types": "quote uuid, decision text, note text, by text, selected jsonb DEFAULT NULL::jsonb, actor jsonb DEFAULT NULL::jsonb",
-        "identity_argument_types": "quote uuid, decision text, note text, by text, selected jsonb, actor jsonb",
+        "argument_types": "quote uuid, decision text, note text, by text, selected jsonb DEFAULT NULL::jsonb, actor jsonb DEFAULT NULL::jsonb, fields jsonb DEFAULT NULL::jsonb",
+        "identity_argument_types": "quote uuid, decision text, note text, by text, selected jsonb, actor jsonb, fields jsonb",
         "return_type_id": 8227894881689444,
         "return_type": "jsonb",
         "return_type_relation_id": null,
@@ -216244,12 +216262,12 @@
         }
       },
       {
-        "id": 3205679517475586,
+        "id": 3999669575900038,
         "schema": "better_supabase",
         "name": "fail_job",
         "language": "plpgsql",
-        "definition": "\ndeclare\n  msg jsonb;\nbegin\n  execute format('select message from pgmq.%I where msg_id = $1 and read_ct = $2 for update', 'q_' || queue)\n    into msg using job_id, attempt;\n  if msg is null then\n    return null;\n  end if;\n  if attempt >= coalesce((msg ->> 'max_attempts')::integer, 5) then\n    execute format('update pgmq.%I set message = message || jsonb_build_object(''last_error'', $2::text, ''dead'', true) where msg_id = $1', 'q_' || queue)\n      using job_id, left(error, 4000);\n    perform pgmq.archive(queue, job_id);\n    return 'dead';\n  end if;\n  execute format('update pgmq.%I set message = message || jsonb_build_object(''last_error'', $2::text), vt = clock_timestamp() + make_interval(secs => $3) where msg_id = $1', 'q_' || queue)\n    using job_id, left(error, 4000), coalesce(retry_in, 1 + floor(random() * least(3600, 10 * power(2, attempt - 1)))::integer);\n  return 'queued';\nend;\n",
-        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.fail_job(queue text, job_id bigint, attempt integer, error text, retry_in integer DEFAULT NULL::integer)\n RETURNS text\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare\n  msg jsonb;\nbegin\n  execute format('select message from pgmq.%I where msg_id = $1 and read_ct = $2 for update', 'q_' || queue)\n    into msg using job_id, attempt;\n  if msg is null then\n    return null;\n  end if;\n  if attempt >= coalesce((msg ->> 'max_attempts')::integer, 5) then\n    execute format('update pgmq.%I set message = message || jsonb_build_object(''last_error'', $2::text, ''dead'', true) where msg_id = $1', 'q_' || queue)\n      using job_id, left(error, 4000);\n    perform pgmq.archive(queue, job_id);\n    return 'dead';\n  end if;\n  execute format('update pgmq.%I set message = message || jsonb_build_object(''last_error'', $2::text), vt = clock_timestamp() + make_interval(secs => $3) where msg_id = $1', 'q_' || queue)\n    using job_id, left(error, 4000), coalesce(retry_in, 1 + floor(random() * least(3600, 10 * power(2, attempt - 1)))::integer);\n  return 'queued';\nend;\n$function$\n",
+        "definition": "\ndeclare\n  msg jsonb;\nbegin\n  execute format('select message from pgmq.%I where msg_id = $1 and read_ct = $2 for update', 'q_' || queue)\n    into msg using job_id, attempt;\n  if msg is null then\n    return null;\n  end if;\n  if coalesce(fail_job.permanent, false) or attempt >= coalesce((msg ->> 'max_attempts')::integer, 5) then\n    execute format('update pgmq.%I set message = message || jsonb_build_object(''last_error'', $2::text, ''dead'', true, ''dead_reason'', $3::text) where msg_id = $1', 'q_' || queue)\n      using job_id, left(error, 4000), case when coalesce(fail_job.permanent, false) then 'permanent' else 'attempts' end;\n    perform pgmq.archive(queue, job_id);\n    return 'dead';\n  end if;\n  execute format('update pgmq.%I set message = message || jsonb_build_object(''last_error'', $2::text), vt = clock_timestamp() + make_interval(secs => $3) where msg_id = $1', 'q_' || queue)\n    using job_id, left(error, 4000), coalesce(retry_in, 1 + floor(random() * least(3600, 10 * power(2, attempt - 1)))::integer);\n  return 'queued';\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.fail_job(queue text, job_id bigint, attempt integer, error text, retry_in integer DEFAULT NULL::integer, permanent boolean DEFAULT false)\n RETURNS text\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare\n  msg jsonb;\nbegin\n  execute format('select message from pgmq.%I where msg_id = $1 and read_ct = $2 for update', 'q_' || queue)\n    into msg using job_id, attempt;\n  if msg is null then\n    return null;\n  end if;\n  if coalesce(fail_job.permanent, false) or attempt >= coalesce((msg ->> 'max_attempts')::integer, 5) then\n    execute format('update pgmq.%I set message = message || jsonb_build_object(''last_error'', $2::text, ''dead'', true, ''dead_reason'', $3::text) where msg_id = $1', 'q_' || queue)\n      using job_id, left(error, 4000), case when coalesce(fail_job.permanent, false) then 'permanent' else 'attempts' end;\n    perform pgmq.archive(queue, job_id);\n    return 'dead';\n  end if;\n  execute format('update pgmq.%I set message = message || jsonb_build_object(''last_error'', $2::text), vt = clock_timestamp() + make_interval(secs => $3) where msg_id = $1', 'q_' || queue)\n    using job_id, left(error, 4000), coalesce(retry_in, 1 + floor(random() * least(3600, 10 * power(2, attempt - 1)))::integer);\n  return 'queued';\nend;\n$function$\n",
         "args": [
           {
             "mode": "in",
@@ -216271,6 +216289,12 @@
           },
           {
             "mode": "in",
+            "name": "permanent",
+            "type_id": 1699184415256694,
+            "has_default": true
+          },
+          {
+            "mode": "in",
             "name": "queue",
             "type_id": 6255758965107677,
             "has_default": false
@@ -216282,8 +216306,8 @@
             "has_default": true
           }
         ],
-        "argument_types": "queue text, job_id bigint, attempt integer, error text, retry_in integer DEFAULT NULL::integer",
-        "identity_argument_types": "queue text, job_id bigint, attempt integer, error text, retry_in integer",
+        "argument_types": "queue text, job_id bigint, attempt integer, error text, retry_in integer DEFAULT NULL::integer, permanent boolean DEFAULT false",
+        "identity_argument_types": "queue text, job_id bigint, attempt integer, error text, retry_in integer, permanent boolean",
         "return_type_id": 6255758965107677,
         "return_type": "text",
         "return_type_relation_id": null,
@@ -221351,8 +221375,8 @@
         "schema": "better_supabase",
         "name": "get_job",
         "language": "plpgsql",
-        "definition": "\ndeclare\n  found jsonb;\nbegin\n  if pg_catalog.to_regclass(format('pgmq.%I', 'q_' || queue)) is not null then\n    execute format($q$\n      select jsonb_build_object(\n        'queue', %L,\n        'id', msg_id,\n        'state', case when read_ct > 0 and vt > clock_timestamp() and not message ? 'last_error' then 'running' else 'waiting' end,\n        'attempts', read_ct,\n        'enqueuedAt', enqueued_at,\n        'lastError', message ->> 'last_error',\n        'maxAttempts', coalesce((message ->> 'max_attempts')::integer, 5))\n      from pgmq.%I where msg_id = $1$q$, queue, 'q_' || queue)\n      into found using job_id;\n    if found is not null then\n      return found;\n    end if;\n  end if;\n  if pg_catalog.to_regclass(format('pgmq.%I', 'a_' || queue)) is not null then\n    execute format($q$\n      select jsonb_build_object(\n        'queue', %L,\n        'id', msg_id,\n        'state', case when message ? 'dead' then 'dead' else 'done' end,\n        'attempts', read_ct,\n        'enqueuedAt', enqueued_at,\n        'finishedAt', archived_at,\n        'lastError', message ->> 'last_error',\n        'maxAttempts', coalesce((message ->> 'max_attempts')::integer, 5))\n      from pgmq.%I where msg_id = $1$q$, queue, 'a_' || queue)\n      into found using job_id;\n    if found is not null then\n      return found;\n    end if;\n  end if;\n  return null;\nend;\n",
-        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.get_job(queue text, job_id bigint)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare\n  found jsonb;\nbegin\n  if pg_catalog.to_regclass(format('pgmq.%I', 'q_' || queue)) is not null then\n    execute format($q$\n      select jsonb_build_object(\n        'queue', %L,\n        'id', msg_id,\n        'state', case when read_ct > 0 and vt > clock_timestamp() and not message ? 'last_error' then 'running' else 'waiting' end,\n        'attempts', read_ct,\n        'enqueuedAt', enqueued_at,\n        'lastError', message ->> 'last_error',\n        'maxAttempts', coalesce((message ->> 'max_attempts')::integer, 5))\n      from pgmq.%I where msg_id = $1$q$, queue, 'q_' || queue)\n      into found using job_id;\n    if found is not null then\n      return found;\n    end if;\n  end if;\n  if pg_catalog.to_regclass(format('pgmq.%I', 'a_' || queue)) is not null then\n    execute format($q$\n      select jsonb_build_object(\n        'queue', %L,\n        'id', msg_id,\n        'state', case when message ? 'dead' then 'dead' else 'done' end,\n        'attempts', read_ct,\n        'enqueuedAt', enqueued_at,\n        'finishedAt', archived_at,\n        'lastError', message ->> 'last_error',\n        'maxAttempts', coalesce((message ->> 'max_attempts')::integer, 5))\n      from pgmq.%I where msg_id = $1$q$, queue, 'a_' || queue)\n      into found using job_id;\n    if found is not null then\n      return found;\n    end if;\n  end if;\n  return null;\nend;\n$function$\n",
+        "definition": "\ndeclare\n  found jsonb;\nbegin\n  if pg_catalog.to_regclass(format('pgmq.%I', 'q_' || queue)) is not null then\n    execute format($q$\n      select jsonb_build_object(\n        'queue', %L,\n        'id', msg_id,\n        'state', case when read_ct > 0 and vt > clock_timestamp() and not message ? 'last_error' then 'running' else 'waiting' end,\n        'attempts', read_ct,\n        'enqueuedAt', enqueued_at,\n        'lastError', message ->> 'last_error',\n        'maxAttempts', coalesce((message ->> 'max_attempts')::integer, 5))\n      from pgmq.%I where msg_id = $1$q$, queue, 'q_' || queue)\n      into found using job_id;\n    if found is not null then\n      return found;\n    end if;\n  end if;\n  if pg_catalog.to_regclass(format('pgmq.%I', 'a_' || queue)) is not null then\n    execute format($q$\n      select jsonb_build_object(\n        'queue', %L,\n        'id', msg_id,\n        'state', case when message ? 'dead' then 'dead' else 'done' end,\n        'attempts', read_ct,\n        'enqueuedAt', enqueued_at,\n        'finishedAt', archived_at,\n        'lastError', message ->> 'last_error',\n        'maxAttempts', coalesce((message ->> 'max_attempts')::integer, 5),\n        'outcome', message ->> 'outcome',\n        'skipReason', message ->> 'skip_reason')\n      from pgmq.%I where msg_id = $1$q$, queue, 'a_' || queue)\n      into found using job_id;\n    if found is not null then\n      return found;\n    end if;\n  end if;\n  return null;\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.get_job(queue text, job_id bigint)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare\n  found jsonb;\nbegin\n  if pg_catalog.to_regclass(format('pgmq.%I', 'q_' || queue)) is not null then\n    execute format($q$\n      select jsonb_build_object(\n        'queue', %L,\n        'id', msg_id,\n        'state', case when read_ct > 0 and vt > clock_timestamp() and not message ? 'last_error' then 'running' else 'waiting' end,\n        'attempts', read_ct,\n        'enqueuedAt', enqueued_at,\n        'lastError', message ->> 'last_error',\n        'maxAttempts', coalesce((message ->> 'max_attempts')::integer, 5))\n      from pgmq.%I where msg_id = $1$q$, queue, 'q_' || queue)\n      into found using job_id;\n    if found is not null then\n      return found;\n    end if;\n  end if;\n  if pg_catalog.to_regclass(format('pgmq.%I', 'a_' || queue)) is not null then\n    execute format($q$\n      select jsonb_build_object(\n        'queue', %L,\n        'id', msg_id,\n        'state', case when message ? 'dead' then 'dead' else 'done' end,\n        'attempts', read_ct,\n        'enqueuedAt', enqueued_at,\n        'finishedAt', archived_at,\n        'lastError', message ->> 'last_error',\n        'maxAttempts', coalesce((message ->> 'max_attempts')::integer, 5),\n        'outcome', message ->> 'outcome',\n        'skipReason', message ->> 'skip_reason')\n      from pgmq.%I where msg_id = $1$q$, queue, 'a_' || queue)\n      into found using job_id;\n    if found is not null then\n      return found;\n    end if;\n  end if;\n  return null;\nend;\n$function$\n",
         "args": [
           {
             "mode": "in",
@@ -244111,6 +244135,34 @@
         "identity_argument_types": "tenant uuid, meter text, day date, value numeric",
         "return_type_id": 1699184415256694,
         "return_type": "boolean",
+        "return_type_relation_id": null,
+        "is_set_returning_function": false,
+        "prorows": null,
+        "behavior": "VOLATILE",
+        "security_definer": true,
+        "config_params": {
+          "search_path": "\"\""
+        }
+      },
+      {
+        "id": 90055268585154,
+        "schema": "better_supabase",
+        "name": "mark_usage_reported_batch",
+        "language": "sql",
+        "definition": "\n  with e as (\n    select x.organization_id as tenant, x.meter, x.day, max(x.value) as value\n    from jsonb_to_recordset(\n      case when jsonb_typeof(mark_usage_reported_batch.entries) = 'string'\n        then (mark_usage_reported_batch.entries #>> '{}')::jsonb\n        else mark_usage_reported_batch.entries\n      end\n    ) as x(organization_id uuid, meter text, day date, value numeric)\n    group by x.organization_id, x.meter, x.day\n  ),\n  updated as (\n    update \"better_supabase\".\"usage_counters\" c set \"reported_value\" = greatest(c.\"reported_value\", e.value)\n    from e\n    where c.\"tenant_id\" = e.tenant\n      and c.\"meter\" = e.meter\n      and c.\"day\" = e.day\n    returning 1\n  )\n  select count(*)::integer from updated\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.mark_usage_reported_batch(entries jsonb)\n RETURNS integer\n LANGUAGE sql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n  with e as (\n    select x.organization_id as tenant, x.meter, x.day, max(x.value) as value\n    from jsonb_to_recordset(\n      case when jsonb_typeof(mark_usage_reported_batch.entries) = 'string'\n        then (mark_usage_reported_batch.entries #>> '{}')::jsonb\n        else mark_usage_reported_batch.entries\n      end\n    ) as x(organization_id uuid, meter text, day date, value numeric)\n    group by x.organization_id, x.meter, x.day\n  ),\n  updated as (\n    update \"better_supabase\".\"usage_counters\" c set \"reported_value\" = greatest(c.\"reported_value\", e.value)\n    from e\n    where c.\"tenant_id\" = e.tenant\n      and c.\"meter\" = e.meter\n      and c.\"day\" = e.day\n    returning 1\n  )\n  select count(*)::integer from updated\n$function$\n",
+        "args": [
+          {
+            "mode": "in",
+            "name": "entries",
+            "type_id": 8227894881689444,
+            "has_default": false
+          }
+        ],
+        "argument_types": "entries jsonb",
+        "identity_argument_types": "entries jsonb",
+        "return_type_id": 1135353274569209,
+        "return_type": "integer",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
         "prorows": null,
@@ -269271,6 +269323,52 @@
         }
       },
       {
+        "id": 6227003928084535,
+        "schema": "better_supabase",
+        "name": "reportable_usage",
+        "language": "plpgsql",
+        "definition": "\ndeclare\n  oldest date := current_date - greatest(coalesce(reportable_usage.max_age_days, 34), 0);\n  report jsonb;\nbegin\n  if reportable_usage.tenants is null then\n    raise exception 'Without the entitlements customer source, pass the tenants to report' using errcode = '22023', hint = 'USAGE_TENANTS_REQUIRED';\n  end if;\n  with pending as materialized (\n    select c.\"tenant_id\" as tenant, c.\"meter\" as meter\n    from \"better_supabase\".\"usage_counters\" c\n    where c.\"value\" > c.\"reported_value\"\n      and c.\"day\" >= oldest\n  ),\n  payer as materialized (\n    select p.tenant, null::text as customer\n    from (select distinct pending.tenant from pending) p\n  ),\n  eligible as materialized (\n    select payer.tenant, payer.customer\n    from payer\n    where case\n      when reportable_usage.tenants is null then payer.customer is not null\n      else payer.tenant = any (reportable_usage.tenants)\n    end\n  ),\n  c as materialized (\n    select c.*, e.customer as stripe_customer\n    from \"better_supabase\".\"usage_counters\" c\n    join eligible e on e.tenant = c.\"tenant_id\"\n    where c.\"value\" > c.\"reported_value\"\n      and c.\"day\" >= oldest\n      and (reportable_usage.meters is null or c.\"meter\" = any (reportable_usage.meters))\n    order by c.\"day\"\n    limit greatest(coalesce(reportable_usage.max_rows, 500), 0)\n  ),\n  billed as materialized (\n    select b.tenant, better_supabase.tenant_entitlements(b.tenant)::text[] as entitled, better_supabase.tenant_plans(b.tenant)::text[] as plans\n    from (select distinct c.\"tenant_id\" as tenant from c) b\n  ),\n  quota as materialized (\n    select distinct on (p.tenant, p.meter) p.tenant, p.meter, q.\"limit\" as quota_limit, q.\"period\" as period\n    from (select distinct c.\"tenant_id\" as tenant, c.\"meter\" as meter from c) p\n    join billed t on t.tenant = p.tenant\n    join \"better_supabase\".\"usage_quotas\" q on q.\"meter\" = p.meter\n      and (q.\"tenant_id\" = p.tenant or (q.\"tenant_id\" is null and (q.\"plan\" = '*' or q.\"plan\" = any (t.entitled) or q.\"plan\" = any (t.plans))))\n    order by p.tenant, p.meter, (q.\"tenant_id\" is not null) desc, q.\"limit\" desc nulls first\n  ),\n  win as materialized (\n    select d.tenant, d.period, d.day, \"better_supabase\".\"usage_window_start\"(d.tenant, d.period, d.day) as since\n    from (\n      select distinct c.\"tenant_id\" as tenant, q.period, c.\"day\" as day\n      from c\n      left join quota q on q.tenant = c.\"tenant_id\" and q.meter = c.\"meter\"\n    ) d\n  ),\n  verdict as materialized (\n    select p.tenant, p.meter,\n      (reportable_usage.meters is null or p.meter = any (reportable_usage.meters)) as meter_ok,\n      exists (select 1 from eligible e where e.tenant = p.tenant) as tenant_ok\n    from pending p\n  )\n  select jsonb_build_object(\n    'rows', (\n      select coalesce(jsonb_agg(jsonb_build_object(\n        'organization_id', c.\"tenant_id\",\n        'meter', c.\"meter\",\n        'day', c.\"day\",\n        'value', c.\"value\",\n        'reported_value', c.\"reported_value\",\n        'customer', c.stripe_customer,\n        'included', q.quota_limit,\n        'unlimited', q.period is not null and q.quota_limit is null,\n        'window_before', (\n          select coalesce(sum(o.\"value\"), 0)\n          from \"better_supabase\".\"usage_counters\" o\n          where o.\"tenant_id\" = c.\"tenant_id\" and o.\"meter\" = c.\"meter\"\n            and o.\"day\" < c.\"day\"\n            and o.\"day\" >= w.since\n        )\n      ) order by c.\"day\", c.\"meter\"), '[]'::jsonb)\n      from c\n      left join quota q on q.tenant = c.\"tenant_id\" and q.meter = c.\"meter\"\n      join win w on w.tenant = c.\"tenant_id\" and w.period is not distinct from q.period and w.day = c.\"day\"\n    ),\n    'skipped', (select count(*) from verdict v where not (v.meter_ok and v.tenant_ok)),\n    'skippedMeters', (select coalesce(jsonb_agg(distinct v.meter), '[]'::jsonb) from verdict v where not v.meter_ok),\n    'skippedTenants', (select count(distinct v.tenant) from verdict v where v.meter_ok and not v.tenant_ok),\n    'expired', (\n      select count(*) from \"better_supabase\".\"usage_counters\" c\n      where c.\"value\" > c.\"reported_value\"\n        and c.\"day\" < oldest\n    )\n  )\n  into report;\n  return report;\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.reportable_usage(max_rows integer DEFAULT 500, meters text[] DEFAULT NULL::text[], tenants uuid[] DEFAULT NULL::uuid[], max_age_days integer DEFAULT 34)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare\n  oldest date := current_date - greatest(coalesce(reportable_usage.max_age_days, 34), 0);\n  report jsonb;\nbegin\n  if reportable_usage.tenants is null then\n    raise exception 'Without the entitlements customer source, pass the tenants to report' using errcode = '22023', hint = 'USAGE_TENANTS_REQUIRED';\n  end if;\n  with pending as materialized (\n    select c.\"tenant_id\" as tenant, c.\"meter\" as meter\n    from \"better_supabase\".\"usage_counters\" c\n    where c.\"value\" > c.\"reported_value\"\n      and c.\"day\" >= oldest\n  ),\n  payer as materialized (\n    select p.tenant, null::text as customer\n    from (select distinct pending.tenant from pending) p\n  ),\n  eligible as materialized (\n    select payer.tenant, payer.customer\n    from payer\n    where case\n      when reportable_usage.tenants is null then payer.customer is not null\n      else payer.tenant = any (reportable_usage.tenants)\n    end\n  ),\n  c as materialized (\n    select c.*, e.customer as stripe_customer\n    from \"better_supabase\".\"usage_counters\" c\n    join eligible e on e.tenant = c.\"tenant_id\"\n    where c.\"value\" > c.\"reported_value\"\n      and c.\"day\" >= oldest\n      and (reportable_usage.meters is null or c.\"meter\" = any (reportable_usage.meters))\n    order by c.\"day\"\n    limit greatest(coalesce(reportable_usage.max_rows, 500), 0)\n  ),\n  billed as materialized (\n    select b.tenant, better_supabase.tenant_entitlements(b.tenant)::text[] as entitled, better_supabase.tenant_plans(b.tenant)::text[] as plans\n    from (select distinct c.\"tenant_id\" as tenant from c) b\n  ),\n  quota as materialized (\n    select distinct on (p.tenant, p.meter) p.tenant, p.meter, q.\"limit\" as quota_limit, q.\"period\" as period\n    from (select distinct c.\"tenant_id\" as tenant, c.\"meter\" as meter from c) p\n    join billed t on t.tenant = p.tenant\n    join \"better_supabase\".\"usage_quotas\" q on q.\"meter\" = p.meter\n      and (q.\"tenant_id\" = p.tenant or (q.\"tenant_id\" is null and (q.\"plan\" = '*' or q.\"plan\" = any (t.entitled) or q.\"plan\" = any (t.plans))))\n    order by p.tenant, p.meter, (q.\"tenant_id\" is not null) desc, q.\"limit\" desc nulls first\n  ),\n  win as materialized (\n    select d.tenant, d.period, d.day, \"better_supabase\".\"usage_window_start\"(d.tenant, d.period, d.day) as since\n    from (\n      select distinct c.\"tenant_id\" as tenant, q.period, c.\"day\" as day\n      from c\n      left join quota q on q.tenant = c.\"tenant_id\" and q.meter = c.\"meter\"\n    ) d\n  ),\n  verdict as materialized (\n    select p.tenant, p.meter,\n      (reportable_usage.meters is null or p.meter = any (reportable_usage.meters)) as meter_ok,\n      exists (select 1 from eligible e where e.tenant = p.tenant) as tenant_ok\n    from pending p\n  )\n  select jsonb_build_object(\n    'rows', (\n      select coalesce(jsonb_agg(jsonb_build_object(\n        'organization_id', c.\"tenant_id\",\n        'meter', c.\"meter\",\n        'day', c.\"day\",\n        'value', c.\"value\",\n        'reported_value', c.\"reported_value\",\n        'customer', c.stripe_customer,\n        'included', q.quota_limit,\n        'unlimited', q.period is not null and q.quota_limit is null,\n        'window_before', (\n          select coalesce(sum(o.\"value\"), 0)\n          from \"better_supabase\".\"usage_counters\" o\n          where o.\"tenant_id\" = c.\"tenant_id\" and o.\"meter\" = c.\"meter\"\n            and o.\"day\" < c.\"day\"\n            and o.\"day\" >= w.since\n        )\n      ) order by c.\"day\", c.\"meter\"), '[]'::jsonb)\n      from c\n      left join quota q on q.tenant = c.\"tenant_id\" and q.meter = c.\"meter\"\n      join win w on w.tenant = c.\"tenant_id\" and w.period is not distinct from q.period and w.day = c.\"day\"\n    ),\n    'skipped', (select count(*) from verdict v where not (v.meter_ok and v.tenant_ok)),\n    'skippedMeters', (select coalesce(jsonb_agg(distinct v.meter), '[]'::jsonb) from verdict v where not v.meter_ok),\n    'skippedTenants', (select count(distinct v.tenant) from verdict v where v.meter_ok and not v.tenant_ok),\n    'expired', (\n      select count(*) from \"better_supabase\".\"usage_counters\" c\n      where c.\"value\" > c.\"reported_value\"\n        and c.\"day\" < oldest\n    )\n  )\n  into report;\n  return report;\nend;\n$function$\n",
+        "args": [
+          {
+            "mode": "in",
+            "name": "max_age_days",
+            "type_id": 1135353274569209,
+            "has_default": true
+          },
+          {
+            "mode": "in",
+            "name": "max_rows",
+            "type_id": 1135353274569209,
+            "has_default": true
+          },
+          {
+            "mode": "in",
+            "name": "meters",
+            "type_id": 7543997482493834,
+            "has_default": true
+          },
+          {
+            "mode": "in",
+            "name": "tenants",
+            "type_id": 7341023387411694,
+            "has_default": true
+          }
+        ],
+        "argument_types": "max_rows integer DEFAULT 500, meters text[] DEFAULT NULL::text[], tenants uuid[] DEFAULT NULL::uuid[], max_age_days integer DEFAULT 34",
+        "identity_argument_types": "max_rows integer, meters text[], tenants uuid[], max_age_days integer",
+        "return_type_id": 8227894881689444,
+        "return_type": "jsonb",
+        "return_type_relation_id": null,
+        "is_set_returning_function": false,
+        "prorows": null,
+        "behavior": "STABLE",
+        "security_definer": true,
+        "config_params": {
+          "search_path": "\"\""
+        }
+      },
+      {
         "id": 8882612511288151,
         "schema": "better_supabase",
         "name": "reports_of",
@@ -291084,6 +291182,34 @@
         ],
         "argument_types": "max_rows integer DEFAULT 500, skip_meters text[] DEFAULT '{}'::text[], skip_tenants uuid[] DEFAULT '{}'::uuid[]",
         "identity_argument_types": "max_rows integer, skip_meters text[], skip_tenants uuid[]",
+        "return_type_id": 8227894881689444,
+        "return_type": "jsonb",
+        "return_type_relation_id": null,
+        "is_set_returning_function": false,
+        "prorows": null,
+        "behavior": "STABLE",
+        "security_definer": true,
+        "config_params": {
+          "search_path": "\"\""
+        }
+      },
+      {
+        "id": 6133970456811067,
+        "schema": "better_supabase",
+        "name": "unreported_usage_scope",
+        "language": "sql",
+        "definition": "\n  with pending as materialized (\n    select c.\"tenant_id\" as tenant, c.\"meter\" as meter, c.\"day\" as day\n    from \"better_supabase\".\"usage_counters\" c\n    where c.\"value\" > c.\"reported_value\"\n      and c.\"day\" >= current_date - greatest(coalesce(unreported_usage_scope.max_age_days, 34), 0)\n  )\n  select jsonb_build_object(\n    'meters', (select coalesce(jsonb_agg(distinct p.meter), '[]'::jsonb) from pending p),\n    'tenants', (\n      select coalesce(jsonb_agg(t.tenant order by t.first, t.tenant), '[]'::jsonb)\n      from (select p.tenant, min(p.day) as first from pending p group by p.tenant) t\n    )\n  )\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.unreported_usage_scope(max_age_days integer DEFAULT 34)\n RETURNS jsonb\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n  with pending as materialized (\n    select c.\"tenant_id\" as tenant, c.\"meter\" as meter, c.\"day\" as day\n    from \"better_supabase\".\"usage_counters\" c\n    where c.\"value\" > c.\"reported_value\"\n      and c.\"day\" >= current_date - greatest(coalesce(unreported_usage_scope.max_age_days, 34), 0)\n  )\n  select jsonb_build_object(\n    'meters', (select coalesce(jsonb_agg(distinct p.meter), '[]'::jsonb) from pending p),\n    'tenants', (\n      select coalesce(jsonb_agg(t.tenant order by t.first, t.tenant), '[]'::jsonb)\n      from (select p.tenant, min(p.day) as first from pending p group by p.tenant) t\n    )\n  )\n$function$\n",
+        "args": [
+          {
+            "mode": "in",
+            "name": "max_age_days",
+            "type_id": 1135353274569209,
+            "has_default": true
+          }
+        ],
+        "argument_types": "max_age_days integer DEFAULT 34",
+        "identity_argument_types": "max_age_days integer",
         "return_type_id": 8227894881689444,
         "return_type": "jsonb",
         "return_type_relation_id": null,
@@ -339717,7 +339843,7 @@
         "name": "complete_job",
         "overloads": [
           {
-            "function_id": 8827342884491868,
+            "function_id": 1770730277387752,
             "args": [
               {
                 "name": "attempt",
@@ -339735,6 +339861,24 @@
                 "format": "int8",
                 "type_schema": "pg_catalog",
                 "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "note",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "outcome",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
                 "relation_id": null
               },
               {
@@ -351465,7 +351609,7 @@
         "name": "decide_quote",
         "overloads": [
           {
-            "function_id": 1744298403437912,
+            "function_id": 3660809462605465,
             "args": [
               {
                 "name": "actor",
@@ -351492,6 +351636,15 @@
                 "format": "text",
                 "type_schema": "pg_catalog",
                 "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "fields",
+                "mode": "in",
+                "type_id": 8227894881689444,
+                "format": "jsonb",
+                "type_schema": "pg_catalog",
+                "has_default": true,
                 "relation_id": null
               },
               {
@@ -366044,7 +366197,7 @@
         "name": "fail_job",
         "overloads": [
           {
-            "function_id": 3205679517475586,
+            "function_id": 3999669575900038,
             "args": [
               {
                 "name": "attempt",
@@ -366071,6 +366224,15 @@
                 "format": "int8",
                 "type_schema": "pg_catalog",
                 "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "permanent",
+                "mode": "in",
+                "type_id": 1699184415256694,
+                "format": "bool",
+                "type_schema": "pg_catalog",
+                "has_default": true,
                 "relation_id": null
               },
               {
@@ -400006,6 +400168,38 @@
       },
       {
         "schema": "better_supabase",
+        "name": "mark_usage_reported_batch",
+        "overloads": [
+          {
+            "function_id": 90055268585154,
+            "args": [
+              {
+                "name": "entries",
+                "mode": "in",
+                "type_id": 8227894881689444,
+                "format": "jsonb",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1135353274569209,
+              "format": "int4",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
         "name": "mark_used",
         "overloads": [
           {
@@ -431019,6 +431213,65 @@
       },
       {
         "schema": "better_supabase",
+        "name": "reportable_usage",
+        "overloads": [
+          {
+            "function_id": 6227003928084535,
+            "args": [
+              {
+                "name": "max_age_days",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "max_rows",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "meters",
+                "mode": "in",
+                "type_id": 7543997482493834,
+                "format": "_text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "tenants",
+                "mode": "in",
+                "type_id": 7341023387411694,
+                "format": "_uuid",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 8227894881689444,
+              "format": "jsonb",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
         "name": "reports_of",
         "overloads": [
           {
@@ -457827,6 +458080,38 @@
                 "mode": "in",
                 "type_id": 7341023387411694,
                 "format": "_uuid",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 8227894881689444,
+              "format": "jsonb",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "unreported_usage_scope",
+        "overloads": [
+          {
+            "function_id": 6133970456811067,
+            "args": [
+              {
+                "name": "max_age_days",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
                 "type_schema": "pg_catalog",
                 "has_default": true,
                 "relation_id": null
@@ -599191,7 +599476,7 @@
       {
         "schema": "better_supabase",
         "name": "complete_job",
-        "signature": "queue text, job_id bigint, attempt integer",
+        "signature": "queue text, job_id bigint, attempt integer, outcome text, note text",
         "language": "plpgsql",
         "volatility": "volatile",
         "securityDefiner": true,
@@ -601416,7 +601701,7 @@
       {
         "schema": "better_supabase",
         "name": "decide_quote",
-        "signature": "quote uuid, decision text, note text, by text, selected jsonb, actor jsonb",
+        "signature": "quote uuid, decision text, note text, by text, selected jsonb, actor jsonb, fields jsonb",
         "language": "plpgsql",
         "volatility": "volatile",
         "securityDefiner": true,
@@ -605677,7 +605962,7 @@
       {
         "schema": "better_supabase",
         "name": "fail_job",
-        "signature": "queue text, job_id bigint, attempt integer, error text, retry_in integer",
+        "signature": "queue text, job_id bigint, attempt integer, error text, retry_in integer, permanent boolean",
         "language": "plpgsql",
         "volatility": "volatile",
         "securityDefiner": true,
@@ -612968,6 +613253,18 @@
       },
       {
         "schema": "better_supabase",
+        "name": "mark_usage_reported_batch",
+        "signature": "entries jsonb",
+        "language": "sql",
+        "volatility": "volatile",
+        "securityDefiner": true,
+        "settings": {
+          "search_path": "\"\""
+        },
+        "execute": []
+      },
+      {
+        "schema": "better_supabase",
         "name": "mark_used",
         "signature": "organization uuid",
         "language": "plpgsql",
@@ -619838,6 +620135,18 @@
       },
       {
         "schema": "better_supabase",
+        "name": "reportable_usage",
+        "signature": "max_rows integer, meters text[], tenants uuid[], max_age_days integer",
+        "language": "plpgsql",
+        "volatility": "stable",
+        "securityDefiner": true,
+        "settings": {
+          "search_path": "\"\""
+        },
+        "execute": []
+      },
+      {
+        "schema": "better_supabase",
         "name": "reports_of",
         "signature": "manager uuid, indirect boolean",
         "language": "plpgsql",
@@ -626135,6 +626444,18 @@
         "schema": "better_supabase",
         "name": "unreported_usage",
         "signature": "max_rows integer, skip_meters text[], skip_tenants uuid[]",
+        "language": "sql",
+        "volatility": "stable",
+        "securityDefiner": true,
+        "settings": {
+          "search_path": "\"\""
+        },
+        "execute": []
+      },
+      {
+        "schema": "better_supabase",
+        "name": "unreported_usage_scope",
+        "signature": "max_age_days integer",
         "language": "sql",
         "volatility": "stable",
         "securityDefiner": true,
@@ -635198,7 +635519,7 @@
       {
         "schema": "better_supabase",
         "name": "complete_job",
-        "signature": "queue text, job_id bigint, attempt integer",
+        "signature": "queue text, job_id bigint, attempt integer, outcome text, note text",
         "execute": [
           "service_role"
         ],
@@ -637384,7 +637705,7 @@
       {
         "schema": "better_supabase",
         "name": "decide_quote",
-        "signature": "quote uuid, decision text, note text, by text, selected jsonb, actor jsonb",
+        "signature": "quote uuid, decision text, note text, by text, selected jsonb, actor jsonb, fields jsonb",
         "execute": [
           "authenticated",
           "service_role"
@@ -641222,7 +641543,7 @@
       {
         "schema": "better_supabase",
         "name": "fail_job",
-        "signature": "queue text, job_id bigint, attempt integer, error text, retry_in integer",
+        "signature": "queue text, job_id bigint, attempt integer, error text, retry_in integer, permanent boolean",
         "execute": [
           "service_role"
         ],
@@ -649614,6 +649935,16 @@
       },
       {
         "schema": "better_supabase",
+        "name": "mark_usage_reported_batch",
+        "signature": "entries jsonb",
+        "execute": [
+          "service_role"
+        ],
+        "policy": false,
+        "trigger": false
+      },
+      {
+        "schema": "better_supabase",
         "name": "mark_used",
         "signature": "organization uuid",
         "execute": [
@@ -656967,6 +657298,16 @@
       },
       {
         "schema": "better_supabase",
+        "name": "reportable_usage",
+        "signature": "max_rows integer, meters text[], tenants uuid[], max_age_days integer",
+        "execute": [
+          "service_role"
+        ],
+        "policy": false,
+        "trigger": false
+      },
+      {
+        "schema": "better_supabase",
         "name": "reports_of",
         "signature": "manager uuid, indirect boolean",
         "execute": [
@@ -663359,6 +663700,16 @@
         "schema": "better_supabase",
         "name": "unreported_usage",
         "signature": "max_rows integer, skip_meters text[], skip_tenants uuid[]",
+        "execute": [
+          "service_role"
+        ],
+        "policy": false,
+        "trigger": false
+      },
+      {
+        "schema": "better_supabase",
+        "name": "unreported_usage_scope",
+        "signature": "max_age_days integer",
         "execute": [
           "service_role"
         ],

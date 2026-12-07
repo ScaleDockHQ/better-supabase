@@ -264,6 +264,7 @@ export interface DeadJob<P = unknown> {
   readonly enqueuedAt: Temporal.Instant;
   /** When it was archived as dead. */
   readonly diedAt: Temporal.Instant | null;
+  readonly reason: "attempts" | "permanent";
 }
 
 export interface RunSchedulesOptions {
@@ -318,6 +319,7 @@ export interface DrainRouteResult {
    * in `queues`).
    */
   readonly errors: number;
+  readonly skipped?: number;
 }
 
 export interface SchedulesRouteOptions
@@ -394,6 +396,7 @@ export interface FailOptions {
    * connections only.
    */
   readonly retryIn?: number;
+  readonly retry?: false;
 }
 
 export type JobHandler<P> = (
@@ -427,6 +430,7 @@ export interface WorkOptions extends ClaimOptions {
 export interface DrainResult {
   readonly succeeded: number;
   readonly failed: number;
+  readonly skipped?: number;
 }
 
 export interface Queue<Q extends QueueSchemas> {

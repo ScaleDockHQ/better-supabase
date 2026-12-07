@@ -204,7 +204,14 @@ describe.skipIf(!live)("usage", () => {
           customer: async (id) => (id === organization ? "cus_1" : undefined),
         });
 
-      expect(await report()).toEqual({ reported: 2, skipped: 0 });
+      expect(await report()).toEqual({
+        reported: 2,
+        skipped: 0,
+        skippedMeters: [],
+        skippedTenants: 0,
+        expired: 0,
+        customerErrors: 0,
+      });
       expect(sent).toMatchObject([
         {
           params: {
@@ -214,7 +221,14 @@ describe.skipIf(!live)("usage", () => {
         },
         { params: { event_name: "seats", payload: { value: "5" } } },
       ]);
-      expect(await report()).toEqual({ reported: 0, skipped: 0 });
+      expect(await report()).toEqual({
+        reported: 0,
+        skipped: 0,
+        skippedMeters: [],
+        skippedTenants: 0,
+        expired: 0,
+        customerErrors: 0,
+      });
     } finally {
       await s.close();
     }
@@ -320,11 +334,25 @@ describe.skipIf(!live)("usage", () => {
           customer: async (id) => (id === billed ? "cus_1" : undefined),
         });
 
-      expect(await report()).toEqual({ reported: 1, skipped: 2 });
+      expect(await report()).toEqual({
+        reported: 1,
+        skipped: 2,
+        skippedMeters: ["internal"],
+        skippedTenants: 1,
+        expired: 0,
+        customerErrors: 0,
+      });
       expect(sent).toMatchObject([
         { event_name: "api_calls", payload: { value: "2" } },
       ]);
-      expect(await report()).toEqual({ reported: 0, skipped: 2 });
+      expect(await report()).toEqual({
+        reported: 0,
+        skipped: 2,
+        skippedMeters: ["internal"],
+        skippedTenants: 1,
+        expired: 0,
+        customerErrors: 0,
+      });
       expect(
         await s.rows(
           "select meter, reported_value::text as reported from better_supabase.usage_counters where tenant_id = any($1) order by day",
@@ -334,6 +362,167 @@ describe.skipIf(!live)("usage", () => {
         { meter: "internal", reported: "0" },
         { meter: "api_calls", reported: "0" },
         { meter: "api_calls", reported: "2" },
+      ]);
+    } finally {
+      await s.close();
+    }
+  });
+
+  it("lists reportable counters in one call and marks a batch without moving back", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      await s.install(["organizations", "usage"]);
+      await s.clear(["better_supabase.usage_counters"]);
+      const owner = await s.user("owner");
+      const billed = await s.organization(owner);
+      const unbilled = await s.organization(owner);
+      await s.service();
+      await s.rows(
+        `insert into better_supabase.usage_counters (tenant_id, meter, day, value)
+         values ($1, 'api_calls', current_date - 40, 9),
+                ($1, 'internal', current_date - 3, 5),
+                ($2, 'api_calls', current_date - 2, 4),
+                ($1, 'api_calls', current_date - 2, 3),
+                ($1, 'api_calls', current_date - 1, 2)`,
+        [billed, unbilled],
+      );
+
+      const reportable = (args: string) =>
+        s.value<{
+          rows: Record<string, unknown>[];
+          skipped: number;
+          skippedMeters: string[];
+          skippedTenants: number;
+        }>(`better_supabase.reportable_usage(${args})`);
+
+      const listed = await reportable(
+        `1, array['api_calls'], array['${billed}']::uuid[]`,
+      );
+
+      expect(listed).toMatchObject({
+        skipped: 2,
+        skippedMeters: ["internal"],
+        skippedTenants: 1,
+        expired: 1,
+      });
+      expect(listed.rows).toMatchObject([
+        {
+          organization_id: billed,
+          meter: "api_calls",
+          value: 3,
+          customer: null,
+        },
+      ]);
+      expect(
+        (await reportable(`10, null, array['${billed}']::uuid[]`)).rows,
+      ).toHaveLength(3);
+      expect(
+        (await reportable(`10, null, array['${billed}']::uuid[], 60`)).rows,
+      ).toHaveLength(4);
+      expect(await s.hint("select better_supabase.reportable_usage(10)")).toBe(
+        "USAGE_TENANTS_REQUIRED",
+      );
+      expect(await s.value("better_supabase.unreported_usage_scope()")).toEqual(
+        { meters: ["api_calls", "internal"], tenants: [billed, unbilled] },
+      );
+
+      const marks = (entries: unknown[]) =>
+        s.value<number>(
+          `better_supabase.mark_usage_reported_batch('${JSON.stringify(entries)}'::jsonb)`,
+        );
+
+      expect(
+        await marks([
+          {
+            organization_id: billed,
+            meter: "api_calls",
+            day: listed.rows[0]!["day"],
+            value: 3,
+          },
+          {
+            organization_id: unbilled,
+            meter: "api_calls",
+            day: "2000-01-01",
+            value: 1,
+          },
+        ]),
+      ).toBe(1);
+      expect(
+        await marks([
+          {
+            organization_id: billed,
+            meter: "api_calls",
+            day: listed.rows[0]!["day"],
+            value: 1,
+          },
+        ]),
+      ).toBe(1);
+      expect(
+        await s.rows(
+          "select reported_value::text as reported from better_supabase.usage_counters where tenant_id = $1 and meter = 'api_calls' order by day",
+          [billed],
+        ),
+      ).toEqual([{ reported: "0" }, { reported: "3" }, { reported: "0" }]);
+    } finally {
+      await s.close();
+    }
+  });
+
+  it("reads each tenant's Stripe customer in the database with entitlements", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      await s.install(["organizations", "entitlements", "usage"]);
+      await s.clear(["better_supabase.usage_counters"]);
+      const owner = await s.user("owner");
+      const billed = await s.organization(owner);
+      const unbilled = await s.organization(owner);
+      await s.service();
+      await s.rows(
+        "update better_supabase.organizations set stripe_customer_id = 'cus_db' where id = $1",
+        [billed],
+      );
+      await s.rows(
+        `insert into better_supabase.usage_counters (tenant_id, meter, day, value)
+         values ($1, 'api_calls', current_date - 1, 2),
+                ($2, 'api_calls', current_date - 1, 4),
+                ($1, 'internal', current_date - 1, 1)`,
+        [billed, unbilled],
+      );
+      const sent: unknown[] = [];
+
+      const stripe = {
+        billing: {
+          meterEvents: {
+            create: async (params: unknown) => {
+              sent.push(params);
+
+              return {};
+            },
+          },
+        },
+      } as unknown as StripeClient;
+
+      expect(
+        await reportUsageToStripe({
+          transport: sqlTransport(s.sql),
+          stripe,
+          eventNames: { api_calls: "bs_api_calls" },
+        }),
+      ).toEqual({
+        reported: 1,
+        skipped: 2,
+        skippedMeters: ["internal"],
+        skippedTenants: 1,
+        expired: 0,
+        customerErrors: 0,
+      });
+      expect(sent).toMatchObject([
+        {
+          event_name: "bs_api_calls",
+          payload: { stripe_customer_id: "cus_db", value: "2" },
+        },
       ]);
     } finally {
       await s.close();

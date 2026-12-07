@@ -1,3 +1,4 @@
+import * as v from "valibot";
 import { describe, expect, it, vi } from "vitest";
 
 import { createQuotes } from "../../../src/blocks/quotes/index.ts";
@@ -327,6 +328,39 @@ describe("quote writes", () => {
       depositRequired: true,
       fields: { region: "eu" },
     });
+  });
+
+  it("sends decision fields only when given and refuses ones the schema rejects", async () => {
+    const t = transport({ decide_quote: () => ROW });
+
+    const quotes = createQuotes({
+      transport: t,
+      fields: v.object({
+        terms_version: v.optional(v.pipe(v.string(), v.minLength(2))),
+        region: v.optional(v.string()),
+      }),
+    });
+
+    await quotes
+      .decide({
+        quoteId: "q1",
+        decision: "accepted",
+        options: { by: "Ann", fields: { terms_version: "v3" } },
+      })
+      .orThrow();
+    await quotes.decide({ quoteId: "q1", decision: "rejected" }).orThrow();
+
+    const decided = t.calls.filter(([fn]) => fn === "decide_quote");
+    expect(decided[0]![1]).toMatchObject({ fields: { terms_version: "v3" } });
+    expect(decided[1]![1]).not.toHaveProperty("fields");
+    expect(
+      await quotes.decide({
+        quoteId: "q1",
+        decision: "accepted",
+        options: { fields: { terms_version: "v" } },
+      }),
+    ).toMatchObject({ ok: false, error: { kind: "validation" } });
+    expect(decided).toHaveLength(2);
   });
 
   it("carries the actor and the withdrawal reason", async () => {

@@ -17,7 +17,7 @@ Active Stripe entitlements per tenant from the Stripe Sync Engine, feature_claim
 
 ## usage
 
-Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. unreported_usage() feeds reportUsageToStripe.
+Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 
 - Title: Usage metering and quotas
 - Docs: https://bettersupabase.com/docs/blocks/usage

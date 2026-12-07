@@ -453,7 +453,7 @@ export function vercelQueueProvider(
 
       return Promise.resolve(true);
     },
-    fail(job, error, retryIn) {
+    fail(job, error, retryIn, permanent) {
       const entry = held.get(key(job));
 
       if (!entry) {
@@ -462,7 +462,7 @@ export function vercelQueueProvider(
 
       held.delete(key(job));
 
-      if (job.attempts >= job.maxAttempts) {
+      if (permanent === true || job.attempts >= job.maxAttempts) {
         entry.done();
 
         return Promise.resolve("dead");

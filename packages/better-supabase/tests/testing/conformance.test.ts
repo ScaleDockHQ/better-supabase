@@ -279,7 +279,7 @@ function memoryQueue(options: { leases?: boolean } = {}): QueueProvider {
 
       return Promise.resolve(row !== undefined);
     },
-    fail: (job, error, retryIn) => {
+    fail: (job, error, retryIn, permanent) => {
       const row = find(job.id, job.attempts);
 
       if (!row) {
@@ -288,7 +288,7 @@ function memoryQueue(options: { leases?: boolean } = {}): QueueProvider {
 
       row.message.last_error = error;
 
-      if (row.attempts >= row.message.max_attempts) {
+      if (permanent === true || row.attempts >= row.message.max_attempts) {
         row.done = true;
 
         return Promise.resolve("dead");
@@ -316,13 +316,13 @@ describe("testQueueProvider", () => {
   it("passes a backend that keeps the contract", async () => {
     const report = await testQueueProvider(memoryQueue(), { queue: "q" });
     expect(report.checks.every((check) => check.ok)).toBe(true);
-    expect(report.checks).toHaveLength(6);
+    expect(report.checks).toHaveLength(8);
 
     const lite = await testQueueProvider(memoryQueue({ leases: false }), {
       queue: "q",
     });
 
-    expect(lite.checks).toHaveLength(4);
+    expect(lite.checks).toHaveLength(6);
   });
 
   it("fails a backend that never hides or dead-letters messages", async () => {
@@ -339,6 +339,8 @@ describe("testQueueProvider", () => {
       "has apiVersion 1",
       "round-trips a payload and leases it",
       "retries, then dead-letters at max attempts",
+      "dead-letters a permanent failure on its first attempt",
+      "completes a skipped job",
     ]);
   });
 });

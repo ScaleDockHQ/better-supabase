@@ -358,29 +358,38 @@ describe("createUsage", () => {
 });
 
 describe("reportUsageToStripe", () => {
-  const rows = [
-    {
-      organization_id: "org-1",
-      meter: "api_calls",
-      day: "2026-10-05",
-      value: 10,
-      reported_value: 4,
-    },
-    {
-      organization_id: "org-2",
-      meter: "api_calls",
-      day: "2026-10-05",
-      value: 1,
-      reported_value: 0,
-    },
-    {
-      organization_id: "org-1",
-      meter: "internal",
-      day: "2026-10-05",
-      value: 3,
-      reported_value: 0,
-    },
-  ];
+  const recordingStripe = (
+    sent: unknown[],
+    fails?: (value: string) => boolean,
+  ) =>
+    ({
+      billing: {
+        meterEvents: {
+          create: async (
+            params: { payload: { value: string } },
+            options: unknown,
+          ) => {
+            if (fails?.(params.payload.value) === true) {
+              throw new Error("stripe down");
+            }
+
+            sent.push([params, options]);
+
+            return {};
+          },
+        },
+      },
+    }) as unknown as StripeClient;
+
+  const report = (
+    rows: readonly Record<string, unknown>[],
+    rest: Record<string, unknown> = {},
+  ) => ({ rows, skipped: 0, skippedMeters: [], skippedTenants: 0, ...rest });
+
+  const markedEntries = (calls: [string, string, Record<string, unknown>][]) =>
+    calls
+      .filter(([, fn]) => fn === "mark_usage_reported_batch")
+      .map(([, , args]) => JSON.parse(String(args["entries"])) as unknown[]);
 
   it("sends only the overage above the quota with overage", async () => {
     const counter = (
@@ -395,114 +404,113 @@ describe("reportUsageToStripe", () => {
       day,
       value,
       reported_value: reported,
+      customer: "cus_1",
       included,
       window_before: before,
     });
 
-    const { transport, calls } = fakeTransport((fn) => {
-      if (fn === "unreported_usage") {
-        return [
-          counter("2026-10-01", 60, 0, 0),
-          counter("2026-10-02", 70, 0, 60),
-          counter("2026-10-03", 20, 10, 130),
-          counter("2026-10-04", 5, 0, 0, null),
-          { ...counter("2026-10-05", 7, 0, 0, null), unlimited: true },
-        ];
-      }
+    const { transport, calls } = fakeTransport((fn) =>
+      fn === "reportable_usage"
+        ? report([
+            counter("2026-10-01", 60, 0, 0),
+            counter("2026-10-02", 70, 0, 60),
+            counter("2026-10-03", 20, 10, 130),
+            counter("2026-10-04", 5, 0, 0, null),
+            { ...counter("2026-10-05", 7, 0, 0, null), unlimited: true },
+          ])
+        : 1,
+    );
 
-      if (fn === "tenant_stripe_customer") {
-        return "cus_1";
-      }
-
-      return true;
-    });
-
-    const sent: string[] = [];
-
-    const stripe = {
-      billing: {
-        meterEvents: {
-          create: async (params: { payload: { value: string } }) => {
-            sent.push(params.payload.value);
-
-            return {};
-          },
-        },
-      },
-    } as unknown as StripeClient;
+    const sent: unknown[] = [];
 
     expect(
-      await reportUsageToStripe({ transport, stripe, overage: true }),
-    ).toEqual({ reported: 3, skipped: 0 });
-    expect(sent).toEqual(["30", "10", "5"]);
-    expect(calls.filter(([, fn]) => fn === "mark_usage_reported")).toHaveLength(
-      5,
-    );
+      await reportUsageToStripe({
+        transport,
+        stripe: recordingStripe(sent),
+        overage: true,
+      }),
+    ).toEqual({
+      reported: 3,
+      skipped: 0,
+      skippedMeters: [],
+      skippedTenants: 0,
+      expired: 0,
+      customerErrors: 0,
+    });
+    expect(
+      sent.map(
+        (entry) => (entry as [{ payload: { value: string } }])[0].payload.value,
+      ),
+    ).toEqual(["30", "10", "5"]);
+    expect(calls.map(([, fn]) => fn)).toEqual([
+      "reportable_usage",
+      "mark_usage_reported_batch",
+      "mark_usage_reported_batch",
+    ]);
+    expect(markedEntries(calls).map((entries) => entries.length)).toEqual([
+      2, 3,
+    ]);
+    expect(calls[0]?.[2]).toEqual({
+      max_rows: 500,
+      meters: undefined,
+      tenants: undefined,
+      max_age_days: undefined,
+    });
   });
 
-  function counterStore(counters: readonly Record<string, unknown>[]) {
-    const marked = new Set<string>();
-
-    const keyOf = (row: Record<string, unknown>) =>
-      `${String(row["organization_id"] ?? row["tenant"])}:${String(row["meter"])}:${String(row["day"])}`;
-
-    return (fn: string, args: Record<string, unknown>) => {
-      if (fn === "unreported_usage") {
-        const meters = (args["skip_meters"] ?? []) as string[];
-        const tenants = (args["skip_tenants"] ?? []) as string[];
-
-        return counters
-          .filter(
-            (row) =>
-              !marked.has(keyOf(row)) &&
-              !meters.includes(String(row["meter"])) &&
-              !tenants.includes(String(row["organization_id"])),
-          )
-          .slice(0, Number(args["max_rows"]));
+  it("filters the meters in the database and looks up every customer in one call", async () => {
+    const { transport, calls } = fakeTransport((fn) => {
+      if (fn === "unreported_usage_scope") {
+        return {
+          meters: ["api_calls", "internal"],
+          tenants: ["org-1", "org-2"],
+        };
       }
 
-      if (fn === "mark_usage_reported") {
-        marked.add(keyOf(args));
+      if (fn === "reportable_usage") {
+        return report(
+          [
+            {
+              organization_id: "org-1",
+              meter: "api_calls",
+              day: "2026-10-05",
+              value: 10,
+              reported_value: 4,
+              customer: null,
+            },
+          ],
+          { skipped: 2, skippedMeters: ["internal"], skippedTenants: 1 },
+        );
       }
 
-      return true;
-    };
-  }
-
-  const recordingStripe = (sent: unknown[]) =>
-    ({
-      billing: {
-        meterEvents: {
-          create: async (params: unknown, options: unknown) => {
-            sent.push([params, options]);
-
-            return {};
-          },
-        },
-      },
-    }) as unknown as StripeClient;
-
-  it("sends each delta once per total and marks it reported", async () => {
-    const counters = counterStore(rows);
-
-    const { transport, calls } = fakeTransport((fn, args) => {
-      if (fn === "tenant_stripe_customer") {
-        return args["tenant"] === "org-1" ? "cus_1" : null;
-      }
-
-      return counters(fn, args);
+      return 1;
     });
 
+    const lookups: (readonly string[])[] = [];
     const sent: unknown[] = [];
 
     const result = await reportUsageToStripe({
       transport,
       stripe: recordingStripe(sent),
       batch: 10,
-      eventName: (meter) => (meter === "internal" ? undefined : `bs_${meter}`),
+      maxAgeDays: 30,
+      eventNames: { api_calls: "bs_api_calls" },
+      customers: async (ids) => {
+        lookups.push(ids);
+
+        return new Map([["org-1", "cus_1"]]);
+      },
     });
 
-    expect(result).toEqual({ reported: 1, skipped: 2 });
+    expect(result).toEqual({
+      reported: 1,
+      skipped: 2,
+      skippedMeters: ["internal"],
+      skippedTenants: 1,
+      expired: 0,
+      customerErrors: 0,
+    });
+    expect(lookups).toEqual([["org-1", "org-2"]]);
     expect(sent).toEqual([
       [
         {
@@ -514,79 +522,272 @@ describe("reportUsageToStripe", () => {
         { idempotencyKey: "org-1:api_calls:2026-10-05:10" },
       ],
     ]);
-    expect(calls.map(([, fn]) => fn)).toEqual([
-      "unreported_usage",
-      "tenant_stripe_customer",
-      "tenant_stripe_customer",
-      "mark_usage_reported",
-      "unreported_usage",
+    expect(calls.map(([, fn, args]) => [fn, args])).toEqual([
+      ["unreported_usage_scope", { max_age_days: 30 }],
+      [
+        "reportable_usage",
+        {
+          max_rows: 10,
+          meters: ["api_calls"],
+          tenants: ["org-1"],
+          max_age_days: 30,
+        },
+      ],
+      [
+        "mark_usage_reported_batch",
+        {
+          entries: JSON.stringify([
+            {
+              organization_id: "org-1",
+              meter: "api_calls",
+              day: "2026-10-05",
+              value: 10,
+            },
+          ]),
+        },
+      ],
     ]);
-    expect(calls[0]?.[2]).toEqual({
-      max_rows: 10,
-      skip_meters: [],
-      skip_tenants: [],
-    });
-    expect(calls[3]?.[2]).toEqual({
-      tenant: "org-1",
-      meter: "api_calls",
-      day: "2026-10-05",
-      value: 10,
-    });
-    expect(calls[4]?.[2]).toEqual({
-      max_rows: 9,
-      skip_meters: ["internal"],
-      skip_tenants: ["org-2"],
-    });
   });
 
-  it("passes over meters without an event name and tenants without a customer", async () => {
-    const counter = (organizationId: string, meter: string, day: string) => ({
-      organization_id: organizationId,
-      meter,
-      day,
-      value: 2,
-      reported_value: 0,
-    });
-
-    const counters = counterStore([
-      counter("org-1", "internal", "2026-10-01"),
-      counter("org-2", "api_calls", "2026-10-01"),
-      counter("org-1", "internal", "2026-10-02"),
-      counter("org-2", "api_calls", "2026-10-02"),
-      counter("org-1", "api_calls", "2026-10-03"),
-      counter("org-3", "api_calls", "2026-10-03"),
-    ]);
-
-    const { transport, calls } = fakeTransport((fn, args) => {
-      if (fn === "tenant_stripe_customer") {
-        return args["tenant"] === "org-2"
-          ? null
-          : `cus_${String(args["tenant"])}`;
+  it("applies the deprecated eventName and customer callbacks before the database filters", async () => {
+    const { transport, calls } = fakeTransport((fn) => {
+      if (fn === "unreported_usage_scope") {
+        return {
+          meters: ["api_calls", "internal"],
+          tenants: ["org-1", "org-2", "org-3"],
+        };
       }
 
-      return counters(fn, args);
+      if (fn === "reportable_usage") {
+        return report(
+          ["org-1", "org-3"].map((organizationId) => ({
+            organization_id: organizationId,
+            meter: "api_calls",
+            day: "2026-10-03",
+            value: 2,
+            reported_value: 0,
+          })),
+          { skipped: 4, skippedMeters: ["internal"], skippedTenants: 1 },
+        );
+      }
+
+      return 2;
     });
 
+    const asked: string[] = [];
     const sent: unknown[] = [];
+
     expect(
       await reportUsageToStripe({
         transport,
         stripe: recordingStripe(sent),
-        batch: 2,
         eventName: (meter) => (meter === "internal" ? undefined : meter),
+        customer: async (id) => {
+          asked.push(id);
+
+          return id === "org-2" ? undefined : `cus_${id}`;
+        },
       }),
-    ).toEqual({ reported: 2, skipped: 2 });
+    ).toEqual({
+      reported: 2,
+      skipped: 4,
+      skippedMeters: ["internal"],
+      skippedTenants: 1,
+      expired: 0,
+      customerErrors: 0,
+    });
+    expect(asked.toSorted()).toEqual(["org-1", "org-2", "org-3"]);
     expect(
-      sent.map((entry) => (entry as [{ identifier: string }])[0].identifier),
-    ).toEqual(["org-1:api_calls:2026-10-03:2", "org-3:api_calls:2026-10-03:2"]);
+      sent.map(
+        (entry) =>
+          (entry as [{ payload: { stripe_customer_id: string } }])[0].payload
+            .stripe_customer_id,
+      ),
+    ).toEqual(["cus_org-1", "cus_org-3"]);
+    expect(calls[1]?.[2]).toMatchObject({
+      meters: ["api_calls"],
+      tenants: ["org-1", "org-3"],
+    });
+  });
+
+  it("reads the counters once however many tenants have usage, and marks each wave of 8 events", async () => {
+    const rows = Array.from({ length: 120 }, (_, index) => ({
+      organization_id: `org-${String(index % 60)}`,
+      meter: "api_calls",
+      day: `2026-10-${String(1 + Math.floor(index / 60)).padStart(2, "0")}`,
+      value: 3,
+      reported_value: index % 4 === 0 ? 3 : 0,
+      customer: `cus_${String(index % 60)}`,
+    }));
+
+    const { transport, calls } = fakeTransport((fn) =>
+      fn === "reportable_usage" ? report(rows) : 50,
+    );
+
+    const sent: unknown[] = [];
+
     expect(
-      calls
-        .filter(([, fn]) => fn === "unreported_usage")
-        .map(([, , args]) => args),
-    ).toEqual([
-      { max_rows: 2, skip_meters: [], skip_tenants: [] },
-      { max_rows: 2, skip_meters: ["internal"], skip_tenants: ["org-2"] },
+      await reportUsageToStripe({ transport, stripe: recordingStripe(sent) }),
+    ).toMatchObject({ reported: 90, skipped: 0 });
+    expect(calls.filter(([, fn]) => fn === "reportable_usage")).toHaveLength(1);
+    expect(markedEntries(calls).map((entries) => entries.length)).toEqual([
+      30,
+      ...Array.from({ length: 11 }, () => 8),
+      2,
     ]);
+  });
+
+  it("marks a wave before it sends the next, so a failure leaves at most one wave sent and unmarked", async () => {
+    const rows = Array.from({ length: 20 }, (_, index) => ({
+      organization_id: "org-1",
+      meter: "api_calls",
+      day: "2026-10-01",
+      value: index + 1,
+      reported_value: 0,
+      customer: "cus_1",
+    }));
+
+    const order: string[] = [];
+
+    const { transport } = fakeTransport((fn, args) => {
+      if (fn === "reportable_usage") {
+        return report(rows);
+      }
+
+      order.push(`mark ${String(JSON.parse(String(args["entries"])).length)}`);
+
+      return 8;
+    });
+
+    const stripe = {
+      billing: {
+        meterEvents: {
+          create: async (params: { payload: { value: string } }) => {
+            if (params.payload.value === "12") {
+              throw new Error("stripe down");
+            }
+
+            order.push("send");
+
+            return {};
+          },
+        },
+      },
+    } as unknown as StripeClient;
+
+    await expect(reportUsageToStripe({ transport, stripe })).rejects.toThrow(
+      "stripe down",
+    );
+    expect(order).toEqual([
+      ...Array.from({ length: 8 }, () => "send"),
+      "mark 8",
+      ...Array.from({ length: 7 }, () => "send"),
+      "mark 7",
+    ]);
+  });
+
+  it("asks the deprecated customer callback only until the batch is full, and counts its errors", async () => {
+    const tenants = Array.from(
+      { length: 30 },
+      (_, index) => `org-${String(index)}`,
+    );
+
+    const { transport, calls } = fakeTransport((fn) =>
+      fn === "unreported_usage_scope"
+        ? { meters: ["api_calls"], tenants }
+        : fn === "reportable_usage"
+          ? report([], { expired: 3 })
+          : 0,
+    );
+
+    const asked: string[] = [];
+
+    const result = await reportUsageToStripe({
+      transport,
+      stripe: recordingStripe([]),
+      batch: 4,
+      customer: async (id) => {
+        asked.push(id);
+
+        if (id === "org-1") {
+          throw new Error("lookup failed");
+        }
+
+        return `cus_${id}`;
+      },
+    });
+
+    expect(asked).toHaveLength(8);
+    expect(result).toMatchObject({ expired: 3, customerErrors: 1 });
+    expect(calls[1]?.[2]["tenants"]).toHaveLength(7);
+  });
+
+  it("marks the events Stripe took before it throws for the one it refused", async () => {
+    const rows = ["1", "2", "3"].map((value) => ({
+      organization_id: "org-1",
+      meter: "api_calls",
+      day: "2026-10-01",
+      value: Number(value),
+      reported_value: 0,
+      customer: "cus_1",
+    }));
+
+    const { transport, calls } = fakeTransport((fn) =>
+      fn === "reportable_usage" ? report(rows) : 2,
+    );
+
+    const sent: unknown[] = [];
+
+    await expect(
+      reportUsageToStripe({
+        transport,
+        stripe: recordingStripe(sent, (value) => value === "2"),
+      }),
+    ).rejects.toThrow("stripe down");
+    expect(markedEntries(calls)).toEqual([
+      [
+        {
+          organization_id: "org-1",
+          meter: "api_calls",
+          day: "2026-10-01",
+          value: 1,
+        },
+        {
+          organization_id: "org-1",
+          meter: "api_calls",
+          day: "2026-10-01",
+          value: 3,
+        },
+      ],
+    ]);
+  });
+
+  it("counts a row without an event name or a customer as skipped", async () => {
+    const { transport, calls } = fakeTransport((fn) =>
+      fn === "reportable_usage"
+        ? report([
+            {
+              organization_id: "org-1",
+              meter: "api_calls",
+              day: "2026-10-01",
+              value: 1,
+              reported_value: 0,
+            },
+          ])
+        : 0,
+    );
+
+    expect(
+      await reportUsageToStripe({ transport, stripe: recordingStripe([]) }),
+    ).toEqual({
+      reported: 0,
+      skipped: 1,
+      skippedMeters: [],
+      skippedTenants: 0,
+      expired: 0,
+      customerErrors: 0,
+    });
+    expect(calls.map(([, fn]) => fn)).toEqual(["reportable_usage"]);
   });
 });
 
@@ -735,29 +936,25 @@ describe("billing", () => {
 
 describe("reportUsageToStripe under sql.tenantColumn", () => {
   it("reads the tenant of a counter from tenant_id too", async () => {
-    let served = false;
-
-    const { transport } = fakeTransport((fn) => {
-      if (fn === "unreported_usage") {
-        const rows = served
-          ? []
-          : [
+    const { transport } = fakeTransport((fn) =>
+      fn === "reportable_usage"
+        ? {
+            rows: [
               {
                 tenant_id: "org-1",
                 meter: "api_calls",
                 day: "2026-10-05",
                 value: 10,
                 reported_value: 4,
+                customer: "cus_1",
               },
-            ];
-
-        served = true;
-
-        return rows;
-      }
-
-      return fn === "tenant_stripe_customer" ? "cus_1" : true;
-    });
+            ],
+            skipped: 0,
+            skippedMeters: [],
+            skippedTenants: 0,
+          }
+        : 1,
+    );
 
     const sent: unknown[] = [];
 
@@ -774,7 +971,14 @@ describe("reportUsageToStripe under sql.tenantColumn", () => {
     } as unknown as StripeClient;
 
     expect(await reportUsageToStripe({ transport, stripe, batch: 10 })).toEqual(
-      { reported: 1, skipped: 0 },
+      {
+        reported: 1,
+        skipped: 0,
+        skippedMeters: [],
+        skippedTenants: 0,
+        expired: 0,
+        customerErrors: 0,
+      },
     );
     expect(JSON.stringify(sent)).toContain("org-1:api_calls");
   });

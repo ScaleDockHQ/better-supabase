@@ -1,6 +1,6 @@
 -- better-supabase module: queue
 -- @bsb-block queue@16 managed
--- @bsb-hash sha256:84a90375e4e3764d263fd4521b2490c9cdc6c10572c1bb117df6fb1252176b7a
+-- @bsb-hash sha256:ef5aeb6ed470ed0ac091920c28ec226d14f415581008f952a56347084bcc0fcb
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -217,7 +217,14 @@ $$;
 
 -- Each claim bumps read_ct, so a stale worker (its lease expired and another
 -- worker claimed the message) no longer matches and gets false / null.
-create or replace function better_supabase.complete_job(queue text, job_id bigint, attempt integer)
+
+create or replace function better_supabase.complete_job(
+  queue text,
+  job_id bigint,
+  attempt integer,
+  outcome text default null,
+  note text default null
+)
 returns boolean
 language plpgsql
 security definer
@@ -228,8 +235,15 @@ declare
 begin
   execute format('select msg_id from pgmq.%I where msg_id = $1 and read_ct = $2 for update', 'q_' || queue)
     into hit using job_id, attempt;
+  if complete_job.outcome is not null and complete_job.outcome <> 'skipped' then
+    raise exception 'outcome must be skipped or null' using errcode = '22023', hint = 'QUEUE_OUTCOME_INVALID';
+  end if;
   if hit is null then
     return false;
+  end if;
+  if complete_job.outcome is not null then
+    execute format('update pgmq.%I set message = message || jsonb_build_object(''outcome'', $2::text) || case when $3::text is null then ''{}''::jsonb else jsonb_build_object(''skip_reason'', $3::text) end where msg_id = $1', 'q_' || queue)
+      using job_id, complete_job.outcome, left(complete_job.note, 4000);
   end if;
   return pgmq.archive(queue, job_id);
 end;
@@ -238,12 +252,14 @@ $$;
 -- Retries with exponential backoff and full jitter (a random wait up to 10s,
 -- 20s, 40s, ... at most an hour) until max_attempts, then archives the
 -- message with dead = true.
+
 create or replace function better_supabase.fail_job(
   queue text,
   job_id bigint,
   attempt integer,
   error text,
-  retry_in integer default null
+  retry_in integer default null,
+  permanent boolean default false
 )
 returns text
 language plpgsql
@@ -258,9 +274,9 @@ begin
   if msg is null then
     return null;
   end if;
-  if attempt >= coalesce((msg ->> 'max_attempts')::integer, 5) then
-    execute format('update pgmq.%I set message = message || jsonb_build_object(''last_error'', $2::text, ''dead'', true) where msg_id = $1', 'q_' || queue)
-      using job_id, left(error, 4000);
+  if coalesce(fail_job.permanent, false) or attempt >= coalesce((msg ->> 'max_attempts')::integer, 5) then
+    execute format('update pgmq.%I set message = message || jsonb_build_object(''last_error'', $2::text, ''dead'', true, ''dead_reason'', $3::text) where msg_id = $1', 'q_' || queue)
+      using job_id, left(error, 4000), case when coalesce(fail_job.permanent, false) then 'permanent' else 'attempts' end;
     perform pgmq.archive(queue, job_id);
     return 'dead';
   end if;
@@ -413,7 +429,9 @@ begin
         'enqueuedAt', enqueued_at,
         'finishedAt', archived_at,
         'lastError', message ->> 'last_error',
-        'maxAttempts', coalesce((message ->> 'max_attempts')::integer, 5))
+        'maxAttempts', coalesce((message ->> 'max_attempts')::integer, 5),
+        'outcome', message ->> 'outcome',
+        'skipReason', message ->> 'skip_reason')
       from pgmq.%I where msg_id = $1$q$, queue, 'a_' || queue)
       into found using job_id;
     if found is not null then
@@ -782,10 +800,10 @@ revoke execute on function better_supabase.claim_jobs(text, integer, integer) fr
 grant execute on function better_supabase.claim_jobs(text, integer, integer) to service_role;
 revoke execute on function better_supabase.ready_job_queues(text[]) from public, anon, authenticated;
 grant execute on function better_supabase.ready_job_queues(text[]) to service_role;
-revoke execute on function better_supabase.complete_job(text, bigint, integer) from public, anon, authenticated;
-grant execute on function better_supabase.complete_job(text, bigint, integer) to service_role;
-revoke execute on function better_supabase.fail_job(text, bigint, integer, text, integer) from public, anon, authenticated;
-grant execute on function better_supabase.fail_job(text, bigint, integer, text, integer) to service_role;
+revoke execute on function better_supabase.complete_job(text, bigint, integer, text, text) from public, anon, authenticated;
+grant execute on function better_supabase.complete_job(text, bigint, integer, text, text) to service_role;
+revoke execute on function better_supabase.fail_job(text, bigint, integer, text, integer, boolean) from public, anon, authenticated;
+grant execute on function better_supabase.fail_job(text, bigint, integer, text, integer, boolean) to service_role;
 revoke execute on function better_supabase.extend_job_lease(text, bigint, integer, integer) from public, anon, authenticated;
 grant execute on function better_supabase.extend_job_lease(text, bigint, integer, integer) to service_role;
 revoke execute on function better_supabase.schedule_job(text, text, text, jsonb, text, timestamptz, text, text) from public, anon, authenticated;

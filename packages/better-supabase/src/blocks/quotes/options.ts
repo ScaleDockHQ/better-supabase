@@ -79,6 +79,7 @@ export type QuotesSqlOptions = {
   readonly templates?: boolean;
   /** A live quote still needs a customer when template rows are on. */
   readonly requireParty?: boolean;
+  readonly decisionFields?: readonly string[];
 };
 
 export const quotesSqlOptions: BlockOptionsSchema<QuotesSqlOptions> =
@@ -99,4 +100,5 @@ export const quotesSqlOptions: BlockOptionsSchema<QuotesSqlOptions> =
     discountMatrix: option.boolean({ default: false }),
     templates: option.boolean({ default: false }),
     requireParty: option.boolean({ default: false }),
+    decisionFields: option.strings({ default: [] }),
   });
