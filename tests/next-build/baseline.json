@@ -301,7 +301,7 @@
   },
   "/[locale]/(app)/crm/commissions/statements/[id]/page": {
     "raw": 1679811,
-    "gzip": 538512,
+    "gzip": 539863,
     "brotli": 470122
   },
   "/[locale]/(app)/crm/companies/[id]/page": {
@@ -326,7 +326,7 @@
   },
   "/[locale]/(app)/crm/contracts/[id]/page": {
     "raw": 1679811,
-    "gzip": 538512,
+    "gzip": 539863,
     "brotli": 470122
   },
   "/[locale]/(app)/crm/contracts/page": {
