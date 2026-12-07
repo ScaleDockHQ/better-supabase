@@ -43,7 +43,15 @@ async function jwtRefused(response: Response): Promise<boolean> {
   try {
     const body: unknown = await response.clone().json();
 
-    return isPostgrestJwtError(body);
+    // PostgREST answers with the JSON body postgrest-js turns into a
+    // `PostgrestError`; only its `code` is read.
+    return (
+      typeof body === "object" &&
+      body !== null &&
+      "code" in body &&
+      typeof body.code === "string" &&
+      isPostgrestJwtError({ code: body.code })
+    );
   } catch {
     return false;
   }

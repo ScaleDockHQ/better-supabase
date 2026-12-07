@@ -43,13 +43,12 @@ export type {
 export {
   isPostgrestErrorCode,
   isPostgrestJwtError,
-  POSTGREST_ERRORS,
+  POSTGREST_ERROR_CODES,
   postgrestErrorCode,
 } from "./core/postgrest-codes.ts";
 
 export type {
   PostgrestErrorCode,
-  PostgrestErrorInfo,
   PostgrestJwtErrorCode,
 } from "./core/postgrest-codes.ts";
 

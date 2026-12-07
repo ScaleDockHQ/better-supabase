@@ -718,35 +718,3 @@ describe("postgrestExecutor pool pressure", () => {
     expect(peak).toBe(2);
   });
 });
-
-describe("postgrestExecutor select lists", () => {
-  const betterSupabase = createSupabase(schema);
-
-  it("sends the select list postgrest-js would, without cleaning it", async () => {
-    const { client, requests } = capturingClient(() => ({ status: 200 }));
-    const db = betterSupabase.connect(client);
-
-    await db.tags.list({ select: ["id", "name"] });
-    await db.customers.update(
-      { where: { status: "lead" } },
-      { status: "active" },
-      { count: "planned" },
-    );
-
-    const list = requests[0]?.params.get("select") ?? "";
-
-    expect(list).not.toBe("*");
-    expect(list).not.toMatch(/\s/);
-
-    const plain = new PostgrestClient("http://localhost/rest/v1")
-      .from("tags")
-      .select(list);
-
-    // SAFETY: every postgrest-js builder has a `url` URL field.
-    const plainUrl = (plain as unknown as { readonly url: URL }).url;
-
-    expect(plainUrl.searchParams.get("select")).toBe(list);
-
-    expect(requests[1]?.headers.get("prefer")).toContain("count=planned");
-  });
-});

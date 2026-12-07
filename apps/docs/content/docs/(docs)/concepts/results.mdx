@@ -69,13 +69,14 @@ mapping in the server adapters.
 
 ### PostgREST codes
 
-`POSTGREST_ERRORS` from `better-supabase` lists the PostgREST codes callers
-branch on (`PGRST000` to `PGRST003`, `PGRST103`, `PGRST116`, `PGRST200`,
-`PGRST202`, `PGRST204`, `PGRST205` and `PGRST300` to `PGRST303`) with the HTTP
-status PostgREST answers each with. postgrest-js types `code` as a plain string,
-so `postgrestErrorCode(error)` narrows a `PostgrestError`, a `DbError` or a
-response body to that union, and `isPostgrestJwtError(error)` says whether
-PostgREST refused the token (`PGRST301` to `PGRST303`).
+`POSTGREST_ERROR_CODES` from `better-supabase` lists the PostgREST codes
+callers branch on (`PGRST000` to `PGRST003`, `PGRST103`, `PGRST116`,
+`PGRST200`, `PGRST202`, `PGRST204`, `PGRST205` and `PGRST300` to `PGRST303`).
+postgrest-js types `PostgrestError.code` as a plain string, so
+`postgrestErrorCode(error)` narrows a postgrest-js `PostgrestError` to that
+union, and `isPostgrestJwtError(error)` says whether PostgREST refused the token
+(`PGRST301` to `PGRST303`). The list goes away once postgrest-js types the code
+itself (supabase/supabase-js#3028).
 
 ```ts
 import { postgrestErrorCode } from "better-supabase";
