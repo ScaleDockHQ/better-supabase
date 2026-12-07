@@ -176,6 +176,54 @@ describe("billing contracts", () => {
     expect(noYear.ok).toBe(false);
   });
 
+  it("takes the contract keys from blocks.billing.permissions and the provider's action keys", () => {
+    const contracts = {
+      contracts: { maxDiscountBps: { partner: 0, platform: 0 } },
+      partnerCommission: {},
+    };
+
+    const render = (layout: Parameters<typeof renderBlocks>[1]) =>
+      renderBlocks(["billing", "partners"], layout)
+        .map((file) => file.contents)
+        .join("\n");
+
+    const set = render({
+      modules: {
+        billing: {
+          options: contracts,
+          permissions: {
+            offerContract: "app.contracts.offer",
+            acceptContract: "app.contracts.accept",
+            commissionStatus: "app.commission.status",
+          },
+        },
+        partners: {},
+      },
+    });
+
+    const provided = render({
+      modules: { billing: { options: contracts }, partners: {} },
+      providerActionKeys: {
+        blocks: {
+          billing: {
+            offerContract: "app.contracts.offer",
+            acceptContract: "app.contracts.accept",
+            commissionStatus: "app.commission.status",
+          },
+        },
+      },
+    });
+
+    for (const sql of [set, provided]) {
+      expect(sql).toContain("'app.contracts.offer'");
+      expect(sql).toContain("'app.contracts.accept'");
+      expect(sql).toContain("'app.commission.status'");
+      expect(sql).not.toContain("'billing.contracts.offer'");
+      expect(sql).not.toContain("'billing.contracts.accept'");
+      expect(sql).not.toContain("'billing.commission.status'");
+    }
+  });
+
   it("renders contract SQL for a partner offer and refuses a bad option", () => {
     const offered = renderBlocks(["billing", "partners"], {
       modules: {

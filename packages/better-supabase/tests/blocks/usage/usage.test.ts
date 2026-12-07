@@ -722,6 +722,38 @@ describe("reportUsageToStripe", () => {
     expect(calls[1]?.[2]["tenants"]).toHaveLength(7);
   });
 
+  it("skips the tenants of a customers lookup that throws and goes on", async () => {
+    const { transport, calls } = fakeTransport((fn) =>
+      fn === "unreported_usage_scope"
+        ? { meters: ["api_calls"], tenants: ["org-1", "org-2", "org-3"] }
+        : fn === "reportable_usage"
+          ? report([], { expired: 2 })
+          : 0,
+    );
+
+    const sent: unknown[] = [];
+
+    const result = await reportUsageToStripe({
+      transport,
+      stripe: recordingStripe(sent),
+      customers: async () => {
+        throw new Error("lookup failed");
+      },
+    });
+
+    expect(result).toEqual({
+      reported: 0,
+      skipped: 0,
+      skippedMeters: [],
+      skippedTenants: 0,
+      expired: 2,
+      customerErrors: 3,
+    });
+    expect(sent).toEqual([]);
+    expect(calls[1]?.[1]).toBe("reportable_usage");
+    expect(calls[1]?.[2]["tenants"]).toEqual([]);
+  });
+
   it("marks the events Stripe took before it throws for the one it refused", async () => {
     const rows = ["1", "2", "3"].map((value) => ({
       organization_id: "org-1",

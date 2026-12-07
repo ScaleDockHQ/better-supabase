@@ -29,11 +29,16 @@ select is(
   'a longer max_age_days reaches older counters'
 );
 
-select throws_ok(
-  'select better_supabase.reportable_usage(10)',
-  '22023',
-  'Without the entitlements customer source, pass the tenants to report',
-  'without a customer source the caller passes the tenants'
+delete from better_supabase.billing_customers
+where tenant_id in ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002');
+
+insert into better_supabase.billing_customers (tenant_id, stripe_customer_id)
+values ('00000000-0000-4000-8000-000000000001', 'cus_usage_pgtap');
+
+select is(
+  (select jsonb_agg(distinct r ->> 'customer') from jsonb_array_elements(better_supabase.reportable_usage(10) -> 'rows') r),
+  '["cus_usage_pgtap"]'::jsonb,
+  'without tenants the billing block''s customers choose the tenants to report'
 );
 
 select is(

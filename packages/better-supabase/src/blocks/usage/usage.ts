@@ -666,8 +666,9 @@ export interface ReportUsageOptions {
   ) => Promise<ReadonlyMap<string, string>>;
   /**
    * The tenant's Stripe customer. Default: `tenant_stripe_customer()` from the
-   * `entitlements` module (`config.entitlements.customer`). Deprecated:
-   * `customers` looks up every tenant in one call.
+   * `entitlements` module (`config.entitlements.customer`), else the `billing`
+   * block's customers. Deprecated: `customers` looks up every tenant in one
+   * call.
    */
   readonly customer?: (organizationId: string) => Promise<string | undefined>;
   /** Counters per run, default 500. */
@@ -762,8 +763,12 @@ export async function reportUsageToStripe(
     }
 
     if (options.customers !== undefined) {
-      for (const [id, customer] of await options.customers(scope.tenants)) {
-        resolved.set(id, customer);
+      try {
+        for (const [id, customer] of await options.customers(scope.tenants)) {
+          resolved.set(id, customer);
+        }
+      } catch {
+        customerErrors += scope.tenants.length;
       }
     } else if (options.customer !== undefined) {
       const customerOf = options.customer;

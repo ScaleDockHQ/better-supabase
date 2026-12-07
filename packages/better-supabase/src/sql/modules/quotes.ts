@@ -6,7 +6,7 @@ import type {
   BlockSqlNames,
 } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
-import type { QuoteNames } from "./quotes-functions.ts";
+import type { DecisionField, QuoteNames } from "./quotes-functions.ts";
 
 import { QUOTE_TO_ORDER } from "../../blocks/quotes/automations.ts";
 import { sqlString } from "../../core/template.ts";
@@ -541,6 +541,44 @@ for each row execute function ${fn}();
 `;
 }
 
+const COLUMN_CLAUSE =
+  /^(?:not\s+null|null|check|references|unique|primary\s+key|constraint|generated|collate)\b/iu;
+
+/** The default expression of a column definition's type text, if it has one. */
+function columnDefault(type: string): string | undefined {
+  let depth = 0;
+  let start: number | undefined;
+
+  for (let at = 0; at < type.length; at += 1) {
+    const char = type[at]!;
+
+    if (char === "'") {
+      const close = type.indexOf("'", at + 1);
+      at = close === -1 ? type.length : close;
+    } else if (char === "(") {
+      depth += 1;
+    } else if (char === ")") {
+      depth -= 1;
+    } else if (depth === 0 && /\s/u.test(char)) {
+      const rest = type.slice(at + 1);
+
+      if (start === undefined) {
+        const word = /^default\s+/iu.exec(rest);
+
+        if (word !== null) {
+          start = at + 1 + word[0].length;
+        }
+      } else if (COLUMN_CLAUSE.test(rest)) {
+        return type.slice(start, at).trim();
+      }
+    }
+  }
+
+  return start === undefined
+    ? undefined
+    : type.slice(start).trim() || undefined;
+}
+
 function build(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom") {
     return "";
@@ -571,23 +609,39 @@ function build(ctx: BlockSqlContext): string {
 
   const extras = ctx.extraColumns("quotes", ["lines", "token", "fields"]);
 
-  const decisionFields = ctx.list("decisionFields", []).map((name) => {
-    const extra = extras.find((column) => column.name === name);
+  const decisionFields = ctx
+    .list("decisionFields", [])
+    .map((name): DecisionField => {
+      const extra = extras.find((column) => column.name === name);
 
-    if (extra === undefined) {
-      throw new TypeError(
-        `blocks.quotes.options.decisionFields: "${name}" is not a column your schema files add to the quotes table`,
-      );
-    }
+      if (extra === undefined) {
+        throw new TypeError(
+          `blocks.quotes.options.decisionFields: "${name}" is not a column your schema files add to the quotes table; for a quotes table your app creates, list the column in the table's \`@bsb fields\` comment`,
+        );
+      }
 
-    if (/\bnot\s+null\b|\bprimary\s+key\b/iu.test(extra.type)) {
-      throw new TypeError(
-        `blocks.quotes.options.decisionFields: "${name}" is declared not null, but every decision writes it and a missing value is null; make the column nullable`,
-      );
-    }
+      if (/\bprimary\s+key\b/iu.test(extra.type)) {
+        throw new TypeError(
+          `blocks.quotes.options.decisionFields: "${name}" is a primary key, which a decision can't write`,
+        );
+      }
 
-    return extra;
-  });
+      if (!/\bnot\s+null\b/iu.test(extra.type)) {
+        return extra;
+      }
+
+      const fallback = columnDefault(extra.type);
+
+      if (fallback === undefined) {
+        throw new TypeError(
+          `blocks.quotes.options.decisionFields: "${name}" is declared not null without a default, but a decision that leaves it out clears it; make the column nullable or give it a default`,
+        );
+      }
+
+      return { ...extra, default: fallback };
+    });
+
+  const decided = new Set(decisionFields.map((extra) => extra.name));
 
   const n: QuoteNames = {
     fn: (name) => ctx.fn(name),
@@ -612,7 +666,7 @@ function build(ctx: BlockSqlContext): string {
     // The keys a quote read returns next to its columns.
     extras,
     decisionFields,
-    writableExtras: extras.filter((extra) => !decisionFields.includes(extra)),
+    writableExtras: extras.filter((extra) => !decided.has(extra.name)),
     lineExtras: lineExtraColumns(ctx),
     versionLineExtras: versionLinesOn(ctx)
       ? ctx.extraColumns("versionLines", [])
