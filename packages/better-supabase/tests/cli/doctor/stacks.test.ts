@@ -1,12 +1,17 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DoctorContext } from "../../../src/cli/doctor/rules.ts";
+import type { CliEnv } from "../../../src/cli/env.ts";
 import type { SharedMemorySegment } from "../../../src/cli/shm.ts";
 
 import {
   getLocalStackCheck,
   STACK_RULES,
 } from "../../../src/cli/doctor/stacks.ts";
+import { parseEnv } from "../../../src/cli/env.ts";
 import { getSharedMemory } from "../../../src/cli/shm.ts";
 import { listStacks } from "../../../src/cli/stacks.ts";
 
@@ -45,13 +50,13 @@ const interlocks = (count: number, stackId?: string): SharedMemorySegment[] =>
   }));
 
 describe("BS700", () => {
-  it("warns at 80% of the limit and names the stacks that hold segments", () => {
+  it("warns at 24 of 32 segments and names the stacks that hold segments", () => {
     expect(
       check("BS700", {
         memory: {
           supported: true,
           limit: 32,
-          segments: interlocks(26, STACK.id),
+          segments: interlocks(24, STACK.id),
         },
         stacks: [STACK],
       }),
@@ -59,7 +64,7 @@ describe("BS700", () => {
       {
         target: "kern.sysv.shmmni",
         message:
-          "26 of 32 shared memory segments are in use, 1 of them by managed stacks: aed6a8a0a5c3 (feat/rebuild in /code/cloud). Run better-supabase dev stack prune --stop-idle to free them.",
+          "24 of 32 shared memory segments are in use, 1 of them by managed stacks: aed6a8a0a5c3 (feat/rebuild in /code/cloud). Run better-supabase dev stack prune --stop-idle to free them.",
       },
     ]);
   });
@@ -67,7 +72,7 @@ describe("BS700", () => {
   it("stays quiet below the threshold, without a limit, or when skipped", () => {
     expect(
       check("BS700", {
-        memory: { supported: true, limit: 32, segments: interlocks(25) },
+        memory: { supported: true, limit: 32, segments: interlocks(23) },
         stacks: [],
       }),
     ).toEqual([]);
@@ -93,6 +98,37 @@ describe("BS700", () => {
           "30 of 32 shared memory segments are in use. Run better-supabase dev stack prune --stop-idle to free them.",
       },
     ]);
+  });
+});
+
+describe("BS716", () => {
+  it("names the running stacks of removed folders and the empty folders", () => {
+    expect(
+      check("BS716", {
+        memory: { supported: true, limit: 32, segments: [] },
+        stacks: [STACK],
+        orphaned: [STACK, { ...STACK, id: "stopped00000000", running: false }],
+        emptyFolders: 3,
+      }),
+    ).toEqual([
+      {
+        target: "~/.supabase/stacks",
+        message:
+          "2 stack(s) belong to a folder that no longer exists, 1 of them still running: aed6a8a0a5c3 (/code/cloud). 3 empty stack folder(s) are left from supabase stack destroy. Run better-supabase dev stack prune.",
+      },
+    ]);
+  });
+
+  it("stays quiet without leftovers", () => {
+    expect(
+      check("BS716", {
+        memory: { supported: true, limit: 32, segments: [] },
+        stacks: [STACK],
+        orphaned: [],
+        emptyFolders: 0,
+      }),
+    ).toEqual([]);
+    expect(check("BS716", { skipped: "ipcs is not available." })).toEqual([]);
   });
 });
 
@@ -155,10 +191,17 @@ describe("BS701", () => {
 });
 
 describe("loadLocalStackCheck", () => {
-  beforeEach(() => {
+  let home = "";
+  let env: CliEnv = {};
+
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), "bsb-doctor-stacks-"));
+    env = parseEnv({ SUPABASE_HOME: home });
     vi.mocked(getSharedMemory).mockReset();
     vi.mocked(listStacks).mockReset().mockResolvedValue([STACK]);
   });
+
+  afterEach(() => rm(home, { recursive: true, force: true }));
 
   it("skips when ipcs is not available", async () => {
     vi.mocked(getSharedMemory).mockResolvedValue({
@@ -171,47 +214,33 @@ describe("loadLocalStackCheck", () => {
     });
   });
 
-  it("reads the stacks only when a finding names them", async () => {
+  it("reads the stacks, the ones whose folder is gone and the empty folders", async () => {
     const memory = { supported: true, limit: 32, segments: interlocks(2) };
     vi.mocked(getSharedMemory).mockResolvedValue(memory);
-
-    expect(await getLocalStackCheck("/code", {})).toEqual({
-      memory,
-      stacks: [],
+    const gone = { ...STACK, id: "gone", projectRoot: join(home, "removed") };
+    vi.mocked(listStacks).mockResolvedValue([gone]);
+    await mkdir(join(home, "stacks", "c".repeat(64), "data"), {
+      recursive: true,
     });
-    expect(listStacks).not.toHaveBeenCalled();
+
+    expect(await getLocalStackCheck("/code", env)).toEqual({
+      memory,
+      stacks: [gone],
+      orphaned: [gone],
+      emptyFolders: 1,
+    });
   });
 
-  it("reads the stacks near the limit and treats an unreadable list as empty", async () => {
+  it("treats an unreadable stack list as empty", async () => {
     const memory = { supported: true, limit: 32, segments: interlocks(30) };
     vi.mocked(getSharedMemory).mockResolvedValue(memory);
-
-    expect(await getLocalStackCheck("/code", {})).toEqual({
-      memory,
-      stacks: [STACK],
-    });
-
     vi.mocked(listStacks).mockRejectedValue(new Error("no stacks dir"));
 
-    expect(await getLocalStackCheck("/code", {})).toEqual({
+    expect(await getLocalStackCheck("/code", env)).toEqual({
       memory,
       stacks: [],
-    });
-  });
-
-  it("reads the stacks when one holds a large segment", async () => {
-    const memory = {
-      supported: true,
-      segments: [
-        { id: "1", pid: 1, bytes: 4 * 1024 * 1024, stackId: STACK.id },
-      ],
-    };
-
-    vi.mocked(getSharedMemory).mockResolvedValue(memory);
-
-    expect(await getLocalStackCheck("/code", {})).toEqual({
-      memory,
-      stacks: [STACK],
+      orphaned: [],
+      emptyFolders: 0,
     });
   });
 

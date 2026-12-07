@@ -648,7 +648,7 @@ export async function runDoctor(
         ? getStackEnvCheck(config.root, env, options.signal)
         : undefined),
     options.localStacks ??
-      (rules.some((rule) => rule.code === "BS700" || rule.code === "BS701")
+      (rules.some((rule) => ["BS700", "BS701", "BS716"].includes(rule.code))
         ? getLocalStackCheck(config.root, env)
         : undefined),
     options.supabaseCli ??
