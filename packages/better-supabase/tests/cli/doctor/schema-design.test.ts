@@ -124,8 +124,13 @@ describe("schema design rules", () => {
       description: "",
       detail: "notes has an unindexed foreign key",
       remediation: "",
-      metadata: { schema: "public", name: "notes", type: "table" },
-      cache_key: "unindexed_foreign_keys_public_notes",
+      metadata: {
+        schema: "public",
+        name: "notes",
+        type: "table",
+        fkey_name: "notes_customer_id_fkey",
+      },
+      cache_key: "unindexed_foreign_keys_public_notes_notes_customer_id_fkey",
     } satisfies Lint;
 
     const advisors = { describe: "test", lints: () => Promise.resolve([lint]) };
@@ -141,6 +146,138 @@ describe("schema design rules", () => {
         (finding) => finding.target,
       ),
     ).toEqual(["public.notes.notes_customer_id_fkey"]);
+  });
+
+  it("corrects splinter's unindexed_foreign_keys and unused_index lints (BS200, BS216)", async () => {
+    const lintOf = (overrides: Partial<Lint>): Lint => ({
+      name: "unindexed_foreign_keys",
+      title: "Unindexed foreign keys",
+      level: "INFO",
+      facing: "EXTERNAL",
+      categories: ["PERFORMANCE"],
+      description: "",
+      detail: "detail",
+      remediation: "",
+      metadata: {
+        schema: "public",
+        name: "notes",
+        type: "table",
+        fkey_name: "notes_customer_id_fkey",
+      },
+      cache_key: "unindexed_foreign_keys_public_notes_notes_customer_id_fkey",
+      ...overrides,
+    });
+
+    const withIndex = (index: {
+      name: string;
+      columns: string[];
+      partial?: boolean;
+      predicate?: string;
+    }) =>
+      snapshot((tables) => {
+        const notes = table(tables, "notes");
+        notes.indexes = [
+          ...notes.indexes.filter(
+            (entry) => entry.columns[0] !== "customer_id",
+          ),
+          { unique: false, primary: false, partial: false, ...index },
+        ];
+      });
+
+    const findings = async (snap: Snapshot, lints: Lint[], codes: string[]) =>
+      (
+        await runRules(
+          context(snap, {
+            advisors: { describe: "test", lints: () => Promise.resolve(lints) },
+          }),
+          RULES.filter((rule) => codes.includes(rule.code)),
+        )
+      ).map((finding) => `${finding.code} ${finding.target ?? ""}`);
+
+    // Failing: the key's columns in another order are a cover, so splinter's
+    // finding is dropped.
+    const reordered = withIndex({
+      name: "notes_org_customer",
+      columns: ["organization_id", "customer_id"],
+    });
+
+    expect(await findings(reordered, [lintOf({})], ["BS200"])).toEqual([]);
+
+    // Passing through: no cover at all, so splinter's finding stays and BS216
+    // does not repeat it.
+    const bare = snapshot((tables) => {
+      const notes = table(tables, "notes");
+      notes.indexes = notes.indexes.filter(
+        (index) => index.columns[0] !== "customer_id",
+      );
+    });
+
+    expect(await findings(bare, [lintOf({})], ["BS200", "BS216"])).toEqual([
+      "BS200 public.notes",
+    ]);
+
+    // A partial index on another predicate is no cover: splinter at the pinned
+    // commit says nothing, so BS216 reports the key.
+    const softDeleted = withIndex({
+      name: "notes_live_customer",
+      columns: ["customer_id", "organization_id"],
+      partial: true,
+      predicate: "(archived_at IS NULL)",
+    });
+
+    expect(await findings(softDeleted, [], ["BS200", "BS216"])).toEqual([
+      "BS216 public.notes.notes_customer_id_fkey",
+    ]);
+
+    // unused_index: the only cover of a foreign key is kept out, another
+    // unused index stays.
+    const sole = withIndex({
+      name: "notes_customer_idx",
+      columns: ["customer_id", "organization_id"],
+    });
+
+    const unused = (index: string) =>
+      lintOf({
+        name: "unused_index",
+        title: "Unused Index",
+        metadata: { schema: "public", name: "notes", type: "table" },
+        cache_key: `unused_index_public_notes_${index}`,
+      });
+
+    expect(
+      await findings(
+        sole,
+        [unused("notes_customer_idx"), unused("notes_title_idx")],
+        ["BS200"],
+      ),
+    ).toEqual(["BS200 public.notes"]);
+
+    // Behind an exclusion constraint, known from the database.
+    const database = {
+      describe: "test",
+      session: true,
+      query: <R>(sql: string) =>
+        Promise.resolve(
+          (sql.includes("contype = 'x'")
+            ? [{ schema: "public", name: "notes_title_idx" }]
+            : []) as R[],
+        ),
+    };
+
+    expect(
+      (
+        await runRules(
+          context(sole, {
+            database,
+            advisors: {
+              describe: "test",
+              lints: () => Promise.resolve([unused("notes_title_idx")]),
+            },
+          }),
+          RULES.filter((rule) => rule.code === "BS200"),
+        )
+      ).map((finding) => finding.code),
+    ).toEqual([]);
   });
 
   it("accepts partial indexes that only skip null keys (BS216)", async () => {

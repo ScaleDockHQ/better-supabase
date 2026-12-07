@@ -236,8 +236,24 @@ keys, `auth.uid()` re-evaluated per row in policies, multiple permissive
 policies, unused and duplicate indexes, tables without a primary key, table
 bloat and more. Doctor's own [BS207](#bs207) and [BS216](#bs216) repeat
 splinter's `multiple_permissive_policies` and `unindexed_foreign_keys`; when
-BS200 runs and the advisor loads, they skip the tables splinter reports, so
-each problem shows up once.
+BS200 runs and the advisor loads, they skip what splinter reports, so each
+problem shows up once.
+
+Doctor corrects two splinter lints at the pinned commit before it reports
+them, until a splinter release makes the same corrections:
+
+- `unindexed_foreign_keys` (0001) compares a composite key with an index
+  column by column, so an index on `(b, a)` doesn't cover the key `(a, b)`.
+  Doctor drops the finding when an index starts with the key's columns in any
+  order. Splinter counts any partial index as cover, also one on
+  `where deleted_at is null` that a delete on the referenced table can't use;
+  [BS216](#bs216) reports those keys
+  ([supabase/splinter#221](https://github.com/supabase/splinter/issues/221)).
+- `unused_index` (0005) reports an index that is the only cover of a foreign
+  key, so dropping it as advised creates a new 0001 finding, and an index that
+  backs an exclusion constraint, which can't be dropped. Doctor drops both
+  findings; the exclusion check needs the database
+  ([supabase/splinter#222](https://github.com/supabase/splinter/issues/222)).
 
 ## Security
 
@@ -352,12 +368,14 @@ migrations; add the missing ones with the same bucket and path check.
 
 ### BS114
 
-**Error: policy helper reads `user_metadata`.** Users can change their own
-`raw_user_meta_data` with `auth.updateUser()`, so a function that reads
-`user_metadata` to decide access lets them grant themselves rights. Read
-`app_metadata`, which only the service role can write. Splinter's
-`rls_references_user_metadata` (BS100) covers the policy text; this check
-covers the functions policies call, and the functions those call.
+**Error: policy or policy helper reads `user_metadata`.** Users can change
+their own `raw_user_meta_data` with `auth.updateUser()`, so a policy or a
+function that reads `user_metadata` to decide access lets them grant
+themselves rights. Read `app_metadata`, which only the service role can write.
+This check covers the functions policies call, the functions those call, and
+the policy text. When the security advisor ([BS100](#bs100)) runs in the same
+doctor run, splinter's `rls_references_user_metadata` reports the policy text
+and this check leaves it out.
 
 ### BS115
 
@@ -430,6 +448,57 @@ and so is a project without SQL files.
 policy on any other table that calls either one is true for the whole row, so
 the partner can read every column that policy can see. Read tenant metadata
 through `better_supabase.partner_tenants()`.
+
+### BS120
+
+**Error: policy clause its command doesn't take.** An insert policy with
+`using`, or a select or delete policy with `with check`, in a file under
+`supabase/schemas`. Postgres rejects the `create policy`, so `supabase db
+reset` or the declarative sync fails. An insert policy checks the new row with
+`with check`; select and delete policies only filter with `using`. Doctor
+reads the clauses at the top level of the statement, so a `join ... using
+(id)` inside a condition doesn't count.
+
+### BS121
+
+**Warning: permissive policy without a condition.** A permissive policy with
+no `using` (for insert, no `with check`; for update and all, neither) matches
+no row, so it grants nothing: Postgres reads the missing condition as false.
+Write the condition, or `using (true)` when the policy is meant to open the
+command.
+
+### BS122
+
+**Error: policy name used twice on one table.** Two `create policy` statements
+with the same name on the same table in `supabase/schemas`, without a `drop
+policy` between them. Postgres refuses the second statement, so a reset or the
+declarative sync fails. Give each policy its own name, or merge the two
+conditions.
+
+### BS123
+
+**Error: policy that reads its own table.** A policy condition that selects
+from its own table, directly or through a function that is not `security
+definer`. Postgres applies the policy to that inner read as well and fails
+with `42P17` (infinite recursion detected in policy) when a query runs, not
+when the policy is created. Move the lookup into a `security definer` function
+with `set search_path = ''` and call it as `(select fn())`.
+
+### BS124
+
+**Info: storage policy calls `storage.foldername`.** `(storage.foldername(name))[1]`
+in a policy on `storage.objects` runs a PL/pgSQL function for every object
+Postgres checks: 102 ms per 100,000 rows, against 10 ms for
+`split_part(name, '/', 1)` or `path_tokens[1]`. Write `split_part`, and put
+`bucket_id = '<bucket>'` first. Buckets from `defineBucket` already do both.
+Compare the segment as text: for an object at the bucket root `split_part`
+returns the file name where `foldername` returns null, so a bare cast to `uuid`
+fails. Guard a cast with
+`case when position('/' in name) > 0 then split_part(name, '/', 1) end`. The
+rule goes away once
+[supabase/storage#1803](https://github.com/supabase/storage/pull/1803), which
+makes `foldername` an inlinable SQL function, ships in the Storage release the
+CLI pins.
 
 ## Performance
 
@@ -714,7 +783,9 @@ as `current_tenant_id()` takes no column of the row, so its result is the same
 for every row. Written bare, Postgres may run it for each row; wrapped as
 `(select current_tenant_id())`, it runs once per statement as an InitPlan.
 Splinter's `auth_rls_initplan` (BS200) covers `auth.uid()` and `auth.jwt()`;
-this check covers your own helpers. Immutable functions are skipped.
+this check covers your own helpers. Immutable functions are skipped. A helper
+that returns a set belongs in `col = any(array(select fn()))`
+([BS246](#bs246)).
 
 ### BS216
 
@@ -724,8 +795,9 @@ index. Add an index whose leading columns are the key's columns, in any order.
 A partial index counts when its `where` only skips rows whose key is null
 (`where customer_id is not null`), because those rows reference nothing.
 When [BS200](#bs200) runs, splinter's `unindexed_foreign_keys` reports the
-tables it covers and this check skips them; on a saved snapshot, or when the
-advisor can't run, this check reports every table.
+keys it covers and this check skips those keys. It still reports a key that
+splinter misses because splinter counts any partial index as cover. On a saved
+snapshot, or when the advisor can't run, this check reports every key.
 
 ### BS217
 
@@ -1079,6 +1151,51 @@ rest in `gen.api.exposeAlso`; see [gen](/docs/cli/gen#expose-only-the-functions-
 And run DDL in one batch per deploy: every migration that ends a statement with
 a schema change makes PostgREST reload, so put all of a deploy's DDL in one
 transaction and send one reload.
+
+### BS246
+
+**Warning: policy set test that can't use its index.** A policy that tests
+`col in (select fn())` on a column an index leads with. Postgres never turns a sub-select in a policy into a
+join, because policy conditions are security quals, so the test stays a hashed
+SubPlan that filters every row the scan reads. `col = any(array(select fn()))`
+runs `fn()` once as an InitPlan, and the array becomes an index condition on
+`col`. Both forms return the same rows: false for an empty set, null for a null
+column.
+
+On Postgres 17 with 500,000 rows over 200 tenants, an unfiltered count as a
+member of one tenant read 24,165 buffers in 35 ms in the first form and 2,518
+buffers in 0.8 ms in the second. A query that already filters on the tenant,
+and a lookup by primary key, cost the same in both forms. Without an index that
+leads with the column the hashed form is faster, so BS246 stays quiet there and
+[BS247](#bs247) reports the array form instead. A policy with an `or` branch
+that no index serves gains nothing from either form. Generated policies use the array form since 0.101 (ADR 1301). The check goes
+away when splinter reports the same policies
+([supabase/splinter#226](https://github.com/supabase/splinter/issues/226)).
+
+```sql
+-- Before: a filter over every row
+using (organization_id in (select app.tenant_ids('notes.read')))
+-- After: an index condition
+using (organization_id = any(array(select app.tenant_ids('notes.read'))))
+```
+
+### BS247
+
+**Warning: policy set test without an index.** A policy that tests
+`col = any(array(select fn()))` on a column no index leads with. Without the
+index, Postgres compares every row with each element of the array, which is
+slower than the hashed `in (select fn())` once the set holds more than a few
+ids. On Postgres 17.12 with 200,000 rows, 12 ids took 29 ms against 23 ms, and
+1,000 ids took 427 ms against 21 ms. Add an index that leads with the column:
+
+```sql
+create index on public.notes (organization_id);
+```
+
+The tables better-supabase generates come with that index. Write
+`col = any(array(select fn()))`, not `col = any((select fn_returning_array()))`:
+without a cast the second form compares the column with the whole array and
+fails to plan.
 
 ## Drift
 
@@ -3776,3 +3893,56 @@ lists each set form and points at the pgTAP test
 `900_better_supabase_approvals_eligible_ids.test.sql` that `upgrade` writes,
 which compares the set with `approval_eligible` for every user. Run it against
 data that exercises the set form.
+
+### BS735
+
+**Warning: a constraint is validated in a schema file.** A schema file under
+pg-delta runs `alter table ... validate constraint`. pg-delta compares end
+states, so a constraint that loses `not valid` is planned as a drop and an add.
+That rescans the table under an exclusive lock and leaves the table without the
+constraint in between. Keep `not valid` in the schema file and validate in a
+hand-written migration, or let `doctor --yes` validate it ([BS236](#bs236)).
+The rule goes away when pg-delta plans `validate constraint`
+([supabase/pg-toolbelt#726](https://github.com/supabase/pg-toolbelt/issues/726)).
+
+### BS736
+
+**Error: an enum label is renamed in a schema file.** pg-delta sees a renamed
+label as one label removed and another added, and plans a rebuild of the type
+that fails on apply as soon as a row uses the old label. Write the new label in
+the `create type ... as enum` list and ship the rename in a hand-written
+migration:
+
+```sql
+alter type public.status rename value 'open' to 'active';
+```
+
+The plan is empty after that migration. The rule goes away when pg-delta plans
+`rename value`
+([supabase/pg-toolbelt#727](https://github.com/supabase/pg-toolbelt/issues/727)).
+
+### BS737
+
+**Warning: a column storage setting in a schema file.** The file sets a column
+statistics target (`alter column ... set statistics`), column attribute options
+(`alter column ... set (n_distinct = ...)`) or `cluster on`. pg-delta drops
+statistics targets and attribute options silently, so no migration ever carries
+them
+([supabase/pg-toolbelt#332](https://github.com/supabase/pg-toolbelt/issues/332)),
+and pg-topo can sort `cluster on` before its index
+([supabase/pg-toolbelt#656](https://github.com/supabase/pg-toolbelt/issues/656)).
+Put these statements in a hand-written migration, or in a `_custom/` file with
+its `-- pgdelta-migration:` line. Table storage parameters such as
+`autovacuum_vacuum_scale_factor` are modeled and are not reported.
+
+### BS738
+
+**Warning: an object owned by another role in a schema file.** The file gives a
+table, view, function, type, sequence or schema to a role other than the one
+that applies the plan, with `owner to` or `create schema ... authorization`.
+pg-delta keeps the applying role's default privileges on the new object and
+never gives it back to the default owner, so the plan is not empty after the
+first apply and re-plans the same grant or revoke every time
+([supabase/pg-toolbelt#628](https://github.com/supabase/pg-toolbelt/issues/628),
+[#631](https://github.com/supabase/pg-toolbelt/issues/631)). Keep objects owned
+by `postgres`, or change the owner in a hand-written migration.

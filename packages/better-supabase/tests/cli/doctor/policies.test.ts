@@ -699,3 +699,237 @@ describe("partner checks on a tenant table (BS119)", () => {
     expect(await run(context(snap), "BS119")).toEqual([]);
   });
 });
+
+describe("hand-written policy checks (BS120 to BS124, BS246, BS247)", () => {
+  const files = (text: string, path = "supabase/schemas/policies.sql") => ({
+    sqlFiles: [{ path, text }],
+  });
+
+  it("reports clauses a command doesn't take (BS120)", async () => {
+    const failing = files(`create policy notes_add on public.notes
+  for insert to authenticated
+  using (true);
+create policy notes_read on public.notes for select to authenticated
+  with check (owner_id = (select auth.uid()));`);
+
+    expect(
+      (await run(context(base, failing), "BS120")).map((f) => f.location),
+    ).toEqual([
+      { file: "supabase/schemas/policies.sql", line: 1 },
+      { file: "supabase/schemas/policies.sql", line: 4 },
+    ]);
+
+    const passing = files(`create policy notes_add on public.notes
+  for insert to authenticated
+  with check (exists (select 1 from public.tags t join public.notes n using (id)));
+create policy notes_read on public.notes for select to authenticated
+  using (owner_id = (select auth.uid()));`);
+
+    expect(await run(context(base, passing), "BS120")).toEqual([]);
+  });
+
+  it("reports a permissive policy without a condition (BS121)", async () => {
+    const failing = snapshot((tables) => {
+      table(tables, "notes").policies = [
+        policy({ name: "notes_read", using: null }),
+        policy({ name: "notes_add", command: "insert", using: null }),
+      ];
+    });
+
+    expect((await run(context(failing), "BS121")).map((f) => f.target)).toEqual(
+      ["public.notes.notes_read", "public.notes.notes_add"],
+    );
+
+    const passing = snapshot((tables) => {
+      table(tables, "notes").policies = [
+        policy({ name: "notes_read" }),
+        policy({
+          name: "notes_add",
+          command: "insert",
+          using: null,
+          check: "true",
+        }),
+        policy({ name: "notes_only", permissive: false, using: null }),
+      ];
+    });
+
+    expect(await run(context(passing), "BS121")).toEqual([]);
+  });
+
+  it("reports a policy name created twice on one table (BS122)", async () => {
+    const failing =
+      files(`create policy "notes read" on notes for select using (true);
+create policy "notes read" on public.notes for select using (false);`);
+
+    expect(await run(context(base, failing), "BS122")).toMatchObject([
+      {
+        target: "public.notes.notes read",
+        location: { file: "supabase/schemas/policies.sql", line: 2 },
+      },
+    ]);
+
+    const passing =
+      files(`create policy "notes read" on notes for select using (true);
+drop policy if exists "notes read" on public.notes;
+create policy "notes read" on public.notes for select using (false);
+create policy "notes read" on public.tags for select using (false);`);
+
+    expect(await run(context(base, passing), "BS122")).toEqual([]);
+  });
+
+  it("reports a policy that reads its own table (BS123)", async () => {
+    const direct = snapshot((tables) => {
+      table(tables, "notes").policies = [
+        policy({
+          using:
+            "(EXISTS ( SELECT 1 FROM notes n WHERE (n.owner_id = auth.uid())))",
+        }),
+      ];
+    });
+
+    expect((await run(context(direct), "BS123")).map((f) => f.target)).toEqual([
+      "public.notes.notes_extra",
+    ]);
+
+    const helper = (securityDefiner: boolean) => {
+      const snap = snapshot((tables) => {
+        table(tables, "notes").policies = [
+          policy({
+            using: "app_note_ids()",
+            functions: ["public.app_note_ids"],
+          }),
+        ];
+      });
+
+      return {
+        ...snap,
+        extras: {
+          ...snap.extras,
+          functions: [
+            ...(snap.extras.functions ?? []),
+            {
+              schema: "public",
+              name: "app_note_ids",
+              signature: "",
+              language: "sql",
+              volatility: "stable",
+              securityDefiner,
+              settings: {},
+            } satisfies ExtrasFunction,
+          ],
+        },
+      } satisfies Snapshot;
+    };
+
+    const body = files(
+      "create function public.app_note_ids() returns setof uuid language sql stable as $$ select id from public.notes $$;",
+    );
+
+    expect(
+      (await run(context(helper(false), body), "BS123")).map((f) => f.target),
+    ).toEqual(["public.notes.notes_extra"]);
+    expect(await run(context(helper(true), body), "BS123")).toEqual([]);
+
+    const other = snapshot((tables) => {
+      table(tables, "notes").policies = [
+        policy({
+          using: "(EXISTS ( SELECT 1 FROM tags t WHERE (t.id = notes.tag_id)))",
+        }),
+      ];
+    });
+
+    expect(await run(context(other), "BS123")).toEqual([]);
+  });
+
+  it("reports storage.foldername in a storage policy (BS124)", async () => {
+    const failing =
+      files(`create policy avatars_read on storage.objects for select to authenticated
+  using ((storage.foldername(name))[1] = (select auth.uid())::text and bucket_id = 'avatars');`);
+
+    expect(await run(context(base, failing), "BS124")).toMatchObject([
+      { target: "storage.objects.avatars_read" },
+    ]);
+
+    const passing =
+      files(`create policy avatars_read on storage.objects for select to authenticated
+  using (bucket_id = 'avatars' and split_part(name, '/', 1) = (select auth.uid())::text);`);
+
+    expect(await run(context(base, passing), "BS124")).toEqual([]);
+  });
+
+  it("pairs the set test form with an index (BS246, BS247)", async () => {
+    const IN_FORM =
+      "(organization_id IN ( SELECT better_supabase.tenant_ids_with('notes.read'::text) AS tenant_ids_with))";
+
+    const ARRAY_FORM =
+      "(organization_id = ANY (ARRAY( SELECT better_supabase.tenant_ids_with('notes.read'::text) AS tenant_ids_with)))";
+
+    const withUsing = (using: string, indexed = true) =>
+      context(
+        snapshot((tables) => {
+          const notes = table(tables, "notes");
+
+          notes.policies = [policy({ using })];
+
+          if (!indexed) {
+            notes.indexes = notes.indexes.filter(
+              (index) => index.columns[0] !== "organization_id",
+            );
+          }
+        }),
+      );
+
+    expect(await run(withUsing(IN_FORM), "BS246")).toMatchObject([
+      {
+        severity: "warning",
+        target: "public.notes.notes_extra.organization_id",
+        message: expect.stringContaining(
+          "organization_id = any(array(select better_supabase.tenant_ids_with('notes.read'::text)))",
+        ),
+      },
+    ]);
+    expect(await run(withUsing(ARRAY_FORM), "BS246")).toEqual([]);
+    // Without an index the hashed form is the faster one.
+    expect(await run(withUsing(IN_FORM, false), "BS246")).toEqual([]);
+
+    expect(await run(withUsing(ARRAY_FORM, false), "BS247")).toMatchObject([
+      {
+        severity: "warning",
+        target: "public.notes.notes_extra.organization_id",
+        message: expect.stringContaining("no index leads with organization_id"),
+      },
+    ]);
+    expect(await run(withUsing(ARRAY_FORM), "BS247")).toEqual([]);
+    expect(await run(withUsing(IN_FORM, false), "BS247")).toEqual([]);
+  });
+
+  it("reports user_metadata in the policy text unless splinter does (BS114)", async () => {
+    const snap = snapshot((tables) => {
+      table(tables, "notes").policies = [
+        policy({
+          using:
+            "(((auth.jwt() -> 'user_metadata'::text) ->> 'role'::text) = 'admin'::text)",
+        }),
+      ];
+    });
+
+    expect((await run(context(snap), "BS114")).map((f) => f.target)).toEqual([
+      "public.notes.notes_extra",
+    ]);
+
+    const advisors = { describe: "test", lints: () => Promise.resolve([]) };
+
+    expect(
+      await runRules(
+        context(snap, { advisors }),
+        RULES.filter((rule) => ["BS100", "BS114"].includes(rule.code)),
+      ),
+    ).toEqual([]);
+
+    const clean = snapshot((tables) => {
+      table(tables, "notes").policies = [policy({})];
+    });
+
+    expect(await run(context(clean), "BS114")).toEqual([]);
+  });
+});

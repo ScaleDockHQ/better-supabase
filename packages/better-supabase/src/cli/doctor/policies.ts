@@ -1,6 +1,8 @@
+import type { SetMembership } from "../../sql/policy-shape.ts";
 import type { CatalogPolicy, CatalogTable } from "../introspect/types.ts";
 import type { DoctorContext, FindingInput, Rule } from "./rules.ts";
 
+import { arrayMemberships, setMemberships } from "../../sql/policy-shape.ts";
 import { configFor } from "../gen/shared.ts";
 import {
   appliesTo,
@@ -20,6 +22,64 @@ import {
   qualified,
   tableObject,
 } from "./shared.ts";
+
+/** One set test on a column of the policy's own table. */
+interface PolicyMembership {
+  readonly table: CatalogTable;
+  readonly policy: CatalogPolicy;
+  /** The column name, unquoted. */
+  readonly column: string;
+  readonly found: SetMembership;
+  /** Whether an index leads with the column. */
+  readonly indexed: boolean;
+}
+
+/**
+ * The set tests `find` reads from each policy of an exposed table with RLS, one
+ * per column. A test on another table's column, such as `i.tenant_id` inside an
+ * `exists`, is left out.
+ */
+function policyMemberships(
+  context: DoctorContext,
+  find: (expression: string) => SetMembership[],
+): PolicyMembership[] {
+  return exposed(context).flatMap((table) => {
+    if (!table.rls) {
+      return [];
+    }
+
+    return table.policies.flatMap((policy) => {
+      const columns = new Map<string, SetMembership>();
+
+      for (const found of [
+        ...find(policy.using ?? ""),
+        ...find(policy.check ?? ""),
+      ]) {
+        const parts = found.column
+          .split(".")
+          .map((part) => part.trim().replace(/^"(.*)"$/s, "$1"));
+
+        const column = parts.at(-1)!;
+
+        if (parts.length > 1 && parts.at(-2) !== table.name) {
+          continue;
+        }
+
+        if (!columns.has(column)) {
+          columns.set(column, found);
+        }
+      }
+
+      return [...columns].map(([column, found]) => ({
+        table,
+        policy,
+        column,
+        found,
+        indexed: table.indexes.some((index) => index.columns[0] === column),
+      }));
+    });
+  });
+}
 
 const AUTH_ROLE = /\bauth"?\s*\.\s*"?role"?\s*\(\s*\)/i;
 
@@ -182,6 +242,15 @@ const anonHolds = (table: {
   );
 
 const USER_METADATA = /\buser_metadata\b/i;
+
+/**
+ * Whether splinter's security advisor runs in this doctor run, so its
+ * `rls_references_user_metadata` lint reports the policy text.
+ */
+const advisorCoversPolicyText = (context: DoctorContext): boolean =>
+  context.advisors !== undefined &&
+  !("skipped" in context.advisors) &&
+  context.codes?.includes("BS100") === true;
 
 /** Privileges an API role never needs on a table. */
 const NEEDLESS = ["TRUNCATE", "REFERENCES", "TRIGGER"] as const;
@@ -467,9 +536,24 @@ export const POLICY_RULES: readonly Rule[] = [
     severity: "error",
     title: "Policy helper reads user_metadata",
     description:
-      "Users can change their own `raw_user_meta_data` with `auth.updateUser()`, so a helper that reads `user_metadata` to decide access lets them grant themselves rights. Read `app_metadata`, which only the service role can write. Splinter's `rls_references_user_metadata` covers the policy text; this covers the functions policies call.",
-    check: (context) =>
-      [...policyHelpers(context).keys()].flatMap((name): FindingInput[] => {
+      "Users can change their own `raw_user_meta_data` with `auth.updateUser()`, so a policy or a helper that reads `user_metadata` to decide access lets them grant themselves rights. Read `app_metadata`, which only the service role can write. This checks the functions policies call, and the policy text itself unless the security advisor (BS100) runs in the same doctor run, since splinter's `rls_references_user_metadata` reports the policy text then.",
+    check: (context) => [
+      ...(advisorCoversPolicyText(context)
+        ? []
+        : exposed(context).flatMap((table) =>
+            table.policies
+              .filter((policy) =>
+                USER_METADATA.test(
+                  `${policy.using ?? ""} ${policy.check ?? ""}`,
+                ),
+              )
+              .map((policy): FindingInput => ({
+                message: `Policy "${policy.name}" on ${qualified(table)} reads user_metadata, which users can write themselves. Read \`(select auth.jwt()) -> 'app_metadata'\` instead.`,
+                target: `${qualified(table)}.${policy.name}`,
+                object: policyObject(table, policy),
+              })),
+          )),
+      ...[...policyHelpers(context).keys()].flatMap((name): FindingInput[] => {
         const dot = name.indexOf(".");
 
         // The claim is always a string literal, which the helper bodies blank out.
@@ -495,6 +579,7 @@ export const POLICY_RULES: readonly Rule[] = [
           },
         ];
       }),
+    ],
   },
   {
     code: "BS115",
@@ -645,7 +730,7 @@ export const POLICY_RULES: readonly Rule[] = [
     severity: "warning",
     title: "Policy calls a helper per row that could run once",
     description:
-      "A call such as `current_tenant_id()` takes no column of the row, so its result is the same for every row. Wrapped as `(select current_tenant_id())`, Postgres runs it once per statement as an InitPlan. Splinter's `auth_rls_initplan` covers `auth.*` calls; this covers your own helpers.",
+      "A call such as `current_tenant_id()` takes no column of the row, so its result is the same for every row. Wrapped as `(select current_tenant_id())`, Postgres runs it once per statement as an InitPlan. Splinter's `auth_rls_initplan` covers `auth.*` calls; this covers your own helpers. A set-returning helper belongs in `col = any(array(select fn()))`, not `col in (select fn())` (BS246).",
     check: (context) => {
       const volatility = new Map(
         (context.snapshot.extras.functions ?? []).map((fn) => [
@@ -690,6 +775,50 @@ export const POLICY_RULES: readonly Rule[] = [
         });
       });
     },
+  },
+  {
+    // supabase/splinter#226 proposes this check as a splinter lint. Retire it
+    // once a pinned splinter release reports the same policies. PermDock's
+    // PD146 is the same check for its helpers.
+    code: "BS246",
+    severity: "warning",
+    title: "Policy set test that can't use its index",
+    description:
+      "`col in (select fn())` in a policy stays a hashed SubPlan that filters every row the scan reads, because Postgres never turns a sublink in a security qual into a join. `col = any(array(select fn()))` runs `fn()` once as an InitPlan and becomes an index condition on `col`. Both forms return the same rows. On Postgres 17 with 500,000 rows over 200 tenants, an unfiltered count as a member of one tenant took 35 ms and 24,165 buffers in the first form and 0.8 ms and 2,518 buffers in the second. Reported only when an index leads with the column: without one the hashed form is the faster one (BS247).",
+    check: (context) =>
+      policyMemberships(context, setMemberships).flatMap(
+        ({ table, policy, column, found, indexed }): FindingInput[] =>
+          indexed
+            ? [
+                {
+                  message: `Policy "${policy.name}" on ${qualified(table)} tests \`${found.text}\`, which Postgres runs as a filter over every row the scan reads. Write \`${found.column} = any(array(select ${found.call}))\`, so the set becomes an index condition on the index that leads with ${column}.`,
+                  target: `${qualified(table)}.${policy.name}.${column}`,
+                  object: policyObject(table, policy),
+                },
+              ]
+            : [],
+      ),
+  },
+  {
+    // PermDock's PD147 is the same check for its helpers.
+    code: "BS247",
+    severity: "warning",
+    title: "Policy set test without an index",
+    description:
+      "`col = any(array(select fn()))` in a policy is fast only when an index leads with `col`. Without one, Postgres compares every row with each element of the array: on 200,000 rows, 1,000 ids took 427 ms in that form against 21 ms for the hashed `col in (select fn())`. Add an index that leads with the column. Generated tenant tables come with one.",
+    check: (context) =>
+      policyMemberships(context, arrayMemberships).flatMap(
+        ({ table, policy, column, found, indexed }): FindingInput[] =>
+          indexed
+            ? []
+            : [
+                {
+                  message: `Policy "${policy.name}" on ${qualified(table)} tests \`${found.text}\`, and no index leads with ${column}, so Postgres compares every row with each id in the array. Add one: create index on ${qualified(table)} (${column});`,
+                  target: `${qualified(table)}.${policy.name}.${column}`,
+                  object: policyObject(table, policy),
+                },
+              ],
+      ),
   },
   {
     code: "BS119",
