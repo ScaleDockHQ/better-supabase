@@ -1,7 +1,11 @@
 SET local check_function_bodies = off;
 
+-- decide_quote takes a seventh argument with a default; the six-argument overload would make a PostgREST call ambiguous.
+-- squawk-ignore ban-drop-function
 DROP FUNCTION "api"."decide_quote"(uuid, text, text, text, jsonb, jsonb);
 
+-- decide_quote takes a seventh argument with a default; the six-argument overload would make a PostgREST call ambiguous.
+-- squawk-ignore ban-drop-function
 DROP FUNCTION "better_supabase"."decide_quote"(uuid, text, text, text, jsonb, jsonb);
 
 CREATE OR REPLACE FUNCTION api.decide_quote (

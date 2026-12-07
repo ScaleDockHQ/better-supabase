@@ -1,7 +1,11 @@
 SET local check_function_bodies = off;
 
+-- complete_job and fail_job take new arguments with defaults; the old overload would make a named call ambiguous.
+-- squawk-ignore ban-drop-function
 DROP FUNCTION "better_supabase"."complete_job"(text, bigint, integer);
 
+-- complete_job and fail_job take new arguments with defaults; the old overload would make a named call ambiguous.
+-- squawk-ignore ban-drop-function
 DROP FUNCTION "better_supabase"."fail_job"(text, bigint, integer, text, integer);
 
 CREATE OR REPLACE FUNCTION better_supabase.complete_job (

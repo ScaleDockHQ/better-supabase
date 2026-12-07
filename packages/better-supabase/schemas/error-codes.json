@@ -4691,6 +4691,9 @@
     "message": "qualification type not found"
   },
   {
+    "code": "QUEUE_OUTCOME_INVALID"
+  },
+  {
     "code": "QUEUE_TICK_NO_PG_CRON"
   },
   {
