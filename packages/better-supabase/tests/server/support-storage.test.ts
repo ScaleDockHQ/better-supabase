@@ -84,6 +84,58 @@ function search(visible: readonly string[], call: SqlCall) {
   return entries.slice(offset, offset + limit);
 }
 
+/**
+ * `storage.search_v2` with a delimiter over `visible`: full names after the
+ * cursor in byte order, with one row per folder of the level.
+ */
+function searchV2(visible: readonly string[], call: SqlCall) {
+  const [prefix, , limit, , startAfter] = call.values as [
+    string,
+    string,
+    number,
+    number,
+    string,
+  ];
+
+  const entries: Record<string, unknown>[] = [];
+  const seen = new Set<string>();
+
+  for (const name of visible.toSorted((a, b) => (a < b ? -1 : 1))) {
+    if (
+      !name.startsWith(prefix) ||
+      name <= startAfter ||
+      (startAfter.endsWith("/") && name.startsWith(startAfter))
+    ) {
+      continue;
+    }
+
+    const rest = name.slice(prefix.length);
+    const slash = rest.indexOf("/");
+
+    if (slash === -1) {
+      entries.push({
+        key: rest,
+        name,
+        id: `id-${name}`,
+        updated_at: UPDATED,
+        created_at: CREATED,
+        last_accessed_at: UPDATED,
+        metadata: { size: rest.length, mimetype: "text/plain" },
+      });
+      continue;
+    }
+
+    const folder = `${prefix}${rest.slice(0, slash + 1)}`;
+
+    if (!seen.has(folder)) {
+      seen.add(folder);
+      entries.push({ key: rest.slice(0, slash + 1), name: folder, id: null });
+    }
+  }
+
+  return entries.slice(0, limit);
+}
+
 /** The target's view of `storage.objects`: RLS lets them see `visible`. */
 function targetSql(visible: readonly string[], extra: readonly SqlRule[] = []) {
   return fakeSql([
@@ -100,6 +152,7 @@ function targetSql(visible: readonly string[], extra: readonly SqlRule[] = []) {
           .map((path) => ({ path })),
     ],
     [SEARCH, (call) => search(visible, call)],
+    [SEARCH_V2, (call) => searchV2(visible, call)],
   ]);
 }
 

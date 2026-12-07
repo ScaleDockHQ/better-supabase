@@ -159,13 +159,15 @@ export function folderLister(
     const strip = (name: string): string =>
       name.endsWith("/") ? name.slice(0, -1) : name;
 
+    // `name` is the full path. Storage sets `key` to the name inside the
+    // folder, although the storage-js comments call it the full key.
     const entries: ListedEntry[] = [
       ...data.folders.map((entry): ListedEntry => ({
         folder: true,
-        path: strip(entry.key ?? entry.name),
+        path: strip(entry.name),
       })),
       ...data.objects.map((item): ListedEntry => {
-        const path = item.key ?? item.name;
+        const path = item.name;
 
         return {
           folder: false,

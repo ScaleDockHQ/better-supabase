@@ -6,7 +6,7 @@ import type { AnyCommand, CliOptions } from "../core/command.ts";
 import type { CommandResult } from "../core/io.ts";
 import type { CliEnv } from "../env.ts";
 
-import { resolvePersonas } from "../../config/authorization.ts";
+import { resolvePersonas } from "../../config/index.ts";
 import {
   accessMatrix,
   accessMatrixTests,

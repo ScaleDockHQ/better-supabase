@@ -340,11 +340,16 @@ export function fakeStorage(
             ...(hasNext ? { nextCursor: pageRows.at(-1)?.name } : {}),
             folders: pageRows
               .filter((row) => row.folder)
-              .map((row) => ({ name: row.name })),
+              .map((row) => ({
+                name: row.name,
+                key: row.name.slice(prefix.length),
+              })),
             objects: pageRows
               .filter((row) => !row.folder)
               .map((row) => ({
                 name: row.name,
+                // Storage answers the name inside the folder as `key`.
+                key: row.name.slice(prefix.length),
                 id: row.name,
                 metadata: {
                   size: row.file?.size,
