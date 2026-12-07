@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@7 managed
--- @bsb-hash sha256:2c2977f54c301b3b662a8dd60b71472f481bb4135e71e2e86cfcb17471be606d
+-- @bsb-hash sha256:d5f1104cfd3382e6b64eda233679b07a3806a3f606a2e1e574bb02c84a020b48
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -548,7 +548,7 @@ grant select on "better_supabase"."knowledge_documents" to authenticated;
 grant all on "better_supabase"."knowledge_documents" to service_role;
 create policy bsb_knowledge_documents_read on "better_supabase"."knowledge_documents"
   for select to authenticated
-  using (("tenant_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" in (select better_supabase.tenant_ids_with('knowledge.read'))) or "tenant_id" in (select better_supabase.tenant_ids_with('knowledge.manage')) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")));
+  using (("tenant_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")));
 
 -- A chunk is visible when its document is, so search inherits the scopes.
 create table "better_supabase"."knowledge_chunks" (
@@ -1252,35 +1252,35 @@ grant execute on function "better_supabase"."reembed_knowledge"(uuid, text) to s
 create policy bsb_tenant_scope_select on "better_supabase"."knowledge_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" in (select better_supabase.tenant_ids_with('knowledge.read'))) or "tenant_id" in (select better_supabase.tenant_ids_with('knowledge.manage')) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."knowledge_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."knowledge_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."knowledge_collections" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("better_supabase"."knowledge_collection_readable"("id"))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."knowledge_collections" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."knowledge_collections" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_collections" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
@@ -1299,7 +1299,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@7 managed
--- @bsb-hash sha256:3d13a46b827ead189cb06bbb9aabe64b235aa19257b6b62bbdc9de6a8e493a43
+-- @bsb-hash sha256:3e64e3e1712c810599580248ec4a60f4fa48da7df850d3dd3cd7aa54aa0eb51e
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1847,7 +1847,7 @@ grant select on "better_supabase"."knowledge_documents" to authenticated;
 grant all on "better_supabase"."knowledge_documents" to service_role;
 create policy bsb_knowledge_documents_read on "better_supabase"."knowledge_documents"
   for select to authenticated
-  using (("tenant_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" in (select better_supabase.tenant_ids_with('knowledge.read'))) or "tenant_id" in (select better_supabase.tenant_ids_with('knowledge.manage')) or ("scope" = 'chat' and ("scope_id" is not null and "better_supabase"."ai_chat_can_read"("scope_id")))) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")));
+  using (("tenant_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or ("scope" = 'chat' and ("scope_id" is not null and "better_supabase"."ai_chat_can_read"("scope_id")))) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")));
 
 -- A chunk is visible when its document is, so search inherits the scopes.
 create table "better_supabase"."knowledge_chunks" (
@@ -2596,35 +2596,35 @@ grant execute on function "better_supabase"."reembed_knowledge"(uuid, text) to s
 create policy bsb_tenant_scope_select on "better_supabase"."knowledge_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" in (select better_supabase.tenant_ids_with('knowledge.read'))) or "tenant_id" in (select better_supabase.tenant_ids_with('knowledge.manage')) or ("scope" = 'chat' and ("scope_id" is not null and "better_supabase"."ai_chat_can_read"("scope_id")))) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or ("scope" = 'chat' and ("scope_id" is not null and "better_supabase"."ai_chat_can_read"("scope_id")))) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."knowledge_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."knowledge_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."knowledge_collections" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("better_supabase"."knowledge_collection_readable"("id"))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."knowledge_collections" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."knowledge_collections" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_collections" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.knowledge_documents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"knowledge_document","event_prefix":"knowledge_document"}');
@@ -2646,7 +2646,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@7 managed
--- @bsb-hash sha256:63e9c60ada700ec1103e973b2efdf85be9c9292fb2ef5715a545d6589ccf6bdf
+-- @bsb-hash sha256:1e6dac9c12b03163da33c2b365380d30ac7b900818d089f006b3649f97727191
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3198,7 +3198,7 @@ grant select on "app_private"."knowledge_documents" to authenticated;
 grant all on "app_private"."knowledge_documents" to service_role;
 create policy bsb_knowledge_documents_read on "app_private"."knowledge_documents"
   for select to authenticated
-  using (("tenant_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" in (select better_supabase.tenant_ids_with('knowledge.read'))) or "tenant_id" in (select better_supabase.tenant_ids_with('knowledge.manage')) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "app_private"."knowledge_collection_readable"("collection_id")));
+  using (("tenant_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "app_private"."knowledge_collection_readable"("collection_id")));
 
 -- A chunk is visible when its document is, so search inherits the scopes.
 create table "app_private"."knowledge_chunks" (
@@ -3902,35 +3902,35 @@ grant execute on function "app_private"."reembed_knowledge"(uuid, text) to servi
 create policy bsb_tenant_scope_select on "app_private"."knowledge_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" in (select better_supabase.tenant_ids_with('knowledge.read'))) or "tenant_id" in (select better_supabase.tenant_ids_with('knowledge.manage')) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "app_private"."knowledge_collection_readable"("collection_id")))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "app_private"."knowledge_collection_readable"("collection_id")))
   );
 create policy bsb_tenant_scope_insert on "app_private"."knowledge_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."knowledge_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."knowledge_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."knowledge_collections" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("app_private"."knowledge_collection_readable"("id"))
   );
 create policy bsb_tenant_scope_insert on "app_private"."knowledge_collections" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."knowledge_collections" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."knowledge_collections" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
@@ -3949,7 +3949,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@7 managed
--- @bsb-hash sha256:890517f2694484230f763f2dde54ca618df2926a66ad4040bc30158231017d8e
+-- @bsb-hash sha256:696d6a20eb78013ada2a5bff7ed7174cbfd6e96790dfd9fdcb2083908e48c56b
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4496,7 +4496,7 @@ grant select on "better_supabase"."knowledge_documents" to authenticated;
 grant all on "better_supabase"."knowledge_documents" to service_role;
 create policy bsb_knowledge_documents_read on "better_supabase"."knowledge_documents"
   for select to authenticated
-  using (("tenant_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" in (select better_supabase.tenant_ids_with('knowledge.read'))) or "tenant_id" in (select better_supabase.tenant_ids_with('knowledge.manage')) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")));
+  using (("tenant_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")));
 
 -- A chunk is visible when its document is, so search inherits the scopes.
 create table "better_supabase"."knowledge_chunks" (
@@ -5200,35 +5200,35 @@ grant execute on function "better_supabase"."reembed_knowledge"(uuid, text) to s
 create policy bsb_tenant_scope_select on "better_supabase"."knowledge_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" in (select better_supabase.tenant_ids_with('knowledge.read'))) or "tenant_id" in (select better_supabase.tenant_ids_with('knowledge.manage')) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."knowledge_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."knowledge_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."knowledge_collections" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("better_supabase"."knowledge_collection_readable"("id"))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."knowledge_collections" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."knowledge_collections" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_collections" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.knowledge.api: entry points for the Data API.
 create schema if not exists "api";
@@ -5451,7 +5451,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@7 managed
--- @bsb-hash sha256:4370c1f5fd32d939b47835199322c87f57e744af8c11196b8ae527184f1522e4
+-- @bsb-hash sha256:0e8c02e6085cdae450a6c4aa5ce242c1906ddd078adce49fe4df9c36b70c844f
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5984,7 +5984,7 @@ grant select on "better_supabase"."knowledge_documents" to authenticated;
 grant all on "better_supabase"."knowledge_documents" to service_role;
 create policy bsb_knowledge_documents_select on "better_supabase"."knowledge_documents"
   for select to authenticated
-  using (("tenant_id" is null or case when "scope"::text = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" in (select better_supabase.tenant_ids_with('knowledge.read'))) or "tenant_id" in (select better_supabase.tenant_ids_with('knowledge.manage')) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")));
+  using (("tenant_id" is null or case when "scope"::text = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")));
 
 -- A chunk is visible when its document is, so search inherits the scopes.
 -- better_supabase.knowledge_chunks is the app's table: this block adds only the columns it needs.
@@ -6686,35 +6686,35 @@ grant execute on function "better_supabase"."reembed_knowledge"(uuid, text) to s
 create policy bsb_tenant_scope_select on "better_supabase"."knowledge_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" is null or case when "scope"::text = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" in (select better_supabase.tenant_ids_with('knowledge.read'))) or "tenant_id" in (select better_supabase.tenant_ids_with('knowledge.manage')) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" is null or case when "scope"::text = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."knowledge_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."knowledge_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."knowledge_collections" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("better_supabase"."knowledge_collection_readable"("id"))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."knowledge_collections" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."knowledge_collections" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_collections" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
@@ -6733,7 +6733,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@7 managed
--- @bsb-hash sha256:30dfce3a0500944c9655689c9aabde50754a0ea181eef80ea2dd293d6468c789
+-- @bsb-hash sha256:b87791a098dee6d3f32df99cafd5161259c6b9007dc88bd59035323e1fb71102
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7280,7 +7280,7 @@ grant select on "better_supabase"."knowledge_documents" to authenticated;
 grant all on "better_supabase"."knowledge_documents" to service_role;
 create policy bsb_knowledge_documents_read on "better_supabase"."knowledge_documents"
   for select to authenticated
-  using (("org_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "org_id" in (select better_supabase.tenant_ids_with('knowledge.read'))) or "org_id" in (select better_supabase.tenant_ids_with('knowledge.manage')) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")));
+  using (("org_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "org_id" = any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "org_id" = any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")));
 
 -- A chunk is visible when its document is, so search inherits the scopes.
 create table "better_supabase"."knowledge_chunks" (
@@ -7984,35 +7984,35 @@ grant execute on function "better_supabase"."reembed_knowledge"(uuid, text) to s
 create policy bsb_tenant_scope_select on "better_supabase"."knowledge_documents" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or (("org_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "org_id" in (select better_supabase.tenant_ids_with('knowledge.read'))) or "org_id" in (select better_supabase.tenant_ids_with('knowledge.manage')) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("org_id" is null or case when "scope" = 'subject' then false else ("owner_id" = (select auth.uid()) or ("scope" in ('organization', 'agent') and "org_id" = any(array(select better_supabase.tenant_ids_with('knowledge.read')))) or "org_id" = any(array(select better_supabase.tenant_ids_with('knowledge.manage'))) or ("scope" = 'chat' and false)) end) and ("collection_id" is null or "better_supabase"."knowledge_collection_readable"("collection_id")))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."knowledge_documents" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."knowledge_documents" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_documents" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."knowledge_collections" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
     or ("better_supabase"."knowledge_collection_readable"("id"))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."knowledge_collections" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."knowledge_collections" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_collections" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge

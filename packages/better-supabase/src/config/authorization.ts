@@ -207,9 +207,9 @@ export interface AuthorizationFunctions {
    * tenant id type, usually a column), as a boolean expression. The `@bsb
    * access` table tag puts it into the policies it renders, so write it for a
    * policy: no per-row lookups when the provider can answer from a set. Without
-   * it the tag renders `{tenant} in (select better_supabase.tenant_ids_with(
-   * {permission}))`, which the provider's `idsWith` already answers (ADR
-   * 0637).
+   * it the tag renders `{tenant} = any(array(select
+   * better_supabase.tenant_ids_with({permission})))`, which the provider's
+   * `idsWith` already answers (ADRs 0637 and 1301).
    */
   readonly canIn?: string;
 }

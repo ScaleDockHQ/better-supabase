@@ -378,7 +378,7 @@ describe("organizations module", () => {
     });
 
     expect(sql).toMatch(
-      /better_supabase\.member_organization_ids\(\)\) or \(select coalesce\(better_supabase\.is_platform\('platform\.organization\.read'\), false\)\)/,
+      /better_supabase\.member_organization_ids\(\)\)\) or \(select coalesce\(better_supabase\.is_platform\('platform\.organization\.read'\), false\)\)/,
     );
     expect(body({})).not.toContain("platform.organization.read");
   });

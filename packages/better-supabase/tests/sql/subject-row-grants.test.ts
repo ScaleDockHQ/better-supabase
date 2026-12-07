@@ -43,10 +43,10 @@ describe("a registered action granted per row", () => {
     );
 
     expect(insert).toContain(
-      `exists (select 1 from "public"."jobs" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id" and ("better_supabase"."attachments"."tenant_id" in (select better_supabase.tenant_ids_with('jobs.update')) or s."id"::text in (select r.id::text from authz.rows_jobs('jobs.update', array[s."id"::text]) as r(id))))`,
+      `exists (select 1 from "public"."jobs" s where s."id" = ("better_supabase"."attachments"."subject_id")::uuid and s."organization_id" = "better_supabase"."attachments"."tenant_id" and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('jobs.update'))) or s."id"::text in (select r.id::text from authz.rows_jobs('jobs.update', array[s."id"::text]) as r(id))))`,
     );
     expect(insert).not.toContain(
-      `'job' and ("better_supabase"."attachments"."tenant_id" in (select better_supabase.tenant_ids_with('jobs.update'))))`,
+      `'job' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('jobs.update')))))`,
     );
   });
 
@@ -65,7 +65,7 @@ describe("a registered action granted per row", () => {
       .join("\n");
 
     expect(sql).toContain(
-      `("better_supabase"."attachments"."subject_type" = 'job' and ("better_supabase"."attachments"."tenant_id" in (select better_supabase.tenant_ids_with('jobs.update'))))`,
+      `("better_supabase"."attachments"."subject_type" = 'job' and ("better_supabase"."attachments"."tenant_id" = any(array(select better_supabase.tenant_ids_with('jobs.update')))))`,
     );
     expect(sql).not.toContain("authz.rows_jobs");
   });
@@ -78,7 +78,7 @@ describe("a registered action granted per row", () => {
     const read = sql.slice(sql.indexOf("create policy bsb_deadlines_read"));
 
     expect(read).toContain(
-      `using (("tenant_id" in (select better_supabase.tenant_ids_with('jobs.read')) or ("better_supabase"."deadlines"."subject_type" in ('job') and "better_supabase"."deadlines"."tenant_id" in (select better_supabase.member_organization_ids())))`,
+      `using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('jobs.read'))) or ("better_supabase"."deadlines"."subject_type" in ('job') and "better_supabase"."deadlines"."tenant_id" = any(array(select better_supabase.member_organization_ids()))))`,
     );
     expect(read).toContain("authz.rows_jobs('jobs.read'");
     expect(sql).toContain("not allowed to read deadlines");

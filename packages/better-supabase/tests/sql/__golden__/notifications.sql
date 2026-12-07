@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:12dce5c0e593e7db32f2bde0a5080884a703b6654c09e8323b521e2f44dd233c
+-- @bsb-hash sha256:2355150823bd43ae1de7f77096eb59d361d7fcf7a5fcdaf7f3f4baba05e1ea6c
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1608,7 +1608,7 @@ create policy bsb_notifications_receive on realtime.messages
 create policy bsb_tenant_scope_select on "better_supabase"."notification_events" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "better_supabase"."notification_recipients" r
     where r."event_id" = "better_supabase"."notification_events"."id"
@@ -1617,40 +1617,40 @@ create policy bsb_tenant_scope_select on "better_supabase"."notification_events"
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_events" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_events" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_events" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_recipients" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_recipients" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_recipients" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_recipients" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_deliveries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "better_supabase"."notification_recipients" r
     where r."id" = "better_supabase"."notification_deliveries"."recipient_id"
@@ -1659,18 +1659,18 @@ create policy bsb_tenant_scope_select on "better_supabase"."notification_deliver
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_deliveries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_deliveries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_deliveries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_delivery_events" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "better_supabase"."notification_deliveries" d
     join "better_supabase"."notification_recipients" r on r."id" = d."recipient_id"
@@ -1680,68 +1680,68 @@ create policy bsb_tenant_scope_select on "better_supabase"."notification_deliver
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_delivery_events" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_delivery_events" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_delivery_events" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_subscriptions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_subscriptions" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."notification_subscriptions" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_subscriptions" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_select on "better_supabase"."notification_preferences" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_preferences" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."notification_preferences" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_preferences" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 
@@ -1770,7 +1770,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:22d162a7cccee6807aa44e6b5ebfe51acc01e726df6e77a31481da8c7de2500e
+-- @bsb-hash sha256:0ef39dba66045b834c296b270800855ee9c4085be2b971133cb37f33e7526213
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1924,11 +1924,11 @@ create policy "bsb_notification_subscriptions_own_read" on "better_supabase"."no
   using ("user_id" = (select auth.uid()));
 create policy "bsb_notification_subscriptions_own_insert" on "better_supabase"."notification_subscriptions"
   for insert to authenticated
-  with check (("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" in (select better_supabase.tenant_ids_with('notifications.read')))) and (select better_supabase.actor_may_write()));
+  with check (("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('notifications.read'))))) and (select better_supabase.actor_may_write()));
 create policy "bsb_notification_subscriptions_own_update" on "better_supabase"."notification_subscriptions"
   for update to authenticated
   using (("user_id" = (select auth.uid())) and (select better_supabase.actor_may_write()))
-  with check (("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" in (select better_supabase.tenant_ids_with('notifications.read')))) and (select better_supabase.actor_may_write()));
+  with check (("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('notifications.read'))))) and (select better_supabase.actor_may_write()));
 create policy "bsb_notification_subscriptions_own_delete" on "better_supabase"."notification_subscriptions"
   for delete to authenticated
   using (("user_id" = (select auth.uid())) and (select better_supabase.actor_may_write()));
@@ -1957,11 +1957,11 @@ create policy "bsb_notification_preferences_own_read" on "better_supabase"."noti
   using ("user_id" = (select auth.uid()));
 create policy "bsb_notification_preferences_own_insert" on "better_supabase"."notification_preferences"
   for insert to authenticated
-  with check (("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" in (select better_supabase.tenant_ids_with('notifications.read')))) and (select better_supabase.actor_may_write()));
+  with check (("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('notifications.read'))))) and (select better_supabase.actor_may_write()));
 create policy "bsb_notification_preferences_own_update" on "better_supabase"."notification_preferences"
   for update to authenticated
   using (("user_id" = (select auth.uid())) and (select better_supabase.actor_may_write()))
-  with check (("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" in (select better_supabase.tenant_ids_with('notifications.read')))) and (select better_supabase.actor_may_write()));
+  with check (("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('notifications.read'))))) and (select better_supabase.actor_may_write()));
 create policy "bsb_notification_preferences_own_delete" on "better_supabase"."notification_preferences"
   for delete to authenticated
   using (("user_id" = (select auth.uid())) and (select better_supabase.actor_may_write()));
@@ -3455,7 +3455,7 @@ create policy bsb_notifications_receive on realtime.messages
 create policy bsb_tenant_scope_select on "better_supabase"."notification_events" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "better_supabase"."notification_recipients" r
     where r."event_id" = "better_supabase"."notification_events"."id"
@@ -3464,40 +3464,40 @@ create policy bsb_tenant_scope_select on "better_supabase"."notification_events"
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_events" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_events" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_events" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_recipients" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_recipients" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_recipients" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_recipients" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_deliveries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "better_supabase"."notification_recipients" r
     where r."id" = "better_supabase"."notification_deliveries"."recipient_id"
@@ -3506,18 +3506,18 @@ create policy bsb_tenant_scope_select on "better_supabase"."notification_deliver
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_deliveries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_deliveries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_deliveries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_delivery_events" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "better_supabase"."notification_deliveries" d
     join "better_supabase"."notification_recipients" r on r."id" = d."recipient_id"
@@ -3527,68 +3527,68 @@ create policy bsb_tenant_scope_select on "better_supabase"."notification_deliver
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_delivery_events" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_delivery_events" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_delivery_events" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_subscriptions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_subscriptions" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" in (select better_supabase.tenant_ids_with('notifications.read'))))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('notifications.read')))))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."notification_subscriptions" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" in (select better_supabase.tenant_ids_with('notifications.read'))))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('notifications.read')))))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_subscriptions" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_select on "better_supabase"."notification_preferences" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_preferences" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" in (select better_supabase.tenant_ids_with('notifications.read'))))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('notifications.read')))))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."notification_preferences" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" in (select better_supabase.tenant_ids_with('notifications.read'))))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("user_id" = (select auth.uid()) and ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('notifications.read')))))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_preferences" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 
@@ -3617,7 +3617,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:872920ab23f93336be1841cffbcdbd45df866cb74207c2485aa614db631ca38f
+-- @bsb-hash sha256:30f695d1b134854427a805c61602a7034143cf412bacdab88bbb9feb06e1fa32
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5229,7 +5229,7 @@ create policy bsb_notifications_receive on realtime.messages
 create policy bsb_tenant_scope_select on "app_private"."notification_events" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "app_private"."notification_recipients" r
     where r."event_id" = "app_private"."notification_events"."id"
@@ -5238,40 +5238,40 @@ create policy bsb_tenant_scope_select on "app_private"."notification_events" as 
   );
 create policy bsb_tenant_scope_insert on "app_private"."notification_events" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."notification_events" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."notification_events" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."notification_recipients" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "app_private"."notification_recipients" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."notification_recipients" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_delete on "app_private"."notification_recipients" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."notification_deliveries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "app_private"."notification_recipients" r
     where r."id" = "app_private"."notification_deliveries"."recipient_id"
@@ -5280,18 +5280,18 @@ create policy bsb_tenant_scope_select on "app_private"."notification_deliveries"
   );
 create policy bsb_tenant_scope_insert on "app_private"."notification_deliveries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."notification_deliveries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."notification_deliveries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."notification_delivery_events" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "app_private"."notification_deliveries" d
     join "app_private"."notification_recipients" r on r."id" = d."recipient_id"
@@ -5301,68 +5301,68 @@ create policy bsb_tenant_scope_select on "app_private"."notification_delivery_ev
   );
 create policy bsb_tenant_scope_insert on "app_private"."notification_delivery_events" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."notification_delivery_events" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."notification_delivery_events" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."notification_subscriptions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "app_private"."notification_subscriptions" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_update on "app_private"."notification_subscriptions" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_delete on "app_private"."notification_subscriptions" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_select on "app_private"."notification_preferences" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "app_private"."notification_preferences" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_update on "app_private"."notification_preferences" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_delete on "app_private"."notification_preferences" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 
@@ -5391,7 +5391,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:0f19788099d5b04edab4cb06d28d6f0449ad20d7de7b4de65ce7fed872ecc0ad
+-- @bsb-hash sha256:926f3bfdd94dc5769ed03a15d469c2e3594b1708b56b00a0e5b5de143d63e7dc
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7011,7 +7011,7 @@ grant all on "api"."notification_preferences" to service_role;
 create policy bsb_tenant_scope_select on "better_supabase"."notification_events" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "better_supabase"."notification_recipients" r
     where r."event_id" = "better_supabase"."notification_events"."id"
@@ -7020,40 +7020,40 @@ create policy bsb_tenant_scope_select on "better_supabase"."notification_events"
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_events" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_events" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_events" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_recipients" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_recipients" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_recipients" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_recipients" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_deliveries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "better_supabase"."notification_recipients" r
     where r."id" = "better_supabase"."notification_deliveries"."recipient_id"
@@ -7062,18 +7062,18 @@ create policy bsb_tenant_scope_select on "better_supabase"."notification_deliver
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_deliveries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_deliveries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_deliveries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_delivery_events" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "better_supabase"."notification_deliveries" d
     join "better_supabase"."notification_recipients" r on r."id" = d."recipient_id"
@@ -7083,68 +7083,68 @@ create policy bsb_tenant_scope_select on "better_supabase"."notification_deliver
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_delivery_events" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_delivery_events" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_delivery_events" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_subscriptions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_subscriptions" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."notification_subscriptions" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_subscriptions" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_select on "better_supabase"."notification_preferences" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_preferences" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."notification_preferences" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_preferences" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 
@@ -7457,7 +7457,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:938fff7ad55215dda52bc864474dd539cd503a7d397ecab53e928cca614a727f
+-- @bsb-hash sha256:8dda038ad2956d928248b049076ac42a0aefc056b96f35a1823b31516f3a7ad2
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9050,7 +9050,7 @@ create policy bsb_notifications_receive on realtime.messages
 create policy bsb_tenant_scope_select on "better_supabase"."notification_events" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "better_supabase"."notification_recipients" r
     where r."event_id" = "better_supabase"."notification_events"."id"
@@ -9059,40 +9059,40 @@ create policy bsb_tenant_scope_select on "better_supabase"."notification_events"
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_events" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_events" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_events" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_recipients" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_recipients" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_recipients" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_recipients" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_deliveries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "better_supabase"."notification_recipients" r
     where r."id" = "better_supabase"."notification_deliveries"."recipient_id"
@@ -9101,18 +9101,18 @@ create policy bsb_tenant_scope_select on "better_supabase"."notification_deliver
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_deliveries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_deliveries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_deliveries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_delivery_events" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "better_supabase"."notification_deliveries" d
     join "better_supabase"."notification_recipients" r on r."id" = d."recipient_id"
@@ -9122,68 +9122,68 @@ create policy bsb_tenant_scope_select on "better_supabase"."notification_deliver
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_delivery_events" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_delivery_events" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_delivery_events" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_subscriptions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_subscriptions" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."notification_subscriptions" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_subscriptions" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_select on "better_supabase"."notification_preferences" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_preferences" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."notification_preferences" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_preferences" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 
@@ -9212,7 +9212,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:715a48b9f76251e68737d0c66933938703710c9fc524e6bc003b424fca0deeec
+-- @bsb-hash sha256:1f1bc726548f1bff222b744517def2de4b1cb549f3003433c08887e437a482fa
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10819,7 +10819,7 @@ create policy bsb_notifications_receive on realtime.messages
 create policy bsb_tenant_scope_select on "better_supabase"."notification_events" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "better_supabase"."notification_recipients" r
     where r."event_id" = "better_supabase"."notification_events"."id"
@@ -10828,40 +10828,40 @@ create policy bsb_tenant_scope_select on "better_supabase"."notification_events"
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_events" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_events" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_events" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_recipients" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_recipients" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_recipients" as restrictive
   for update to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
-    "org_id" in (select better_supabase.member_organization_ids())
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_recipients" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_deliveries" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "better_supabase"."notification_recipients" r
     where r."id" = "better_supabase"."notification_deliveries"."recipient_id"
@@ -10870,18 +10870,18 @@ create policy bsb_tenant_scope_select on "better_supabase"."notification_deliver
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_deliveries" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_deliveries" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_deliveries" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_delivery_events" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "better_supabase"."notification_deliveries" d
     join "better_supabase"."notification_recipients" r on r."id" = d."recipient_id"
@@ -10891,68 +10891,68 @@ create policy bsb_tenant_scope_select on "better_supabase"."notification_deliver
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_delivery_events" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_delivery_events" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_delivery_events" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_subscriptions" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_subscriptions" as restrictive
   for insert to public
   with check (
-    "org_id" in (select better_supabase.member_organization_ids())
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."notification_subscriptions" as restrictive
   for update to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
-    "org_id" in (select better_supabase.member_organization_ids())
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_subscriptions" as restrictive
   for delete to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_select on "better_supabase"."notification_preferences" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_preferences" as restrictive
   for insert to public
   with check (
-    "org_id" in (select better_supabase.member_organization_ids())
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."notification_preferences" as restrictive
   for update to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
-    "org_id" in (select better_supabase.member_organization_ids())
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_preferences" as restrictive
   for delete to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 

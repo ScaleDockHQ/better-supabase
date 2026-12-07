@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@3 managed
--- @bsb-hash sha256:5278334fc9a82891b24fa6722e39633708b5b6a45abdf95263724c82b28a547c
+-- @bsb-hash sha256:7280a076506bfbcdae0654c4d8d9aad88bba98fe01333f0b88231f35a071b416
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -39,7 +39,7 @@ grant select on "better_supabase"."ai_files" to authenticated;
 grant all on "better_supabase"."ai_files" to service_role;
 create policy bsb_ai_files_read on "better_supabase"."ai_files"
   for select to authenticated
-  using (("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or false));
+  using (("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or false));
 
 -- What a provider's file API returned for a file (an OpenAI file id, a
 -- Gemini file URI), so the next call reuses it until it expires.
@@ -79,7 +79,7 @@ grant select on "better_supabase"."ai_documents" to authenticated;
 grant all on "better_supabase"."ai_documents" to service_role;
 create policy bsb_ai_documents_read on "better_supabase"."ai_documents"
   for select to authenticated
-  using (("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or false));
+  using (("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or false));
 
 -- A document's versions live in the versions block (subject type
 -- ai_document); they go with the document.
@@ -962,35 +962,35 @@ grant execute on function "better_supabase"."delete_ai_document"(uuid) to authen
 create policy bsb_tenant_scope_select on "better_supabase"."ai_files" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or false))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or false))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."ai_files" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."ai_files" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_files" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."ai_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or false))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or false))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."ai_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."ai_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
@@ -1013,7 +1013,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@3 managed
--- @bsb-hash sha256:6c1560b30103c81c5dba56cc8512f673a5e8a410bfd4d25b6714e83a900347fe
+-- @bsb-hash sha256:c002a744e465a60fe4326a12c96ef6c8ad5c60683591b5948d19cd49c431a02d
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1051,7 +1051,7 @@ grant select on "better_supabase"."ai_files" to authenticated;
 grant all on "better_supabase"."ai_files" to service_role;
 create policy bsb_ai_files_read on "better_supabase"."ai_files"
   for select to authenticated
-  using (("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or ("chat_id" is not null and "better_supabase"."ai_chat_can_read"("chat_id"))));
+  using (("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or ("chat_id" is not null and "better_supabase"."ai_chat_can_read"("chat_id"))));
 
 -- What a provider's file API returned for a file (an OpenAI file id, a
 -- Gemini file URI), so the next call reuses it until it expires.
@@ -1091,7 +1091,7 @@ grant select on "better_supabase"."ai_documents" to authenticated;
 grant all on "better_supabase"."ai_documents" to service_role;
 create policy bsb_ai_documents_read on "better_supabase"."ai_documents"
   for select to authenticated
-  using (("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or ("chat_id" is not null and "better_supabase"."ai_chat_can_read"("chat_id"))));
+  using (("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or ("chat_id" is not null and "better_supabase"."ai_chat_can_read"("chat_id"))));
 
 -- A document's versions live in the versions block (subject type
 -- ai_document); they go with the document.
@@ -1975,35 +1975,35 @@ grant execute on function "better_supabase"."delete_ai_document"(uuid) to authen
 create policy bsb_tenant_scope_select on "better_supabase"."ai_files" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or ("chat_id" is not null and "better_supabase"."ai_chat_can_read"("chat_id"))))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or ("chat_id" is not null and "better_supabase"."ai_chat_can_read"("chat_id"))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."ai_files" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."ai_files" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_files" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."ai_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or ("chat_id" is not null and "better_supabase"."ai_chat_can_read"("chat_id"))))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or ("chat_id" is not null and "better_supabase"."ai_chat_can_read"("chat_id"))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."ai_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."ai_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.ai_documents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ai_document","event_prefix":"ai_document"}');
@@ -2029,7 +2029,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@3 managed
--- @bsb-hash sha256:45f37095ef44cc1debef3f90669a85044031bc59a555b6c711b5de5ca05e2d49
+-- @bsb-hash sha256:fcc09c90b549273830b153c79ba4017b00c80edd2274eae4339ae5ef2c37319a
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2072,7 +2072,7 @@ grant select on "app_private"."ai_files" to authenticated;
 grant all on "app_private"."ai_files" to service_role;
 create policy bsb_ai_files_read on "app_private"."ai_files"
   for select to authenticated
-  using (("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or false));
+  using (("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or false));
 
 -- What a provider's file API returned for a file (an OpenAI file id, a
 -- Gemini file URI), so the next call reuses it until it expires.
@@ -2112,7 +2112,7 @@ grant select on "app_private"."ai_documents" to authenticated;
 grant all on "app_private"."ai_documents" to service_role;
 create policy bsb_ai_documents_read on "app_private"."ai_documents"
   for select to authenticated
-  using (("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or false));
+  using (("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or false));
 
 -- A document's versions live in the versions block (subject type
 -- ai_document); they go with the document.
@@ -2995,35 +2995,35 @@ grant execute on function "app_private"."delete_ai_document"(uuid) to authentica
 create policy bsb_tenant_scope_select on "app_private"."ai_files" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or false))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or false))
   );
 create policy bsb_tenant_scope_insert on "app_private"."ai_files" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."ai_files" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."ai_files" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."ai_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or false))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or false))
   );
 create policy bsb_tenant_scope_insert on "app_private"."ai_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."ai_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."ai_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
@@ -3046,7 +3046,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@3 managed
--- @bsb-hash sha256:027f3a2c3c13b271fd730d36fde0358a7e9bfb1b38e1c3e472c41326628f1b32
+-- @bsb-hash sha256:431316de7dea14bef7195c96d5c92fec197afe2b25781c5d5a0cfb54f3757905
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3084,7 +3084,7 @@ grant select on "better_supabase"."ai_files" to authenticated;
 grant all on "better_supabase"."ai_files" to service_role;
 create policy bsb_ai_files_read on "better_supabase"."ai_files"
   for select to authenticated
-  using (("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or false));
+  using (("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or false));
 
 -- What a provider's file API returned for a file (an OpenAI file id, a
 -- Gemini file URI), so the next call reuses it until it expires.
@@ -3124,7 +3124,7 @@ grant select on "better_supabase"."ai_documents" to authenticated;
 grant all on "better_supabase"."ai_documents" to service_role;
 create policy bsb_ai_documents_read on "better_supabase"."ai_documents"
   for select to authenticated
-  using (("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or false));
+  using (("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or false));
 
 -- A document's versions live in the versions block (subject type
 -- ai_document); they go with the document.
@@ -4007,35 +4007,35 @@ grant execute on function "better_supabase"."delete_ai_document"(uuid) to authen
 create policy bsb_tenant_scope_select on "better_supabase"."ai_files" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or false))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or false))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."ai_files" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."ai_files" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_files" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."ai_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or false))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or false))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."ai_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."ai_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.ai-files.api: entry points for the Data API.
 create schema if not exists "api";
@@ -4263,7 +4263,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@3 managed
--- @bsb-hash sha256:ec14022ac8643a7ee1a0a316adcbfa61e4087e3b197ba11ab5b1189d57e04d2c
+-- @bsb-hash sha256:d9af14b33cb47de0fa9f4254814d927e92f045cec1e4b29b8bcce6becf6b24bb
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4299,7 +4299,7 @@ grant select on "better_supabase"."ai_files" to authenticated;
 grant all on "better_supabase"."ai_files" to service_role;
 create policy bsb_ai_files_read on "better_supabase"."ai_files"
   for select to authenticated
-  using (("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or false));
+  using (("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or false));
 
 -- What a provider's file API returned for a file (an OpenAI file id, a
 -- Gemini file URI), so the next call reuses it until it expires.
@@ -4335,7 +4335,7 @@ grant select on "better_supabase"."ai_documents" to authenticated;
 grant all on "better_supabase"."ai_documents" to service_role;
 create policy bsb_ai_documents_read on "better_supabase"."ai_documents"
   for select to authenticated
-  using (("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or false));
+  using (("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or false));
 
 -- A document's versions live in the versions block (subject type
 -- ai_document); they go with the document.
@@ -5216,35 +5216,35 @@ grant execute on function "better_supabase"."delete_ai_document"(uuid) to authen
 create policy bsb_tenant_scope_select on "better_supabase"."ai_files" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or false))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or false))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."ai_files" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."ai_files" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_files" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."ai_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or false))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or false))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."ai_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."ai_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
@@ -5267,7 +5267,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@3 managed
--- @bsb-hash sha256:d8fde7308242a5dc044bdb8a6898bca0bb6c7b478ad30080a34a35383e39a9e2
+-- @bsb-hash sha256:d2d007283bf17041a61a55e5e485492b1456f9f2e820d94b5314d9ef42392000
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5305,7 +5305,7 @@ grant select on "better_supabase"."ai_files" to authenticated;
 grant all on "better_supabase"."ai_files" to service_role;
 create policy bsb_ai_files_read on "better_supabase"."ai_files"
   for select to authenticated
-  using (("owner_id" = (select auth.uid()) or "org_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or false));
+  using (("owner_id" = (select auth.uid()) or "org_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or false));
 
 -- What a provider's file API returned for a file (an OpenAI file id, a
 -- Gemini file URI), so the next call reuses it until it expires.
@@ -5345,7 +5345,7 @@ grant select on "better_supabase"."ai_documents" to authenticated;
 grant all on "better_supabase"."ai_documents" to service_role;
 create policy bsb_ai_documents_read on "better_supabase"."ai_documents"
   for select to authenticated
-  using (("owner_id" = (select auth.uid()) or "org_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or false));
+  using (("owner_id" = (select auth.uid()) or "org_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or false));
 
 -- A document's versions live in the versions block (subject type
 -- ai_document); they go with the document.
@@ -6228,35 +6228,35 @@ grant execute on function "better_supabase"."delete_ai_document"(uuid) to authen
 create policy bsb_tenant_scope_select on "better_supabase"."ai_files" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or (("owner_id" = (select auth.uid()) or "org_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or false))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("owner_id" = (select auth.uid()) or "org_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or false))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."ai_files" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."ai_files" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_files" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."ai_documents" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or (("owner_id" = (select auth.uid()) or "org_id" in (select better_supabase.tenant_ids_with('ai_files.manage')) or false))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("owner_id" = (select auth.uid()) or "org_id" = any(array(select better_supabase.tenant_ids_with('ai_files.manage'))) or false))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."ai_documents" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."ai_documents" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_documents" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files

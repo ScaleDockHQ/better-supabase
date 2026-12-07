@@ -1,6 +1,6 @@
 -- better-supabase module: drive
 -- @bsb-block drive@2 managed
--- @bsb-hash sha256:e59f39788b7ad47d89fa5b8ddc396cd3b06fb75e008998fe5b0527a9645c428c
+-- @bsb-hash sha256:a3f97452f6a5ed46c77cc91bf138950578a6a5b50b01ac7662a1d275b56d2f4a
 -- Folders and files on the attachments module: access granted to users, teams or roles and inherited down the tree, enforced by storage policies too; moves and renames with a name-conflict policy; revisions through versions, a bin through trash, starred and recent items through share-links' user state, and folder share links.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -299,7 +299,7 @@ revoke execute on function "better_supabase"."drive_node_json"("centrakit"."file
 
 create policy bsb_file_node_select on "centrakit"."file_node"
   for select to authenticated
-  using ("id" in (select "better_supabase"."drive_readable_ids"()));
+  using ("id" = any(array(select "better_supabase"."drive_readable_ids"())));
 
 create or replace function "better_supabase"."drive_clean_name"(name text)
 returns text
@@ -1096,7 +1096,7 @@ create policy bsb_tenant_scope_select on "centrakit"."file_node" as restrictive
   for select to public
   using (
     "organization_id" in (select better_supabase.member_organization_ids())
-    or ("id" in (select "better_supabase"."drive_readable_ids"()))
+    or ("id" = any(array(select "better_supabase"."drive_readable_ids"())))
   );
 create policy bsb_tenant_scope_insert on "centrakit"."file_node" as restrictive
   for insert to public

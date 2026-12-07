@@ -1,6 +1,6 @@
 -- better-supabase module: bookings
 -- @bsb-block bookings@1 managed
--- @bsb-hash sha256:6dddfd6cd5de1f0a5ca6c715526c37060b45dc5609ad6c8b4cdb11af00b7ba3f
+-- @bsb-hash sha256:165ddc7d445efca70a8b720adeb76b739f249ae981e06e68be96ab2460b92975
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -26,7 +26,7 @@ grant all on "better_supabase"."booking_resources" to service_role;
 create index "booking_resources_tenant_idx" on "better_supabase"."booking_resources" ("tenant_id");
 create policy bsb_booking_resources_read on "better_supabase"."booking_resources"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('bookings.read')) or "tenant_id" in (select better_supabase.tenant_ids_with('bookings.create')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.create'))));
 create table "better_supabase"."booking_availability" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -43,7 +43,7 @@ grant select on "better_supabase"."booking_availability" to authenticated;
 grant all on "better_supabase"."booking_availability" to service_role;
 create policy bsb_booking_availability_read on "better_supabase"."booking_availability"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('bookings.read')) or "tenant_id" in (select better_supabase.tenant_ids_with('bookings.create')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.create'))));
 create table "better_supabase"."booking_exceptions" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -59,7 +59,7 @@ grant select on "better_supabase"."booking_exceptions" to authenticated;
 grant all on "better_supabase"."booking_exceptions" to service_role;
 create policy bsb_booking_exceptions_read on "better_supabase"."booking_exceptions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('bookings.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))));
 create table "better_supabase"."booking_services" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -82,7 +82,7 @@ grant all on "better_supabase"."booking_services" to service_role;
 create index "booking_services_tenant_idx" on "better_supabase"."booking_services" ("tenant_id");
 create policy bsb_booking_services_read on "better_supabase"."booking_services"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('bookings.read')) or "tenant_id" in (select better_supabase.tenant_ids_with('bookings.create')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.create'))));
 create table "better_supabase"."bookings" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -123,7 +123,7 @@ grant select on "better_supabase"."bookings" to authenticated;
 grant all on "better_supabase"."bookings" to service_role;
 create policy bsb_bookings_read on "better_supabase"."bookings"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('bookings.read')) or "customer_id" = (select auth.uid())) or (("tenant_id")::text, ('booking')::text, ("id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "customer_id" = (select auth.uid())) or (("tenant_id")::text, ('booking')::text, ("id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g));
 
 -- A recurring booking: the rule that made it and the occurrences it booked
 -- (bookings.series_id). starts_at is the first occurrence; later ones keep its
@@ -155,7 +155,7 @@ grant select on "better_supabase"."booking_series" to authenticated;
 grant all on "better_supabase"."booking_series" to service_role;
 create policy bsb_booking_series_read on "better_supabase"."booking_series"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('bookings.read')) or "customer_id" = (select auth.uid()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "customer_id" = (select auth.uid()));
 alter table "better_supabase"."bookings" add column "series_id" uuid references "better_supabase"."booking_series" ("id") on delete set null;
 create index bookings_series_idx on "better_supabase"."bookings" ("series_id", "during");
 
@@ -1814,83 +1814,83 @@ grant execute on function "better_supabase"."book_with_reminder"(uuid, uuid, tim
 create policy bsb_tenant_scope_select on "better_supabase"."booking_resources" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('bookings.read')) or "tenant_id" in (select better_supabase.tenant_ids_with('bookings.create')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.create'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."booking_resources" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."booking_resources" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."booking_resources" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."booking_availability" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('bookings.read')) or "tenant_id" in (select better_supabase.tenant_ids_with('bookings.create')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.create'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."booking_availability" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."booking_availability" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."booking_availability" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."booking_exceptions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('bookings.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."booking_exceptions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."booking_exceptions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."booking_exceptions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."booking_services" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('bookings.read')) or "tenant_id" in (select better_supabase.tenant_ids_with('bookings.create')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.create'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."booking_services" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."booking_services" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."booking_services" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."bookings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('bookings.read')) or "customer_id" = (select auth.uid())) or (("tenant_id")::text, ('booking')::text, ("id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "customer_id" = (select auth.uid())) or (("tenant_id")::text, ('booking')::text, ("id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."bookings" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."bookings" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."bookings" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.

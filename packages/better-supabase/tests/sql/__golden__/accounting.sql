@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:bd5f473eda330fd5b20273f0547bb98a719d6120abc17dce06fb038e5fbaafb5
+-- @bsb-hash sha256:d410beb62069dd5a100f728ef8d52796579aa26ae154e295dd55f5a0ab5a7a17
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -28,7 +28,7 @@ grant select on "better_supabase"."accounting_settings" to authenticated;
 grant all on "better_supabase"."accounting_settings" to service_role;
 create policy bsb_accounting_settings_read on "better_supabase"."accounting_settings"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_accounts" (
   "id" uuid primary key default gen_random_uuid(),
@@ -62,7 +62,7 @@ grant select on "better_supabase"."accounting_accounts" to authenticated;
 grant all on "better_supabase"."accounting_accounts" to service_role;
 create policy bsb_accounting_accounts_read on "better_supabase"."accounting_accounts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_account_roles" (
   "tenant_id" uuid not null,
@@ -78,7 +78,7 @@ grant select on "better_supabase"."accounting_account_roles" to authenticated;
 grant all on "better_supabase"."accounting_account_roles" to service_role;
 create policy bsb_accounting_account_roles_read on "better_supabase"."accounting_account_roles"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_journals" (
   "id" uuid primary key default gen_random_uuid(),
@@ -105,7 +105,7 @@ grant select on "better_supabase"."accounting_journals" to authenticated;
 grant all on "better_supabase"."accounting_journals" to service_role;
 create policy bsb_accounting_journals_read on "better_supabase"."accounting_journals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_periods" (
   "id" uuid primary key default gen_random_uuid(),
@@ -132,7 +132,7 @@ grant select on "better_supabase"."accounting_periods" to authenticated;
 grant all on "better_supabase"."accounting_periods" to service_role;
 create policy bsb_accounting_periods_read on "better_supabase"."accounting_periods"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_entries" (
   "id" uuid primary key default gen_random_uuid(),
@@ -173,7 +173,7 @@ grant select on "better_supabase"."accounting_entries" to authenticated;
 grant all on "better_supabase"."accounting_entries" to service_role;
 create policy bsb_accounting_entries_read on "better_supabase"."accounting_entries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_dimensions" (
   "id" uuid primary key default gen_random_uuid(),
@@ -190,7 +190,7 @@ grant select on "better_supabase"."accounting_dimensions" to authenticated;
 grant all on "better_supabase"."accounting_dimensions" to service_role;
 create policy bsb_accounting_dimensions_read on "better_supabase"."accounting_dimensions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_dimension_values" (
   "id" uuid primary key default gen_random_uuid(),
@@ -207,7 +207,7 @@ grant select on "better_supabase"."accounting_dimension_values" to authenticated
 grant all on "better_supabase"."accounting_dimension_values" to service_role;
 create policy bsb_accounting_dimension_values_read on "better_supabase"."accounting_dimension_values"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_fx_rates" (
   "tenant_id" uuid not null,
@@ -226,7 +226,7 @@ grant select on "better_supabase"."accounting_fx_rates" to authenticated;
 grant all on "better_supabase"."accounting_fx_rates" to service_role;
 create policy bsb_accounting_fx_rates_read on "better_supabase"."accounting_fx_rates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_entry_lines" (
   "id" uuid primary key default gen_random_uuid(),
@@ -261,7 +261,7 @@ grant select on "better_supabase"."accounting_entry_lines" to authenticated;
 grant all on "better_supabase"."accounting_entry_lines" to service_role;
 create policy bsb_accounting_entry_lines_read on "better_supabase"."accounting_entry_lines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_opening_balances" (
   "id" uuid primary key default gen_random_uuid(),
@@ -284,7 +284,7 @@ grant select on "better_supabase"."accounting_opening_balances" to authenticated
 grant all on "better_supabase"."accounting_opening_balances" to service_role;
 create policy bsb_accounting_opening_balances_read on "better_supabase"."accounting_opening_balances"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- An account's level follows its parent's; moving an account moves its children.
 create or replace function "better_supabase"."accounting_account_level"()
@@ -3260,7 +3260,7 @@ grant select on "better_supabase"."accounting_budgets" to authenticated;
 grant all on "better_supabase"."accounting_budgets" to service_role;
 create policy bsb_accounting_budgets_read on "better_supabase"."accounting_budgets"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_budget_lines" (
   "id" uuid primary key default gen_random_uuid(),
@@ -3282,7 +3282,7 @@ grant select on "better_supabase"."accounting_budget_lines" to authenticated;
 grant all on "better_supabase"."accounting_budget_lines" to service_role;
 create policy bsb_accounting_budget_lines_read on "better_supabase"."accounting_budget_lines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- Creates a budget, or renames it, moves its status (draft, approved,
 -- archived) and, when lines is given, replaces its lines. Each line names an
@@ -3802,211 +3802,211 @@ grant execute on function "better_supabase"."seed_accounting_defaults"(uuid, tex
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_settings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_settings" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_settings" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_settings" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_accounts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_accounts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_accounts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_accounts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_account_roles" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_account_roles" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_account_roles" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_account_roles" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_journals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_journals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_journals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_journals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_periods" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_periods" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_periods" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_periods" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_entries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_entries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_entries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_entries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_entry_lines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_entry_lines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_entry_lines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_entry_lines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimensions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimensions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimensions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimensions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimension_values" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimension_values" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension_values" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_values" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_fx_rates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_fx_rates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_fx_rates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_fx_rates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_opening_balances" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_opening_balances" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_opening_balances" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_opening_balances" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_budgets" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_budgets" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_budgets" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budgets" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_budget_lines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_budget_lines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_budget_lines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budget_lines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -4046,7 +4046,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:f118c90becaee9e17718858fe7732b7cd039abaa09b2dae25160e1c4049fec24
+-- @bsb-hash sha256:56598684e748fcca595314d691e458765134ca7073aa7d3e16fb165dd5cc5df5
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4073,7 +4073,7 @@ grant select on "better_supabase"."accounting_settings" to authenticated;
 grant all on "better_supabase"."accounting_settings" to service_role;
 create policy bsb_accounting_settings_read on "better_supabase"."accounting_settings"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_accounts" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4107,7 +4107,7 @@ grant select on "better_supabase"."accounting_accounts" to authenticated;
 grant all on "better_supabase"."accounting_accounts" to service_role;
 create policy bsb_accounting_accounts_read on "better_supabase"."accounting_accounts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_account_roles" (
   "tenant_id" uuid not null,
@@ -4123,7 +4123,7 @@ grant select on "better_supabase"."accounting_account_roles" to authenticated;
 grant all on "better_supabase"."accounting_account_roles" to service_role;
 create policy bsb_accounting_account_roles_read on "better_supabase"."accounting_account_roles"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_journals" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4150,7 +4150,7 @@ grant select on "better_supabase"."accounting_journals" to authenticated;
 grant all on "better_supabase"."accounting_journals" to service_role;
 create policy bsb_accounting_journals_read on "better_supabase"."accounting_journals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_periods" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4177,7 +4177,7 @@ grant select on "better_supabase"."accounting_periods" to authenticated;
 grant all on "better_supabase"."accounting_periods" to service_role;
 create policy bsb_accounting_periods_read on "better_supabase"."accounting_periods"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_entries" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4218,7 +4218,7 @@ grant select on "better_supabase"."accounting_entries" to authenticated;
 grant all on "better_supabase"."accounting_entries" to service_role;
 create policy bsb_accounting_entries_read on "better_supabase"."accounting_entries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_dimensions" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4235,7 +4235,7 @@ grant select on "better_supabase"."accounting_dimensions" to authenticated;
 grant all on "better_supabase"."accounting_dimensions" to service_role;
 create policy bsb_accounting_dimensions_read on "better_supabase"."accounting_dimensions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_dimension_values" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4252,7 +4252,7 @@ grant select on "better_supabase"."accounting_dimension_values" to authenticated
 grant all on "better_supabase"."accounting_dimension_values" to service_role;
 create policy bsb_accounting_dimension_values_read on "better_supabase"."accounting_dimension_values"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_fx_rates" (
   "tenant_id" uuid not null,
@@ -4271,7 +4271,7 @@ grant select on "better_supabase"."accounting_fx_rates" to authenticated;
 grant all on "better_supabase"."accounting_fx_rates" to service_role;
 create policy bsb_accounting_fx_rates_read on "better_supabase"."accounting_fx_rates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_entry_lines" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4306,7 +4306,7 @@ grant select on "better_supabase"."accounting_entry_lines" to authenticated;
 grant all on "better_supabase"."accounting_entry_lines" to service_role;
 create policy bsb_accounting_entry_lines_read on "better_supabase"."accounting_entry_lines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_opening_balances" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4329,7 +4329,7 @@ grant select on "better_supabase"."accounting_opening_balances" to authenticated
 grant all on "better_supabase"."accounting_opening_balances" to service_role;
 create policy bsb_accounting_opening_balances_read on "better_supabase"."accounting_opening_balances"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- An account's level follows its parent's; moving an account moves its children.
 create or replace function "better_supabase"."accounting_account_level"()
@@ -7482,7 +7482,7 @@ grant select on "better_supabase"."accounting_budgets" to authenticated;
 grant all on "better_supabase"."accounting_budgets" to service_role;
 create policy bsb_accounting_budgets_read on "better_supabase"."accounting_budgets"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_budget_lines" (
   "id" uuid primary key default gen_random_uuid(),
@@ -7504,7 +7504,7 @@ grant select on "better_supabase"."accounting_budget_lines" to authenticated;
 grant all on "better_supabase"."accounting_budget_lines" to service_role;
 create policy bsb_accounting_budget_lines_read on "better_supabase"."accounting_budget_lines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- Creates a budget, or renames it, moves its status (draft, approved,
 -- archived) and, when lines is given, replaces its lines. Each line names an
@@ -8044,211 +8044,211 @@ grant execute on function "better_supabase"."seed_accounting_defaults"(uuid, tex
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_settings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_settings" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_settings" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_settings" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_accounts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_accounts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_accounts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_accounts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_account_roles" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_account_roles" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_account_roles" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_account_roles" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_journals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_journals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_journals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_journals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_periods" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_periods" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_periods" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_periods" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_entries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_entries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_entries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_entries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_entry_lines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_entry_lines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_entry_lines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_entry_lines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimensions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimensions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimensions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimensions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimension_values" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimension_values" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension_values" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_values" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_fx_rates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_fx_rates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_fx_rates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_fx_rates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_opening_balances" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_opening_balances" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_opening_balances" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_opening_balances" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_budgets" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_budgets" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_budgets" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budgets" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_budget_lines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_budget_lines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_budget_lines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budget_lines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -8296,7 +8296,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:ab39c4e9d1d0b5e24fcd6b969b7a05d37cf33a3e33d7d30195f69a40a9efd774
+-- @bsb-hash sha256:d4856ad3227f8277848dbf3a3ee214f23cfeafde4e95c5c3814177af15d40d51
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8328,7 +8328,7 @@ grant select on "app_private"."accounting_settings" to authenticated;
 grant all on "app_private"."accounting_settings" to service_role;
 create policy bsb_accounting_settings_read on "app_private"."accounting_settings"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "app_private"."accounting_accounts" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8362,7 +8362,7 @@ grant select on "app_private"."accounting_accounts" to authenticated;
 grant all on "app_private"."accounting_accounts" to service_role;
 create policy bsb_accounting_accounts_read on "app_private"."accounting_accounts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "app_private"."accounting_account_roles" (
   "tenant_id" uuid not null,
@@ -8378,7 +8378,7 @@ grant select on "app_private"."accounting_account_roles" to authenticated;
 grant all on "app_private"."accounting_account_roles" to service_role;
 create policy bsb_accounting_account_roles_read on "app_private"."accounting_account_roles"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "app_private"."accounting_journals" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8405,7 +8405,7 @@ grant select on "app_private"."accounting_journals" to authenticated;
 grant all on "app_private"."accounting_journals" to service_role;
 create policy bsb_accounting_journals_read on "app_private"."accounting_journals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "app_private"."accounting_periods" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8432,7 +8432,7 @@ grant select on "app_private"."accounting_periods" to authenticated;
 grant all on "app_private"."accounting_periods" to service_role;
 create policy bsb_accounting_periods_read on "app_private"."accounting_periods"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "app_private"."accounting_entries" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8473,7 +8473,7 @@ grant select on "app_private"."accounting_entries" to authenticated;
 grant all on "app_private"."accounting_entries" to service_role;
 create policy bsb_accounting_entries_read on "app_private"."accounting_entries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "app_private"."accounting_dimensions" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8490,7 +8490,7 @@ grant select on "app_private"."accounting_dimensions" to authenticated;
 grant all on "app_private"."accounting_dimensions" to service_role;
 create policy bsb_accounting_dimensions_read on "app_private"."accounting_dimensions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "app_private"."accounting_dimension_values" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8507,7 +8507,7 @@ grant select on "app_private"."accounting_dimension_values" to authenticated;
 grant all on "app_private"."accounting_dimension_values" to service_role;
 create policy bsb_accounting_dimension_values_read on "app_private"."accounting_dimension_values"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "app_private"."accounting_fx_rates" (
   "tenant_id" uuid not null,
@@ -8526,7 +8526,7 @@ grant select on "app_private"."accounting_fx_rates" to authenticated;
 grant all on "app_private"."accounting_fx_rates" to service_role;
 create policy bsb_accounting_fx_rates_read on "app_private"."accounting_fx_rates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "app_private"."accounting_entry_lines" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8561,7 +8561,7 @@ grant select on "app_private"."accounting_entry_lines" to authenticated;
 grant all on "app_private"."accounting_entry_lines" to service_role;
 create policy bsb_accounting_entry_lines_read on "app_private"."accounting_entry_lines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "app_private"."accounting_opening_balances" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8584,7 +8584,7 @@ grant select on "app_private"."accounting_opening_balances" to authenticated;
 grant all on "app_private"."accounting_opening_balances" to service_role;
 create policy bsb_accounting_opening_balances_read on "app_private"."accounting_opening_balances"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- An account's level follows its parent's; moving an account moves its children.
 create or replace function "app_private"."accounting_account_level"()
@@ -11560,7 +11560,7 @@ grant select on "app_private"."accounting_budgets" to authenticated;
 grant all on "app_private"."accounting_budgets" to service_role;
 create policy bsb_accounting_budgets_read on "app_private"."accounting_budgets"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "app_private"."accounting_budget_lines" (
   "id" uuid primary key default gen_random_uuid(),
@@ -11582,7 +11582,7 @@ grant select on "app_private"."accounting_budget_lines" to authenticated;
 grant all on "app_private"."accounting_budget_lines" to service_role;
 create policy bsb_accounting_budget_lines_read on "app_private"."accounting_budget_lines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- Creates a budget, or renames it, moves its status (draft, approved,
 -- archived) and, when lines is given, replaces its lines. Each line names an
@@ -12102,211 +12102,211 @@ grant execute on function "app_private"."seed_accounting_defaults"(uuid, text, t
 create policy bsb_tenant_scope_select on "app_private"."accounting_settings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."accounting_settings" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."accounting_settings" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."accounting_settings" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."accounting_accounts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."accounting_accounts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."accounting_accounts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."accounting_accounts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."accounting_account_roles" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."accounting_account_roles" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."accounting_account_roles" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."accounting_account_roles" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."accounting_journals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."accounting_journals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."accounting_journals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."accounting_journals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."accounting_periods" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."accounting_periods" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."accounting_periods" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."accounting_periods" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."accounting_entries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."accounting_entries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."accounting_entries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."accounting_entries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."accounting_entry_lines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."accounting_entry_lines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."accounting_entry_lines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."accounting_entry_lines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."accounting_dimensions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."accounting_dimensions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."accounting_dimensions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."accounting_dimensions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."accounting_dimension_values" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."accounting_dimension_values" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."accounting_dimension_values" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."accounting_dimension_values" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."accounting_fx_rates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."accounting_fx_rates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."accounting_fx_rates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."accounting_fx_rates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."accounting_opening_balances" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."accounting_opening_balances" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."accounting_opening_balances" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."accounting_opening_balances" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."accounting_budgets" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."accounting_budgets" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."accounting_budgets" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."accounting_budgets" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."accounting_budget_lines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."accounting_budget_lines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."accounting_budget_lines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."accounting_budget_lines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -12346,7 +12346,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:f1cfefba478ae0335f1136c4ef383fea4695d60d03cbba9c69ab71355daa44f5
+-- @bsb-hash sha256:ffa9bc8c9a94546001ecc5c6e3569357ba0d9890b376c18abee8479ccc8ee18c
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12373,7 +12373,7 @@ grant select on "better_supabase"."accounting_settings" to authenticated;
 grant all on "better_supabase"."accounting_settings" to service_role;
 create policy bsb_accounting_settings_read on "better_supabase"."accounting_settings"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_accounts" (
   "id" uuid primary key default gen_random_uuid(),
@@ -12407,7 +12407,7 @@ grant select on "better_supabase"."accounting_accounts" to authenticated;
 grant all on "better_supabase"."accounting_accounts" to service_role;
 create policy bsb_accounting_accounts_read on "better_supabase"."accounting_accounts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_account_roles" (
   "tenant_id" uuid not null,
@@ -12423,7 +12423,7 @@ grant select on "better_supabase"."accounting_account_roles" to authenticated;
 grant all on "better_supabase"."accounting_account_roles" to service_role;
 create policy bsb_accounting_account_roles_read on "better_supabase"."accounting_account_roles"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_journals" (
   "id" uuid primary key default gen_random_uuid(),
@@ -12450,7 +12450,7 @@ grant select on "better_supabase"."accounting_journals" to authenticated;
 grant all on "better_supabase"."accounting_journals" to service_role;
 create policy bsb_accounting_journals_read on "better_supabase"."accounting_journals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_periods" (
   "id" uuid primary key default gen_random_uuid(),
@@ -12477,7 +12477,7 @@ grant select on "better_supabase"."accounting_periods" to authenticated;
 grant all on "better_supabase"."accounting_periods" to service_role;
 create policy bsb_accounting_periods_read on "better_supabase"."accounting_periods"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_entries" (
   "id" uuid primary key default gen_random_uuid(),
@@ -12518,7 +12518,7 @@ grant select on "better_supabase"."accounting_entries" to authenticated;
 grant all on "better_supabase"."accounting_entries" to service_role;
 create policy bsb_accounting_entries_read on "better_supabase"."accounting_entries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_dimensions" (
   "id" uuid primary key default gen_random_uuid(),
@@ -12535,7 +12535,7 @@ grant select on "better_supabase"."accounting_dimensions" to authenticated;
 grant all on "better_supabase"."accounting_dimensions" to service_role;
 create policy bsb_accounting_dimensions_read on "better_supabase"."accounting_dimensions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_dimension_values" (
   "id" uuid primary key default gen_random_uuid(),
@@ -12552,7 +12552,7 @@ grant select on "better_supabase"."accounting_dimension_values" to authenticated
 grant all on "better_supabase"."accounting_dimension_values" to service_role;
 create policy bsb_accounting_dimension_values_read on "better_supabase"."accounting_dimension_values"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_fx_rates" (
   "tenant_id" uuid not null,
@@ -12571,7 +12571,7 @@ grant select on "better_supabase"."accounting_fx_rates" to authenticated;
 grant all on "better_supabase"."accounting_fx_rates" to service_role;
 create policy bsb_accounting_fx_rates_read on "better_supabase"."accounting_fx_rates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_entry_lines" (
   "id" uuid primary key default gen_random_uuid(),
@@ -12606,7 +12606,7 @@ grant select on "better_supabase"."accounting_entry_lines" to authenticated;
 grant all on "better_supabase"."accounting_entry_lines" to service_role;
 create policy bsb_accounting_entry_lines_read on "better_supabase"."accounting_entry_lines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_opening_balances" (
   "id" uuid primary key default gen_random_uuid(),
@@ -12629,7 +12629,7 @@ grant select on "better_supabase"."accounting_opening_balances" to authenticated
 grant all on "better_supabase"."accounting_opening_balances" to service_role;
 create policy bsb_accounting_opening_balances_read on "better_supabase"."accounting_opening_balances"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- An account's level follows its parent's; moving an account moves its children.
 create or replace function "better_supabase"."accounting_account_level"()
@@ -15605,7 +15605,7 @@ grant select on "better_supabase"."accounting_budgets" to authenticated;
 grant all on "better_supabase"."accounting_budgets" to service_role;
 create policy bsb_accounting_budgets_read on "better_supabase"."accounting_budgets"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_budget_lines" (
   "id" uuid primary key default gen_random_uuid(),
@@ -15627,7 +15627,7 @@ grant select on "better_supabase"."accounting_budget_lines" to authenticated;
 grant all on "better_supabase"."accounting_budget_lines" to service_role;
 create policy bsb_accounting_budget_lines_read on "better_supabase"."accounting_budget_lines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- Creates a budget, or renames it, moves its status (draft, approved,
 -- archived) and, when lines is given, replaces its lines. Each line names an
@@ -16147,211 +16147,211 @@ grant execute on function "better_supabase"."seed_accounting_defaults"(uuid, tex
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_settings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_settings" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_settings" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_settings" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_accounts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_accounts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_accounts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_accounts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_account_roles" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_account_roles" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_account_roles" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_account_roles" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_journals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_journals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_journals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_journals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_periods" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_periods" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_periods" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_periods" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_entries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_entries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_entries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_entries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_entry_lines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_entry_lines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_entry_lines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_entry_lines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimensions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimensions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimensions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimensions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimension_values" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimension_values" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension_values" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_values" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_fx_rates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_fx_rates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_fx_rates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_fx_rates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_opening_balances" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_opening_balances" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_opening_balances" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_opening_balances" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_budgets" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_budgets" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_budgets" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budgets" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_budget_lines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_budget_lines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_budget_lines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budget_lines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -16898,7 +16898,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:2a58b2b97c8d435c0a9af25d83161e7d2c3fda00f74cc67f9545617dd411be90
+-- @bsb-hash sha256:b3d22fb2807b2e6484dc699440a3de59f9e08f6ad46cfb75ac73ee66e52b0b8e
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16922,7 +16922,7 @@ grant select on "better_supabase"."accounting_settings" to authenticated;
 grant all on "better_supabase"."accounting_settings" to service_role;
 create policy bsb_accounting_settings_select on "better_supabase"."accounting_settings"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- better_supabase.accounting_accounts is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."accounting_accounts" add column if not exists "id" uuid default gen_random_uuid();
@@ -16949,7 +16949,7 @@ grant select on "better_supabase"."accounting_accounts" to authenticated;
 grant all on "better_supabase"."accounting_accounts" to service_role;
 create policy bsb_accounting_accounts_select on "better_supabase"."accounting_accounts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- better_supabase.accounting_account_roles is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."accounting_account_roles" add column if not exists "tenant_id" uuid;
@@ -16963,7 +16963,7 @@ grant select on "better_supabase"."accounting_account_roles" to authenticated;
 grant all on "better_supabase"."accounting_account_roles" to service_role;
 create policy bsb_accounting_account_roles_select on "better_supabase"."accounting_account_roles"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- better_supabase.accounting_journals is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."accounting_journals" add column if not exists "id" uuid default gen_random_uuid();
@@ -16985,7 +16985,7 @@ grant select on "better_supabase"."accounting_journals" to authenticated;
 grant all on "better_supabase"."accounting_journals" to service_role;
 create policy bsb_accounting_journals_select on "better_supabase"."accounting_journals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- better_supabase.accounting_periods is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."accounting_periods" add column if not exists "id" uuid default gen_random_uuid();
@@ -17007,7 +17007,7 @@ grant select on "better_supabase"."accounting_periods" to authenticated;
 grant all on "better_supabase"."accounting_periods" to service_role;
 create policy bsb_accounting_periods_select on "better_supabase"."accounting_periods"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- better_supabase.accounting_entries is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."accounting_entries" add column if not exists "id" uuid default gen_random_uuid();
@@ -17042,7 +17042,7 @@ grant select on "better_supabase"."accounting_entries" to authenticated;
 grant all on "better_supabase"."accounting_entries" to service_role;
 create policy bsb_accounting_entries_select on "better_supabase"."accounting_entries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- better_supabase.accounting_dimensions is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."accounting_dimensions" add column if not exists "id" uuid default gen_random_uuid();
@@ -17056,7 +17056,7 @@ grant select on "better_supabase"."accounting_dimensions" to authenticated;
 grant all on "better_supabase"."accounting_dimensions" to service_role;
 create policy bsb_accounting_dimensions_select on "better_supabase"."accounting_dimensions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- better_supabase.accounting_dimension_values is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."accounting_dimension_values" add column if not exists "id" uuid default gen_random_uuid();
@@ -17071,7 +17071,7 @@ grant select on "better_supabase"."accounting_dimension_values" to authenticated
 grant all on "better_supabase"."accounting_dimension_values" to service_role;
 create policy bsb_accounting_dimension_values_select on "better_supabase"."accounting_dimension_values"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- better_supabase.accounting_fx_rates is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."accounting_fx_rates" add column if not exists "tenant_id" uuid;
@@ -17086,7 +17086,7 @@ grant select on "better_supabase"."accounting_fx_rates" to authenticated;
 grant all on "better_supabase"."accounting_fx_rates" to service_role;
 create policy bsb_accounting_fx_rates_select on "better_supabase"."accounting_fx_rates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- better_supabase.accounting_entry_lines is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."accounting_entry_lines" add column if not exists "id" uuid default gen_random_uuid();
@@ -17113,7 +17113,7 @@ grant select on "better_supabase"."accounting_entry_lines" to authenticated;
 grant all on "better_supabase"."accounting_entry_lines" to service_role;
 create policy bsb_accounting_entry_lines_select on "better_supabase"."accounting_entry_lines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- better_supabase.accounting_opening_balances is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."accounting_opening_balances" add column if not exists "id" uuid default gen_random_uuid();
@@ -17132,7 +17132,7 @@ grant select on "better_supabase"."accounting_opening_balances" to authenticated
 grant all on "better_supabase"."accounting_opening_balances" to service_role;
 create policy bsb_accounting_opening_balances_select on "better_supabase"."accounting_opening_balances"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- An account's level follows its parent's; moving an account moves its children.
 create or replace function "better_supabase"."accounting_account_level"()
@@ -20106,7 +20106,7 @@ grant select on "better_supabase"."accounting_budgets" to authenticated;
 grant all on "better_supabase"."accounting_budgets" to service_role;
 create policy bsb_accounting_budgets_select on "better_supabase"."accounting_budgets"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- better_supabase.accounting_budget_lines is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."accounting_budget_lines" add column if not exists "id" uuid default gen_random_uuid();
@@ -20123,7 +20123,7 @@ grant select on "better_supabase"."accounting_budget_lines" to authenticated;
 grant all on "better_supabase"."accounting_budget_lines" to service_role;
 create policy bsb_accounting_budget_lines_select on "better_supabase"."accounting_budget_lines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- Creates a budget, or renames it, moves its status (draft, approved,
 -- archived) and, when lines is given, replaces its lines. Each line names an
@@ -20637,211 +20637,211 @@ grant execute on function "better_supabase"."seed_accounting_defaults"(uuid, tex
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_settings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_settings" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_settings" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_settings" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_accounts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_accounts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_accounts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_accounts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_account_roles" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_account_roles" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_account_roles" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_account_roles" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_journals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_journals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_journals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_journals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_periods" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_periods" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_periods" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_periods" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_entries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_entries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_entries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_entries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_entry_lines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_entry_lines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_entry_lines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_entry_lines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimensions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimensions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimensions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimensions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimension_values" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimension_values" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension_values" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_values" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_fx_rates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_fx_rates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_fx_rates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_fx_rates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_opening_balances" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_opening_balances" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_opening_balances" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_opening_balances" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_budgets" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_budgets" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_budgets" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budgets" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_budget_lines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_budget_lines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_budget_lines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budget_lines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -20881,7 +20881,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:263c160d0969cd89becb0c3de7b686cd13a8ec68bd9df7c03e3afdf2795f6fed
+-- @bsb-hash sha256:6f6546e8a0cd1c9b1a05fbe11cc437cc654905e1ff1f1ca80920432829d14af2
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20908,7 +20908,7 @@ grant select on "better_supabase"."accounting_settings" to authenticated;
 grant all on "better_supabase"."accounting_settings" to service_role;
 create policy bsb_accounting_settings_read on "better_supabase"."accounting_settings"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_accounts" (
   "id" uuid primary key default gen_random_uuid(),
@@ -20942,7 +20942,7 @@ grant select on "better_supabase"."accounting_accounts" to authenticated;
 grant all on "better_supabase"."accounting_accounts" to service_role;
 create policy bsb_accounting_accounts_read on "better_supabase"."accounting_accounts"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_account_roles" (
   "org_id" uuid not null,
@@ -20958,7 +20958,7 @@ grant select on "better_supabase"."accounting_account_roles" to authenticated;
 grant all on "better_supabase"."accounting_account_roles" to service_role;
 create policy bsb_accounting_account_roles_read on "better_supabase"."accounting_account_roles"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_journals" (
   "id" uuid primary key default gen_random_uuid(),
@@ -20985,7 +20985,7 @@ grant select on "better_supabase"."accounting_journals" to authenticated;
 grant all on "better_supabase"."accounting_journals" to service_role;
 create policy bsb_accounting_journals_read on "better_supabase"."accounting_journals"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_periods" (
   "id" uuid primary key default gen_random_uuid(),
@@ -21012,7 +21012,7 @@ grant select on "better_supabase"."accounting_periods" to authenticated;
 grant all on "better_supabase"."accounting_periods" to service_role;
 create policy bsb_accounting_periods_read on "better_supabase"."accounting_periods"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_entries" (
   "id" uuid primary key default gen_random_uuid(),
@@ -21053,7 +21053,7 @@ grant select on "better_supabase"."accounting_entries" to authenticated;
 grant all on "better_supabase"."accounting_entries" to service_role;
 create policy bsb_accounting_entries_read on "better_supabase"."accounting_entries"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_dimensions" (
   "id" uuid primary key default gen_random_uuid(),
@@ -21070,7 +21070,7 @@ grant select on "better_supabase"."accounting_dimensions" to authenticated;
 grant all on "better_supabase"."accounting_dimensions" to service_role;
 create policy bsb_accounting_dimensions_read on "better_supabase"."accounting_dimensions"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_dimension_values" (
   "id" uuid primary key default gen_random_uuid(),
@@ -21087,7 +21087,7 @@ grant select on "better_supabase"."accounting_dimension_values" to authenticated
 grant all on "better_supabase"."accounting_dimension_values" to service_role;
 create policy bsb_accounting_dimension_values_read on "better_supabase"."accounting_dimension_values"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_fx_rates" (
   "org_id" uuid not null,
@@ -21106,7 +21106,7 @@ grant select on "better_supabase"."accounting_fx_rates" to authenticated;
 grant all on "better_supabase"."accounting_fx_rates" to service_role;
 create policy bsb_accounting_fx_rates_read on "better_supabase"."accounting_fx_rates"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_entry_lines" (
   "id" uuid primary key default gen_random_uuid(),
@@ -21141,7 +21141,7 @@ grant select on "better_supabase"."accounting_entry_lines" to authenticated;
 grant all on "better_supabase"."accounting_entry_lines" to service_role;
 create policy bsb_accounting_entry_lines_read on "better_supabase"."accounting_entry_lines"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_opening_balances" (
   "id" uuid primary key default gen_random_uuid(),
@@ -21164,7 +21164,7 @@ grant select on "better_supabase"."accounting_opening_balances" to authenticated
 grant all on "better_supabase"."accounting_opening_balances" to service_role;
 create policy bsb_accounting_opening_balances_read on "better_supabase"."accounting_opening_balances"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- An account's level follows its parent's; moving an account moves its children.
 create or replace function "better_supabase"."accounting_account_level"()
@@ -24140,7 +24140,7 @@ grant select on "better_supabase"."accounting_budgets" to authenticated;
 grant all on "better_supabase"."accounting_budgets" to service_role;
 create policy bsb_accounting_budgets_read on "better_supabase"."accounting_budgets"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 create table "better_supabase"."accounting_budget_lines" (
   "id" uuid primary key default gen_random_uuid(),
@@ -24162,7 +24162,7 @@ grant select on "better_supabase"."accounting_budget_lines" to authenticated;
 grant all on "better_supabase"."accounting_budget_lines" to service_role;
 create policy bsb_accounting_budget_lines_read on "better_supabase"."accounting_budget_lines"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))));
 
 -- Creates a budget, or renames it, moves its status (draft, approved,
 -- archived) and, when lines is given, replaces its lines. Each line names an
@@ -24682,211 +24682,211 @@ grant execute on function "better_supabase"."seed_accounting_defaults"(uuid, tex
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_settings" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_settings" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_settings" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_settings" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_accounts" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_accounts" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_accounts" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_accounts" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_account_roles" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_account_roles" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_account_roles" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_account_roles" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_journals" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_journals" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_journals" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_journals" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_periods" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_periods" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_periods" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_periods" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_entries" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_entries" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_entries" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_entries" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_entry_lines" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_entry_lines" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_entry_lines" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_entry_lines" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimensions" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimensions" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimensions" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimensions" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_dimension_values" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_dimension_values" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_dimension_values" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_dimension_values" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_fx_rates" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_fx_rates" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_fx_rates" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_fx_rates" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_opening_balances" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_opening_balances" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_opening_balances" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_opening_balances" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_budgets" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_budgets" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_budgets" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budgets" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."accounting_budget_lines" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('accounting.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('accounting.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."accounting_budget_lines" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."accounting_budget_lines" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budget_lines" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.

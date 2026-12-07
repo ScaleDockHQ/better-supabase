@@ -1,6 +1,6 @@
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
--- @bsb-hash sha256:64e8cd0a7f83ff06c5bddac38922abf53d9ba923251865820119f1bc44c33df0
+-- @bsb-hash sha256:8d79fc2e5777ccc53b5240215cde9e238e92df3c70966663b7ffe4528b1c148a
 -- Requests for quotation to invited suppliers, their quotes per line, a side by side comparison and an award that marks the winner and can create the purchase order.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -40,7 +40,7 @@ grant select on "better_supabase"."rfqs" to authenticated;
 grant all on "better_supabase"."rfqs" to service_role;
 create policy bsb_rfqs_read on "better_supabase"."rfqs"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('rfqs.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))));
 
 -- What is requested: a description, optionally a product variant of the
 -- inventory block (needed to award into a purchase order), and a quantity.
@@ -61,7 +61,7 @@ grant select on "better_supabase"."rfq_lines" to authenticated;
 grant all on "better_supabase"."rfq_lines" to service_role;
 create policy bsb_rfq_lines_read on "better_supabase"."rfq_lines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('rfqs.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))));
 
 -- A supplier invited to quote. supplier_type and supplier_id name a contacts
 -- party (or another config.recordTypes record without the contacts block).
@@ -82,7 +82,7 @@ grant select on "better_supabase"."rfq_suppliers" to authenticated;
 grant all on "better_supabase"."rfq_suppliers" to service_role;
 create policy bsb_rfq_suppliers_read on "better_supabase"."rfq_suppliers"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('rfqs.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))));
 
 -- A supplier's answer. One quote per invitation; recording again replaces its
 -- prices and raises the revision. total_amount is minor units of the request's
@@ -110,7 +110,7 @@ grant select on "better_supabase"."rfq_quotes" to authenticated;
 grant all on "better_supabase"."rfq_quotes" to service_role;
 create policy bsb_rfq_quotes_read on "better_supabase"."rfq_quotes"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('rfqs.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))));
 
 -- The unit price of one requested line in a quote, in minor units. A quote
 -- need not price every line, but only a complete quote can be awarded.
@@ -130,7 +130,7 @@ grant select on "better_supabase"."rfq_quote_lines" to authenticated;
 grant all on "better_supabase"."rfq_quote_lines" to service_role;
 create policy bsb_rfq_quote_lines_read on "better_supabase"."rfq_quote_lines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('rfqs.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))));
 
 
 -- Creates a draft request for quotation and numbers it (RFQ-1, or the
@@ -1098,83 +1098,83 @@ grant execute on function "better_supabase"."award_rfq"(uuid, uuid, uuid) to aut
 create policy bsb_tenant_scope_select on "better_supabase"."rfqs" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('rfqs.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."rfqs" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."rfqs" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."rfqs" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."rfq_lines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('rfqs.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."rfq_lines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."rfq_lines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."rfq_lines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."rfq_suppliers" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('rfqs.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."rfq_suppliers" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."rfq_suppliers" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."rfq_suppliers" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."rfq_quotes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('rfqs.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."rfq_quotes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."rfq_quotes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."rfq_quotes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."rfq_quote_lines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('rfqs.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('rfqs.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."rfq_quote_lines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."rfq_quote_lines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."rfq_quote_lines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.

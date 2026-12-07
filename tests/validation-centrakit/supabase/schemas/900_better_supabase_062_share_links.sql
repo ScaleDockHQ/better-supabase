@@ -1,6 +1,6 @@
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:4a21f56fb6d060af922387f9d142aebb0169353f636d415d8a88e8a5e028aa8a
+-- @bsb-hash sha256:4024e6a0441c0ca21ea845390f62434e8e0dec32ce48b3ff94b8aac8d04cb120
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -219,7 +219,7 @@ as $$
     and (
       auth.role() = 'service_role'
       or l."created_by" = (select auth.uid())
-      or l."tenant_id" in (select better_supabase.tenant_ids_with('share_links.read'))
+      or l."tenant_id" = any(array(select better_supabase.tenant_ids_with('share_links.read')))
     )
 $$;
 revoke execute on function "better_supabase"."list_share_links"(text, text) from public, anon;
@@ -251,14 +251,14 @@ grant execute on function "better_supabase"."set_user_state"(text, text, boolean
 -- table to the caller's organizations and what the block's policies grant.
 create policy bsb_tenant_scope_select on "centrakit"."share_links" as restrictive
   for select to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_insert on "centrakit"."share_links" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "centrakit"."share_links" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "centrakit"."share_links" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));

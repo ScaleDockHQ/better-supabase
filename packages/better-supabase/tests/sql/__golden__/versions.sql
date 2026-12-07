@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_074_versions.sql
 -- better-supabase module: versions
 -- @bsb-block versions@2 managed
--- @bsb-hash sha256:6037da22cf6876c28023062f76cefd859360fbc16a5a9079e2da6b5490132125
+-- @bsb-hash sha256:8d9b1f903e7add59cb1481cac068e9fca8e4171fc1a8fc7a5ec7814c181e4810
 -- Numbered snapshots of a subject's content: manual, debounced auto and frozen snapshots, restore through columns or an apply function, and retention.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -35,7 +35,7 @@ grant select on "better_supabase"."versions" to authenticated;
 grant all on "better_supabase"."versions" to service_role;
 create policy bsb_versions_read on "better_supabase"."versions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('versions.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('versions.read'))));
 
 -- Writes a version, numbered per subject. A version without a label whose
 -- content matches the latest is not written again; an auto snapshot within
@@ -659,19 +659,19 @@ revoke execute on function "better_supabase"."versions_capture"() from public, a
 create policy bsb_tenant_scope_select on "better_supabase"."versions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('versions.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('versions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."versions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."versions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."versions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_074_versions.sql
 -- better-supabase module: versions
@@ -690,7 +690,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_074_versions.sql
 -- better-supabase module: versions
 -- @bsb-block versions@2 managed
--- @bsb-hash sha256:6dd4f0c47315a321b428cab355b2c79634049266f580f4e92a3265518ce60cb0
+-- @bsb-hash sha256:f2fac55034972f6b628c0ec2beda8c13dc8e111f18d87931e839b30a569083aa
 -- Numbered snapshots of a subject's content: manual, debounced auto and frozen snapshots, restore through columns or an apply function, and retention.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -724,7 +724,7 @@ grant select on "better_supabase"."versions" to authenticated;
 grant all on "better_supabase"."versions" to service_role;
 create policy bsb_versions_read on "better_supabase"."versions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('versions.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('versions.read'))));
 create policy bsb_versions_ai_documents on "better_supabase"."versions" as restrictive
   for select to authenticated
   using ("subject_type" <> 'ai_document');
@@ -1403,19 +1403,19 @@ revoke execute on function "better_supabase"."versions_capture"() from public, a
 create policy bsb_tenant_scope_select on "better_supabase"."versions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('versions.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('versions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."versions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."versions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."versions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.versions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"version","event_prefix":"version"}');
@@ -1437,7 +1437,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_074_versions.sql
 -- better-supabase module: versions
 -- @bsb-block versions@2 managed
--- @bsb-hash sha256:25509e821e63a3bec40bc2facab0787ccbf6cf0cb1014500ab70fbb221fc6f6b
+-- @bsb-hash sha256:a6e6c4445e30d5e918c66bea55defef1a88d8ea0b86befcd3660bce6a0cf4d51
 -- Numbered snapshots of a subject's content: manual, debounced auto and frozen snapshots, restore through columns or an apply function, and retention.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1476,7 +1476,7 @@ grant select on "app_private"."versions" to authenticated;
 grant all on "app_private"."versions" to service_role;
 create policy bsb_versions_read on "app_private"."versions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('versions.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('versions.read'))));
 
 -- Writes a version, numbered per subject. A version without a label whose
 -- content matches the latest is not written again; an auto snapshot within
@@ -2100,19 +2100,19 @@ revoke execute on function "app_private"."versions_capture"() from public, anon,
 create policy bsb_tenant_scope_select on "app_private"."versions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('versions.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('versions.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."versions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."versions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."versions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_074_versions.sql
 -- better-supabase module: versions
@@ -2131,7 +2131,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_074_versions.sql
 -- better-supabase module: versions
 -- @bsb-block versions@2 managed
--- @bsb-hash sha256:26bc8246c3c7f56aba7299bbc21f378201521649c6f8579272916b71e158aad6
+-- @bsb-hash sha256:aaaa2b8d93d60acd05b197c5e48971370b01e73196e75c8fc297701f266d4edd
 -- Numbered snapshots of a subject's content: manual, debounced auto and frozen snapshots, restore through columns or an apply function, and retention.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2165,7 +2165,7 @@ grant select on "better_supabase"."versions" to authenticated;
 grant all on "better_supabase"."versions" to service_role;
 create policy bsb_versions_read on "better_supabase"."versions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('versions.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('versions.read'))));
 
 -- Writes a version, numbered per subject. A version without a label whose
 -- content matches the latest is not written again; an auto snapshot within
@@ -2789,19 +2789,19 @@ revoke execute on function "better_supabase"."versions_capture"() from public, a
 create policy bsb_tenant_scope_select on "better_supabase"."versions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('versions.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('versions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."versions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."versions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."versions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.versions.api: entry points for the Data API.
 create schema if not exists "api";
@@ -2908,7 +2908,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_074_versions.sql
 -- better-supabase module: versions
 -- @bsb-block versions@2 managed
--- @bsb-hash sha256:85272e8603d7f1a5660877839d599dc952103178b273c20ceae093f52cb61fb3
+-- @bsb-hash sha256:5c4149e8f8b3aa571f2d9747b715745e04b51f45054ddf8c399c1601fdc85097
 -- Numbered snapshots of a subject's content: manual, debounced auto and frozen snapshots, restore through columns or an apply function, and retention.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2939,7 +2939,7 @@ grant select on "better_supabase"."versions" to authenticated;
 grant all on "better_supabase"."versions" to service_role;
 create policy bsb_versions_select on "better_supabase"."versions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('versions.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('versions.read'))));
 
 -- Writes a version, numbered per subject. A version without a label whose
 -- content matches the latest is not written again; an auto snapshot within
@@ -3563,19 +3563,19 @@ revoke execute on function "better_supabase"."versions_capture"() from public, a
 create policy bsb_tenant_scope_select on "better_supabase"."versions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('versions.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('versions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."versions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."versions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."versions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_074_versions.sql
 -- better-supabase module: versions
@@ -3594,7 +3594,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_074_versions.sql
 -- better-supabase module: versions
 -- @bsb-block versions@2 managed
--- @bsb-hash sha256:ca06c2da367d5d8c2d241f4812bdb04eb4a3e1c4d883bdfad0ae65c8d8e3691c
+-- @bsb-hash sha256:d771649f6c562a95818642eed984c3c3d6674c662e8ea10c35593a73dcd61495
 -- Numbered snapshots of a subject's content: manual, debounced auto and frozen snapshots, restore through columns or an apply function, and retention.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3628,7 +3628,7 @@ grant select on "better_supabase"."versions" to authenticated;
 grant all on "better_supabase"."versions" to service_role;
 create policy bsb_versions_read on "better_supabase"."versions"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('versions.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('versions.read'))));
 
 -- Writes a version, numbered per subject. A version without a label whose
 -- content matches the latest is not written again; an auto snapshot within
@@ -4252,19 +4252,19 @@ revoke execute on function "better_supabase"."versions_capture"() from public, a
 create policy bsb_tenant_scope_select on "better_supabase"."versions" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('versions.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('versions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."versions" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."versions" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."versions" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_074_versions.sql
 -- better-supabase module: versions

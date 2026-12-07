@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@1 managed
--- @bsb-hash sha256:43c935761b5e33946eacf281f4d7c3c7e04a7b12d8489dcebe7e972570fc2bc0
+-- @bsb-hash sha256:334fba573ecee325005b3743a006ea37866bf0cd980df3b6c54eb83a80c2b3e6
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -33,7 +33,7 @@ grant select on "better_supabase"."pick_waves" to authenticated;
 grant all on "better_supabase"."pick_waves" to service_role;
 create policy bsb_pick_waves_read on "better_supabase"."pick_waves"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- One document's stock to pick at one location, as a work item for a picker.
 create table "better_supabase"."pick_lists" (
@@ -66,7 +66,7 @@ grant select on "better_supabase"."pick_lists" to authenticated;
 grant all on "better_supabase"."pick_lists" to service_role;
 create policy bsb_pick_lists_read on "better_supabase"."pick_lists"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- One allocation to pick. bin_id and lot_id are where to find the stock, set
 -- from the stock levels when the line is made and by the picker when picked.
@@ -99,7 +99,7 @@ grant select on "better_supabase"."pick_lines" to authenticated;
 grant all on "better_supabase"."pick_lines" to service_role;
 create policy bsb_pick_lines_read on "better_supabase"."pick_lines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- A cycle count schedule: every_days days a count of the location opens, of
 -- all its stock or of variant_ids only. A posted count whose variance stays
@@ -127,7 +127,7 @@ grant select on "better_supabase"."count_plans" to authenticated;
 grant all on "better_supabase"."count_plans" to service_role;
 create policy bsb_count_plans_read on "better_supabase"."count_plans"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- Where a receipt's stock goes: the bin to suggest for a variant (or for any
 -- variant), first by priority, up to max_quantity of that variant in the bin.
@@ -153,7 +153,7 @@ grant select on "better_supabase"."putaway_rules" to authenticated;
 grant all on "better_supabase"."putaway_rules" to service_role;
 create policy bsb_putaway_rules_read on "better_supabase"."putaway_rules"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- How far a bin is from the dispatch area (walk_rank, lowest is closest) and
 -- how much it holds, in the same unit as variant_sizes.size.
@@ -172,7 +172,7 @@ grant select on "better_supabase"."bin_slots" to authenticated;
 grant all on "better_supabase"."bin_slots" to service_role;
 create policy bsb_bin_slots_read on "better_supabase"."bin_slots"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- The space one unit of a variant takes in a bin; a variant without a row
 -- takes 1.
@@ -190,7 +190,7 @@ grant select on "better_supabase"."variant_sizes" to authenticated;
 grant all on "better_supabase"."variant_sizes" to service_role;
 create policy bsb_variant_sizes_read on "better_supabase"."variant_sizes"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 
 -- The pick list as json, with its lines.
@@ -2540,115 +2540,115 @@ grant execute on function "better_supabase"."set_pick_route"(uuid, uuid[]) to au
 create policy bsb_tenant_scope_select on "better_supabase"."pick_waves" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pick_waves" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."pick_waves" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."pick_waves" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."pick_lists" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pick_lists" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."pick_lists" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."pick_lists" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."pick_lines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pick_lines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."pick_lines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."pick_lines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."count_plans" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."count_plans" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."count_plans" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."count_plans" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."putaway_rules" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."putaway_rules" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."putaway_rules" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."putaway_rules" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."bin_slots" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."bin_slots" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."bin_slots" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."bin_slots" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."variant_sizes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."variant_sizes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."variant_sizes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."variant_sizes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
@@ -2667,7 +2667,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@1 managed
--- @bsb-hash sha256:925171b0dfd2f5d86bcd3d6600318a3b12cd79711c9d45e230f7f04e3684aaf5
+-- @bsb-hash sha256:a244a488509c2d4fae8816b3d01d0411d2135144ff07abcfe4c39eb9461a7bc6
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2699,7 +2699,7 @@ grant select on "better_supabase"."pick_waves" to authenticated;
 grant all on "better_supabase"."pick_waves" to service_role;
 create policy bsb_pick_waves_read on "better_supabase"."pick_waves"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- One document's stock to pick at one location, as a work item for a picker.
 create table "better_supabase"."pick_lists" (
@@ -2732,7 +2732,7 @@ grant select on "better_supabase"."pick_lists" to authenticated;
 grant all on "better_supabase"."pick_lists" to service_role;
 create policy bsb_pick_lists_read on "better_supabase"."pick_lists"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- One allocation to pick. bin_id and lot_id are where to find the stock, set
 -- from the stock levels when the line is made and by the picker when picked.
@@ -2765,7 +2765,7 @@ grant select on "better_supabase"."pick_lines" to authenticated;
 grant all on "better_supabase"."pick_lines" to service_role;
 create policy bsb_pick_lines_read on "better_supabase"."pick_lines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- A cycle count schedule: every_days days a count of the location opens, of
 -- all its stock or of variant_ids only. A posted count whose variance stays
@@ -2793,7 +2793,7 @@ grant select on "better_supabase"."count_plans" to authenticated;
 grant all on "better_supabase"."count_plans" to service_role;
 create policy bsb_count_plans_read on "better_supabase"."count_plans"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- Where a receipt's stock goes: the bin to suggest for a variant (or for any
 -- variant), first by priority, up to max_quantity of that variant in the bin.
@@ -2819,7 +2819,7 @@ grant select on "better_supabase"."putaway_rules" to authenticated;
 grant all on "better_supabase"."putaway_rules" to service_role;
 create policy bsb_putaway_rules_read on "better_supabase"."putaway_rules"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- How far a bin is from the dispatch area (walk_rank, lowest is closest) and
 -- how much it holds, in the same unit as variant_sizes.size.
@@ -2838,7 +2838,7 @@ grant select on "better_supabase"."bin_slots" to authenticated;
 grant all on "better_supabase"."bin_slots" to service_role;
 create policy bsb_bin_slots_read on "better_supabase"."bin_slots"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- The space one unit of a variant takes in a bin; a variant without a row
 -- takes 1.
@@ -2856,7 +2856,7 @@ grant select on "better_supabase"."variant_sizes" to authenticated;
 grant all on "better_supabase"."variant_sizes" to service_role;
 create policy bsb_variant_sizes_read on "better_supabase"."variant_sizes"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 
 -- The pick list as json, with its lines.
@@ -5297,115 +5297,115 @@ grant execute on function "better_supabase"."set_pick_route"(uuid, uuid[]) to au
 create policy bsb_tenant_scope_select on "better_supabase"."pick_waves" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pick_waves" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."pick_waves" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."pick_waves" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."pick_lists" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pick_lists" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."pick_lists" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."pick_lists" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."pick_lines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pick_lines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."pick_lines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."pick_lines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."count_plans" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."count_plans" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."count_plans" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."count_plans" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."putaway_rules" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."putaway_rules" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."putaway_rules" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."putaway_rules" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."bin_slots" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."bin_slots" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."bin_slots" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."bin_slots" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."variant_sizes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."variant_sizes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."variant_sizes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."variant_sizes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.pick_lists deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pick_list","event_prefix":"pick_list"}');
@@ -5433,7 +5433,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@1 managed
--- @bsb-hash sha256:75ba175164e3749fd52ddc5bea58859fbeec47c16500afe81e18980fa21392d9
+-- @bsb-hash sha256:8e33dc056584a6feb4b6b0156fa12b324a1deed835332c327bc3e2b53919ec88
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5470,7 +5470,7 @@ grant select on "app_private"."pick_waves" to authenticated;
 grant all on "app_private"."pick_waves" to service_role;
 create policy bsb_pick_waves_read on "app_private"."pick_waves"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- One document's stock to pick at one location, as a work item for a picker.
 create table "app_private"."pick_lists" (
@@ -5503,7 +5503,7 @@ grant select on "app_private"."pick_lists" to authenticated;
 grant all on "app_private"."pick_lists" to service_role;
 create policy bsb_pick_lists_read on "app_private"."pick_lists"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- One allocation to pick. bin_id and lot_id are where to find the stock, set
 -- from the stock levels when the line is made and by the picker when picked.
@@ -5536,7 +5536,7 @@ grant select on "app_private"."pick_lines" to authenticated;
 grant all on "app_private"."pick_lines" to service_role;
 create policy bsb_pick_lines_read on "app_private"."pick_lines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- A cycle count schedule: every_days days a count of the location opens, of
 -- all its stock or of variant_ids only. A posted count whose variance stays
@@ -5564,7 +5564,7 @@ grant select on "app_private"."count_plans" to authenticated;
 grant all on "app_private"."count_plans" to service_role;
 create policy bsb_count_plans_read on "app_private"."count_plans"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- Where a receipt's stock goes: the bin to suggest for a variant (or for any
 -- variant), first by priority, up to max_quantity of that variant in the bin.
@@ -5590,7 +5590,7 @@ grant select on "app_private"."putaway_rules" to authenticated;
 grant all on "app_private"."putaway_rules" to service_role;
 create policy bsb_putaway_rules_read on "app_private"."putaway_rules"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- How far a bin is from the dispatch area (walk_rank, lowest is closest) and
 -- how much it holds, in the same unit as variant_sizes.size.
@@ -5609,7 +5609,7 @@ grant select on "app_private"."bin_slots" to authenticated;
 grant all on "app_private"."bin_slots" to service_role;
 create policy bsb_bin_slots_read on "app_private"."bin_slots"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- The space one unit of a variant takes in a bin; a variant without a row
 -- takes 1.
@@ -5627,7 +5627,7 @@ grant select on "app_private"."variant_sizes" to authenticated;
 grant all on "app_private"."variant_sizes" to service_role;
 create policy bsb_variant_sizes_read on "app_private"."variant_sizes"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 
 -- The pick list as json, with its lines.
@@ -7977,115 +7977,115 @@ grant execute on function "app_private"."set_pick_route"(uuid, uuid[]) to authen
 create policy bsb_tenant_scope_select on "app_private"."pick_waves" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."pick_waves" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."pick_waves" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."pick_waves" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."pick_lists" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."pick_lists" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."pick_lists" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."pick_lists" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."pick_lines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."pick_lines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."pick_lines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."pick_lines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."count_plans" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."count_plans" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."count_plans" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."count_plans" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."putaway_rules" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."putaway_rules" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."putaway_rules" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."putaway_rules" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."bin_slots" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."bin_slots" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."bin_slots" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."bin_slots" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."variant_sizes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."variant_sizes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."variant_sizes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."variant_sizes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
@@ -8104,7 +8104,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@1 managed
--- @bsb-hash sha256:00cd4a8f1f96ff8b25cffd17a1318c78335751dfd3994b052fb84ae57beeede5
+-- @bsb-hash sha256:e91b99ad90afc8a5ce6a574b0c34acf597f1ea4dbecf4e19c736ee309655a537
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8136,7 +8136,7 @@ grant select on "better_supabase"."pick_waves" to authenticated;
 grant all on "better_supabase"."pick_waves" to service_role;
 create policy bsb_pick_waves_read on "better_supabase"."pick_waves"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- One document's stock to pick at one location, as a work item for a picker.
 create table "better_supabase"."pick_lists" (
@@ -8169,7 +8169,7 @@ grant select on "better_supabase"."pick_lists" to authenticated;
 grant all on "better_supabase"."pick_lists" to service_role;
 create policy bsb_pick_lists_read on "better_supabase"."pick_lists"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- One allocation to pick. bin_id and lot_id are where to find the stock, set
 -- from the stock levels when the line is made and by the picker when picked.
@@ -8202,7 +8202,7 @@ grant select on "better_supabase"."pick_lines" to authenticated;
 grant all on "better_supabase"."pick_lines" to service_role;
 create policy bsb_pick_lines_read on "better_supabase"."pick_lines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- A cycle count schedule: every_days days a count of the location opens, of
 -- all its stock or of variant_ids only. A posted count whose variance stays
@@ -8230,7 +8230,7 @@ grant select on "better_supabase"."count_plans" to authenticated;
 grant all on "better_supabase"."count_plans" to service_role;
 create policy bsb_count_plans_read on "better_supabase"."count_plans"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- Where a receipt's stock goes: the bin to suggest for a variant (or for any
 -- variant), first by priority, up to max_quantity of that variant in the bin.
@@ -8256,7 +8256,7 @@ grant select on "better_supabase"."putaway_rules" to authenticated;
 grant all on "better_supabase"."putaway_rules" to service_role;
 create policy bsb_putaway_rules_read on "better_supabase"."putaway_rules"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- How far a bin is from the dispatch area (walk_rank, lowest is closest) and
 -- how much it holds, in the same unit as variant_sizes.size.
@@ -8275,7 +8275,7 @@ grant select on "better_supabase"."bin_slots" to authenticated;
 grant all on "better_supabase"."bin_slots" to service_role;
 create policy bsb_bin_slots_read on "better_supabase"."bin_slots"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- The space one unit of a variant takes in a bin; a variant without a row
 -- takes 1.
@@ -8293,7 +8293,7 @@ grant select on "better_supabase"."variant_sizes" to authenticated;
 grant all on "better_supabase"."variant_sizes" to service_role;
 create policy bsb_variant_sizes_read on "better_supabase"."variant_sizes"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 
 -- The pick list as json, with its lines.
@@ -10643,115 +10643,115 @@ grant execute on function "better_supabase"."set_pick_route"(uuid, uuid[]) to au
 create policy bsb_tenant_scope_select on "better_supabase"."pick_waves" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pick_waves" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."pick_waves" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."pick_waves" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."pick_lists" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pick_lists" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."pick_lists" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."pick_lists" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."pick_lines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pick_lines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."pick_lines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."pick_lines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."count_plans" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."count_plans" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."count_plans" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."count_plans" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."putaway_rules" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."putaway_rules" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."putaway_rules" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."putaway_rules" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."bin_slots" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."bin_slots" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."bin_slots" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."bin_slots" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."variant_sizes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."variant_sizes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."variant_sizes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."variant_sizes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.warehouse.api: entry points for the Data API.
 create schema if not exists "api";
@@ -11059,7 +11059,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@1 managed
--- @bsb-hash sha256:0ffb2a7423cea2abaf13e5f5563378d587cb41bfc4ab20a223e475dc0591cac7
+-- @bsb-hash sha256:b783559729f62b9177352ac3555d0340fc7124b3b06a1de7329b7f7d8cfe96ed
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11089,7 +11089,7 @@ grant select on "better_supabase"."pick_waves" to authenticated;
 grant all on "better_supabase"."pick_waves" to service_role;
 create policy bsb_pick_waves_read on "better_supabase"."pick_waves"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- One document's stock to pick at one location, as a work item for a picker.
 -- better_supabase.pick_lists is the app's table: this block adds only the columns it needs.
@@ -11117,7 +11117,7 @@ grant select on "better_supabase"."pick_lists" to authenticated;
 grant all on "better_supabase"."pick_lists" to service_role;
 create policy bsb_pick_lists_read on "better_supabase"."pick_lists"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- One allocation to pick. bin_id and lot_id are where to find the stock, set
 -- from the stock levels when the line is made and by the picker when picked.
@@ -11147,7 +11147,7 @@ grant select on "better_supabase"."pick_lines" to authenticated;
 grant all on "better_supabase"."pick_lines" to service_role;
 create policy bsb_pick_lines_read on "better_supabase"."pick_lines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- A cycle count schedule: every_days days a count of the location opens, of
 -- all its stock or of variant_ids only. A posted count whose variance stays
@@ -11173,7 +11173,7 @@ grant select on "better_supabase"."count_plans" to authenticated;
 grant all on "better_supabase"."count_plans" to service_role;
 create policy bsb_count_plans_read on "better_supabase"."count_plans"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- Where a receipt's stock goes: the bin to suggest for a variant (or for any
 -- variant), first by priority, up to max_quantity of that variant in the bin.
@@ -11197,7 +11197,7 @@ grant select on "better_supabase"."putaway_rules" to authenticated;
 grant all on "better_supabase"."putaway_rules" to service_role;
 create policy bsb_putaway_rules_read on "better_supabase"."putaway_rules"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- How far a bin is from the dispatch area (walk_rank, lowest is closest) and
 -- how much it holds, in the same unit as variant_sizes.size.
@@ -11215,7 +11215,7 @@ grant select on "better_supabase"."bin_slots" to authenticated;
 grant all on "better_supabase"."bin_slots" to service_role;
 create policy bsb_bin_slots_read on "better_supabase"."bin_slots"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- The space one unit of a variant takes in a bin; a variant without a row
 -- takes 1.
@@ -11232,7 +11232,7 @@ grant select on "better_supabase"."variant_sizes" to authenticated;
 grant all on "better_supabase"."variant_sizes" to service_role;
 create policy bsb_variant_sizes_read on "better_supabase"."variant_sizes"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 
 -- The pick list as json, with its lines.
@@ -13582,115 +13582,115 @@ grant execute on function "better_supabase"."set_pick_route"(uuid, uuid[]) to au
 create policy bsb_tenant_scope_select on "better_supabase"."pick_waves" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pick_waves" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."pick_waves" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."pick_waves" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."pick_lists" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pick_lists" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."pick_lists" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."pick_lists" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."pick_lines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pick_lines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."pick_lines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."pick_lines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."count_plans" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."count_plans" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."count_plans" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."count_plans" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."putaway_rules" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."putaway_rules" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."putaway_rules" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."putaway_rules" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."bin_slots" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."bin_slots" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."bin_slots" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."bin_slots" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."variant_sizes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."variant_sizes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."variant_sizes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."variant_sizes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
@@ -13709,7 +13709,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@1 managed
--- @bsb-hash sha256:12d7c711c8af73ed927b67ff4dfb32e4d2d2851b3352324431ae003571238e8e
+-- @bsb-hash sha256:a2726887b4d163fdedd8b595c0330c05ab4961aafcf3ee45a617ad439bbce7ff
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13741,7 +13741,7 @@ grant select on "better_supabase"."pick_waves" to authenticated;
 grant all on "better_supabase"."pick_waves" to service_role;
 create policy bsb_pick_waves_read on "better_supabase"."pick_waves"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- One document's stock to pick at one location, as a work item for a picker.
 create table "better_supabase"."pick_lists" (
@@ -13774,7 +13774,7 @@ grant select on "better_supabase"."pick_lists" to authenticated;
 grant all on "better_supabase"."pick_lists" to service_role;
 create policy bsb_pick_lists_read on "better_supabase"."pick_lists"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- One allocation to pick. bin_id and lot_id are where to find the stock, set
 -- from the stock levels when the line is made and by the picker when picked.
@@ -13807,7 +13807,7 @@ grant select on "better_supabase"."pick_lines" to authenticated;
 grant all on "better_supabase"."pick_lines" to service_role;
 create policy bsb_pick_lines_read on "better_supabase"."pick_lines"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- A cycle count schedule: every_days days a count of the location opens, of
 -- all its stock or of variant_ids only. A posted count whose variance stays
@@ -13835,7 +13835,7 @@ grant select on "better_supabase"."count_plans" to authenticated;
 grant all on "better_supabase"."count_plans" to service_role;
 create policy bsb_count_plans_read on "better_supabase"."count_plans"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- Where a receipt's stock goes: the bin to suggest for a variant (or for any
 -- variant), first by priority, up to max_quantity of that variant in the bin.
@@ -13861,7 +13861,7 @@ grant select on "better_supabase"."putaway_rules" to authenticated;
 grant all on "better_supabase"."putaway_rules" to service_role;
 create policy bsb_putaway_rules_read on "better_supabase"."putaway_rules"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- How far a bin is from the dispatch area (walk_rank, lowest is closest) and
 -- how much it holds, in the same unit as variant_sizes.size.
@@ -13880,7 +13880,7 @@ grant select on "better_supabase"."bin_slots" to authenticated;
 grant all on "better_supabase"."bin_slots" to service_role;
 create policy bsb_bin_slots_read on "better_supabase"."bin_slots"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 -- The space one unit of a variant takes in a bin; a variant without a row
 -- takes 1.
@@ -13898,7 +13898,7 @@ grant select on "better_supabase"."variant_sizes" to authenticated;
 grant all on "better_supabase"."variant_sizes" to service_role;
 create policy bsb_variant_sizes_read on "better_supabase"."variant_sizes"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('warehouse.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))));
 
 
 -- The pick list as json, with its lines.
@@ -16248,115 +16248,115 @@ grant execute on function "better_supabase"."set_pick_route"(uuid, uuid[]) to au
 create policy bsb_tenant_scope_select on "better_supabase"."pick_waves" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pick_waves" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."pick_waves" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."pick_waves" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."pick_lists" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pick_lists" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."pick_lists" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."pick_lists" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."pick_lines" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pick_lines" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."pick_lines" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."pick_lines" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."count_plans" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."count_plans" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."count_plans" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."count_plans" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."putaway_rules" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."putaway_rules" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."putaway_rules" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."putaway_rules" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."bin_slots" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."bin_slots" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."bin_slots" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."bin_slots" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."variant_sizes" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('warehouse.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('warehouse.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."variant_sizes" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."variant_sizes" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."variant_sizes" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
 -- better-supabase module: warehouse

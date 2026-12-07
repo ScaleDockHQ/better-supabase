@@ -50,6 +50,7 @@ import { rerunnableDdl, staticDdl } from "./pipeline/static.ts";
 import { withUnscopedFile } from "./pipeline/unscoped.ts";
 import { withoutCoveredPolicies } from "./policy-cover.ts";
 import { bsbNames } from "./policy-names.ts";
+import { withoutUnindexedArrays } from "./policy-shape.ts";
 import {
   checkMigrationOptions,
   checkModules,
@@ -81,9 +82,17 @@ export function moduleBody(
     return undefined;
   }
 
-  const body = withoutCoveredPolicies(
-    overApp(renameQualifiers(moduleSql(module, ctx, layout), ctx), ctx, layout),
-    layout.ownPolicies,
+  const body = withoutUnindexedArrays(
+    withoutCoveredPolicies(
+      overApp(
+        renameQualifiers(moduleSql(module, ctx, layout), ctx),
+        ctx,
+        layout,
+      ),
+      layout.ownPolicies,
+    ),
+    Object.keys(layout.ownTables ?? {}),
+    layout.ownIndexes,
   );
 
   const named = bsbNames(
@@ -168,14 +177,28 @@ export function renderBlocks(
     [...files, ...appFiles].filter((file) => file.kind === "schema"),
   );
 
-  const covered = withUnscopedFile(
+  const unscoped = withUnscopedFile(
     [...(prelude === undefined ? [] : [prelude]), ...files, ...appFiles],
     layout,
-  ).map((file) =>
+  );
+
+  // The indexes every schema file creates: a policy in one module can rely on
+  // the index another module adds to the same app table.
+  const indexSql = unscoped
+    .filter((file) => file.kind === "schema")
+    .map((file) => file.contents)
+    .join("\n");
+
+  const covered = unscoped.map((file) =>
     file.kind === "schema"
       ? {
           ...file,
-          contents: withoutCoveredPolicies(file.contents, layout.ownPolicies),
+          contents: withoutUnindexedArrays(
+            withoutCoveredPolicies(file.contents, layout.ownPolicies),
+            Object.keys(layout.ownTables ?? {}),
+            layout.ownIndexes,
+            indexSql,
+          ),
         }
       : file,
   );

@@ -1,6 +1,6 @@
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
--- @bsb-hash sha256:1e7a19048112b097d8b619140f819361f3411583e24d367c02b6857bfab9c618
+-- @bsb-hash sha256:ebd902c784bca63b9bfdfe08e53f4392d0dd28d06cdac14249aa50426a98960c
 -- Till sessions with an opening float, cash in and out, end-of-day counts that book their difference in accounting, and cash deposits that reconcile to bank transactions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -29,7 +29,7 @@ grant select on "better_supabase"."tills" to authenticated;
 grant all on "better_supabase"."tills" to service_role;
 create policy bsb_tills_read on "better_supabase"."tills"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('tills.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tills.read'))));
 
 -- One shift at a till, from the opening float to the closing count. A till has
 -- at most one open session. Amounts are minor units of the till's currency.
@@ -54,7 +54,7 @@ grant select on "better_supabase"."till_sessions" to authenticated;
 grant all on "better_supabase"."till_sessions" to service_role;
 create policy bsb_till_sessions_read on "better_supabase"."till_sessions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('tills.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tills.read'))));
 
 -- Cash that went into or out of the drawer during a session: cash sales and
 -- refunds, and cash put in or taken out. The amount is above zero; the kind
@@ -77,7 +77,7 @@ grant select on "better_supabase"."till_movements" to authenticated;
 grant all on "better_supabase"."till_movements" to service_role;
 create policy bsb_till_movements_read on "better_supabase"."till_movements"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('tills.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tills.read'))));
 
 -- The end-of-day count of a session: what the drawer should hold, what was
 -- counted (from denominations or a total) and the difference. entry_id is the
@@ -102,7 +102,7 @@ grant select on "better_supabase"."till_counts" to authenticated;
 grant all on "better_supabase"."till_counts" to service_role;
 create policy bsb_till_counts_read on "better_supabase"."till_counts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('tills.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tills.read'))));
 
 -- Counted cash taken to the bank. A deposit is pending until it is matched to a
 -- bank transaction in the banking block, then reconciled.
@@ -127,7 +127,7 @@ grant select on "better_supabase"."till_deposits" to authenticated;
 grant all on "better_supabase"."till_deposits" to service_role;
 create policy bsb_till_deposits_read on "better_supabase"."till_deposits"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('tills.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tills.read'))));
 
 
 -- Creates a till. input is { name, currency, accountId, location }; accountId
@@ -1219,83 +1219,83 @@ revoke execute on function "better_supabase"."accounting_till_deposit_lines"(tex
 create policy bsb_tenant_scope_select on "better_supabase"."tills" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('tills.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tills.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."tills" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."tills" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."tills" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."till_sessions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('tills.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tills.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."till_sessions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."till_sessions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."till_sessions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."till_movements" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('tills.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tills.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."till_movements" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."till_movements" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."till_movements" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."till_counts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('tills.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tills.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."till_counts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."till_counts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."till_counts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."till_deposits" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('tills.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tills.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."till_deposits" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."till_deposits" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."till_deposits" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.

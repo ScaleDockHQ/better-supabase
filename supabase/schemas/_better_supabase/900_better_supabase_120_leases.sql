@@ -1,6 +1,6 @@
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
--- @bsb-hash sha256:215853cbdac1982d1825224726e39d71757eb3bb6e4054e2eeaa00c742d8c06a
+-- @bsb-hash sha256:a55a506d74464a15511ecf5df9a29411356184cf2b5250a75f22e40130d603d3
 -- Leases of units (assets) to parties with rent in bigint minor units and a frequency, rent charges posted on the ledger once per period, deposits held through ledger holds, renewals and terminations. Maintenance requests are a tasks instance on the unit.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -46,7 +46,7 @@ grant select on "better_supabase"."leases" to authenticated;
 grant all on "better_supabase"."leases" to service_role;
 create policy bsb_leases_read on "better_supabase"."leases"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('leases.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('leases.read'))));
 
 -- One row per rent period posted to the ledger, so each period posts once.
 create table "better_supabase"."lease_charges" (
@@ -70,7 +70,7 @@ grant select on "better_supabase"."lease_charges" to authenticated;
 grant all on "better_supabase"."lease_charges" to service_role;
 create policy bsb_lease_charges_read on "better_supabase"."lease_charges"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('leases.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('leases.read'))));
 
 
 -- Creates a draft lease of a unit (an asset) to a party (a registered
@@ -984,35 +984,35 @@ revoke execute on function "better_supabase"."accounting_lease_payment_lines"(te
 create policy bsb_tenant_scope_select on "better_supabase"."leases" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('leases.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('leases.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."leases" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."leases" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."leases" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."lease_charges" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('leases.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('leases.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."lease_charges" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."lease_charges" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."lease_charges" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create trigger "bsb_search_lease_index"
   after insert or delete on "better_supabase"."leases"
   for each row execute function "better_supabase"."search_index_row"('lease', 'id');

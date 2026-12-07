@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:b555f478591dd2f5376b570d97135974e4057aa4afd8991a95c3a64e2c786907
+-- @bsb-hash sha256:304fb420fac49fbe24b1f498543359456d962c06a6a9afac5cd34fa04a89b4fa
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -53,7 +53,7 @@ grant select on "better_supabase"."prescriptions" to authenticated;
 grant all on "better_supabase"."prescriptions" to service_role;
 create policy bsb_prescriptions_read on "better_supabase"."prescriptions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('e_prescribing.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('e_prescribing.read'))));
 
 -- What a signed prescription freezes: the order's dose, schedule and bounds with
 -- the medication's name and code, so later edits of the order do not change it.
@@ -594,19 +594,19 @@ grant execute on function "better_supabase"."list_prescriptions"(uuid, jsonb) to
 create policy bsb_tenant_scope_select on "better_supabase"."prescriptions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('e_prescribing.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('e_prescribing.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."prescriptions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."prescriptions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."prescriptions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
@@ -625,7 +625,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:43083a35ebab5918b44b6d7aa06db038612eafad74542003199d5d8d483a1a83
+-- @bsb-hash sha256:7d5146d511b3f83a94ab6c5950fddbe61c2d92f64c97aeda819b758f4ce8ab94
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -677,7 +677,7 @@ grant select on "better_supabase"."prescriptions" to authenticated;
 grant all on "better_supabase"."prescriptions" to service_role;
 create policy bsb_prescriptions_read on "better_supabase"."prescriptions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('e_prescribing.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('e_prescribing.read'))));
 
 -- What a signed prescription freezes: the order's dose, schedule and bounds with
 -- the medication's name and code, so later edits of the order do not change it.
@@ -1278,19 +1278,19 @@ grant execute on function "better_supabase"."list_prescriptions"(uuid, jsonb) to
 create policy bsb_tenant_scope_select on "better_supabase"."prescriptions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('e_prescribing.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('e_prescribing.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."prescriptions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."prescriptions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."prescriptions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.prescriptions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"prescription","event_prefix":"prescription"}');
@@ -1312,7 +1312,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:0cf41663422b6b20bf074bd17d78a4169b699985f70ab0611300a69dd9098aaf
+-- @bsb-hash sha256:12c3b9356f84df588e0cd776c5519709f78bc8f6c848497392bc861ee63d3758
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1369,7 +1369,7 @@ grant select on "app_private"."prescriptions" to authenticated;
 grant all on "app_private"."prescriptions" to service_role;
 create policy bsb_prescriptions_read on "app_private"."prescriptions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('e_prescribing.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('e_prescribing.read'))));
 
 -- What a signed prescription freezes: the order's dose, schedule and bounds with
 -- the medication's name and code, so later edits of the order do not change it.
@@ -1910,19 +1910,19 @@ grant execute on function "app_private"."list_prescriptions"(uuid, jsonb) to aut
 create policy bsb_tenant_scope_select on "app_private"."prescriptions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('e_prescribing.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('e_prescribing.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."prescriptions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."prescriptions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."prescriptions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
@@ -1941,7 +1941,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:8ffd4f762f8b84c4859291fd2f385f92f2f80909600d71c03d8b4baff5fcec19
+-- @bsb-hash sha256:bd897a00306dba545ee9ceab6588d565e1c55ce585002452e39f58277725845e
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1993,7 +1993,7 @@ grant select on "better_supabase"."prescriptions" to authenticated;
 grant all on "better_supabase"."prescriptions" to service_role;
 create policy bsb_prescriptions_read on "better_supabase"."prescriptions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('e_prescribing.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('e_prescribing.read'))));
 
 -- What a signed prescription freezes: the order's dose, schedule and bounds with
 -- the medication's name and code, so later edits of the order do not change it.
@@ -2534,19 +2534,19 @@ grant execute on function "better_supabase"."list_prescriptions"(uuid, jsonb) to
 create policy bsb_tenant_scope_select on "better_supabase"."prescriptions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('e_prescribing.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('e_prescribing.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."prescriptions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."prescriptions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."prescriptions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.e-prescribing.api: entry points for the Data API.
 create schema if not exists "api";
@@ -2634,7 +2634,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:6816d9aaf165c38e9ef3393352e175973ac59130316b9686c93f5fa91ef7549b
+-- @bsb-hash sha256:03e57cd5434d7313225f6fe280d77a267d5f6101d60e133054076740380fc8e2
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2679,7 +2679,7 @@ grant select on "better_supabase"."prescriptions" to authenticated;
 grant all on "better_supabase"."prescriptions" to service_role;
 create policy bsb_prescriptions_read on "better_supabase"."prescriptions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('e_prescribing.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('e_prescribing.read'))));
 
 -- What a signed prescription freezes: the order's dose, schedule and bounds with
 -- the medication's name and code, so later edits of the order do not change it.
@@ -3220,19 +3220,19 @@ grant execute on function "better_supabase"."list_prescriptions"(uuid, jsonb) to
 create policy bsb_tenant_scope_select on "better_supabase"."prescriptions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('e_prescribing.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('e_prescribing.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."prescriptions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."prescriptions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."prescriptions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
@@ -3251,7 +3251,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:a3dbdc60c25f0a59aacc8aaef1a999c17f5b0fa2a40af09a0b684acf9fb419d8
+-- @bsb-hash sha256:7b8f252246eadee5b2ec90a3ef75bf1c5b534802a6d64062a72c7c0b9e8cacb9
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3303,7 +3303,7 @@ grant select on "better_supabase"."prescriptions" to authenticated;
 grant all on "better_supabase"."prescriptions" to service_role;
 create policy bsb_prescriptions_read on "better_supabase"."prescriptions"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('e_prescribing.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('e_prescribing.read'))));
 
 -- What a signed prescription freezes: the order's dose, schedule and bounds with
 -- the medication's name and code, so later edits of the order do not change it.
@@ -3844,19 +3844,19 @@ grant execute on function "better_supabase"."list_prescriptions"(uuid, jsonb) to
 create policy bsb_tenant_scope_select on "better_supabase"."prescriptions" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('e_prescribing.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('e_prescribing.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."prescriptions" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."prescriptions" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."prescriptions" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_178_e_prescribing.sql
 -- better-supabase module: e-prescribing

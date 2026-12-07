@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block field-history@1 managed
--- @bsb-hash sha256:2fe0d04dcc87a5a29ec69ead0ac4cb5a939d91c740a1cd57309383353fca3815
+-- @bsb-hash sha256:86953a5727cd51d77c21cc7f2c3c4a9f34d1fd38af3c34af499527c0ed71f804
 -- The old and new value of chosen columns of any registered record on every update, who changed it and when, read per record and field.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -28,7 +28,7 @@ grant select on "better_supabase"."field_changes" to authenticated;
 grant all on "better_supabase"."field_changes" to service_role;
 create policy bsb_field_changes_read on "better_supabase"."field_changes"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('field_history.read')) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false));
 
 
 -- A record's changes, newest first, optionally of one field. before is the id
@@ -72,19 +72,19 @@ grant execute on function "better_supabase"."field_history"(text, text, text, bi
 create policy bsb_tenant_scope_select on "better_supabase"."field_changes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('field_history.read')) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."field_changes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."field_changes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."field_changes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
@@ -103,7 +103,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block field-history@1 managed
--- @bsb-hash sha256:2fe0d04dcc87a5a29ec69ead0ac4cb5a939d91c740a1cd57309383353fca3815
+-- @bsb-hash sha256:86953a5727cd51d77c21cc7f2c3c4a9f34d1fd38af3c34af499527c0ed71f804
 -- The old and new value of chosen columns of any registered record on every update, who changed it and when, read per record and field.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -130,7 +130,7 @@ grant select on "better_supabase"."field_changes" to authenticated;
 grant all on "better_supabase"."field_changes" to service_role;
 create policy bsb_field_changes_read on "better_supabase"."field_changes"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('field_history.read')) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false));
 
 
 -- A record's changes, newest first, optionally of one field. before is the id
@@ -174,19 +174,19 @@ grant execute on function "better_supabase"."field_history"(text, text, text, bi
 create policy bsb_tenant_scope_select on "better_supabase"."field_changes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('field_history.read')) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."field_changes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."field_changes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."field_changes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
@@ -205,7 +205,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block field-history@1 managed
--- @bsb-hash sha256:d876b1b90a532b66f383619aa193a571623192f520ba219fb81da463945370b1
+-- @bsb-hash sha256:d51eb650277b49bb1bc6e9324a44fd36dca06b6d8478d86342615c16d96e568f
 -- The old and new value of chosen columns of any registered record on every update, who changed it and when, read per record and field.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -237,7 +237,7 @@ grant select on "app_private"."field_changes" to authenticated;
 grant all on "app_private"."field_changes" to service_role;
 create policy bsb_field_changes_read on "app_private"."field_changes"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('field_history.read')) and coalesce("better_supabase"."can_subject"("app_private"."field_changes"."subject_type", "app_private"."field_changes"."subject_id", 'read'), false));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))) and coalesce("better_supabase"."can_subject"("app_private"."field_changes"."subject_type", "app_private"."field_changes"."subject_id", 'read'), false));
 
 
 -- A record's changes, newest first, optionally of one field. before is the id
@@ -281,19 +281,19 @@ grant execute on function "app_private"."field_history"(text, text, text, bigint
 create policy bsb_tenant_scope_select on "app_private"."field_changes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('field_history.read')) and coalesce("better_supabase"."can_subject"("app_private"."field_changes"."subject_type", "app_private"."field_changes"."subject_id", 'read'), false))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))) and coalesce("better_supabase"."can_subject"("app_private"."field_changes"."subject_type", "app_private"."field_changes"."subject_id", 'read'), false))
   );
 create policy bsb_tenant_scope_insert on "app_private"."field_changes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."field_changes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."field_changes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
@@ -312,7 +312,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block field-history@1 managed
--- @bsb-hash sha256:e5a7ef569ab0c7358c8120fb69b729c11c6629d2a28ffd7a796fd70d09b04f0c
+-- @bsb-hash sha256:315a497a10cf6fb671af3b35e4ca35ffbbe199e1c961f6f500386a7295334323
 -- The old and new value of chosen columns of any registered record on every update, who changed it and when, read per record and field.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -339,7 +339,7 @@ grant select on "better_supabase"."field_changes" to authenticated;
 grant all on "better_supabase"."field_changes" to service_role;
 create policy bsb_field_changes_read on "better_supabase"."field_changes"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('field_history.read')) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false));
 
 
 -- A record's changes, newest first, optionally of one field. before is the id
@@ -383,19 +383,19 @@ grant execute on function "better_supabase"."field_history"(text, text, text, bi
 create policy bsb_tenant_scope_select on "better_supabase"."field_changes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('field_history.read')) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."field_changes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."field_changes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."field_changes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.field-history.api: entry points for the Data API.
 create schema if not exists "api";
@@ -428,7 +428,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block field-history@1 managed
--- @bsb-hash sha256:59b0d6efd796936d5719c30859053187b31c9705450ddb92a7e5ea818bc99f43
+-- @bsb-hash sha256:c42201c87b05d85f7cc9084eb9109bc5ffcbf6d58a33d7fe7abe1c5f6200cb4a
 -- The old and new value of chosen columns of any registered record on every update, who changed it and when, read per record and field.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -453,7 +453,7 @@ grant select on "better_supabase"."field_changes" to authenticated;
 grant all on "better_supabase"."field_changes" to service_role;
 create policy bsb_field_changes_select on "better_supabase"."field_changes"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('field_history.read')) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false));
 
 
 -- A record's changes, newest first, optionally of one field. before is the id
@@ -497,19 +497,19 @@ grant execute on function "better_supabase"."field_history"(text, text, text, bi
 create policy bsb_tenant_scope_select on "better_supabase"."field_changes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('field_history.read')) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."field_changes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."field_changes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."field_changes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
@@ -528,7 +528,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history
 -- @bsb-block field-history@1 managed
--- @bsb-hash sha256:fa79da2230981a680d2109753261e5d4f01d671b68f51dad2cbd822878ca0937
+-- @bsb-hash sha256:3056ef5e2bfd2d53d78a68210e78c3f830e920922328848404d1913cd1f63f8d
 -- The old and new value of chosen columns of any registered record on every update, who changed it and when, read per record and field.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -555,7 +555,7 @@ grant select on "better_supabase"."field_changes" to authenticated;
 grant all on "better_supabase"."field_changes" to service_role;
 create policy bsb_field_changes_read on "better_supabase"."field_changes"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('field_history.read')) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false));
 
 
 -- A record's changes, newest first, optionally of one field. before is the id
@@ -599,19 +599,19 @@ grant execute on function "better_supabase"."field_history"(text, text, text, bi
 create policy bsb_tenant_scope_select on "better_supabase"."field_changes" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('field_history.read')) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."field_changes"."subject_type", "better_supabase"."field_changes"."subject_id", 'read'), false))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."field_changes" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."field_changes" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."field_changes" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_137_field_history.sql
 -- better-supabase module: field-history

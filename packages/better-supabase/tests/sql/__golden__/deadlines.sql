@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:342e3e7c8c3debae6f01904d89620a1437d4ec5884e39b3cc27321762d77fe96
+-- @bsb-hash sha256:e574ca4380c05f0531718de4eea91eea474cfcc55403b366c7a6bfad98bf8c5b
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -137,7 +137,7 @@ revoke execute on function "better_supabase"."deadline_subject_readable"(text, t
 grant execute on function "better_supabase"."deadline_subject_readable"(text, text, uuid) to authenticated, service_role;
 create policy bsb_deadlines_read on "better_supabase"."deadlines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('deadlines.read')) and true);
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and true);
 
 -- An ISO date (YYYY-MM-DD) held in a jsonb string, or null.
 create or replace function "better_supabase"."deadline_date"(value jsonb)
@@ -2107,19 +2107,19 @@ grant execute on function "better_supabase"."compute_deadlines_many"(uuid, jsonb
 create policy bsb_tenant_scope_select on "better_supabase"."deadlines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('deadlines.read')) and true)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and true)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."deadlines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."deadlines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."deadlines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Deprecated since 0.56.0: use better_supabase.evaluate_deadlines(content, facts, as_of, group_key); removed in 0.58.
 create or replace function "better_supabase"."evaluate_deadline_rule"(rule jsonb, facts jsonb)
@@ -2177,7 +2177,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:1c503d348540485256da3bb088e2398cca6a9291eea7471126237eb1203ea515
+-- @bsb-hash sha256:c89ffb9a4d6fe6a94faf16380606c54bec47b20c20668ef2db8a6aae9c424a4f
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2313,7 +2313,7 @@ revoke execute on function "better_supabase"."deadline_subject_readable"(text, t
 grant execute on function "better_supabase"."deadline_subject_readable"(text, text, uuid) to authenticated, service_role;
 create policy bsb_deadlines_read on "better_supabase"."deadlines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('deadlines.read')) and true);
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and true);
 
 -- An ISO date (YYYY-MM-DD) held in a jsonb string, or null.
 create or replace function "better_supabase"."deadline_date"(value jsonb)
@@ -4312,19 +4312,19 @@ grant execute on function "better_supabase"."compute_deadlines_many"(uuid, jsonb
 create policy bsb_tenant_scope_select on "better_supabase"."deadlines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('deadlines.read')) and true)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and true)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."deadlines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."deadlines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."deadlines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.deadlines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"deadline","event_prefix":"deadline"}');
@@ -4385,7 +4385,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:a2acdb1ce76be106849bac0b1cccb6b7cbc5f8127605dfd2838c3a2051f94e41
+-- @bsb-hash sha256:49f3b1cdbb1639d6030f0ab70930a641bed0e72773f1d66e5ddc8670969e092a
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4526,7 +4526,7 @@ revoke execute on function "app_private"."deadline_subject_readable"(text, text,
 grant execute on function "app_private"."deadline_subject_readable"(text, text, uuid) to authenticated, service_role;
 create policy bsb_deadlines_read on "app_private"."deadlines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('deadlines.read')) and true);
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and true);
 
 -- An ISO date (YYYY-MM-DD) held in a jsonb string, or null.
 create or replace function "app_private"."deadline_date"(value jsonb)
@@ -6496,19 +6496,19 @@ grant execute on function "app_private"."compute_deadlines_many"(uuid, jsonb, bo
 create policy bsb_tenant_scope_select on "app_private"."deadlines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('deadlines.read')) and true)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and true)
   );
 create policy bsb_tenant_scope_insert on "app_private"."deadlines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."deadlines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."deadlines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Deprecated since 0.56.0: use better_supabase.evaluate_deadlines(content, facts, as_of, group_key); removed in 0.58.
 create or replace function "app_private"."evaluate_deadline_rule"(rule jsonb, facts jsonb)
@@ -6566,7 +6566,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:c2d4065888cd0e81b569a0501855321d74ba6e84854230be1b3da61ccb252d04
+-- @bsb-hash sha256:00f656db8bdbd3770c157d751f3e00a3801be6925acedd83e2b743b5721363c8
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6702,7 +6702,7 @@ revoke execute on function "better_supabase"."deadline_subject_readable"(text, t
 grant execute on function "better_supabase"."deadline_subject_readable"(text, text, uuid) to authenticated, service_role;
 create policy bsb_deadlines_read on "better_supabase"."deadlines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('deadlines.read')) and true);
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and true);
 
 -- An ISO date (YYYY-MM-DD) held in a jsonb string, or null.
 create or replace function "better_supabase"."deadline_date"(value jsonb)
@@ -8672,19 +8672,19 @@ grant execute on function "better_supabase"."compute_deadlines_many"(uuid, jsonb
 create policy bsb_tenant_scope_select on "better_supabase"."deadlines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('deadlines.read')) and true)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and true)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."deadlines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."deadlines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."deadlines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Deprecated since 0.56.0: use better_supabase.evaluate_deadlines(content, facts, as_of, group_key); removed in 0.58.
 create or replace function "better_supabase"."evaluate_deadline_rule"(rule jsonb, facts jsonb)
@@ -8872,7 +8872,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:2319f56cdedb9c405ae9f7c966aa86f31982a5bff37c19635dea12bb74c8005f
+-- @bsb-hash sha256:1c61f984f4177a72d70f1e7fe01b102267c6d8c43c123d1b9b952a8e4e9417d9
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8997,7 +8997,7 @@ revoke execute on function "better_supabase"."deadline_subject_readable"(text, t
 grant execute on function "better_supabase"."deadline_subject_readable"(text, text, uuid) to authenticated, service_role;
 create policy bsb_deadlines_select on "better_supabase"."deadlines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('deadlines.read')) and true);
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and true);
 
 -- An ISO date (YYYY-MM-DD) held in a jsonb string, or null.
 create or replace function "better_supabase"."deadline_date"(value jsonb)
@@ -10967,19 +10967,19 @@ grant execute on function "better_supabase"."compute_deadlines_many"(uuid, jsonb
 create policy bsb_tenant_scope_select on "better_supabase"."deadlines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('deadlines.read')) and true)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and true)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."deadlines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."deadlines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."deadlines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Deprecated since 0.56.0: use better_supabase.evaluate_deadlines(content, facts, as_of, group_key); removed in 0.58.
 create or replace function "better_supabase"."evaluate_deadline_rule"(rule jsonb, facts jsonb)
@@ -11037,7 +11037,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:f41c4085f764f1a393d766fa8ade6c9e059bb1e4a3d04f233c3e32dd5f85ae1b
+-- @bsb-hash sha256:4aee413c7a3f887681a2c9a6f1eb0446e4798838ae41a8d8982d1ca29a9795fe
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11173,7 +11173,7 @@ revoke execute on function "better_supabase"."deadline_subject_readable"(text, t
 grant execute on function "better_supabase"."deadline_subject_readable"(text, text, uuid) to authenticated, service_role;
 create policy bsb_deadlines_read on "better_supabase"."deadlines"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('deadlines.read')) and true);
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and true);
 
 -- An ISO date (YYYY-MM-DD) held in a jsonb string, or null.
 create or replace function "better_supabase"."deadline_date"(value jsonb)
@@ -13143,19 +13143,19 @@ grant execute on function "better_supabase"."compute_deadlines_many"(uuid, jsonb
 create policy bsb_tenant_scope_select on "better_supabase"."deadlines" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('deadlines.read')) and true)
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and true)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."deadlines" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."deadlines" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."deadlines" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Deprecated since 0.56.0: use better_supabase.evaluate_deadlines(content, facts, as_of, group_key); removed in 0.58.
 create or replace function "better_supabase"."evaluate_deadline_rule"(rule jsonb, facts jsonb)

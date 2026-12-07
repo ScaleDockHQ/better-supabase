@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
 -- @bsb-block referrals@1 managed
--- @bsb-hash sha256:77ffaba4af416907e464d7e038cb77e1e099443c90f4d8ec8ccd289e2f3ded3f
+-- @bsb-hash sha256:a9ca5e538ac44bcc598fa61d8ba8446a64678fed8afc0ee963fbc558f05644b8
 -- Referral codes per member, attribution when the referred user or organization signs up, and a reward posted once to the ledger when the referral qualifies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -35,7 +35,7 @@ grant select on "better_supabase"."referral_codes" to authenticated;
 grant all on "better_supabase"."referral_codes" to service_role;
 create policy bsb_referral_codes_read on "better_supabase"."referral_codes"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())));
 
 create table "better_supabase"."referrals" (
   "id" uuid primary key default gen_random_uuid(),
@@ -68,7 +68,7 @@ grant select on "better_supabase"."referrals" to authenticated;
 grant all on "better_supabase"."referrals" to service_role;
 create policy bsb_referrals_read on "better_supabase"."referrals"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())));
 
 -- Creates a referral code for a member (the caller by default). Making a code
 -- for someone else needs referrals.manage, the own code referrals.write. code
@@ -630,35 +630,35 @@ grant execute on function "better_supabase"."list_referral_codes"(uuid, jsonb) t
 create policy bsb_tenant_scope_select on "better_supabase"."referral_codes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."referral_codes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."referral_codes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."referral_codes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."referrals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."referrals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."referrals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."referrals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
@@ -677,7 +677,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
 -- @bsb-block referrals@1 managed
--- @bsb-hash sha256:900641323515166920ff559a626b3c876a2e0d803c266c0df996f2dcaddba1c8
+-- @bsb-hash sha256:398fb0de7e750222883c5fc7bb9983c6eb81c76d3bbdc6a47ba86d285ac35812
 -- Referral codes per member, attribution when the referred user or organization signs up, and a reward posted once to the ledger when the referral qualifies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -711,7 +711,7 @@ grant select on "better_supabase"."referral_codes" to authenticated;
 grant all on "better_supabase"."referral_codes" to service_role;
 create policy bsb_referral_codes_read on "better_supabase"."referral_codes"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())));
 
 create table "better_supabase"."referrals" (
   "id" uuid primary key default gen_random_uuid(),
@@ -744,7 +744,7 @@ grant select on "better_supabase"."referrals" to authenticated;
 grant all on "better_supabase"."referrals" to service_role;
 create policy bsb_referrals_read on "better_supabase"."referrals"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())));
 
 -- Creates a referral code for a member (the caller by default). Making a code
 -- for someone else needs referrals.manage, the own code referrals.write. code
@@ -1352,35 +1352,35 @@ grant execute on function "better_supabase"."list_referral_codes"(uuid, jsonb) t
 create policy bsb_tenant_scope_select on "better_supabase"."referral_codes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."referral_codes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."referral_codes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."referral_codes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."referrals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."referrals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."referrals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."referrals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.referral_codes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"referral_code","event_prefix":"referral_code"}');
@@ -1403,7 +1403,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
 -- @bsb-block referrals@1 managed
--- @bsb-hash sha256:d8a34eef65961a4f5a14f5f7ee56f44a6581cc5d055aa7e853f0f8bdd4ec8db1
+-- @bsb-hash sha256:975a2ddec184f81438e36a4c5a9aa151fab83a3d51ebe83514594b2cc7c0d70d
 -- Referral codes per member, attribution when the referred user or organization signs up, and a reward posted once to the ledger when the referral qualifies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1442,7 +1442,7 @@ grant select on "app_private"."referral_codes" to authenticated;
 grant all on "app_private"."referral_codes" to service_role;
 create policy bsb_referral_codes_read on "app_private"."referral_codes"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())));
 
 create table "app_private"."referrals" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1475,7 +1475,7 @@ grant select on "app_private"."referrals" to authenticated;
 grant all on "app_private"."referrals" to service_role;
 create policy bsb_referrals_read on "app_private"."referrals"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())));
 
 -- Creates a referral code for a member (the caller by default). Making a code
 -- for someone else needs referrals.manage, the own code referrals.write. code
@@ -2037,35 +2037,35 @@ grant execute on function "app_private"."list_referral_codes"(uuid, jsonb) to au
 create policy bsb_tenant_scope_select on "app_private"."referral_codes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())))
   );
 create policy bsb_tenant_scope_insert on "app_private"."referral_codes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."referral_codes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."referral_codes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."referrals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())))
   );
 create policy bsb_tenant_scope_insert on "app_private"."referrals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."referrals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."referrals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
@@ -2084,7 +2084,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
 -- @bsb-block referrals@1 managed
--- @bsb-hash sha256:b150fe0097bab832671489588c6a85f779339c11477ba2d036f1c620e4f73fb3
+-- @bsb-hash sha256:87e98ce7c526f6ef939ca9c2ea75d4e18eca6b8f2bf472a7a6bf42667877633e
 -- Referral codes per member, attribution when the referred user or organization signs up, and a reward posted once to the ledger when the referral qualifies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2118,7 +2118,7 @@ grant select on "better_supabase"."referral_codes" to authenticated;
 grant all on "better_supabase"."referral_codes" to service_role;
 create policy bsb_referral_codes_read on "better_supabase"."referral_codes"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())));
 
 create table "better_supabase"."referrals" (
   "id" uuid primary key default gen_random_uuid(),
@@ -2151,7 +2151,7 @@ grant select on "better_supabase"."referrals" to authenticated;
 grant all on "better_supabase"."referrals" to service_role;
 create policy bsb_referrals_read on "better_supabase"."referrals"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())));
 
 -- Creates a referral code for a member (the caller by default). Making a code
 -- for someone else needs referrals.manage, the own code referrals.write. code
@@ -2713,35 +2713,35 @@ grant execute on function "better_supabase"."list_referral_codes"(uuid, jsonb) t
 create policy bsb_tenant_scope_select on "better_supabase"."referral_codes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."referral_codes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."referral_codes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."referral_codes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."referrals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."referrals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."referrals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."referrals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.referrals.api: entry points for the Data API.
 create schema if not exists "api";
@@ -2829,7 +2829,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
 -- @bsb-block referrals@1 managed
--- @bsb-hash sha256:6b74c13e2de9d590d0109ad2a96e0119b135005a827610b8656388d6c8007fc1
+-- @bsb-hash sha256:75033bdac492e3fd9790e0dd644ab11df660a8043f6b4d02d33ff7990c79e74f
 -- Referral codes per member, attribution when the referred user or organization signs up, and a reward posted once to the ledger when the referral qualifies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2857,7 +2857,7 @@ grant select on "better_supabase"."referral_codes" to authenticated;
 grant all on "better_supabase"."referral_codes" to service_role;
 create policy bsb_referral_codes_select on "better_supabase"."referral_codes"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())));
 
 -- better_supabase.referrals is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."referrals" add column if not exists "id" uuid default gen_random_uuid();
@@ -2885,7 +2885,7 @@ grant select on "better_supabase"."referrals" to authenticated;
 grant all on "better_supabase"."referrals" to service_role;
 create policy bsb_referrals_select on "better_supabase"."referrals"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())));
 
 -- Creates a referral code for a member (the caller by default). Making a code
 -- for someone else needs referrals.manage, the own code referrals.write. code
@@ -3447,35 +3447,35 @@ grant execute on function "better_supabase"."list_referral_codes"(uuid, jsonb) t
 create policy bsb_tenant_scope_select on "better_supabase"."referral_codes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."referral_codes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."referral_codes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."referral_codes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."referrals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."referrals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."referrals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."referrals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
@@ -3494,7 +3494,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals
 -- @bsb-block referrals@1 managed
--- @bsb-hash sha256:d37c2a12b31d3fabe27ae556b0143e7daafa62658e206e5801e25fb7c2761c50
+-- @bsb-hash sha256:a02302974d1effc45177d85579faf9e34a11df86b65f6601ce6c2d969b8820ce
 -- Referral codes per member, attribution when the referred user or organization signs up, and a reward posted once to the ledger when the referral qualifies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3528,7 +3528,7 @@ grant select on "better_supabase"."referral_codes" to authenticated;
 grant all on "better_supabase"."referral_codes" to service_role;
 create policy bsb_referral_codes_read on "better_supabase"."referral_codes"
   for select to authenticated
-  using (("org_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())));
+  using (("org_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())));
 
 create table "better_supabase"."referrals" (
   "id" uuid primary key default gen_random_uuid(),
@@ -3561,7 +3561,7 @@ grant select on "better_supabase"."referrals" to authenticated;
 grant all on "better_supabase"."referrals" to service_role;
 create policy bsb_referrals_read on "better_supabase"."referrals"
   for select to authenticated
-  using (("org_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())));
+  using (("org_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())));
 
 -- Creates a referral code for a member (the caller by default). Making a code
 -- for someone else needs referrals.manage, the own code referrals.write. code
@@ -4123,35 +4123,35 @@ grant execute on function "better_supabase"."list_referral_codes"(uuid, jsonb) t
 create policy bsb_tenant_scope_select on "better_supabase"."referral_codes" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or (("org_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("org_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."referral_codes" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."referral_codes" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."referral_codes" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."referrals" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or (("org_id" in (select better_supabase.tenant_ids_with('referrals.read')) or "referrer_id" = (select auth.uid())))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("org_id" = any(array(select better_supabase.tenant_ids_with('referrals.read'))) or "referrer_id" = (select auth.uid())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."referrals" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."referrals" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."referrals" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_174_referrals.sql
 -- better-supabase module: referrals

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:5688e532dd1cf6f622d050eef5e2d09ec22a5b541b2aa96d412108867f368342
+-- @bsb-hash sha256:a23f47025d7916edbb0222dc8388a09e7084aa88fd0eb1e50bb9d3babaf3d133
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -42,7 +42,7 @@ grant select on "better_supabase"."care_rules" to authenticated;
 grant all on "better_supabase"."care_rules" to service_role;
 create policy bsb_care_rules_read on "better_supabase"."care_rules"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))));
 
 -- An alert about a record, from the built-in rules or an external engine
 -- (source). The fingerprint identifies the finding, so evaluating again updates
@@ -77,7 +77,7 @@ grant select on "better_supabase"."care_alerts" to authenticated;
 grant all on "better_supabase"."care_alerts" to service_role;
 create policy bsb_care_alerts_read on "better_supabase"."care_alerts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))));
 
 -- The alerts an engine raised for a record, stored and diffed by fingerprint:
 -- a new fingerprint raises an alert, a known one updates it and keeps the
@@ -650,35 +650,35 @@ grant execute on function "better_supabase"."decide_care_alert"(uuid, text, text
 create policy bsb_tenant_scope_select on "better_supabase"."care_rules" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."care_rules" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."care_rules" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."care_rules" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."care_alerts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."care_alerts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."care_alerts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."care_alerts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
@@ -697,7 +697,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:3b573eccec27464ca3464f2dc0d9a6d97a32d3eecaeed54463dd2fb8043cdfe5
+-- @bsb-hash sha256:b2f20312b0ae5347aed7ac12382d0becc91a2513024428b5b4983648c18b35ba
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -738,7 +738,7 @@ grant select on "better_supabase"."care_rules" to authenticated;
 grant all on "better_supabase"."care_rules" to service_role;
 create policy bsb_care_rules_read on "better_supabase"."care_rules"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))));
 
 -- An alert about a record, from the built-in rules or an external engine
 -- (source). The fingerprint identifies the finding, so evaluating again updates
@@ -773,7 +773,7 @@ grant select on "better_supabase"."care_alerts" to authenticated;
 grant all on "better_supabase"."care_alerts" to service_role;
 create policy bsb_care_alerts_read on "better_supabase"."care_alerts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))));
 
 -- The alerts an engine raised for a record, stored and diffed by fingerprint:
 -- a new fingerprint raises an alert, a known one updates it and keeps the
@@ -1435,35 +1435,35 @@ grant execute on function "better_supabase"."decide_care_alert"(uuid, text, text
 create policy bsb_tenant_scope_select on "better_supabase"."care_rules" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."care_rules" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."care_rules" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."care_rules" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."care_alerts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."care_alerts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."care_alerts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."care_alerts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_alerts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_alert","event_prefix":"care_alert"}');
@@ -1486,7 +1486,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:079015d2839691600f14ddcdd76e7e505a83bb94e8163cc18515be247826f1cc
+-- @bsb-hash sha256:860a7c939db75000a72b07259e9a8b899ec17991ad0c0fae3f6b2e6d55352acc
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1532,7 +1532,7 @@ grant select on "app_private"."care_rules" to authenticated;
 grant all on "app_private"."care_rules" to service_role;
 create policy bsb_care_rules_read on "app_private"."care_rules"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))));
 
 -- An alert about a record, from the built-in rules or an external engine
 -- (source). The fingerprint identifies the finding, so evaluating again updates
@@ -1567,7 +1567,7 @@ grant select on "app_private"."care_alerts" to authenticated;
 grant all on "app_private"."care_alerts" to service_role;
 create policy bsb_care_alerts_read on "app_private"."care_alerts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))));
 
 -- The alerts an engine raised for a record, stored and diffed by fingerprint:
 -- a new fingerprint raises an alert, a known one updates it and keeps the
@@ -2140,35 +2140,35 @@ grant execute on function "app_private"."decide_care_alert"(uuid, text, text) to
 create policy bsb_tenant_scope_select on "app_private"."care_rules" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."care_rules" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."care_rules" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."care_rules" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."care_alerts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."care_alerts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."care_alerts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."care_alerts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
@@ -2187,7 +2187,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:b9babecdafcb9678e9da992cea4b53118b3a72ae36d06b32e68efb294d9b3d64
+-- @bsb-hash sha256:174b5ffcf6727626c339099a5ba537ab5a8b2c8ae368cef8db707c1ab660c8a9
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2228,7 +2228,7 @@ grant select on "better_supabase"."care_rules" to authenticated;
 grant all on "better_supabase"."care_rules" to service_role;
 create policy bsb_care_rules_read on "better_supabase"."care_rules"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))));
 
 -- An alert about a record, from the built-in rules or an external engine
 -- (source). The fingerprint identifies the finding, so evaluating again updates
@@ -2263,7 +2263,7 @@ grant select on "better_supabase"."care_alerts" to authenticated;
 grant all on "better_supabase"."care_alerts" to service_role;
 create policy bsb_care_alerts_read on "better_supabase"."care_alerts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))));
 
 -- The alerts an engine raised for a record, stored and diffed by fingerprint:
 -- a new fingerprint raises an alert, a known one updates it and keeps the
@@ -2836,35 +2836,35 @@ grant execute on function "better_supabase"."decide_care_alert"(uuid, text, text
 create policy bsb_tenant_scope_select on "better_supabase"."care_rules" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."care_rules" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."care_rules" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."care_rules" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."care_alerts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."care_alerts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."care_alerts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."care_alerts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.clinical-decision-support.api: entry points for the Data API.
 create schema if not exists "api";
@@ -2980,7 +2980,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:e2d6d84db5f022e402a16144a6f4efb54af476c2ac0f5ca53db4221cf4a3f065
+-- @bsb-hash sha256:2bb58642c3b303245a36577b72115d01e1a18607c218cb5065462a10d7e75fbf
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3016,7 +3016,7 @@ grant select on "better_supabase"."care_rules" to authenticated;
 grant all on "better_supabase"."care_rules" to service_role;
 create policy bsb_care_rules_read on "better_supabase"."care_rules"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))));
 
 -- An alert about a record, from the built-in rules or an external engine
 -- (source). The fingerprint identifies the finding, so evaluating again updates
@@ -3049,7 +3049,7 @@ grant select on "better_supabase"."care_alerts" to authenticated;
 grant all on "better_supabase"."care_alerts" to service_role;
 create policy bsb_care_alerts_read on "better_supabase"."care_alerts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))));
 
 -- The alerts an engine raised for a record, stored and diffed by fingerprint:
 -- a new fingerprint raises an alert, a known one updates it and keeps the
@@ -3622,35 +3622,35 @@ grant execute on function "better_supabase"."decide_care_alert"(uuid, text, text
 create policy bsb_tenant_scope_select on "better_supabase"."care_rules" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."care_rules" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."care_rules" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."care_rules" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."care_alerts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."care_alerts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."care_alerts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."care_alerts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
@@ -3669,7 +3669,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:ccfcf33454f2231b76456047037c9853d8bb096acd4255a5cfcd279678dab251
+-- @bsb-hash sha256:ca40901cb5c711afa9e3d1e52b4c058fce863ab2d717c22b578c5f6ea8ace7ad
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3710,7 +3710,7 @@ grant select on "better_supabase"."care_rules" to authenticated;
 grant all on "better_supabase"."care_rules" to service_role;
 create policy bsb_care_rules_read on "better_supabase"."care_rules"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))));
 
 -- An alert about a record, from the built-in rules or an external engine
 -- (source). The fingerprint identifies the finding, so evaluating again updates
@@ -3745,7 +3745,7 @@ grant select on "better_supabase"."care_alerts" to authenticated;
 grant all on "better_supabase"."care_alerts" to service_role;
 create policy bsb_care_alerts_read on "better_supabase"."care_alerts"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))));
 
 -- The alerts an engine raised for a record, stored and diffed by fingerprint:
 -- a new fingerprint raises an alert, a known one updates it and keeps the
@@ -4318,35 +4318,35 @@ grant execute on function "better_supabase"."decide_care_alert"(uuid, text, text
 create policy bsb_tenant_scope_select on "better_supabase"."care_rules" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."care_rules" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."care_rules" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."care_rules" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."care_alerts" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('clinical_decision_support.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('clinical_decision_support.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."care_alerts" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."care_alerts" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."care_alerts" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support

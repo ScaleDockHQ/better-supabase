@@ -1,7 +1,7 @@
 -- ==== schema supabase/schemas/900_better_supabase_app_tables.sql
 -- better-supabase module: app-tables
 -- @bsb-tables
--- @bsb-hash sha256:1d041f7f4edfa0dc4d41e97b897fc4a3b27bfb77659bf1d6359afdf83bccaefe
+-- @bsb-hash sha256:97364c1fa6ac25a28dc64eabd9d3051345debcb6bb14540ab3a9919441a11ce2
 -- The tables the app owns, from `appTables`, in public.
 -- Managed by `better-supabase upgrade`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `appTables` in better-supabase.config.ts.
@@ -42,30 +42,30 @@ grant delete on "public"."projects" to authenticated;
 grant all on "public"."projects" to service_role;
 create policy projects_select on "public"."projects"
   for select to authenticated
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy projects_insert on "public"."projects"
   for insert to authenticated
-  with check (("organization_id" in (select better_supabase.member_organization_ids())) and (select better_supabase.actor_may_write()));
+  with check (("organization_id" = any(array(select better_supabase.member_organization_ids()))) and (select better_supabase.actor_may_write()));
 create policy projects_update on "public"."projects"
   for update to authenticated
-  using (("organization_id" in (select better_supabase.member_organization_ids())) and (select better_supabase.actor_may_write()))
-  with check (("organization_id" in (select better_supabase.member_organization_ids())) and (select better_supabase.actor_may_write()));
+  using (("organization_id" = any(array(select better_supabase.member_organization_ids()))) and (select better_supabase.actor_may_write()))
+  with check (("organization_id" = any(array(select better_supabase.member_organization_ids()))) and (select better_supabase.actor_may_write()));
 create policy projects_delete on "public"."projects"
   for delete to authenticated
-  using (("organization_id" in (select better_supabase.member_organization_ids())) and (select better_supabase.actor_may_write()));
+  using (("organization_id" = any(array(select better_supabase.member_organization_ids()))) and (select better_supabase.actor_may_write()));
 create policy bsb_tenant_scope_select on "public"."projects" as restrictive
   for select to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_insert on "public"."projects" as restrictive
   for insert to public
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "public"."projects" as restrictive
   for update to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()))
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "public"."projects" as restrictive
   for delete to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create index if not exists "projects_organization_id_idx" on "public"."projects" ("organization_id");
 create trigger "bsb_updated_at" before update on "public"."projects"
   for each row execute function better_supabase.set_updated_at();
@@ -76,30 +76,30 @@ grant select, insert, update, delete on "public"."tasks" to authenticated;
 grant all on "public"."tasks" to service_role;
 create policy tasks_select on "public"."tasks"
   for select to authenticated
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy tasks_insert on "public"."tasks"
   for insert to authenticated
-  with check (("organization_id" in (select better_supabase.member_organization_ids())) and (select better_supabase.actor_may_write()));
+  with check (("organization_id" = any(array(select better_supabase.member_organization_ids()))) and (select better_supabase.actor_may_write()));
 create policy tasks_update on "public"."tasks"
   for update to authenticated
-  using (("organization_id" in (select better_supabase.member_organization_ids())) and (select better_supabase.actor_may_write()))
-  with check (("organization_id" in (select better_supabase.member_organization_ids())) and (select better_supabase.actor_may_write()));
+  using (("organization_id" = any(array(select better_supabase.member_organization_ids()))) and (select better_supabase.actor_may_write()))
+  with check (("organization_id" = any(array(select better_supabase.member_organization_ids()))) and (select better_supabase.actor_may_write()));
 create policy tasks_delete on "public"."tasks"
   for delete to authenticated
-  using (("organization_id" in (select better_supabase.member_organization_ids())) and (select better_supabase.actor_may_write()));
+  using (("organization_id" = any(array(select better_supabase.member_organization_ids()))) and (select better_supabase.actor_may_write()));
 create policy bsb_tenant_scope_select on "public"."tasks" as restrictive
   for select to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_insert on "public"."tasks" as restrictive
   for insert to public
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "public"."tasks" as restrictive
   for update to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()))
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "public"."tasks" as restrictive
   for delete to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create index if not exists "tasks_organization_id_idx" on "public"."tasks" ("organization_id");
 create index if not exists "tasks_project_id_organization_id_idx" on "public"."tasks" ("project_id", "organization_id");
 create trigger "bsb_updated_at" before update on "public"."tasks"

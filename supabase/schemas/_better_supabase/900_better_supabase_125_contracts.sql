@@ -1,6 +1,6 @@
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:f762ed9881dcd423e9ccf23a076aac498cb059fc91c50d40fc75ba19171a5bb4
+-- @bsb-hash sha256:737b0bb076fb8a50844ab7cf9d086331597a74e364646dca1f3c4636472ff276
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -51,7 +51,7 @@ grant select on "better_supabase"."contracts" to authenticated;
 grant all on "better_supabase"."contracts" to service_role;
 create policy bsb_contracts_read on "better_supabase"."contracts"
   for select to authenticated
-  using ("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('contracts.read')));
+  using ("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))));
 
 create table "better_supabase"."contract_obligations" (
   "id" uuid primary key default gen_random_uuid(),
@@ -77,7 +77,7 @@ grant select on "better_supabase"."contract_obligations" to authenticated;
 grant all on "better_supabase"."contract_obligations" to service_role;
 create policy bsb_contract_obligations_read on "better_supabase"."contract_obligations"
   for select to authenticated
-  using ("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('contracts.read')));
+  using ("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))));
 
 -- Keeps the contract's renewal reminder in step with its terms: while it is
 -- active with an end date, the reminders block holds one occurrence at the
@@ -1449,35 +1449,35 @@ comment on function "better_supabase"."contracts_subject_merge"(text, text, text
 create policy bsb_tenant_scope_select on "better_supabase"."contracts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('contracts.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."contracts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."contracts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."contracts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."contract_obligations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("owner_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('contracts.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('contracts.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."contract_obligations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."contract_obligations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."contract_obligations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create trigger "bsb_search_contract_index"
   after insert or delete on "better_supabase"."contracts"
   for each row execute function "better_supabase"."search_index_row"('contract', 'id');

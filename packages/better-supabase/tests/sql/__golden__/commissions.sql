@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:4c7098205dae9f1c73e21b6f5437e1b3e812b60a6f23e05de9575c4a35405a2c
+-- @bsb-hash sha256:ce4679041bca063a6d3b1dbd92f95f73c942c31650bee35ea5f4feb26e6b0168
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -32,7 +32,7 @@ grant select on "better_supabase"."commission_plans" to authenticated;
 grant all on "better_supabase"."commission_plans" to service_role;
 create policy bsb_commission_plans_read on "better_supabase"."commission_plans"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))));
 
 create table "better_supabase"."commission_assignments" (
   "id" uuid primary key default gen_random_uuid(),
@@ -58,7 +58,7 @@ grant select on "better_supabase"."commission_assignments" to authenticated;
 grant all on "better_supabase"."commission_assignments" to service_role;
 create policy bsb_commission_assignments_read on "better_supabase"."commission_assignments"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
 
 create table "better_supabase"."commission_statements" (
   "id" uuid primary key default gen_random_uuid(),
@@ -86,7 +86,7 @@ grant select on "better_supabase"."commission_statements" to authenticated;
 grant all on "better_supabase"."commission_statements" to service_role;
 create policy bsb_commission_statements_read on "better_supabase"."commission_statements"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
 
 create table "better_supabase"."commissions" (
   "id" uuid primary key default gen_random_uuid(),
@@ -120,7 +120,7 @@ grant select on "better_supabase"."commissions" to authenticated;
 grant all on "better_supabase"."commissions" to service_role;
 create policy bsb_commissions_read on "better_supabase"."commissions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
 
 -- A commission as a bigint of minor units. A flat plan takes rate_bps of the
 -- basis. A tiered plan takes each tier's bps of the part of the seller's
@@ -1496,67 +1496,67 @@ grant execute on function "better_supabase"."commission_close_range"(uuid, date,
 create policy bsb_tenant_scope_select on "better_supabase"."commission_plans" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."commission_plans" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."commission_plans" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commission_plans" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."commission_assignments" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."commission_assignments" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."commission_assignments" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commission_assignments" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."commissions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."commissions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."commissions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commissions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."commission_statements" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."commission_statements" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."commission_statements" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commission_statements" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
@@ -1575,7 +1575,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:a73a00d9bd847a479e5bbbd219e7ee7665072e8710a36e4168224c561dc9b06a
+-- @bsb-hash sha256:7b4615aab3bb9a79b239d38e1c2f93cac4267a19207261b7a9102cdd3ee2c87c
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1606,7 +1606,7 @@ grant select on "better_supabase"."commission_plans" to authenticated;
 grant all on "better_supabase"."commission_plans" to service_role;
 create policy bsb_commission_plans_read on "better_supabase"."commission_plans"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))));
 
 create table "better_supabase"."commission_assignments" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1632,7 +1632,7 @@ grant select on "better_supabase"."commission_assignments" to authenticated;
 grant all on "better_supabase"."commission_assignments" to service_role;
 create policy bsb_commission_assignments_read on "better_supabase"."commission_assignments"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
 
 create table "better_supabase"."commission_statements" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1660,7 +1660,7 @@ grant select on "better_supabase"."commission_statements" to authenticated;
 grant all on "better_supabase"."commission_statements" to service_role;
 create policy bsb_commission_statements_read on "better_supabase"."commission_statements"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
 
 create table "better_supabase"."commissions" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1694,7 +1694,7 @@ grant select on "better_supabase"."commissions" to authenticated;
 grant all on "better_supabase"."commissions" to service_role;
 create policy bsb_commissions_read on "better_supabase"."commissions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
 
 -- A commission as a bigint of minor units. A flat plan takes rate_bps of the
 -- basis. A tiered plan takes each tier's bps of the part of the seller's
@@ -3126,67 +3126,67 @@ grant execute on function "better_supabase"."commission_close_range"(uuid, date,
 create policy bsb_tenant_scope_select on "better_supabase"."commission_plans" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."commission_plans" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."commission_plans" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commission_plans" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."commission_assignments" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."commission_assignments" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."commission_assignments" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commission_assignments" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."commissions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."commissions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."commissions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commissions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."commission_statements" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."commission_statements" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."commission_statements" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commission_statements" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.commission_plans deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"commission_plan","event_prefix":"commission_plan","archive_column":"archived_at"}');
@@ -3211,7 +3211,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:9fe35b518678e535a15b0e550707935e83e97fa68c4b6ab918bab858e1c9efe9
+-- @bsb-hash sha256:6539d6b84f233be27588b6a27dabef05a78896ff9e5800435fd38280ed363758
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3246,7 +3246,7 @@ grant select on "app_private"."commission_plans" to authenticated;
 grant all on "app_private"."commission_plans" to service_role;
 create policy bsb_commission_plans_read on "app_private"."commission_plans"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))));
 
 create table "app_private"."commission_assignments" (
   "id" uuid primary key default gen_random_uuid(),
@@ -3272,7 +3272,7 @@ grant select on "app_private"."commission_assignments" to authenticated;
 grant all on "app_private"."commission_assignments" to service_role;
 create policy bsb_commission_assignments_read on "app_private"."commission_assignments"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
 
 create table "app_private"."commission_statements" (
   "id" uuid primary key default gen_random_uuid(),
@@ -3300,7 +3300,7 @@ grant select on "app_private"."commission_statements" to authenticated;
 grant all on "app_private"."commission_statements" to service_role;
 create policy bsb_commission_statements_read on "app_private"."commission_statements"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
 
 create table "app_private"."commissions" (
   "id" uuid primary key default gen_random_uuid(),
@@ -3334,7 +3334,7 @@ grant select on "app_private"."commissions" to authenticated;
 grant all on "app_private"."commissions" to service_role;
 create policy bsb_commissions_read on "app_private"."commissions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
 
 -- A commission as a bigint of minor units. A flat plan takes rate_bps of the
 -- basis. A tiered plan takes each tier's bps of the part of the seller's
@@ -4710,67 +4710,67 @@ grant execute on function "app_private"."commission_close_range"(uuid, date, dat
 create policy bsb_tenant_scope_select on "app_private"."commission_plans" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."commission_plans" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."commission_plans" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."commission_plans" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."commission_assignments" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "app_private"."commission_assignments" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."commission_assignments" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."commission_assignments" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."commissions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "app_private"."commissions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."commissions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."commissions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."commission_statements" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "app_private"."commission_statements" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."commission_statements" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."commission_statements" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
@@ -4789,7 +4789,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:cb1840046bd16c1591f1318e0cc421d57b6f03eb0f24da998caa52521e026df9
+-- @bsb-hash sha256:79ca17086e22ce1fa5c1ab84776a8e2d7fc10aca11d40c06145ea223d913b936
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4820,7 +4820,7 @@ grant select on "better_supabase"."commission_plans" to authenticated;
 grant all on "better_supabase"."commission_plans" to service_role;
 create policy bsb_commission_plans_read on "better_supabase"."commission_plans"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))));
 
 create table "better_supabase"."commission_assignments" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4846,7 +4846,7 @@ grant select on "better_supabase"."commission_assignments" to authenticated;
 grant all on "better_supabase"."commission_assignments" to service_role;
 create policy bsb_commission_assignments_read on "better_supabase"."commission_assignments"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
 
 create table "better_supabase"."commission_statements" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4874,7 +4874,7 @@ grant select on "better_supabase"."commission_statements" to authenticated;
 grant all on "better_supabase"."commission_statements" to service_role;
 create policy bsb_commission_statements_read on "better_supabase"."commission_statements"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
 
 create table "better_supabase"."commissions" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4908,7 +4908,7 @@ grant select on "better_supabase"."commissions" to authenticated;
 grant all on "better_supabase"."commissions" to service_role;
 create policy bsb_commissions_read on "better_supabase"."commissions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
 
 -- A commission as a bigint of minor units. A flat plan takes rate_bps of the
 -- basis. A tiered plan takes each tier's bps of the part of the seller's
@@ -6284,67 +6284,67 @@ grant execute on function "better_supabase"."commission_close_range"(uuid, date,
 create policy bsb_tenant_scope_select on "better_supabase"."commission_plans" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."commission_plans" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."commission_plans" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commission_plans" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."commission_assignments" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."commission_assignments" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."commission_assignments" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commission_assignments" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."commissions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."commissions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."commissions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commissions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."commission_statements" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."commission_statements" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."commission_statements" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commission_statements" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.commissions.api: entry points for the Data API.
 create schema if not exists "api";
@@ -6555,7 +6555,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:cf547cbde25628f74db123b52e2d699cca1b36096ec05ab3165162d7682325e7
+-- @bsb-hash sha256:9de9a536c7c7b5cdb0ff68afab91893fe6b0d8854949d7ea9907549897bd46cb
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6579,7 +6579,7 @@ grant select on "better_supabase"."commission_plans" to authenticated;
 grant all on "better_supabase"."commission_plans" to service_role;
 create policy bsb_commission_plans_select on "better_supabase"."commission_plans"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))));
 
 -- better_supabase.commission_assignments is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."commission_assignments" add column if not exists "id" uuid default gen_random_uuid();
@@ -6599,7 +6599,7 @@ grant select on "better_supabase"."commission_assignments" to authenticated;
 grant all on "better_supabase"."commission_assignments" to service_role;
 create policy bsb_commission_assignments_select on "better_supabase"."commission_assignments"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
 
 -- better_supabase.commission_statements is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."commission_statements" add column if not exists "id" uuid default gen_random_uuid();
@@ -6621,7 +6621,7 @@ grant select on "better_supabase"."commission_statements" to authenticated;
 grant all on "better_supabase"."commission_statements" to service_role;
 create policy bsb_commission_statements_select on "better_supabase"."commission_statements"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
 
 -- better_supabase.commissions is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."commissions" add column if not exists "id" uuid default gen_random_uuid();
@@ -6648,7 +6648,7 @@ grant select on "better_supabase"."commissions" to authenticated;
 grant all on "better_supabase"."commissions" to service_role;
 create policy bsb_commissions_select on "better_supabase"."commissions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
 
 -- A commission as a bigint of minor units. A flat plan takes rate_bps of the
 -- basis. A tiered plan takes each tier's bps of the part of the seller's
@@ -8024,67 +8024,67 @@ grant execute on function "better_supabase"."commission_close_range"(uuid, date,
 create policy bsb_tenant_scope_select on "better_supabase"."commission_plans" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."commission_plans" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."commission_plans" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commission_plans" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."commission_assignments" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."commission_assignments" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."commission_assignments" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commission_assignments" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."commissions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."commissions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."commissions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commissions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."commission_statements" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."commission_statements" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."commission_statements" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commission_statements" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
@@ -8103,7 +8103,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:6b659bb31aa07bd0a639897ede432be28fc44f39258f0d634c5b394155642533
+-- @bsb-hash sha256:9caadd35cc05037f64f5d5b0999aadc9d3ce3e50b6270a123c88f1749d2f68af
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8134,7 +8134,7 @@ grant select on "better_supabase"."commission_plans" to authenticated;
 grant all on "better_supabase"."commission_plans" to service_role;
 create policy bsb_commission_plans_read on "better_supabase"."commission_plans"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('commissions.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))));
 
 create table "better_supabase"."commission_assignments" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8160,7 +8160,7 @@ grant select on "better_supabase"."commission_assignments" to authenticated;
 grant all on "better_supabase"."commission_assignments" to service_role;
 create policy bsb_commission_assignments_read on "better_supabase"."commission_assignments"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
 
 create table "better_supabase"."commission_statements" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8188,7 +8188,7 @@ grant select on "better_supabase"."commission_statements" to authenticated;
 grant all on "better_supabase"."commission_statements" to service_role;
 create policy bsb_commission_statements_read on "better_supabase"."commission_statements"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
 
 create table "better_supabase"."commissions" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8222,7 +8222,7 @@ grant select on "better_supabase"."commissions" to authenticated;
 grant all on "better_supabase"."commissions" to service_role;
 create policy bsb_commissions_read on "better_supabase"."commissions"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()));
 
 -- A commission as a bigint of minor units. A flat plan takes rate_bps of the
 -- basis. A tiered plan takes each tier's bps of the part of the seller's
@@ -9598,67 +9598,67 @@ grant execute on function "better_supabase"."commission_close_range"(uuid, date,
 create policy bsb_tenant_scope_select on "better_supabase"."commission_plans" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('commissions.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."commission_plans" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."commission_plans" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commission_plans" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."commission_assignments" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."commission_assignments" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."commission_assignments" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commission_assignments" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."commissions" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."commissions" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."commissions" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commissions" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."commission_statements" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('commissions.read')) or "seller_id" = (select auth.uid()))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('commissions.read'))) or "seller_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."commission_statements" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."commission_statements" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."commission_statements" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_173_commissions.sql
 -- better-supabase module: commissions

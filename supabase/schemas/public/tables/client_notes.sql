@@ -26,19 +26,19 @@ grant all on "public"."client_notes" to service_role;
 
 drop policy if exists "client_notes_select" on "public"."client_notes";
 
-create policy "client_notes_select" on "public"."client_notes" for select to authenticated using ("organization_id" in (select better_supabase.member_organization_ids()));
+create policy "client_notes_select" on "public"."client_notes" for select to authenticated using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 
 drop policy if exists "client_notes_insert" on "public"."client_notes";
 
-create policy "client_notes_insert" on "public"."client_notes" for insert to authenticated with check (("organization_id" in (select better_supabase.member_organization_ids())) and (select better_supabase.actor_may_write()));
+create policy "client_notes_insert" on "public"."client_notes" for insert to authenticated with check (("organization_id" = any(array(select better_supabase.member_organization_ids()))) and (select better_supabase.actor_may_write()));
 
 drop policy if exists "client_notes_update" on "public"."client_notes";
 
-create policy "client_notes_update" on "public"."client_notes" for update to authenticated using (("organization_id" in (select better_supabase.member_organization_ids())) and (select better_supabase.actor_may_write())) with check (("organization_id" in (select better_supabase.member_organization_ids())) and (select better_supabase.actor_may_write()));
+create policy "client_notes_update" on "public"."client_notes" for update to authenticated using (("organization_id" = any(array(select better_supabase.member_organization_ids()))) and (select better_supabase.actor_may_write())) with check (("organization_id" = any(array(select better_supabase.member_organization_ids()))) and (select better_supabase.actor_may_write()));
 
 drop policy if exists "client_notes_delete" on "public"."client_notes";
 
-create policy "client_notes_delete" on "public"."client_notes" for delete to authenticated using (("organization_id" in (select better_supabase.member_organization_ids())) and (select better_supabase.actor_may_write()));
+create policy "client_notes_delete" on "public"."client_notes" for delete to authenticated using (("organization_id" = any(array(select better_supabase.member_organization_ids()))) and (select better_supabase.actor_may_write()));
 
 drop policy if exists bsb_tenant_scope on "public"."client_notes";
 
@@ -46,26 +46,26 @@ drop policy if exists bsb_tenant_scope_select on "public"."client_notes";
 
 create policy bsb_tenant_scope_select on "public"."client_notes" as restrictive
   for select to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 
 drop policy if exists bsb_tenant_scope_insert on "public"."client_notes";
 
 create policy bsb_tenant_scope_insert on "public"."client_notes" as restrictive
   for insert to public
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 
 drop policy if exists bsb_tenant_scope_update on "public"."client_notes";
 
 create policy bsb_tenant_scope_update on "public"."client_notes" as restrictive
   for update to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()))
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 
 drop policy if exists bsb_tenant_scope_delete on "public"."client_notes";
 
 create policy bsb_tenant_scope_delete on "public"."client_notes" as restrictive
   for delete to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 
 create index "client_notes_organization_id_idx" on "public"."client_notes" ("organization_id");
 

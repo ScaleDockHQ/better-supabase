@@ -1,6 +1,6 @@
 -- better-supabase module: service-accounts
 -- @bsb-block service-accounts@1 managed
--- @bsb-hash sha256:9e55d227fdb0e87e926ff9dc0bdb4935d5e272193519e661bcf15832da12a8f6
+-- @bsb-hash sha256:2a8e05d98c4b7c5a56008ef9dd300a3f2b0b9df62c51a2d8908b524072dca538
 -- Non-human tenant members backed by auth.users rows that can't sign in, with roles through memberships. Organization-owned workflow versions and service webhook endpoints run as the tenant's default principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -32,7 +32,7 @@ grant all on "better_supabase"."service_principals" to service_role;
 
 create policy bsb_service_principals_read on "better_supabase"."service_principals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('service_accounts.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('service_accounts.read'))));
 
 -- Registers an auth.users row the service created for a principal and adds
 -- its membership with role. The user must carry
@@ -473,19 +473,19 @@ grant execute on function "better_supabase"."page_service_principals"(uuid, json
 create policy bsb_tenant_scope_select on "better_supabase"."service_principals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('service_accounts.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('service_accounts.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."service_principals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."service_principals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."service_principals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.service-accounts.api: entry points for the Data API.
 create schema if not exists "api";

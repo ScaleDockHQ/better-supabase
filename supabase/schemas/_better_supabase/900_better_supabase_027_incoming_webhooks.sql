@@ -1,6 +1,6 @@
 -- better-supabase module: incoming-webhooks
 -- @bsb-block incoming-webhooks@5 managed
--- @bsb-hash sha256:406260017394d85b03197c19338424ce567023b223bcc2ce823ecf93e629a9cb
+-- @bsb-hash sha256:026a55bb9f4d4178d3b156af2b44946bc91e4df0f9fcf55fb73be32fc679c60d
 -- Per-tenant trigger URLs with a hashed token, optional Standard Webhooks or HMAC verification, a body size limit, receive counters and the last status; deliveries go to the webhook inbox with the endpoint's tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -89,7 +89,7 @@ grant execute on function "better_supabase"."incoming_webhook_subject_readable"(
 
 create policy bsb_incoming_webhooks_read on "better_supabase"."incoming_webhooks"
   for select to authenticated
-  using (tenant in (select "better_supabase"."incoming_webhook_tenant_ids"())
+  using (tenant = any(array(select "better_supabase"."incoming_webhook_tenant_ids"()))
     and "better_supabase"."incoming_webhook_subject_readable"(subject_type, subject_id, tenant));
 -- A tenant's endpoints, or one subject's, without secrets; runs as the caller.
 create or replace function "better_supabase"."list_incoming_webhooks"(tenant uuid, subject_type text default null, subject_id text default null, page_size integer default null, skip integer default 0, newest_first boolean default false)
@@ -497,20 +497,20 @@ grant execute on function "better_supabase"."record_incoming_webhook"(uuid, inte
 create policy bsb_tenant_scope_select on "better_supabase"."incoming_webhooks" as restrictive
   for select to public
   using (
-    "tenant" in (select better_supabase.member_organization_ids())
-    or (tenant in (select "better_supabase"."incoming_webhook_tenant_ids"())
+    "tenant" = any(array(select better_supabase.member_organization_ids()))
+    or (tenant = any(array(select "better_supabase"."incoming_webhook_tenant_ids"()))
     and "better_supabase"."incoming_webhook_subject_readable"(subject_type, subject_id, tenant))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."incoming_webhooks" as restrictive
   for insert to public
-  with check ("tenant" in (select better_supabase.member_organization_ids()));
+  with check ("tenant" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."incoming_webhooks" as restrictive
   for update to public
-  using ("tenant" in (select better_supabase.member_organization_ids()))
-  with check ("tenant" in (select better_supabase.member_organization_ids()));
+  using ("tenant" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."incoming_webhooks" as restrictive
   for delete to public
-  using ("tenant" in (select better_supabase.member_organization_ids()));
+  using ("tenant" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.incoming-webhooks.api: entry points for the Data API.
 create schema if not exists "api";

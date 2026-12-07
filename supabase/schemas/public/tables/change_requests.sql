@@ -19,44 +19,44 @@ grant all on "public"."change_requests" to service_role;
 
 drop policy if exists "change_requests_select" on "public"."change_requests";
 
-create policy "change_requests_select" on "public"."change_requests" for select to authenticated using ("organization_id" in (select better_supabase.member_organization_ids()));
+create policy "change_requests_select" on "public"."change_requests" for select to authenticated using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 
 drop policy if exists "change_requests_insert" on "public"."change_requests";
 
-create policy "change_requests_insert" on "public"."change_requests" for insert to authenticated with check (("organization_id" in (select better_supabase.member_organization_ids())) and (select better_supabase.actor_may_write()));
+create policy "change_requests_insert" on "public"."change_requests" for insert to authenticated with check (("organization_id" = any(array(select better_supabase.member_organization_ids()))) and (select better_supabase.actor_may_write()));
 
 drop policy if exists "change_requests_update" on "public"."change_requests";
 
-create policy "change_requests_update" on "public"."change_requests" for update to authenticated using (("organization_id" in (select better_supabase.member_organization_ids())) and (select better_supabase.actor_may_write())) with check (("organization_id" in (select better_supabase.member_organization_ids())) and (select better_supabase.actor_may_write()));
+create policy "change_requests_update" on "public"."change_requests" for update to authenticated using (("organization_id" = any(array(select better_supabase.member_organization_ids()))) and (select better_supabase.actor_may_write())) with check (("organization_id" = any(array(select better_supabase.member_organization_ids()))) and (select better_supabase.actor_may_write()));
 
 drop policy if exists "change_requests_delete" on "public"."change_requests";
 
-create policy "change_requests_delete" on "public"."change_requests" for delete to authenticated using (("organization_id" in (select better_supabase.member_organization_ids())) and (select better_supabase.actor_may_write()));
+create policy "change_requests_delete" on "public"."change_requests" for delete to authenticated using (("organization_id" = any(array(select better_supabase.member_organization_ids()))) and (select better_supabase.actor_may_write()));
 
 drop policy if exists bsb_tenant_scope_select on "public"."change_requests";
 
 create policy bsb_tenant_scope_select on "public"."change_requests" as restrictive
   for select to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 
 drop policy if exists bsb_tenant_scope_insert on "public"."change_requests";
 
 create policy bsb_tenant_scope_insert on "public"."change_requests" as restrictive
   for insert to public
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 
 drop policy if exists bsb_tenant_scope_update on "public"."change_requests";
 
 create policy bsb_tenant_scope_update on "public"."change_requests" as restrictive
   for update to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()))
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 
 drop policy if exists bsb_tenant_scope_delete on "public"."change_requests";
 
 create policy bsb_tenant_scope_delete on "public"."change_requests" as restrictive
   for delete to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 
 create index "change_requests_organization_id_idx" on "public"."change_requests" ("organization_id");
 

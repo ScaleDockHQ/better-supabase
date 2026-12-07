@@ -1,6 +1,6 @@
 -- better-supabase module: entitlements
 -- @bsb-block entitlements@1 managed
--- @bsb-hash sha256:c664bc5ec3676a4a7b7c722d364f409d087408481c2587c3e33d96104a034b31
+-- @bsb-hash sha256:a62031894712b834532579f79bcd95f5ecf00557acdaf5f393155e6a495d6d70
 -- Active Stripe entitlements per tenant from the Stripe Sync Engine, feature_claims() for the access token hook, and has_entitlement() and tenant_ids_with_entitlement() for RLS.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -105,7 +105,7 @@ grant execute on function better_supabase.entitlement_value(uuid, text) to authe
 
 -- Every tenant of the caller with `key`, for one set check per query instead of
 -- one call per row:
---   using (organization_id in (select better_supabase.tenant_ids_with_entitlement('exports')))
+--   using (organization_id = any(array(select better_supabase.tenant_ids_with_entitlement('exports'))))
 create or replace function better_supabase.tenant_ids_with_entitlement(key text)
 returns setof uuid
 language sql

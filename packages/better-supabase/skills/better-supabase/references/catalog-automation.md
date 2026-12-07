@@ -134,7 +134,7 @@ Tenant-editable automations: a filter tree over a subject type's field catalog, 
 
 ## housekeeping
 
-One dispatcher for the recurring cleanups the installed blocks contribute (purges, expiries): maintenance() runs each due job and records its outcome, and maintenance_schedule() registers it with pg_cron.
+One dispatcher for the recurring cleanups the installed blocks contribute (purges, expiries), plus its own purge of pg_cron's run log and of revoked refresh tokens and ended sessions in Auth: maintenance() runs each due job and records its outcome, and maintenance_schedule() registers it with pg_cron.
 
 - Title: Housekeeping
 - Docs: https://bettersupabase.com/docs/blocks/sql

@@ -1,6 +1,6 @@
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:384d181963b228044513a48f9e211fac555ee48b43e33d81c0720b0da64652f1
+-- @bsb-hash sha256:99a44a6d9192ebacf6c739c1187bfa8ff6c3399c70c469a516244f760ca3780e
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -500,7 +500,7 @@ grant execute on function "better_supabase"."can_subject_for"(uuid, text, text, 
 create policy bsb_subject_members_read on "better_supabase"."subject_members"
   for select to authenticated
   using ("user_id" = (select auth.uid()) or ("team_id" is not null and "team_id" in (select "better_supabase"."team_ids_of"((select auth.uid()))))
-    or "tenant_id" in (select better_supabase.tenant_ids_with('people.manage'))
+    or "tenant_id" = any(array(select better_supabase.tenant_ids_with('people.manage')))
     or coalesce("better_supabase"."can_subject"("subject_type", "subject_id", 'read'), false));
 
 -- Puts a user or a team on a record's team, or reopens their membership in
@@ -979,21 +979,21 @@ create policy bsb_subject_presence_send on realtime.messages
 create policy bsb_tenant_scope_select on "better_supabase"."subject_members" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()) or ("team_id" is not null and "team_id" in (select "better_supabase"."team_ids_of"((select auth.uid()))))
-    or "tenant_id" in (select better_supabase.tenant_ids_with('people.manage'))
+    or "tenant_id" = any(array(select better_supabase.tenant_ids_with('people.manage')))
     or coalesce("better_supabase"."can_subject"("subject_type", "subject_id", 'read'), false))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."subject_members" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."subject_members" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."subject_members" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.

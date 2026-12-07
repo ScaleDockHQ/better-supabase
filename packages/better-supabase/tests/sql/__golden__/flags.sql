@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_032_flags.sql
 -- better-supabase module: flags
 -- @bsb-block flags@4 managed
--- @bsb-hash sha256:c823d02e60fabe58fddcc9e95040589cf40fed2b2acc3a63f425af01395390a2
+-- @bsb-hash sha256:56487d850739b1bc195dc471be5917b3a594e5f4dae422b79e304c55c2306d70
 -- Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled percentage rollout split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -257,7 +257,7 @@ $$;
 
 -- The caller's tenants where key is on. In a policy this evaluates the flag
 -- once per tenant instead of once per row:
---   using (organization_id in (select better_supabase.tenant_ids_with_flag('new_editor')))
+--   using (organization_id = any(array(select better_supabase.tenant_ids_with_flag('new_editor'))))
 create or replace function "better_supabase"."tenant_ids_with_flag"(key text)
 returns setof uuid
 language sql
@@ -616,7 +616,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_032_flags.sql
 -- better-supabase module: flags
 -- @bsb-block flags@4 managed
--- @bsb-hash sha256:8e8d3a10abe44085ff43c1f420bafb541f5beaddf229bc3e3acc5272a3a262c1
+-- @bsb-hash sha256:91dfb964d8eb9c2179821d65b7c2a1124f25d29621c6af422e28f2a5d40ac53e
 -- Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled percentage rollout split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -872,7 +872,7 @@ $$;
 
 -- The caller's tenants where key is on. In a policy this evaluates the flag
 -- once per tenant instead of once per row:
---   using (organization_id in (select better_supabase.tenant_ids_with_flag('new_editor')))
+--   using (organization_id = any(array(select better_supabase.tenant_ids_with_flag('new_editor'))))
 create or replace function "better_supabase"."tenant_ids_with_flag"(key text)
 returns setof uuid
 language sql
@@ -1271,7 +1271,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_032_flags.sql
 -- better-supabase module: flags
 -- @bsb-block flags@4 managed
--- @bsb-hash sha256:bd2f39974866631457bf27d881e46e68305c2f59bec8f4a249966b48b61a09cb
+-- @bsb-hash sha256:4a34de68a99f599d7784d7eda383d7cf1f0cb43e9e2f1ac1f8e503027e4b08d7
 -- Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled percentage rollout split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1532,7 +1532,7 @@ $$;
 
 -- The caller's tenants where key is on. In a policy this evaluates the flag
 -- once per tenant instead of once per row:
---   using (organization_id in (select better_supabase.tenant_ids_with_flag('new_editor')))
+--   using (organization_id = any(array(select better_supabase.tenant_ids_with_flag('new_editor'))))
 create or replace function "app_private"."tenant_ids_with_flag"(key text)
 returns setof uuid
 language sql
@@ -1891,7 +1891,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_032_flags.sql
 -- better-supabase module: flags
 -- @bsb-block flags@4 managed
--- @bsb-hash sha256:b2bc60763140e26c5d7dfaf115923950bb5bdf82ba4b24c3e79fda3d206d8970
+-- @bsb-hash sha256:6567c3630d3e7f7688b9b02206c15e0d1c27118df7313a1f53f881e75f006da1
 -- Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled percentage rollout split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2147,7 +2147,7 @@ $$;
 
 -- The caller's tenants where key is on. In a policy this evaluates the flag
 -- once per tenant instead of once per row:
---   using (organization_id in (select better_supabase.tenant_ids_with_flag('new_editor')))
+--   using (organization_id = any(array(select better_supabase.tenant_ids_with_flag('new_editor'))))
 create or replace function "better_supabase"."tenant_ids_with_flag"(key text)
 returns setof uuid
 language sql
@@ -2664,7 +2664,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_032_flags.sql
 -- better-supabase module: flags
 -- @bsb-block flags@4 managed
--- @bsb-hash sha256:3b7bf16da4fdf440c7e04c47fdc2eb3245b012e910844d03c4c76b10dc411827
+-- @bsb-hash sha256:cccdd9b193646ab3c63c92c324476a39abab5d08f8c7a675d245a6911aac69bc
 -- Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled percentage rollout split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2911,7 +2911,7 @@ $$;
 
 -- The caller's tenants where key is on. In a policy this evaluates the flag
 -- once per tenant instead of once per row:
---   using (organization_id in (select better_supabase.tenant_ids_with_flag('new_editor')))
+--   using (organization_id = any(array(select better_supabase.tenant_ids_with_flag('new_editor'))))
 create or replace function "better_supabase"."tenant_ids_with_flag"(key text)
 returns setof uuid
 language sql
@@ -3271,7 +3271,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_032_flags.sql
 -- better-supabase module: flags
 -- @bsb-block flags@4 managed
--- @bsb-hash sha256:ab4c4833c9e04895f4fe4bb7eb623518971b928db026f26f8de832189e5f59e6
+-- @bsb-hash sha256:6c2f1fc89e9b2fe3d72a552c35e958b0edccf5b53ac4a67532eca49d359e1719
 -- Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled percentage rollout split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3527,7 +3527,7 @@ $$;
 
 -- The caller's tenants where key is on. In a policy this evaluates the flag
 -- once per tenant instead of once per row:
---   using (organization_id in (select better_supabase.tenant_ids_with_flag('new_editor')))
+--   using (organization_id = any(array(select better_supabase.tenant_ids_with_flag('new_editor'))))
 create or replace function "better_supabase"."tenant_ids_with_flag"(key text)
 returns setof uuid
 language sql

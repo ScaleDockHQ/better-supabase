@@ -18,7 +18,7 @@ create policy memberships_read on public.memberships
   for select to authenticated
   using (
     user_id = (select auth.uid())
-    or organization_id in (select better_supabase.member_organization_ids())
+    or organization_id = any(array(select better_supabase.member_organization_ids()))
   );
 
 -- Members change only through the organizations and invitations functions

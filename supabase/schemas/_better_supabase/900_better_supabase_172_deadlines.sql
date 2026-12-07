@@ -1,6 +1,6 @@
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:6e9eb5bdb331640cbdefec39ab56ff415520567e6a6a247b54e8445fca30e135
+-- @bsb-hash sha256:695c1d015eb2385ebbce6d3d362237a500d1b549ce77e642c24364a1ee3f52a8
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -269,8 +269,8 @@ begin
     when 'incident' then return coalesce(exists (select 1 from "better_supabase"."incidents" s where s."id" = (deadline_subject_row_readable.subject_id)::uuid and s."tenant_id" = deadline_subject_row_readable.tenant), false);
     when 'content_entry' then return coalesce(exists (select 1 from "better_supabase"."content_entries" s where s."id" = (deadline_subject_row_readable.subject_id)::uuid and s."tenant_id" = deadline_subject_row_readable.tenant), false);
     when 'document' then return coalesce(exists (select 1 from "better_supabase"."documents" s where s."id" = (deadline_subject_row_readable.subject_id)::uuid and s."tenant_id" = deadline_subject_row_readable.tenant), false);
-    when 'customer' then return coalesce(exists (select 1 from "public"."customers" s where s."id" = (deadline_subject_row_readable.subject_id)::uuid and s."organization_id" = deadline_subject_row_readable.tenant) and deadline_subject_row_readable.tenant in (select better_supabase.tenant_ids_with('customers.read')), false);
-    when 'drive_node' then return coalesce(exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (deadline_subject_row_readable.subject_id)::uuid and s."tenant_id" = deadline_subject_row_readable.tenant and (deadline_subject_row_readable.tenant in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false))), false);
+    when 'customer' then return coalesce(exists (select 1 from "public"."customers" s where s."id" = (deadline_subject_row_readable.subject_id)::uuid and s."organization_id" = deadline_subject_row_readable.tenant) and deadline_subject_row_readable.tenant = any(array(select better_supabase.tenant_ids_with('customers.read'))), false);
+    when 'drive_node' then return coalesce(exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (deadline_subject_row_readable.subject_id)::uuid and s."tenant_id" = deadline_subject_row_readable.tenant and (deadline_subject_row_readable.tenant = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false))), false);
     when 'organization' then return coalesce(exists (select 1 from "public"."organizations" s where s."id" = (deadline_subject_row_readable.subject_id)::uuid and s."id" = deadline_subject_row_readable.tenant), false);
     when 'application' then return coalesce(exists (select 1 from "better_supabase"."applications" s where s."id" = (deadline_subject_row_readable.subject_id)::uuid and s."tenant_id" = deadline_subject_row_readable.tenant), false);
     when 'change_request' then return coalesce(exists (select 1 from "public"."change_requests" s where s."id" = (deadline_subject_row_readable.subject_id)::uuid and s."organization_id" = deadline_subject_row_readable.tenant), false);
@@ -284,9 +284,9 @@ revoke execute on function "better_supabase"."deadline_subject_row_readable"(tex
 grant execute on function "better_supabase"."deadline_subject_row_readable"(text, text, uuid) to authenticated, service_role;
 create policy bsb_deadlines_read on "better_supabase"."deadlines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('deadlines.read')) and case "better_supabase"."deadlines"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."organization_id" = "better_supabase"."deadlines"."tenant_id") and "better_supabase"."deadlines"."tenant_id" in (select better_supabase.tenant_ids_with('customers.read'))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."tenant_id" = "better_supabase"."deadlines"."tenant_id" and ("better_supabase"."deadlines"."tenant_id" in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)))
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and case "better_supabase"."deadlines"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."organization_id" = "better_supabase"."deadlines"."tenant_id") and "better_supabase"."deadlines"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read')))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."tenant_id" = "better_supabase"."deadlines"."tenant_id" and ("better_supabase"."deadlines"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)))
     when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."id" = "better_supabase"."deadlines"."tenant_id")
     when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."organization_id" = "better_supabase"."deadlines"."tenant_id")
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."organization_id" = "better_supabase"."deadlines"."tenant_id")
@@ -2340,10 +2340,10 @@ create trigger "bsb_deadlines_product_variant_cascade"
 create policy bsb_tenant_scope_select on "better_supabase"."deadlines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('deadlines.read')) and case "better_supabase"."deadlines"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."organization_id" = "better_supabase"."deadlines"."tenant_id") and "better_supabase"."deadlines"."tenant_id" in (select better_supabase.tenant_ids_with('customers.read'))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."tenant_id" = "better_supabase"."deadlines"."tenant_id" and ("better_supabase"."deadlines"."tenant_id" in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and case "better_supabase"."deadlines"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."organization_id" = "better_supabase"."deadlines"."tenant_id") and "better_supabase"."deadlines"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read')))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."tenant_id" = "better_supabase"."deadlines"."tenant_id" and ("better_supabase"."deadlines"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)))
     when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."id" = "better_supabase"."deadlines"."tenant_id")
     when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."organization_id" = "better_supabase"."deadlines"."tenant_id")
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."deadlines"."subject_id")::uuid and s."organization_id" = "better_supabase"."deadlines"."tenant_id")
@@ -2353,14 +2353,14 @@ create policy bsb_tenant_scope_select on "better_supabase"."deadlines" as restri
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."deadlines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."deadlines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."deadlines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.deadlines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"deadline","event_prefix":"deadline"}');

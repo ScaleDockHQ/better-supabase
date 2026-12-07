@@ -1,6 +1,6 @@
 -- better-supabase module: audit
 -- @bsb-block audit@17 managed
--- @bsb-hash sha256:d81fdfe11d5e1206f69480f7da3acc83668bbc1065f60d68357b64edfc520780
+-- @bsb-hash sha256:f226db15f763c945f36550e2c07c9b4e45d472fa7cef05e0e4928b520c309c74
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1364,13 +1364,28 @@ grant execute on function better_supabase.record_chain_checkpoint(regclass, text
 -- Members read their tenant's entries with the audit.view permission;
 -- platform staff read every entry. PL/pgSQL resolves tenant_ids_with and
 -- is_platform when it runs, so this file installs before the access module's.
+-- Platform staff get every tenant that has entries, listed by a skip scan
+-- over the tenant index, so the read policy stays one index condition on the
+-- tenant column for everyone (ADR 1301). Security definer: the scan reads the
+-- log, which a policy helper can't do under its own policy.
 create or replace function "better_supabase"."audit_read_tenants"()
 returns setof uuid
 language plpgsql
 stable
+security definer
 set search_path = ''
 as $$
 begin
+  if (select coalesce(better_supabase.is_platform('platform.users.manage'), false)) then
+    return query with recursive t (id) as (
+      (select l."organization_id" from "centrakit"."audit_logs" l where l."organization_id" is not null order by l."organization_id" limit 1)
+      union all
+      select (select l."organization_id" from "centrakit"."audit_logs" l where l."organization_id" > t.id order by l."organization_id" limit 1)
+      from t where t.id is not null
+    )
+    select t.id from t where t.id is not null;
+    return;
+  end if;
   return query select t::uuid from better_supabase.tenant_ids_with('audit.view') t;
 end;
 $$;
@@ -1390,8 +1405,8 @@ grant execute on function "better_supabase"."audit_read_tenants"() to authentica
 grant execute on function "better_supabase"."audit_reads_all"() to authenticated, service_role;
 create policy bsb_audit_read on "centrakit"."audit_logs"
   for select to authenticated
-  using ("organization_id" in (select "better_supabase"."audit_read_tenants"())
-    or (select "better_supabase"."audit_reads_all"()));
+  using ("organization_id" = any(array(select "better_supabase"."audit_read_tenants"()))
+    or ("organization_id" is null and (select "better_supabase"."audit_reads_all"())));
 grant select on "centrakit"."audit_logs" to authenticated;
 
 -- Deletes up to batch entries older than older_than and returns how many.
@@ -1830,17 +1845,17 @@ grant execute on function "better_supabase"."reveal_audit_entries"(text[]) to au
 create policy bsb_tenant_scope_select on "centrakit"."audit_logs" as restrictive
   for select to public
   using (
-    "organization_id" in (select better_supabase.member_organization_ids())
-    or ("organization_id" in (select "better_supabase"."audit_read_tenants"())
-    or (select "better_supabase"."audit_reads_all"()))
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("organization_id" = any(array(select "better_supabase"."audit_read_tenants"()))
+    or ("organization_id" is null and (select "better_supabase"."audit_reads_all"())))
   );
 create policy bsb_tenant_scope_insert on "centrakit"."audit_logs" as restrictive
   for insert to public
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "centrakit"."audit_logs" as restrictive
   for update to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()))
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "centrakit"."audit_logs" as restrictive
   for delete to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));

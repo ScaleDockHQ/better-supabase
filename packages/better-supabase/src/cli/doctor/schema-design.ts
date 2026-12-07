@@ -1,9 +1,5 @@
 import type { AppColumnType } from "../../config/index.ts";
-import type {
-  CatalogForeignKey,
-  CatalogIndex,
-  CatalogTable,
-} from "../introspect/types.ts";
+import type { CatalogForeignKey, CatalogTable } from "../introspect/types.ts";
 import type { DoctorContext, FindingInput, Rule } from "./rules.ts";
 
 import { configFor } from "../gen/shared.ts";
@@ -11,6 +7,7 @@ import { sameTenantLayout } from "../same-tenant-layout.ts";
 import { splinterTables } from "./advisor-rules.ts";
 import { enrichedAppTables } from "./app-table-scope.ts";
 import { envEntries } from "./env.ts";
+import { unindexedForeignKeys } from "./fk-cover.ts";
 import { receiverIsNotClient } from "./receiver-types.ts";
 import { escape, withoutStrings } from "./rls.ts";
 import { SCALE_RULES } from "./scale.ts";
@@ -45,48 +42,6 @@ const APP_COLUMN_FORMAT: Readonly<Record<AppColumnType, string>> = {
   jsonb: "jsonb",
   "text[]": "_text",
 };
-
-/**
- * Whether a partial index's predicate only skips rows where a key column is
- * null, like `(customer_id IS NOT NULL)`: those rows reference nothing, so the
- * index still serves the key.
- */
-const skipsNullKeys = (
-  predicate: string | null | undefined,
-  columns: readonly string[],
-): boolean => {
-  if (!predicate) {
-    return false;
-  }
-
-  return predicate
-    .split(/\s+AND\s+/i)
-    .every((part) =>
-      columns.some((column) =>
-        new RegExp(
-          `^\\(*\\s*"?${escape(column)}"?\\s+IS\\s+NOT\\s+NULL\\s*\\)*$`,
-          "i",
-        ).test(part.trim()),
-      ),
-    );
-};
-
-/**
- * Whether the first `columns.length` columns of an index are exactly `columns`,
- * in any order, and it holds every row that references something.
- */
-const covers = (index: CatalogIndex, columns: readonly string[]): boolean =>
-  (!index.partial || skipsNullKeys(index.predicate, columns)) &&
-  index.columns.length >= columns.length &&
-  index.columns
-    .slice(0, columns.length)
-    .every((column) => columns.includes(column));
-
-/** Foreign keys of `table` that no index starts with. */
-const unindexedForeignKeys = (table: CatalogTable): CatalogForeignKey[] =>
-  table.foreignKeys.filter(
-    (key) => !table.indexes.some((index) => covers(index, key.columns)),
-  );
 
 const SOFT_DELETE = /^(?:deleted|archived)_at$/;
 
@@ -133,20 +88,26 @@ const DESIGN_RULES: readonly Rule[] = [
     severity: "info",
     title: "Foreign key without an index",
     description:
-      "Deletes and updates on the referenced table scan the referencing table for each row, and joins on the key can't use an index. Add an index that starts with the key's columns; a partial index counts when its `where` only skips rows whose key is null (`where customer_id is not null`). When the performance advisor (BS200) runs, splinter's `unindexed_foreign_keys` reports a table it covers and this rule skips it; on a saved snapshot this rule reports every table.",
+      "Deletes and updates on the referenced table scan the referencing table for each row, and joins on the key can't use an index. Add an index that starts with the key's columns; a partial index counts when its `where` only skips rows whose key is null (`where customer_id is not null`). When the performance advisor (BS200) runs, splinter's `unindexed_foreign_keys` reports a key it covers and this rule skips that key; it still reports a key that splinter misses because splinter counts any partial index as cover. On a saved snapshot this rule reports every key.",
     check: async (context) => {
       const splinter = await splinterTables(context, "unindexed_foreign_keys");
 
       return exposed(context).flatMap((table): FindingInput[] => {
-        if (table.kind !== "table" || splinter?.has(qualified(table))) {
+        if (table.kind !== "table") {
           return [];
         }
 
-        return unindexedForeignKeys(table).map((key) => ({
-          message: `${qualified(table)}.${key.name} (${key.columns.join(", ")}) has no index that starts with its columns, so deletes on ${key.refSchema}.${key.refTable} scan ${qualified(table)}. Run \`create index on ${qualified(table)} (${key.columns.join(", ")});\`.`,
-          target: `${qualified(table)}.${key.name}`,
-          object: tableObject(table),
-        }));
+        return unindexedForeignKeys(table)
+          .filter(
+            (key) =>
+              !splinter?.has(`${qualified(table)}.${key.name}`) &&
+              !splinter?.has(`${qualified(table)}.*`),
+          )
+          .map((key) => ({
+            message: `${qualified(table)}.${key.name} (${key.columns.join(", ")}) has no index that starts with its columns, so deletes on ${key.refSchema}.${key.refTable} scan ${qualified(table)}. Run \`create index on ${qualified(table)} (${key.columns.join(", ")});\`.`,
+            target: `${qualified(table)}.${key.name}`,
+            object: tableObject(table),
+          }));
       });
     },
   },

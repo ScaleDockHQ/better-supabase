@@ -1,6 +1,6 @@
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:1583c2987c13a945b52367fe61dce88df1eb81e78508e462834a9a70f0e1bdac
+-- @bsb-hash sha256:758f1ea9e8bef5331727dad9991a28b7eda4b598014dee3a2e89503f2d4db118
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -68,7 +68,7 @@ grant execute on function "better_supabase"."platform_invitations_readable"() to
 -- Tenant and platform invitations share "centrakit"."organization_invitations", so one policy reads both.
 create policy bsb_invitations_read on "centrakit"."organization_invitations"
   for select to authenticated
-  using ("organization_id" in (select "better_supabase"."invitation_tenant_ids"()) or (select "better_supabase"."platform_invitations_readable"()));
+  using ("organization_id" = any(array(select "better_supabase"."invitation_tenant_ids"())) or (select "better_supabase"."platform_invitations_readable"()));
 
 -- blocks.invitations.options.platformRoles.through.where names the
 -- platform roles. Every write to "centrakit"."user_roles" stores one of them,
@@ -1202,16 +1202,16 @@ grant execute on function "better_supabase"."accepting_invitation"() to authenti
 create policy bsb_tenant_scope_select on "centrakit"."organization_invitations" as restrictive
   for select to public
   using (
-    "organization_id" in (select better_supabase.member_organization_ids())
-    or ("organization_id" in (select "better_supabase"."invitation_tenant_ids"()) or (select "better_supabase"."platform_invitations_readable"()))
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("organization_id" = any(array(select "better_supabase"."invitation_tenant_ids"())) or (select "better_supabase"."platform_invitations_readable"()))
   );
 create policy bsb_tenant_scope_insert on "centrakit"."organization_invitations" as restrictive
   for insert to public
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "centrakit"."organization_invitations" as restrictive
   for update to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()))
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "centrakit"."organization_invitations" as restrictive
   for delete to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));

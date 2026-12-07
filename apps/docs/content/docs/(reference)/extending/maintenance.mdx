@@ -14,6 +14,16 @@ keys, refresh computed meters) and `webhooks` (purge the delivery log). Each blo
 `better_supabase.maintenance()` runs every job that is due, in name order, and records
 what happened in `maintenance_state`.
 
+The module also runs two jobs of its own every hour (ADR 1302).
+`purge_cron_run_details(older_than, batch)` deletes `cron.job_run_details` rows older than
+7 days, 10,000 rows per statement, and does nothing without pg_cron.
+`prune_auth_tables(...)` deletes revoked Supabase Auth refresh tokens older than 1 day and
+sessions whose `not_after` passed more than 3 days ago. It deletes `auth.audit_log_entries`
+only when you pass `audit_log_older_than`, because some projects keep that log as their
+sign-in record. Auth itself keeps no retention for the audit log
+([supabase/auth#2999](https://github.com/supabase/auth/issues/2999)). Both functions are granted to `service_role` only and are security
+invoker, so they delete with the rights of `maintenance()`, which runs as the owner.
+
 `maintenance_schedule()` registers one pg_cron job that calls `maintenance()` every five
 minutes and returns `pg_cron`. Without pg_cron it returns `none`: call
 `select better_supabase.maintenance()` from your own scheduler instead, such as the cron

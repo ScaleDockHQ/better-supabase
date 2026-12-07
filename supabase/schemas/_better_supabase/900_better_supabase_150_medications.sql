@@ -1,6 +1,6 @@
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:fa16bba5bcde556d7748d7532145c120d4154072ee33ed0f869f094bb871719c
+-- @bsb-hash sha256:bb43f81e8a5e26e381ab08bc1e32b82cf6c8270dd2d23fc2a49e5b64d1c43fbc
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -130,8 +130,8 @@ begin
     when 'incident' then return coalesce(exists (select 1 from "better_supabase"."incidents" s where s."id" = (medications_subject_readable.subject_id)::uuid and s."tenant_id" = medications_subject_readable.tenant), false);
     when 'content_entry' then return coalesce(exists (select 1 from "better_supabase"."content_entries" s where s."id" = (medications_subject_readable.subject_id)::uuid and s."tenant_id" = medications_subject_readable.tenant), false);
     when 'document' then return coalesce(exists (select 1 from "better_supabase"."documents" s where s."id" = (medications_subject_readable.subject_id)::uuid and s."tenant_id" = medications_subject_readable.tenant), false);
-    when 'customer' then return coalesce(exists (select 1 from "public"."customers" s where s."id" = (medications_subject_readable.subject_id)::uuid and s."organization_id" = medications_subject_readable.tenant) and (medications_subject_readable.tenant in (select better_supabase.tenant_ids_with('customers.read')) or "better_supabase"."is_subject_member"('customer', medications_subject_readable.subject_id)), false);
-    when 'drive_node' then return coalesce(exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (medications_subject_readable.subject_id)::uuid and s."tenant_id" = medications_subject_readable.tenant and ((medications_subject_readable.tenant in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', medications_subject_readable.subject_id))), false);
+    when 'customer' then return coalesce(exists (select 1 from "public"."customers" s where s."id" = (medications_subject_readable.subject_id)::uuid and s."organization_id" = medications_subject_readable.tenant) and (medications_subject_readable.tenant = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', medications_subject_readable.subject_id)), false);
+    when 'drive_node' then return coalesce(exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (medications_subject_readable.subject_id)::uuid and s."tenant_id" = medications_subject_readable.tenant and ((medications_subject_readable.tenant = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', medications_subject_readable.subject_id))), false);
     when 'organization' then return coalesce(exists (select 1 from "public"."organizations" s where s."id" = (medications_subject_readable.subject_id)::uuid and s."id" = medications_subject_readable.tenant), false);
     when 'application' then return coalesce(exists (select 1 from "better_supabase"."applications" s where s."id" = (medications_subject_readable.subject_id)::uuid and s."tenant_id" = medications_subject_readable.tenant), false);
     when 'change_request' then return coalesce(exists (select 1 from "public"."change_requests" s where s."id" = (medications_subject_readable.subject_id)::uuid and s."organization_id" = medications_subject_readable.tenant), false);
@@ -145,9 +145,9 @@ revoke execute on function "better_supabase"."medications_subject_readable"(text
 grant execute on function "better_supabase"."medications_subject_readable"(text, text, uuid) to authenticated, service_role;
 create policy bsb_medication_orders_read on "better_supabase"."medication_orders"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('medications.read')) and case "better_supabase"."medication_orders"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."organization_id" = "better_supabase"."medication_orders"."tenant_id") and ("better_supabase"."medication_orders"."tenant_id" in (select better_supabase.tenant_ids_with('customers.read')) or "better_supabase"."is_subject_member"('customer', "better_supabase"."medication_orders"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."tenant_id" = "better_supabase"."medication_orders"."tenant_id" and (("better_supabase"."medication_orders"."tenant_id" in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."medication_orders"."subject_id")))
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))) and case "better_supabase"."medication_orders"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."organization_id" = "better_supabase"."medication_orders"."tenant_id") and ("better_supabase"."medication_orders"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."medication_orders"."subject_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."tenant_id" = "better_supabase"."medication_orders"."tenant_id" and (("better_supabase"."medication_orders"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."medication_orders"."subject_id")))
     when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."id" = "better_supabase"."medication_orders"."tenant_id")
     when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."organization_id" = "better_supabase"."medication_orders"."tenant_id")
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."organization_id" = "better_supabase"."medication_orders"."tenant_id")
@@ -156,7 +156,7 @@ create policy bsb_medication_orders_read on "better_supabase"."medication_orders
   end) or (("tenant_id")::text, ("subject_type")::text, ("subject_id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g));
 create policy bsb_medications_read on "better_supabase"."medications"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('medications.read'))) or exists (select 1 from "better_supabase"."medication_orders" x where x."tenant_id" = "better_supabase"."medications"."tenant_id" and x."medication_id" = "better_supabase"."medications"."id" and (("tenant_id")::text, (x."subject_type")::text, (x."subject_id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read')))) or exists (select 1 from "better_supabase"."medication_orders" x where x."tenant_id" = "better_supabase"."medications"."tenant_id" and x."medication_id" = "better_supabase"."medications"."id" and (("tenant_id")::text, (x."subject_type")::text, (x."subject_id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)));
 
 create table "better_supabase"."medication_administrations" (
   "id" uuid primary key default gen_random_uuid(),
@@ -186,7 +186,7 @@ grant select on "better_supabase"."medication_administrations" to authenticated;
 grant all on "better_supabase"."medication_administrations" to service_role;
 create policy bsb_medication_administrations_read on "better_supabase"."medication_administrations"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('medications.read')) and exists (select 1 from "better_supabase"."medication_orders" x where x."id" = "order_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false))) or exists (select 1 from "better_supabase"."medication_orders" x where x."id" = "order_id" and ((x."tenant_id")::text, (x."subject_type")::text, (x."subject_id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))) and exists (select 1 from "better_supabase"."medication_orders" x where x."id" = "order_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false))) or exists (select 1 from "better_supabase"."medication_orders" x where x."id" = "order_id" and ((x."tenant_id")::text, (x."subject_type")::text, (x."subject_id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)));
 
 -- Adds a medication to the organization's catalog, or changes one
 -- (medication_id). A code from a catalog other than custom is unique in the
@@ -1656,26 +1656,26 @@ comment on function "better_supabase"."medications_subject_merge"(text, text, te
 create policy bsb_tenant_scope_select on "better_supabase"."medications" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('medications.read'))) or exists (select 1 from "better_supabase"."medication_orders" x where x."tenant_id" = "better_supabase"."medications"."tenant_id" and x."medication_id" = "better_supabase"."medications"."id" and (("tenant_id")::text, (x."subject_type")::text, (x."subject_id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read')))) or exists (select 1 from "better_supabase"."medication_orders" x where x."tenant_id" = "better_supabase"."medications"."tenant_id" and x."medication_id" = "better_supabase"."medications"."id" and (("tenant_id")::text, (x."subject_type")::text, (x."subject_id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."medications" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."medications" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."medications" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."medication_orders" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('medications.read')) and case "better_supabase"."medication_orders"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."organization_id" = "better_supabase"."medication_orders"."tenant_id") and ("better_supabase"."medication_orders"."tenant_id" in (select better_supabase.tenant_ids_with('customers.read')) or "better_supabase"."is_subject_member"('customer', "better_supabase"."medication_orders"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."tenant_id" = "better_supabase"."medication_orders"."tenant_id" and (("better_supabase"."medication_orders"."tenant_id" in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."medication_orders"."subject_id")))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))) and case "better_supabase"."medication_orders"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."organization_id" = "better_supabase"."medication_orders"."tenant_id") and ("better_supabase"."medication_orders"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."medication_orders"."subject_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."tenant_id" = "better_supabase"."medication_orders"."tenant_id" and (("better_supabase"."medication_orders"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."medication_orders"."subject_id")))
     when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."id" = "better_supabase"."medication_orders"."tenant_id")
     when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."organization_id" = "better_supabase"."medication_orders"."tenant_id")
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."medication_orders"."subject_id")::uuid and s."organization_id" = "better_supabase"."medication_orders"."tenant_id")
@@ -1685,30 +1685,30 @@ create policy bsb_tenant_scope_select on "better_supabase"."medication_orders" a
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."medication_orders" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."medication_orders" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."medication_orders" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."medication_administrations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('medications.read')) and exists (select 1 from "better_supabase"."medication_orders" x where x."id" = "order_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false))) or exists (select 1 from "better_supabase"."medication_orders" x where x."id" = "order_id" and ((x."tenant_id")::text, (x."subject_type")::text, (x."subject_id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('medications.read'))) and exists (select 1 from "better_supabase"."medication_orders" x where x."id" = "order_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false))) or exists (select 1 from "better_supabase"."medication_orders" x where x."id" = "order_id" and ((x."tenant_id")::text, (x."subject_type")::text, (x."subject_id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g)))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."medication_administrations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."medication_administrations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."medication_administrations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.medications deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"medication","event_prefix":"medication","archive_column":"archived_at"}');

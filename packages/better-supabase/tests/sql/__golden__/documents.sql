@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
--- @bsb-hash sha256:9e24b50b6ba47671554d9998b58799753da5d098afa6917994f5dc236abf9c65
+-- @bsb-hash sha256:a2a27dcace19c599d60911890bb071f4c136586add5997bbed66d4002ca10fdf
 -- Yjs documents attached to any subject: an update log, a compacted snapshot, a private realtime topic per document for updates and presence, suggestions that editors accept into the log, and named versions through the versions module.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -24,7 +24,7 @@ grant select on "better_supabase"."documents" to authenticated;
 grant all on "better_supabase"."documents" to service_role;
 create policy bsb_documents_read on "better_supabase"."documents"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('documents.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('documents.read'))));
 
 create table "better_supabase"."document_updates" (
   "seq" bigint generated always as identity primary key,
@@ -507,19 +507,19 @@ create policy bsb_documents_send on realtime.messages
 create policy bsb_tenant_scope_select on "better_supabase"."documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('documents.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('documents.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
@@ -538,7 +538,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
--- @bsb-hash sha256:897430eddafefd6961f47c878a12d1e1894340875dd5332dc6fdef13592612a6
+-- @bsb-hash sha256:92117ed1b5a8c6394edf1d51420e064b53aac7c50229da7d25edd6d8506c2990
 -- Yjs documents attached to any subject: an update log, a compacted snapshot, a private realtime topic per document for updates and presence, suggestions that editors accept into the log, and named versions through the versions module.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -561,7 +561,7 @@ grant select on "better_supabase"."documents" to authenticated;
 grant all on "better_supabase"."documents" to service_role;
 create policy bsb_documents_read on "better_supabase"."documents"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('documents.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('documents.read'))));
 
 create table "better_supabase"."document_updates" (
   "seq" bigint generated always as identity primary key,
@@ -1189,19 +1189,19 @@ create policy bsb_documents_send on realtime.messages
 create policy bsb_tenant_scope_select on "better_supabase"."documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('documents.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('documents.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.documents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document","event_prefix":"document"}');
@@ -1224,7 +1224,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
--- @bsb-hash sha256:1f7dfbc945cc9e15c1d6c493456ab8f662f1196a2b6f92d3298e1f881ea24802
+-- @bsb-hash sha256:d87399d93097a90e0e713465214a98f7510b531f1d085a6d9df60d7fb06abb7e
 -- Yjs documents attached to any subject: an update log, a compacted snapshot, a private realtime topic per document for updates and presence, suggestions that editors accept into the log, and named versions through the versions module.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1252,7 +1252,7 @@ grant select on "app_private"."documents" to authenticated;
 grant all on "app_private"."documents" to service_role;
 create policy bsb_documents_read on "app_private"."documents"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('documents.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('documents.read'))));
 
 create table "app_private"."document_updates" (
   "seq" bigint generated always as identity primary key,
@@ -1735,19 +1735,19 @@ create policy bsb_documents_send on realtime.messages
 create policy bsb_tenant_scope_select on "app_private"."documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('documents.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('documents.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
@@ -1766,7 +1766,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
--- @bsb-hash sha256:9dee786cd9798e667836a6fbe872065c59e39fc39344324560195c87df77f4b7
+-- @bsb-hash sha256:3e68da8de19fc91ce0f3306ce0ed0a9eaaa5797dab214026d149b4679becbaad
 -- Yjs documents attached to any subject: an update log, a compacted snapshot, a private realtime topic per document for updates and presence, suggestions that editors accept into the log, and named versions through the versions module.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1789,7 +1789,7 @@ grant select on "better_supabase"."documents" to authenticated;
 grant all on "better_supabase"."documents" to service_role;
 create policy bsb_documents_read on "better_supabase"."documents"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('documents.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('documents.read'))));
 
 create table "better_supabase"."document_updates" (
   "seq" bigint generated always as identity primary key,
@@ -2272,19 +2272,19 @@ create policy bsb_documents_send on realtime.messages
 create policy bsb_tenant_scope_select on "better_supabase"."documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('documents.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('documents.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.documents.api: entry points for the Data API.
 create schema if not exists "api";
@@ -2402,7 +2402,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
--- @bsb-hash sha256:0b81696f2ac9f40b854fc5df87387a80f15b2cf394d181b8f92f8028ea2f04bb
+-- @bsb-hash sha256:d308a051895c4b7334ee1f8ec775fce68bc3e46c6ec9c412b0bbdf45dd77f046
 -- Yjs documents attached to any subject: an update log, a compacted snapshot, a private realtime topic per document for updates and presence, suggestions that editors accept into the log, and named versions through the versions module.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2423,7 +2423,7 @@ grant select on "better_supabase"."documents" to authenticated;
 grant all on "better_supabase"."documents" to service_role;
 create policy bsb_documents_select on "better_supabase"."documents"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('documents.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('documents.read'))));
 
 -- better_supabase.document_updates is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."document_updates" add column if not exists "seq" bigint generated always as identity;
@@ -2901,19 +2901,19 @@ create policy bsb_documents_send on realtime.messages
 create policy bsb_tenant_scope_select on "better_supabase"."documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('documents.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('documents.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
@@ -2932,7 +2932,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
--- @bsb-hash sha256:19dd9287fb18e4f476940551665c62fa86f97b3e05dffb006ff36feefe3a78f5
+-- @bsb-hash sha256:e146e70362c2db8217c45e24810ebdfdc5f0fbd47391a7dbdfcd577da0d74555
 -- Yjs documents attached to any subject: an update log, a compacted snapshot, a private realtime topic per document for updates and presence, suggestions that editors accept into the log, and named versions through the versions module.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2955,7 +2955,7 @@ grant select on "better_supabase"."documents" to authenticated;
 grant all on "better_supabase"."documents" to service_role;
 create policy bsb_documents_read on "better_supabase"."documents"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('documents.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('documents.read'))));
 
 create table "better_supabase"."document_updates" (
   "seq" bigint generated always as identity primary key,
@@ -3438,19 +3438,19 @@ create policy bsb_documents_send on realtime.messages
 create policy bsb_tenant_scope_select on "better_supabase"."documents" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('documents.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('documents.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."documents" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."documents" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."documents" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_079_documents.sql
 -- better-supabase module: documents

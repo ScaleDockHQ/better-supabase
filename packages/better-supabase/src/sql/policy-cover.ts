@@ -1,6 +1,7 @@
 import type { CatalogPolicy } from "../config/snapshot.ts";
 
 import { maskComments, statementSpans } from "./over-app-tables.ts";
+import { indexFriendlyPolicy } from "./policy-shape.ts";
 import { catalogPolicy, readPolicy } from "./policy.ts";
 import { qualified, unquote, NAME } from "./text-edit.ts";
 
@@ -65,8 +66,9 @@ const SELECT_ALIAS = /\)\s+as\s+[a-z_][a-z0-9_$]*$/;
  * `text` in one spelling for the ways a schema file and Postgres write the same
  * condition: keywords and names lowercased outside string literals, simple
  * names unquoted, whitespace collapsed, no space inside parentheses, no outer
- * parentheses, and no alias Postgres adds to a call in a sub-select (`select
- * f() as f`).
+ * parentheses, no alias Postgres adds to a call in a sub-select (`select f() as
+ * f`), and `col in (select f())` as the equal `col = any(array(select f()))`
+ * that generated policies use (ADR 1301).
  */
 export function canonicalCondition(text: string): string {
   let out = "";
@@ -130,7 +132,7 @@ export function canonicalCondition(text: string): string {
     out += char.toLowerCase();
   }
 
-  return unwrapped(out.trim());
+  return unwrapped(indexFriendlyPolicy(out.trim()));
 }
 
 /**

@@ -1,6 +1,6 @@
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
--- @bsb-hash sha256:62f0f1884a62d73aec6453ffd4a21f98efd6560f348b5114f402ceef1617bc99
+-- @bsb-hash sha256:8d5a391295715bf800fd27393335b1154c0b5addf758203f476a214f0eeb6dec
 -- Cases per organization: nonconformities, complaints, incidents, near misses, observations, improvements, change requests and audit findings of tenant-editable kinds, numbered per kind, each kind on its own pipeline, with a root cause, containment and corrective actions as work items, an effectiveness check, public intake through forms, and a close guard that refuses to close while a blocker remains.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -38,7 +38,7 @@ grant select on "better_supabase"."case_kinds" to authenticated;
 grant all on "better_supabase"."case_kinds" to service_role;
 create policy bsb_case_kinds_read on "better_supabase"."case_kinds"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('cases.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read'))));
 
 create table "better_supabase"."cases" (
   "id" uuid primary key default gen_random_uuid(),
@@ -95,7 +95,7 @@ grant select on "better_supabase"."cases" to authenticated;
 grant all on "better_supabase"."cases" to service_role;
 create policy bsb_cases_read on "better_supabase"."cases"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('cases.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read'))));
 
 create table "better_supabase"."case_actions" (
   "id" uuid primary key default gen_random_uuid(),
@@ -118,7 +118,7 @@ grant select on "better_supabase"."case_actions" to authenticated;
 grant all on "better_supabase"."case_actions" to service_role;
 create policy bsb_case_actions_read on "better_supabase"."case_actions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('cases.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read'))));
 
 
 -- Seeds options.kinds for an organization the first time and gives every kind
@@ -1943,51 +1943,51 @@ grant execute on function "better_supabase"."seed_cases_defaults"(uuid, text, te
 create policy bsb_tenant_scope_select on "better_supabase"."case_kinds" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('cases.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."case_kinds" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."case_kinds" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."case_kinds" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."cases" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('cases.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."cases" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."cases" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."cases" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."case_actions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('cases.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."case_actions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."case_actions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."case_actions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create trigger "bsb_search_case_index"
   after insert or delete on "better_supabase"."cases"
   for each row execute function "better_supabase"."search_index_row"('case', 'id');

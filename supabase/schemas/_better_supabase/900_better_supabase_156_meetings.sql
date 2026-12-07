@@ -1,6 +1,6 @@
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
--- @bsb-hash sha256:870026086384b62db6c03f9b10a2a24697c5a86cdbbd959b2579018f91e63d7d
+-- @bsb-hash sha256:8078894c278b146baa9724cb107b3c74c1623166d55352969212e319edd1f167
 -- Meetings with an agenda, attendees and roles, minutes per agenda item, decisions the attendees vote on, and action items that become tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -70,10 +70,10 @@ revoke execute on function "better_supabase"."meeting_role"(uuid) from public, a
 grant execute on function "better_supabase"."meeting_role"(uuid) to authenticated, service_role;
 create policy bsb_meetings_read on "better_supabase"."meetings"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('meetings.read'))) or "better_supabase"."meeting_role"("id") is not null);
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or "better_supabase"."meeting_role"("id") is not null);
 create policy bsb_meeting_attendees_read on "better_supabase"."meeting_attendees"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('meetings.read'))) or "better_supabase"."meeting_role"("meeting_id") is not null);
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or "better_supabase"."meeting_role"("meeting_id") is not null);
 
 create table "better_supabase"."meeting_agenda_items" (
   "id" uuid primary key default gen_random_uuid(),
@@ -99,7 +99,7 @@ grant select on "better_supabase"."meeting_agenda_items" to authenticated;
 grant all on "better_supabase"."meeting_agenda_items" to service_role;
 create policy bsb_meeting_agenda_items_read on "better_supabase"."meeting_agenda_items"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('meetings.read'))) or "better_supabase"."meeting_role"("meeting_id") is not null);
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or "better_supabase"."meeting_role"("meeting_id") is not null);
 
 create table "better_supabase"."meeting_decisions" (
   "id" uuid primary key default gen_random_uuid(),
@@ -124,7 +124,7 @@ grant select on "better_supabase"."meeting_decisions" to authenticated;
 grant all on "better_supabase"."meeting_decisions" to service_role;
 create policy bsb_meeting_decisions_read on "better_supabase"."meeting_decisions"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('meetings.read'))) or "better_supabase"."meeting_role"("meeting_id") is not null);
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or "better_supabase"."meeting_role"("meeting_id") is not null);
 
 -- The tasks opened from a meeting. The work item stays in the tasks block;
 -- this row only says where it came from.
@@ -148,7 +148,7 @@ grant select on "better_supabase"."meeting_action_items" to authenticated;
 grant all on "better_supabase"."meeting_action_items" to service_role;
 create policy bsb_meeting_action_items_read on "better_supabase"."meeting_action_items"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('meetings.read'))) or "better_supabase"."meeting_role"("meeting_id") is not null);
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or "better_supabase"."meeting_role"("meeting_id") is not null);
 
 
 -- Replaces the attendees of a meeting with team, [{ userId, role, attendance }].
@@ -1568,83 +1568,83 @@ create trigger bsb_meeting_invitation after insert on "better_supabase"."meeting
 create policy bsb_tenant_scope_select on "better_supabase"."meetings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('meetings.read'))) or "better_supabase"."meeting_role"("id") is not null)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or "better_supabase"."meeting_role"("id") is not null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."meetings" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."meetings" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."meetings" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."meeting_attendees" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('meetings.read'))) or "better_supabase"."meeting_role"("meeting_id") is not null)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or "better_supabase"."meeting_role"("meeting_id") is not null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."meeting_attendees" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."meeting_attendees" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."meeting_attendees" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."meeting_agenda_items" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('meetings.read'))) or "better_supabase"."meeting_role"("meeting_id") is not null)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or "better_supabase"."meeting_role"("meeting_id") is not null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."meeting_agenda_items" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."meeting_agenda_items" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."meeting_agenda_items" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."meeting_decisions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('meetings.read'))) or "better_supabase"."meeting_role"("meeting_id") is not null)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or "better_supabase"."meeting_role"("meeting_id") is not null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."meeting_decisions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."meeting_decisions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."meeting_decisions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."meeting_action_items" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('meetings.read'))) or "better_supabase"."meeting_role"("meeting_id") is not null)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('meetings.read')))) or "better_supabase"."meeting_role"("meeting_id") is not null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."meeting_action_items" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."meeting_action_items" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."meeting_action_items" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create trigger "bsb_search_meeting_index"
   after insert or delete on "better_supabase"."meetings"
   for each row execute function "better_supabase"."search_index_row"('meeting', 'id');

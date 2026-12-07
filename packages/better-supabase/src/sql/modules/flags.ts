@@ -598,7 +598,7 @@ $$;
 
 -- The caller's tenants where key is on. In a policy this evaluates the flag
 -- once per tenant instead of once per row:
---   using (organization_id in (select better_supabase.tenant_ids_with_flag('new_editor')))
+--   using (organization_id = any(array(select better_supabase.tenant_ids_with_flag('new_editor'))))
 create or replace function ${fn("tenant_ids_with_flag")}(key text)
 returns setof ${id}
 language sql

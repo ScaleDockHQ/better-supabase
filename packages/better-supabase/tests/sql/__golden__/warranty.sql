@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@1 managed
--- @bsb-hash sha256:4c37f2fbe9b2dc1cbaf0c97862fba2abb39cc8c8e8c14dc293daafb1bf8fb484
+-- @bsb-hash sha256:dfc06d123501b1fa036c3d99c7cf54b26439ed4c2a93497dc353bc519f13cd66
 -- Warranty claims for an asset: the supplier or manufacturer, the covered amount, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -37,7 +37,7 @@ grant select on "better_supabase"."warranty_claims" to authenticated;
 grant all on "better_supabase"."warranty_claims" to service_role;
 create policy bsb_warranty_claims_read on "better_supabase"."warranty_claims"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warranty.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
 
 -- A draft claim for an asset, covered for amount in currency's minor units.
 -- supplierId or manufacturer is required. Needs warranty.write.
@@ -577,19 +577,19 @@ for each row execute function better_supabase.bsb_insert_status_warranty_claim()
 create policy bsb_tenant_scope_select on "better_supabase"."warranty_claims" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warranty.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claims" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."warranty_claims" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claims" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
@@ -608,7 +608,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@1 managed
--- @bsb-hash sha256:3411a3219f583d273889ee46e161b82dd8ec2198316e5ed787986666f9bfd6f7
+-- @bsb-hash sha256:12f03c1e5ee922899c6e93d6572b575e5321baa2f276f8d50752c23cc766cfbb
 -- Warranty claims for an asset: the supplier or manufacturer, the covered amount, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -644,7 +644,7 @@ grant select on "better_supabase"."warranty_claims" to authenticated;
 grant all on "better_supabase"."warranty_claims" to service_role;
 create policy bsb_warranty_claims_read on "better_supabase"."warranty_claims"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warranty.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
 
 -- A draft claim for an asset, covered for amount in currency's minor units.
 -- supplierId or manufacturer is required. Needs warranty.write.
@@ -1184,19 +1184,19 @@ for each row execute function better_supabase.bsb_insert_status_warranty_claim()
 create policy bsb_tenant_scope_select on "better_supabase"."warranty_claims" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warranty.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claims" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."warranty_claims" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claims" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.warranty_claims deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"warranty_claim","event_prefix":"warranty_claim"}');
@@ -1218,7 +1218,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@1 managed
--- @bsb-hash sha256:e8c64237442630deece4a972cd538928959abc9a328baafffb6e5e9aa9730921
+-- @bsb-hash sha256:cc089d9f35fa4b36980931c4c5ea140d123f173c19c4f27f3a84fefdb41c57b4
 -- Warranty claims for an asset: the supplier or manufacturer, the covered amount, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1259,7 +1259,7 @@ grant select on "app_private"."warranty_claims" to authenticated;
 grant all on "app_private"."warranty_claims" to service_role;
 create policy bsb_warranty_claims_read on "app_private"."warranty_claims"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warranty.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
 
 -- A draft claim for an asset, covered for amount in currency's minor units.
 -- supplierId or manufacturer is required. Needs warranty.write.
@@ -1799,19 +1799,19 @@ for each row execute function better_supabase.bsb_insert_status_warranty_claim()
 create policy bsb_tenant_scope_select on "app_private"."warranty_claims" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warranty.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."warranty_claims" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."warranty_claims" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."warranty_claims" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
@@ -1830,7 +1830,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@1 managed
--- @bsb-hash sha256:552acc8d15f8c88bd6efc905d9d1333c233ab48824e94cc5ff2ffee75dba3479
+-- @bsb-hash sha256:4dff78493d697520ef851b3fb6180cfa3cf286bb24168d6d11f19c7e5df96de9
 -- Warranty claims for an asset: the supplier or manufacturer, the covered amount, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1866,7 +1866,7 @@ grant select on "better_supabase"."warranty_claims" to authenticated;
 grant all on "better_supabase"."warranty_claims" to service_role;
 create policy bsb_warranty_claims_read on "better_supabase"."warranty_claims"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warranty.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
 
 -- A draft claim for an asset, covered for amount in currency's minor units.
 -- supplierId or manufacturer is required. Needs warranty.write.
@@ -2406,19 +2406,19 @@ for each row execute function better_supabase.bsb_insert_status_warranty_claim()
 create policy bsb_tenant_scope_select on "better_supabase"."warranty_claims" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warranty.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claims" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."warranty_claims" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claims" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.warranty.api: entry points for the Data API.
 create schema if not exists "api";
@@ -2488,7 +2488,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@1 managed
--- @bsb-hash sha256:244b11d4aed231ff781f9c1423ba72e1146614ea2f3c87f397d7e982a17100c2
+-- @bsb-hash sha256:40762af405b7056e3556d59aff4f127874ed7120b22743479f395f45ca8111f0
 -- Warranty claims for an asset: the supplier or manufacturer, the covered amount, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2519,7 +2519,7 @@ grant select on "better_supabase"."warranty_claims" to authenticated;
 grant all on "better_supabase"."warranty_claims" to service_role;
 create policy bsb_warranty_claims_read on "better_supabase"."warranty_claims"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warranty.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
 
 -- A draft claim for an asset, covered for amount in currency's minor units.
 -- supplierId or manufacturer is required. Needs warranty.write.
@@ -3059,19 +3059,19 @@ for each row execute function better_supabase.bsb_insert_status_warranty_claim()
 create policy bsb_tenant_scope_select on "better_supabase"."warranty_claims" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warranty.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claims" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."warranty_claims" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claims" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
@@ -3090,7 +3090,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@1 managed
--- @bsb-hash sha256:a63d1ed2b4f7858e6ff2be1a3df1a1a86d5f3b5a550ef0fdfaa91b30c025fc18
+-- @bsb-hash sha256:767d5f52a260fec9bbe0a1eb079b1e5ef14c7437a084ff644dc7836455eb567f
 -- Warranty claims for an asset: the supplier or manufacturer, the covered amount, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3126,7 +3126,7 @@ grant select on "better_supabase"."warranty_claims" to authenticated;
 grant all on "better_supabase"."warranty_claims" to service_role;
 create policy bsb_warranty_claims_read on "better_supabase"."warranty_claims"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('warranty.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
 
 -- A draft claim for an asset, covered for amount in currency's minor units.
 -- supplierId or manufacturer is required. Needs warranty.write.
@@ -3666,19 +3666,19 @@ for each row execute function better_supabase.bsb_insert_status_warranty_claim()
 create policy bsb_tenant_scope_select on "better_supabase"."warranty_claims" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('warranty.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claims" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."warranty_claims" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claims" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty

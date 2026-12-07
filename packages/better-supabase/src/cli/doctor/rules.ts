@@ -66,9 +66,11 @@ import { N_PLUS_ONE_RULES } from "./n-plus-one.ts";
 import { NEXT_CACHE_RULES } from "./next-cache.ts";
 import { NOT_VALID_RULES } from "./not-valid.ts";
 import { PG_TOPO_RULES } from "./pg-topo.ts";
+import { PGDELTA_TRAP_RULES } from "./pgdelta-traps.ts";
 import { PGDELTA_RULES } from "./pgdelta.ts";
 import { PLAIN_SECRET_RULES } from "./plain-secrets.ts";
 import { POLICY_RULES } from "./policies.ts";
+import { POLICY_CLAUSE_RULES } from "./policy-clauses.ts";
 import { PRACTICE_RULES } from "./practices.ts";
 import { primeDoctorFacts } from "./prime.ts";
 import { PROVIDER_DOCTOR_RULES, providerDoctor } from "./provider-doctor.ts";
@@ -1107,6 +1109,7 @@ export const RULES: readonly Rule[] = [
   ...OWN_RULES,
   ...RLS_RULES,
   ...POLICY_RULES,
+  ...POLICY_CLAUSE_RULES,
   ...DEFAULT_PRIVILEGE_RULES,
   ...SCALE_RULES,
   ...SCHEMA_DESIGN_RULES,
@@ -1124,6 +1127,7 @@ export const RULES: readonly Rule[] = [
   ...PGDELTA_RULES,
   ...PG_TOPO_RULES,
   ...DECLARATIVE_SAFETY_RULES,
+  ...PGDELTA_TRAP_RULES,
   ...SCHEMA_READ_RULES,
   ...LITE_RULES,
   ...DEPENDENCY_RULES,

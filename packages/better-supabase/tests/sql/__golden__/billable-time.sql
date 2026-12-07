@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@1 managed
--- @bsb-hash sha256:e58f9bcd81e01cf0a4bb246317c04bb1efd315c136b6246449d7a4d680daa793
+-- @bsb-hash sha256:3559d2ddaf375a937799a585d590a6a65789091ca228475c80a78db8894c15e6
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -33,7 +33,7 @@ grant select on "better_supabase"."time_rates" to authenticated;
 grant all on "better_supabase"."time_rates" to service_role;
 create policy bsb_time_rates_read on "better_supabase"."time_rates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('billable_time.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))));
 
 -- One row per billed time entry: the invoice and the rate it was billed at.
 create table "better_supabase"."time_invoice_entries" (
@@ -53,7 +53,7 @@ grant select on "better_supabase"."time_invoice_entries" to authenticated;
 grant all on "better_supabase"."time_invoice_entries" to service_role;
 create policy bsb_time_invoice_entries_read on "better_supabase"."time_invoice_entries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('billable_time.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))));
 
 -- A billed entry keeps what it was billed for: it can't be deleted, and its
 -- time, billable flag and rate can't change until the invoice is voided. Its
@@ -998,35 +998,35 @@ grant execute on function "better_supabase"."wip_valuation"(uuid, date) to authe
 create policy bsb_tenant_scope_select on "better_supabase"."time_rates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('billable_time.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."time_rates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."time_rates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."time_rates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."time_invoice_entries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('billable_time.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."time_invoice_entries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."time_invoice_entries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."time_invoice_entries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
@@ -1045,7 +1045,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@1 managed
--- @bsb-hash sha256:abd7645d60152076d3601765f718bbb6f731d2f4518e3ebe1bb7155bf934732e
+-- @bsb-hash sha256:75bbf7be4cebaf78bddd2ec20bf29e42840caedc477416cba8c79df95c2fe35a
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1077,7 +1077,7 @@ grant select on "better_supabase"."time_rates" to authenticated;
 grant all on "better_supabase"."time_rates" to service_role;
 create policy bsb_time_rates_read on "better_supabase"."time_rates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('billable_time.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))));
 
 -- One row per billed time entry: the invoice and the rate it was billed at.
 create table "better_supabase"."time_invoice_entries" (
@@ -1097,7 +1097,7 @@ grant select on "better_supabase"."time_invoice_entries" to authenticated;
 grant all on "better_supabase"."time_invoice_entries" to service_role;
 create policy bsb_time_invoice_entries_read on "better_supabase"."time_invoice_entries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('billable_time.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))));
 
 -- A billed entry keeps what it was billed for: it can't be deleted, and its
 -- time, billable flag and rate can't change until the invoice is voided. Its
@@ -2153,35 +2153,35 @@ grant execute on function "better_supabase"."wip_valuation"(uuid, date) to authe
 create policy bsb_tenant_scope_select on "better_supabase"."time_rates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('billable_time.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."time_rates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."time_rates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."time_rates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."time_invoice_entries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('billable_time.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."time_invoice_entries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."time_invoice_entries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."time_invoice_entries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.time_rates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"time_rate","event_prefix":"time_rate"}');
@@ -2203,7 +2203,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@1 managed
--- @bsb-hash sha256:5d27eb63559cd4d832b0cccad564d8ac6a55036da1d7ebd9510b8f4d8a9aac9d
+-- @bsb-hash sha256:eb7e672c682ed60f15d5077c120ac1596566bceebd00392967c969092c295b13
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2240,7 +2240,7 @@ grant select on "app_private"."time_rates" to authenticated;
 grant all on "app_private"."time_rates" to service_role;
 create policy bsb_time_rates_read on "app_private"."time_rates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('billable_time.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))));
 
 -- One row per billed time entry: the invoice and the rate it was billed at.
 create table "app_private"."time_invoice_entries" (
@@ -2260,7 +2260,7 @@ grant select on "app_private"."time_invoice_entries" to authenticated;
 grant all on "app_private"."time_invoice_entries" to service_role;
 create policy bsb_time_invoice_entries_read on "app_private"."time_invoice_entries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('billable_time.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))));
 
 -- A billed entry keeps what it was billed for: it can't be deleted, and its
 -- time, billable flag and rate can't change until the invoice is voided. Its
@@ -3205,35 +3205,35 @@ grant execute on function "app_private"."wip_valuation"(uuid, date) to authentic
 create policy bsb_tenant_scope_select on "app_private"."time_rates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('billable_time.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."time_rates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."time_rates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."time_rates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."time_invoice_entries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('billable_time.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."time_invoice_entries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."time_invoice_entries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."time_invoice_entries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
@@ -3252,7 +3252,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@1 managed
--- @bsb-hash sha256:cd7789f16a78394db5ce4321814f415e0ed0ab50b6729258e98198f7483d6018
+-- @bsb-hash sha256:39ab02d92c4a1d11d09395dbdd64931320455d32d0fc437997b378b6fd84c820
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3284,7 +3284,7 @@ grant select on "better_supabase"."time_rates" to authenticated;
 grant all on "better_supabase"."time_rates" to service_role;
 create policy bsb_time_rates_read on "better_supabase"."time_rates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('billable_time.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))));
 
 -- One row per billed time entry: the invoice and the rate it was billed at.
 create table "better_supabase"."time_invoice_entries" (
@@ -3304,7 +3304,7 @@ grant select on "better_supabase"."time_invoice_entries" to authenticated;
 grant all on "better_supabase"."time_invoice_entries" to service_role;
 create policy bsb_time_invoice_entries_read on "better_supabase"."time_invoice_entries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('billable_time.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))));
 
 -- A billed entry keeps what it was billed for: it can't be deleted, and its
 -- time, billable flag and rate can't change until the invoice is voided. Its
@@ -4249,35 +4249,35 @@ grant execute on function "better_supabase"."wip_valuation"(uuid, date) to authe
 create policy bsb_tenant_scope_select on "better_supabase"."time_rates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('billable_time.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."time_rates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."time_rates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."time_rates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."time_invoice_entries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('billable_time.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."time_invoice_entries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."time_invoice_entries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."time_invoice_entries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.billable-time.api: entry points for the Data API.
 create schema if not exists "api";
@@ -4416,7 +4416,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@1 managed
--- @bsb-hash sha256:ce219da273c65ba1d4c45cd1dd7da5dd247b47b65c7c18b386cda90b700fe1a0
+-- @bsb-hash sha256:4a7c8de22f96301d6d6550e32ecbfe33ff5d9a8beff369d7798e5e0d29f202e9
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4444,7 +4444,7 @@ grant select on "better_supabase"."time_rates" to authenticated;
 grant all on "better_supabase"."time_rates" to service_role;
 create policy bsb_time_rates_select on "better_supabase"."time_rates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('billable_time.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))));
 
 -- One row per billed time entry: the invoice and the rate it was billed at.
 -- better_supabase.time_invoice_entries is the app's table: this block adds only the columns it needs.
@@ -4462,7 +4462,7 @@ grant select on "better_supabase"."time_invoice_entries" to authenticated;
 grant all on "better_supabase"."time_invoice_entries" to service_role;
 create policy bsb_time_invoice_entries_select on "better_supabase"."time_invoice_entries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('billable_time.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))));
 
 -- A billed entry keeps what it was billed for: it can't be deleted, and its
 -- time, billable flag and rate can't change until the invoice is voided. Its
@@ -5407,35 +5407,35 @@ grant execute on function "better_supabase"."wip_valuation"(uuid, date) to authe
 create policy bsb_tenant_scope_select on "better_supabase"."time_rates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('billable_time.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."time_rates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."time_rates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."time_rates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."time_invoice_entries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('billable_time.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."time_invoice_entries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."time_invoice_entries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."time_invoice_entries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
@@ -5454,7 +5454,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@1 managed
--- @bsb-hash sha256:293278f16e0c23e7ce81146d49ddda888f220f8b962ba8aa67021234b8ae56e9
+-- @bsb-hash sha256:a7c199693f891abfa3865275731ef346e3fd4252b3f2cd321729f30224d635c5
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5486,7 +5486,7 @@ grant select on "better_supabase"."time_rates" to authenticated;
 grant all on "better_supabase"."time_rates" to service_role;
 create policy bsb_time_rates_read on "better_supabase"."time_rates"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('billable_time.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))));
 
 -- One row per billed time entry: the invoice and the rate it was billed at.
 create table "better_supabase"."time_invoice_entries" (
@@ -5506,7 +5506,7 @@ grant select on "better_supabase"."time_invoice_entries" to authenticated;
 grant all on "better_supabase"."time_invoice_entries" to service_role;
 create policy bsb_time_invoice_entries_read on "better_supabase"."time_invoice_entries"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('billable_time.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))));
 
 -- A billed entry keeps what it was billed for: it can't be deleted, and its
 -- time, billable flag and rate can't change until the invoice is voided. Its
@@ -6451,35 +6451,35 @@ grant execute on function "better_supabase"."wip_valuation"(uuid, date) to authe
 create policy bsb_tenant_scope_select on "better_supabase"."time_rates" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('billable_time.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."time_rates" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."time_rates" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."time_rates" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."time_invoice_entries" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('billable_time.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('billable_time.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."time_invoice_entries" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."time_invoice_entries" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."time_invoice_entries" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_119_billable_time.sql
 -- better-supabase module: billable-time

@@ -1,6 +1,6 @@
 -- better-supabase module: warranty
 -- @bsb-block warranty@1 managed
--- @bsb-hash sha256:5b542d86281268dbc2d043cdf7cf9d030c01d427b5401e0613b1007f020ca3b2
+-- @bsb-hash sha256:1d21f71ea3b1da732d1a9a25993c785041d247e364f9dfcceb54f121ca7165b7
 -- Warranty claims for an asset: the supplier or manufacturer, the covered amount, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -36,7 +36,7 @@ grant select on "better_supabase"."warranty_claims" to authenticated;
 grant all on "better_supabase"."warranty_claims" to service_role;
 create policy bsb_warranty_claims_read on "better_supabase"."warranty_claims"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('warranty.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))));
 
 -- A draft claim for an asset, covered for amount in currency's minor units.
 -- supplierId or manufacturer is required. Needs warranty.write.
@@ -576,19 +576,19 @@ for each row execute function better_supabase.bsb_insert_status_warranty_claim()
 create policy bsb_tenant_scope_select on "better_supabase"."warranty_claims" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('warranty.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('warranty.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."warranty_claims" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."warranty_claims" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claims" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create trigger "bsb_search_warranty_claim_index"
   after insert or delete on "better_supabase"."warranty_claims"
   for each row execute function "better_supabase"."search_index_row"('warranty_claim', 'id');

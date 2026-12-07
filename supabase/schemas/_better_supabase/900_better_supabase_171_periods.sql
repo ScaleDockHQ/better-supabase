@@ -1,6 +1,6 @@
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:8daa55a352462b6ba8d76f2fcbe003188adc2c905ecc951de6ca6a5c2ad0b316
+-- @bsb-hash sha256:3eedc213196152f5b5bcfd3e143cc6cc7adf1d65fc49c35a9d11b74a179ec1a0
 -- Dated periods per kind with open, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -29,7 +29,7 @@ grant select on "better_supabase"."periods" to authenticated;
 grant all on "better_supabase"."periods" to service_role;
 create policy bsb_periods_read on "better_supabase"."periods"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('periods.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('periods.read'))));
 
 -- Creates a period of a kind. The range may not overlap another period of the
 -- same kind in the organization. Needs periods.write.
@@ -542,19 +542,19 @@ grant execute on function "better_supabase"."list_periods"(uuid, jsonb) to authe
 create policy bsb_tenant_scope_select on "better_supabase"."periods" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('periods.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('periods.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."periods" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."periods" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."periods" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.periods deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"period","event_prefix":"period"}');

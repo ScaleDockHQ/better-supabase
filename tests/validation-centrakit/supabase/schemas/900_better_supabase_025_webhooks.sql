@@ -1,6 +1,6 @@
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@8 managed
--- @bsb-hash sha256:fa92abec976035c6e6c06bf04270818d6f3516001d60d789ba947439cab942c6
+-- @bsb-hash sha256:7d13a8bfc65f529c3919f9dff1b9899128ce2a30f86b139a1f97b3acbb1ec0aa
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -38,7 +38,7 @@ grant all on "centrakit"."webhook_deliveries" to service_role;
 grant select on "centrakit"."webhook_deliveries" to authenticated;
 create policy bsb_webhook_deliveries_read on "centrakit"."webhook_deliveries"
   for select to authenticated
-  using ("organization_id" in (select better_supabase.tenant_ids_with('webhook.view')));
+  using ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.view'))));
 -- Queues the event for every enabled endpoint subscribed to its type:
 -- the exact type, '*', or a prefix pattern such as 'invoice.*'. The
 -- patterns that can match are built from the type, so && uses the GIN
@@ -660,44 +660,44 @@ grant execute on function "better_supabase"."delete_webhook_endpoint"(uuid) to a
 create policy bsb_tenant_scope_select on "centrakit"."webhook_destinations" as restrictive
   for select to public
   using (
-    "organization_id" in (select better_supabase.member_organization_ids())
-    or ("organization_id" in (select better_supabase.tenant_ids_with('webhook.view')))
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.view'))))
   );
 create policy bsb_tenant_scope_insert on "centrakit"."webhook_destinations" as restrictive
   for insert to public
   with check (
-    "organization_id" in (select better_supabase.member_organization_ids())
-    or ("organization_id" in (select better_supabase.tenant_ids_with('webhook.manage')))
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.manage'))))
   );
 create policy bsb_tenant_scope_update on "centrakit"."webhook_destinations" as restrictive
   for update to public
   using (
-    "organization_id" in (select better_supabase.member_organization_ids())
-    or ("organization_id" in (select better_supabase.tenant_ids_with('webhook.manage')))
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.manage'))))
   )
   with check (
-    "organization_id" in (select better_supabase.member_organization_ids())
-    or ("organization_id" in (select better_supabase.tenant_ids_with('webhook.manage')))
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.manage'))))
   );
 create policy bsb_tenant_scope_delete on "centrakit"."webhook_destinations" as restrictive
   for delete to public
   using (
-    "organization_id" in (select better_supabase.member_organization_ids())
-    or ("organization_id" in (select better_supabase.tenant_ids_with('webhook.manage')))
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.manage'))))
   );
 create policy bsb_tenant_scope_select on "centrakit"."webhook_deliveries" as restrictive
   for select to public
   using (
-    "organization_id" in (select better_supabase.member_organization_ids())
-    or ("organization_id" in (select better_supabase.tenant_ids_with('webhook.view')))
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("organization_id" = any(array(select better_supabase.tenant_ids_with('webhook.view'))))
   );
 create policy bsb_tenant_scope_insert on "centrakit"."webhook_deliveries" as restrictive
   for insert to public
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "centrakit"."webhook_deliveries" as restrictive
   for update to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()))
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "centrakit"."webhook_deliveries" as restrictive
   for delete to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));

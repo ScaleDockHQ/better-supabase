@@ -1,6 +1,6 @@
 -- better-supabase module: field-history
 -- @bsb-block field-history@1 managed
--- @bsb-hash sha256:aa17a4955c9b1fff1ae6745952dbae64a6c6f3ef075afb7772d3efd32a9d289d
+-- @bsb-hash sha256:b336d94e8eb94c802460c8d863b11c761ecfd394551791245553f9c0d8366ff0
 -- The old and new value of chosen columns of any registered record on every update, who changed it and when, read per record and field.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -74,8 +74,8 @@ begin
     when 'form' then return coalesce(exists (select 1 from "better_supabase"."forms" s where s."id" = (field_history_subject_readable.subject_id)::uuid and s."tenant_id" = field_history_subject_readable.tenant), false);
     when 'incident' then return coalesce(exists (select 1 from "better_supabase"."incidents" s where s."id" = (field_history_subject_readable.subject_id)::uuid and s."tenant_id" = field_history_subject_readable.tenant), false);
     when 'document' then return coalesce(exists (select 1 from "better_supabase"."documents" s where s."id" = (field_history_subject_readable.subject_id)::uuid and s."tenant_id" = field_history_subject_readable.tenant), false);
-    when 'customer' then return coalesce(exists (select 1 from "public"."customers" s where s."id" = (field_history_subject_readable.subject_id)::uuid and s."organization_id" = field_history_subject_readable.tenant) and (field_history_subject_readable.tenant in (select better_supabase.tenant_ids_with('customers.read')) or "better_supabase"."is_subject_member"('customer', field_history_subject_readable.subject_id)), false);
-    when 'drive_node' then return coalesce(exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (field_history_subject_readable.subject_id)::uuid and s."tenant_id" = field_history_subject_readable.tenant and ((field_history_subject_readable.tenant in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', field_history_subject_readable.subject_id))), false);
+    when 'customer' then return coalesce(exists (select 1 from "public"."customers" s where s."id" = (field_history_subject_readable.subject_id)::uuid and s."organization_id" = field_history_subject_readable.tenant) and (field_history_subject_readable.tenant = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', field_history_subject_readable.subject_id)), false);
+    when 'drive_node' then return coalesce(exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (field_history_subject_readable.subject_id)::uuid and s."tenant_id" = field_history_subject_readable.tenant and ((field_history_subject_readable.tenant = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', field_history_subject_readable.subject_id))), false);
     when 'organization' then return coalesce(exists (select 1 from "public"."organizations" s where s."id" = (field_history_subject_readable.subject_id)::uuid and s."id" = field_history_subject_readable.tenant), false);
     when 'application' then return coalesce(exists (select 1 from "better_supabase"."applications" s where s."id" = (field_history_subject_readable.subject_id)::uuid and s."tenant_id" = field_history_subject_readable.tenant), false);
     when 'change_request' then return coalesce(exists (select 1 from "public"."change_requests" s where s."id" = (field_history_subject_readable.subject_id)::uuid and s."organization_id" = field_history_subject_readable.tenant), false);
@@ -89,9 +89,9 @@ revoke execute on function "better_supabase"."field_history_subject_readable"(te
 grant execute on function "better_supabase"."field_history_subject_readable"(text, text, uuid) to authenticated, service_role;
 create policy bsb_field_changes_read on "better_supabase"."field_changes"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('field_history.read')) and case "better_supabase"."field_changes"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."field_changes"."subject_id")::uuid and s."organization_id" = "better_supabase"."field_changes"."tenant_id") and ("better_supabase"."field_changes"."tenant_id" in (select better_supabase.tenant_ids_with('customers.read')) or "better_supabase"."is_subject_member"('customer', "better_supabase"."field_changes"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."field_changes"."subject_id")::uuid and s."tenant_id" = "better_supabase"."field_changes"."tenant_id" and (("better_supabase"."field_changes"."tenant_id" in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."field_changes"."subject_id")))
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))) and case "better_supabase"."field_changes"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."field_changes"."subject_id")::uuid and s."organization_id" = "better_supabase"."field_changes"."tenant_id") and ("better_supabase"."field_changes"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."field_changes"."subject_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."field_changes"."subject_id")::uuid and s."tenant_id" = "better_supabase"."field_changes"."tenant_id" and (("better_supabase"."field_changes"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."field_changes"."subject_id")))
     when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."field_changes"."subject_id")::uuid and s."id" = "better_supabase"."field_changes"."tenant_id")
     when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."field_changes"."subject_id")::uuid and s."organization_id" = "better_supabase"."field_changes"."tenant_id")
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."field_changes"."subject_id")::uuid and s."organization_id" = "better_supabase"."field_changes"."tenant_id")
@@ -231,10 +231,10 @@ grant execute on function "better_supabase"."field_history"(text, text, text, bi
 create policy bsb_tenant_scope_select on "better_supabase"."field_changes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('field_history.read')) and case "better_supabase"."field_changes"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."field_changes"."subject_id")::uuid and s."organization_id" = "better_supabase"."field_changes"."tenant_id") and ("better_supabase"."field_changes"."tenant_id" in (select better_supabase.tenant_ids_with('customers.read')) or "better_supabase"."is_subject_member"('customer', "better_supabase"."field_changes"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."field_changes"."subject_id")::uuid and s."tenant_id" = "better_supabase"."field_changes"."tenant_id" and (("better_supabase"."field_changes"."tenant_id" in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."field_changes"."subject_id")))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('field_history.read'))) and case "better_supabase"."field_changes"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."field_changes"."subject_id")::uuid and s."organization_id" = "better_supabase"."field_changes"."tenant_id") and ("better_supabase"."field_changes"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."field_changes"."subject_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."field_changes"."subject_id")::uuid and s."tenant_id" = "better_supabase"."field_changes"."tenant_id" and (("better_supabase"."field_changes"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."field_changes"."subject_id")))
     when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."field_changes"."subject_id")::uuid and s."id" = "better_supabase"."field_changes"."tenant_id")
     when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."field_changes"."subject_id")::uuid and s."organization_id" = "better_supabase"."field_changes"."tenant_id")
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."field_changes"."subject_id")::uuid and s."organization_id" = "better_supabase"."field_changes"."tenant_id")
@@ -244,14 +244,14 @@ create policy bsb_tenant_scope_select on "better_supabase"."field_changes" as re
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."field_changes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."field_changes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."field_changes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.field-history.api: entry points for the Data API.
 create schema if not exists "api";

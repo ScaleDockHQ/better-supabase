@@ -1,6 +1,6 @@
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:13dccf19df4f0013f8a1ffa47a6dd36fa3144761d06cc3220508bae4dde51a35
+-- @bsb-hash sha256:cef5a325c9dcbfaff96dcc7bcf1a6fef0907f72863e06ed9b19041fc3a8fb4de
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -101,22 +101,22 @@ grant all on "better_supabase"."deal_members" to service_role;
 -- no deal, so the two policies don't recurse.
 create policy bsb_deals_read on "better_supabase"."deals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('deals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deals.read'))));
 create policy bsb_deal_contacts_read on "better_supabase"."deal_contacts"
   for select to authenticated
   using (exists (select 1 from "better_supabase"."deals" x where x."id" = "deal_id") and case "better_supabase"."deal_contacts"."contact_type"
-    when 'deal' then exists (select 1 from "better_supabase"."deals" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('deals.read'))
-    when 'ledger_account' then exists (select 1 from "better_supabase"."ledger_accounts" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('ledger.read'))
-    when 'product' then exists (select 1 from "better_supabase"."products" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('catalog.read'))
-    when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('catalog.read'))
-    when 'order' then exists (select 1 from "better_supabase"."orders" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('orders.read'))
-    when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('calendar.read'))
-    when 'booking' then exists (select 1 from "better_supabase"."bookings" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('bookings.read'))
-    when 'case' then exists (select 1 from "better_supabase"."cases" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('cases.read'))
-    when 'form' then exists (select 1 from "better_supabase"."forms" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('forms.read'))
-    when 'document' then exists (select 1 from "better_supabase"."documents" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('documents.read'))
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id" = "better_supabase"."deal_contacts"."tenant_id") and ("better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('customers.read')) or "better_supabase"."is_subject_member"('customer', "better_supabase"."deal_contacts"."contact_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id" and (("better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."deal_contacts"."contact_id")))
+    when 'deal' then exists (select 1 from "better_supabase"."deals" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('deals.read')))
+    when 'ledger_account' then exists (select 1 from "better_supabase"."ledger_accounts" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('ledger.read')))
+    when 'product' then exists (select 1 from "better_supabase"."products" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read')))
+    when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read')))
+    when 'order' then exists (select 1 from "better_supabase"."orders" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read')))
+    when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('calendar.read')))
+    when 'booking' then exists (select 1 from "better_supabase"."bookings" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read')))
+    when 'case' then exists (select 1 from "better_supabase"."cases" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read')))
+    when 'form' then exists (select 1 from "better_supabase"."forms" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('forms.read')))
+    when 'document' then exists (select 1 from "better_supabase"."documents" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('documents.read')))
+    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id" = "better_supabase"."deal_contacts"."tenant_id") and ("better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."deal_contacts"."contact_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id" and (("better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."deal_contacts"."contact_id")))
     when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."id" = "better_supabase"."deal_contacts"."tenant_id")
     when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id" = "better_supabase"."deal_contacts"."tenant_id")
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id" = "better_supabase"."deal_contacts"."tenant_id")
@@ -125,7 +125,7 @@ create policy bsb_deal_contacts_read on "better_supabase"."deal_contacts"
   end);
 create policy bsb_deal_members_read on "better_supabase"."deal_members"
   for select to authenticated
-  using ("user_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('deals.read')));
+  using ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('deals.read'))));
 
 create or replace function better_supabase.bsb_deal_guard()
 returns trigger
@@ -1691,36 +1691,36 @@ grant execute on function "better_supabase"."deal_board"(uuid) to authenticated,
 create policy bsb_tenant_scope_select on "better_supabase"."deals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('deals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."deals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."deals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."deals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."deal_contacts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (select 1 from "better_supabase"."deals" x where x."id" = "deal_id") and case "better_supabase"."deal_contacts"."contact_type"
-    when 'deal' then exists (select 1 from "better_supabase"."deals" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('deals.read'))
-    when 'ledger_account' then exists (select 1 from "better_supabase"."ledger_accounts" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('ledger.read'))
-    when 'product' then exists (select 1 from "better_supabase"."products" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('catalog.read'))
-    when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('catalog.read'))
-    when 'order' then exists (select 1 from "better_supabase"."orders" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('orders.read'))
-    when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('calendar.read'))
-    when 'booking' then exists (select 1 from "better_supabase"."bookings" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('bookings.read'))
-    when 'case' then exists (select 1 from "better_supabase"."cases" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('cases.read'))
-    when 'form' then exists (select 1 from "better_supabase"."forms" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('forms.read'))
-    when 'document' then exists (select 1 from "better_supabase"."documents" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('documents.read'))
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id" = "better_supabase"."deal_contacts"."tenant_id") and ("better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('customers.read')) or "better_supabase"."is_subject_member"('customer', "better_supabase"."deal_contacts"."contact_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id" and (("better_supabase"."deal_contacts"."tenant_id" in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."deal_contacts"."contact_id")))
+    when 'deal' then exists (select 1 from "better_supabase"."deals" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('deals.read')))
+    when 'ledger_account' then exists (select 1 from "better_supabase"."ledger_accounts" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('ledger.read')))
+    when 'product' then exists (select 1 from "better_supabase"."products" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read')))
+    when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read')))
+    when 'order' then exists (select 1 from "better_supabase"."orders" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read')))
+    when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('calendar.read')))
+    when 'booking' then exists (select 1 from "better_supabase"."bookings" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read')))
+    when 'case' then exists (select 1 from "better_supabase"."cases" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('cases.read')))
+    when 'form' then exists (select 1 from "better_supabase"."forms" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('forms.read')))
+    when 'document' then exists (select 1 from "better_supabase"."documents" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id") and "better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('documents.read')))
+    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id" = "better_supabase"."deal_contacts"."tenant_id") and ("better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."deal_contacts"."contact_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."tenant_id" = "better_supabase"."deal_contacts"."tenant_id" and (("better_supabase"."deal_contacts"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."deal_contacts"."contact_id")))
     when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."id" = "better_supabase"."deal_contacts"."tenant_id")
     when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id" = "better_supabase"."deal_contacts"."tenant_id")
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."deal_contacts"."contact_id")::uuid and s."organization_id" = "better_supabase"."deal_contacts"."tenant_id")
@@ -1730,46 +1730,46 @@ create policy bsb_tenant_scope_select on "better_supabase"."deal_contacts" as re
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."deal_contacts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."deal_contacts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."deal_contacts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."deal_members" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("user_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('deals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("user_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('deals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."deal_members" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."deal_members" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."deal_members" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."deal_lines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (select 1 from "better_supabase"."deals" x where x."id" = "parent_id"))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."deal_lines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."deal_lines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."deal_lines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.

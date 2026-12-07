@@ -952,8 +952,9 @@ ${body}
 
 -- The access contract. Policies and SQL modules call these, never a model's
 -- tables, so the model can change without touching them. In a policy, use
--- the set, which runs once per statement and can use the tenant index:
---   using (organization_id in (select better_supabase.tenant_ids_with('invoices.read')))
+-- the set as an array, which runs once per statement and can use the tenant
+-- index (\`in (select ...)\` can't):
+--   using (organization_id = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
 -- can() with a column argument runs once per row, even inside (select ...);
 -- keep it for checks on one row and inside functions.
 create or replace function better_supabase.can(scope text, scope_id ${id}, permission text)

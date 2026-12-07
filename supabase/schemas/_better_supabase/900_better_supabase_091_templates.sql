@@ -1,6 +1,6 @@
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:35e4fa33d7c67ae920f557371d6be30f3eca1c20ada99106080aac3a92d90212
+-- @bsb-hash sha256:8b76a57eee1d0562450b89fd7f10656713ae877198403a8e2d0ba0978221197d
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -65,7 +65,7 @@ grant select on "better_supabase"."templates" to authenticated;
 grant all on "better_supabase"."templates" to service_role;
 create policy bsb_templates_read on "better_supabase"."templates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('templates.read'))
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('templates.read')))
     or ("scope" = 'system' and exists (select better_supabase.tenant_ids_with('templates.read')))
     or ("scope" = 'brand' and "brand" in (select "better_supabase"."template_brand"(s) from better_supabase.tenant_ids_with('templates.read') s)));
 
@@ -114,7 +114,7 @@ grant select on "better_supabase"."template_applications" to authenticated;
 grant all on "better_supabase"."template_applications" to service_role;
 create policy bsb_template_applications_read on "better_supabase"."template_applications"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('templates.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('templates.read'))));
 
 -- The workflow definitions a template starts on each record it creates, with
 -- the input each run takes.
@@ -1499,7 +1499,7 @@ grant select on "better_supabase"."template_schedules" to authenticated;
 grant all on "better_supabase"."template_schedules" to service_role;
 create policy bsb_template_schedules_read on "better_supabase"."template_schedules"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('templates.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('templates.read'))));
 
 -- One row per occurrence a schedule claimed, and the application it made.
 create table "better_supabase"."template_schedule_runs" (
@@ -1518,7 +1518,7 @@ grant select on "better_supabase"."template_schedule_runs" to authenticated;
 grant all on "better_supabase"."template_schedule_runs" to service_role;
 create policy bsb_template_schedule_runs_read on "better_supabase"."template_schedule_runs"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('templates.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('templates.read'))));
 
 -- A removed schedule (or one its template took with it) drops its rule.
 create or replace function "better_supabase"."template_schedule_removed"()
@@ -1904,69 +1904,69 @@ revoke execute on function "better_supabase"."template_row_guard"() from public,
 create policy bsb_tenant_scope_select on "better_supabase"."templates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('templates.read'))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('templates.read')))
     or ("scope" = 'system' and exists (select better_supabase.tenant_ids_with('templates.read')))
     or ("scope" = 'brand' and "brand" in (select "better_supabase"."template_brand"(s) from better_supabase.tenant_ids_with('templates.read') s)))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."templates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."templates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."templates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."template_applications" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('templates.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('templates.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."template_applications" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."template_applications" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."template_applications" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."template_schedules" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('templates.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('templates.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."template_schedules" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."template_schedules" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."template_schedules" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."template_schedule_runs" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('templates.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('templates.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."template_schedule_runs" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."template_schedule_runs" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."template_schedule_runs" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.templates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"template","event_prefix":"template"}');

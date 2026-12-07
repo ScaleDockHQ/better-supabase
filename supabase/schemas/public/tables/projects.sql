@@ -34,19 +34,19 @@ grant all on "public"."projects" to service_role;
 
 drop policy if exists "projects_select" on "public"."projects";
 
-create policy "projects_select" on "public"."projects" for select to authenticated using ("organization_id" in (select better_supabase.member_organization_ids()));
+create policy "projects_select" on "public"."projects" for select to authenticated using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 
 drop policy if exists "projects_insert" on "public"."projects";
 
-create policy "projects_insert" on "public"."projects" for insert to authenticated with check (("organization_id" in (select better_supabase.member_organization_ids())) and (select better_supabase.actor_may_write()));
+create policy "projects_insert" on "public"."projects" for insert to authenticated with check (("organization_id" = any(array(select better_supabase.member_organization_ids()))) and (select better_supabase.actor_may_write()));
 
 drop policy if exists "projects_update" on "public"."projects";
 
-create policy "projects_update" on "public"."projects" for update to authenticated using (("organization_id" in (select better_supabase.member_organization_ids())) and (select better_supabase.actor_may_write())) with check (("organization_id" in (select better_supabase.member_organization_ids())) and (select better_supabase.actor_may_write()));
+create policy "projects_update" on "public"."projects" for update to authenticated using (("organization_id" = any(array(select better_supabase.member_organization_ids()))) and (select better_supabase.actor_may_write())) with check (("organization_id" = any(array(select better_supabase.member_organization_ids()))) and (select better_supabase.actor_may_write()));
 
 drop policy if exists "projects_delete" on "public"."projects";
 
-create policy "projects_delete" on "public"."projects" for delete to authenticated using (("organization_id" in (select better_supabase.member_organization_ids())) and (select better_supabase.actor_may_write()));
+create policy "projects_delete" on "public"."projects" for delete to authenticated using (("organization_id" = any(array(select better_supabase.member_organization_ids()))) and (select better_supabase.actor_may_write()));
 
 drop policy if exists bsb_tenant_scope on "public"."projects";
 
@@ -54,26 +54,26 @@ drop policy if exists bsb_tenant_scope_select on "public"."projects";
 
 create policy bsb_tenant_scope_select on "public"."projects" as restrictive
   for select to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 
 drop policy if exists bsb_tenant_scope_insert on "public"."projects";
 
 create policy bsb_tenant_scope_insert on "public"."projects" as restrictive
   for insert to public
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 
 drop policy if exists bsb_tenant_scope_update on "public"."projects";
 
 create policy bsb_tenant_scope_update on "public"."projects" as restrictive
   for update to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()))
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 
 drop policy if exists bsb_tenant_scope_delete on "public"."projects";
 
 create policy bsb_tenant_scope_delete on "public"."projects" as restrictive
   for delete to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 
 create index "projects_organization_id_idx" on "public"."projects" ("organization_id");
 

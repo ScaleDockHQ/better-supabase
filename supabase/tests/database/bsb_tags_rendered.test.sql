@@ -80,17 +80,17 @@ create index "bsb_scale_items_title_trgm_idx" on "public"."scale_items" using gi
 alter table "public"."scale_items" enable row level security;
 create policy "bsb_access_scale_items_read" on "public"."scale_items"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('items.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('items.read'))));
 create policy "bsb_access_scale_items_create" on "public"."scale_items"
   for insert to authenticated
-  with check ("tenant_id" in (select better_supabase.tenant_ids_with('items.write')) and (better_supabase.actor_may_write()));
+  with check ("tenant_id" = any(array(select better_supabase.tenant_ids_with('items.write'))) and (better_supabase.actor_may_write()));
 create policy "bsb_access_scale_items_update" on "public"."scale_items"
   for update to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('items.write')) and (better_supabase.actor_may_write()))
-  with check ("tenant_id" in (select better_supabase.tenant_ids_with('items.write')) and (better_supabase.actor_may_write()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('items.write'))) and (better_supabase.actor_may_write()))
+  with check ("tenant_id" = any(array(select better_supabase.tenant_ids_with('items.write'))) and (better_supabase.actor_may_write()));
 create policy "bsb_access_scale_items_delete" on "public"."scale_items"
   for delete to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('items.write')) and (better_supabase.actor_may_write()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('items.write'))) and (better_supabase.actor_may_write()));
 -- @bsb-tag access end
 -- @bsb-tag idempotency begin
 create unique index "bsb_scale_items_idempotency_key" on "public"."scale_items" ("tenant_id", "idempotency_key") where "idempotency_key" is not null;

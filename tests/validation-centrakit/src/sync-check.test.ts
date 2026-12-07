@@ -50,12 +50,13 @@ describe.skipIf(!live)("doctor on the installed fixture", () => {
 
       // BS303 compares the app's generated client with the database; the
       // fixture has no app code to generate. BS700 and BS701 report the
-      // host's shared memory, which other local stacks fill.
+      // host's shared memory, which other local stacks fill, and BS716 the
+      // stack folders other checkouts leave on the host.
       const result = await run([
         "doctor",
         "--json",
         "--ignore",
-        "BS303,BS700,BS701",
+        "BS303,BS700,BS701,BS716",
         "--snapshot",
         join(dir, "snapshot.json"),
         "--cwd",
@@ -206,6 +207,14 @@ describe.skipIf(!live)("doctor on the installed fixture", () => {
           "centrakit.field_values",
           "centrakit.inbound_webhook_events",
           "centrakit.workflow_events",
+        ],
+        // CentraKit's own policies that test membership with `in (select ...)` on a
+        // column an index leads with.
+        "warning BS246": [
+          "centrakit.webhook_destinations.webhook_destinations_delete.organization_id",
+          "centrakit.webhook_destinations.webhook_destinations_insert.organization_id",
+          "centrakit.webhook_destinations.webhook_destinations_select.organization_id",
+          "centrakit.webhook_destinations.webhook_destinations_update.organization_id",
         ],
         // The adopt options that keep CentraKit's own token storage, secret column,
         // audit values and event sources.

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@2 managed
--- @bsb-hash sha256:4e363770cb6effe89a2d2661f9800e8c883aadd45a4578102628f57285096da0
+-- @bsb-hash sha256:c5ceb5d71675adf07ef099ff238f2e83c90f9515b4fedf8f1e256be2b17cc91c
 -- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -55,7 +55,7 @@ grant select on "better_supabase"."sequences" to authenticated;
 grant all on "better_supabase"."sequences" to service_role;
 create policy bsb_sequences_read on "better_supabase"."sequences"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('sequences.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sequences.read'))));
 
 -- Checks a steps array: [{ id, kind, ... }] where an email step has a
 -- subject and text or html, a task step a title, and a wait step minutes.
@@ -1283,19 +1283,19 @@ grant execute on function "better_supabase"."sequence_step_failed"(uuid, text, t
 create policy bsb_tenant_scope_select on "better_supabase"."sequences" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('sequences.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sequences.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."sequences" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."sequences" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."sequences" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
@@ -1314,7 +1314,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@2 managed
--- @bsb-hash sha256:9e45913b05c9ee040713c12291c4c5d200fce0bb803f589a33ad6814955f7251
+-- @bsb-hash sha256:2b77dcb1401cd8765fdf38145efa4881101cf26e9d3d8e0bdf1c9b324edf23b4
 -- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1368,7 +1368,7 @@ grant select on "better_supabase"."sequences" to authenticated;
 grant all on "better_supabase"."sequences" to service_role;
 create policy bsb_sequences_read on "better_supabase"."sequences"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('sequences.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sequences.read'))));
 
 -- Checks a steps array: [{ id, kind, ... }] where an email step has a
 -- subject and text or html, a task step a title, and a wait step minutes.
@@ -2703,19 +2703,19 @@ create trigger "bsb_replied"
 create policy bsb_tenant_scope_select on "better_supabase"."sequences" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('sequences.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sequences.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."sequences" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."sequences" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."sequences" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.sequences deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sequence","event_prefix":"sequence"}');
@@ -2737,7 +2737,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@2 managed
--- @bsb-hash sha256:1175327b53a284ff8d091a5d9ed0e918c1b8fd2c00703e647604aac1a127a08e
+-- @bsb-hash sha256:d4c0a818552ad4cf40ec41d3a0687ab795fe1df6ecda2b8d0a794f61c83854d8
 -- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2796,7 +2796,7 @@ grant select on "app_private"."sequences" to authenticated;
 grant all on "app_private"."sequences" to service_role;
 create policy bsb_sequences_read on "app_private"."sequences"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('sequences.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sequences.read'))));
 
 -- Checks a steps array: [{ id, kind, ... }] where an email step has a
 -- subject and text or html, a task step a title, and a wait step minutes.
@@ -4024,19 +4024,19 @@ grant execute on function "app_private"."sequence_step_failed"(uuid, text, text)
 create policy bsb_tenant_scope_select on "app_private"."sequences" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('sequences.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sequences.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."sequences" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."sequences" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."sequences" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
@@ -4055,7 +4055,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@2 managed
--- @bsb-hash sha256:f1df264a36e7b6863bd14a7cfdcf9f9a820d4927a1b97c9cd06604c66f9f389b
+-- @bsb-hash sha256:f91517619fca2ac86f7beab5147d0e731936b0baa78e0c9b647d7e2561b8bd3f
 -- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4109,7 +4109,7 @@ grant select on "better_supabase"."sequences" to authenticated;
 grant all on "better_supabase"."sequences" to service_role;
 create policy bsb_sequences_read on "better_supabase"."sequences"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('sequences.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sequences.read'))));
 
 -- Checks a steps array: [{ id, kind, ... }] where an email step has a
 -- subject and text or html, a task step a title, and a wait step minutes.
@@ -5337,19 +5337,19 @@ grant execute on function "better_supabase"."sequence_step_failed"(uuid, text, t
 create policy bsb_tenant_scope_select on "better_supabase"."sequences" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('sequences.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sequences.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."sequences" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."sequences" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."sequences" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.sequences.api: entry points for the Data API.
 create schema if not exists "api";
@@ -6800,7 +6800,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@2 managed
--- @bsb-hash sha256:3c8d13998c8fe50383cb7f05ba3122a3e262c59d746142e9ebd3c565c72b446f
+-- @bsb-hash sha256:7b8b262a60c88c7ded131a326ae7c1fcea892dd7ba602a174466a4ec607786db
 -- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6854,7 +6854,7 @@ grant select on "better_supabase"."sequences" to authenticated;
 grant all on "better_supabase"."sequences" to service_role;
 create policy bsb_sequences_read on "better_supabase"."sequences"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('sequences.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('sequences.read'))));
 
 -- Checks a steps array: [{ id, kind, ... }] where an email step has a
 -- subject and text or html, a task step a title, and a wait step minutes.
@@ -8082,19 +8082,19 @@ grant execute on function "better_supabase"."sequence_step_failed"(uuid, text, t
 create policy bsb_tenant_scope_select on "better_supabase"."sequences" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('sequences.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('sequences.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."sequences" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."sequences" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."sequences" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences

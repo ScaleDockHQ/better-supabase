@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
--- @bsb-hash sha256:6a88987175533791318e7050de8717b4737a037199d7f310a3ec90cd9e411cdc
+-- @bsb-hash sha256:7a3cb86711e5711e75359cc7831f35260d2c5c6f3e679fb114cb133d4c3e7fbe
 -- ACP and UCP checkout sessions over an orders cart with idempotency keys, and AP2 checkout mandates verified with signing keys and used once.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -34,7 +34,7 @@ grant select on "better_supabase"."checkout_sessions" to authenticated;
 grant all on "better_supabase"."checkout_sessions" to service_role;
 create policy bsb_checkout_sessions_read on "better_supabase"."checkout_sessions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))));
 
 -- A mandate an agent presents: the compact credential, its hash and the key
 -- that signed it. The TypeScript side verifies the signature with the
@@ -64,7 +64,7 @@ grant select on "better_supabase"."agent_mandates" to authenticated;
 grant all on "better_supabase"."agent_mandates" to service_role;
 create policy bsb_agent_mandates_read on "better_supabase"."agent_mandates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))));
 
 -- Starts a checkout session over a cart, or returns the one this idempotency
 -- key made before (replayed true). The same key with another request_hash
@@ -856,35 +856,35 @@ grant execute on function "better_supabase"."list_agent_mandates"(uuid, jsonb) t
 create policy bsb_tenant_scope_select on "better_supabase"."checkout_sessions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."checkout_sessions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."checkout_sessions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."checkout_sessions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."agent_mandates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."agent_mandates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."agent_mandates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."agent_mandates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
@@ -903,7 +903,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
--- @bsb-hash sha256:58e4653b0c50213d0002a7ca51ce1554be15a6159badba67ff0c60c9d192a7eb
+-- @bsb-hash sha256:e0bea502ac1d49dceff702832b84e500a0c90bff857a1ba8765c25f02407e182
 -- ACP and UCP checkout sessions over an orders cart with idempotency keys, and AP2 checkout mandates verified with signing keys and used once.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -936,7 +936,7 @@ grant select on "better_supabase"."checkout_sessions" to authenticated;
 grant all on "better_supabase"."checkout_sessions" to service_role;
 create policy bsb_checkout_sessions_read on "better_supabase"."checkout_sessions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))));
 
 -- A mandate an agent presents: the compact credential, its hash and the key
 -- that signed it. The TypeScript side verifies the signature with the
@@ -966,7 +966,7 @@ grant select on "better_supabase"."agent_mandates" to authenticated;
 grant all on "better_supabase"."agent_mandates" to service_role;
 create policy bsb_agent_mandates_read on "better_supabase"."agent_mandates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))));
 
 -- Starts a checkout session over a cart, or returns the one this idempotency
 -- key made before (replayed true). The same key with another request_hash
@@ -1831,35 +1831,35 @@ grant execute on function "better_supabase"."list_agent_mandates"(uuid, jsonb) t
 create policy bsb_tenant_scope_select on "better_supabase"."checkout_sessions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."checkout_sessions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."checkout_sessions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."checkout_sessions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."agent_mandates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."agent_mandates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."agent_mandates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."agent_mandates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.checkout_sessions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"checkout_session","event_prefix":"checkout_session"}');
@@ -1882,7 +1882,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
--- @bsb-hash sha256:454878238d76dbbfab4f4966243a67c10c401a036b02af7af68eebf2a2de01d3
+-- @bsb-hash sha256:30fc4f6f4c5a6363c4238d00174286d159a8b50855fa9a5a7604ba600d8a41c0
 -- ACP and UCP checkout sessions over an orders cart with idempotency keys, and AP2 checkout mandates verified with signing keys and used once.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1920,7 +1920,7 @@ grant select on "app_private"."checkout_sessions" to authenticated;
 grant all on "app_private"."checkout_sessions" to service_role;
 create policy bsb_checkout_sessions_read on "app_private"."checkout_sessions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))));
 
 -- A mandate an agent presents: the compact credential, its hash and the key
 -- that signed it. The TypeScript side verifies the signature with the
@@ -1950,7 +1950,7 @@ grant select on "app_private"."agent_mandates" to authenticated;
 grant all on "app_private"."agent_mandates" to service_role;
 create policy bsb_agent_mandates_read on "app_private"."agent_mandates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))));
 
 -- Starts a checkout session over a cart, or returns the one this idempotency
 -- key made before (replayed true). The same key with another request_hash
@@ -2742,35 +2742,35 @@ grant execute on function "app_private"."list_agent_mandates"(uuid, jsonb) to au
 create policy bsb_tenant_scope_select on "app_private"."checkout_sessions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."checkout_sessions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."checkout_sessions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."checkout_sessions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."agent_mandates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."agent_mandates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."agent_mandates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."agent_mandates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
@@ -2789,7 +2789,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
--- @bsb-hash sha256:b109002c4cc84807c952646df34ca37782ffa4f2b7d11ea2202ed745137d1c03
+-- @bsb-hash sha256:1cbce16bb3b9bf2493529e690de6136fcd4aac8a224f61b3329165a651e92412
 -- ACP and UCP checkout sessions over an orders cart with idempotency keys, and AP2 checkout mandates verified with signing keys and used once.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2822,7 +2822,7 @@ grant select on "better_supabase"."checkout_sessions" to authenticated;
 grant all on "better_supabase"."checkout_sessions" to service_role;
 create policy bsb_checkout_sessions_read on "better_supabase"."checkout_sessions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))));
 
 -- A mandate an agent presents: the compact credential, its hash and the key
 -- that signed it. The TypeScript side verifies the signature with the
@@ -2852,7 +2852,7 @@ grant select on "better_supabase"."agent_mandates" to authenticated;
 grant all on "better_supabase"."agent_mandates" to service_role;
 create policy bsb_agent_mandates_read on "better_supabase"."agent_mandates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))));
 
 -- Starts a checkout session over a cart, or returns the one this idempotency
 -- key made before (replayed true). The same key with another request_hash
@@ -3644,35 +3644,35 @@ grant execute on function "better_supabase"."list_agent_mandates"(uuid, jsonb) t
 create policy bsb_tenant_scope_select on "better_supabase"."checkout_sessions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."checkout_sessions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."checkout_sessions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."checkout_sessions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."agent_mandates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."agent_mandates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."agent_mandates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."agent_mandates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.agent-checkout.api: entry points for the Data API.
 create schema if not exists "api";
@@ -3789,7 +3789,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
--- @bsb-hash sha256:3c657f709eedb067a14798db1d90bf5d65273a25af8248a545cf94f2548a97bd
+-- @bsb-hash sha256:344d97fcbfe49a76ea10b5e0c1f87176d8cb37be00f7ccafb4fcbe5887ae5a77
 -- ACP and UCP checkout sessions over an orders cart with idempotency keys, and AP2 checkout mandates verified with signing keys and used once.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3819,7 +3819,7 @@ grant select on "better_supabase"."checkout_sessions" to authenticated;
 grant all on "better_supabase"."checkout_sessions" to service_role;
 create policy bsb_checkout_sessions_read on "better_supabase"."checkout_sessions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))));
 
 -- A mandate an agent presents: the compact credential, its hash and the key
 -- that signed it. The TypeScript side verifies the signature with the
@@ -3847,7 +3847,7 @@ grant select on "better_supabase"."agent_mandates" to authenticated;
 grant all on "better_supabase"."agent_mandates" to service_role;
 create policy bsb_agent_mandates_read on "better_supabase"."agent_mandates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))));
 
 -- Starts a checkout session over a cart, or returns the one this idempotency
 -- key made before (replayed true). The same key with another request_hash
@@ -4639,35 +4639,35 @@ grant execute on function "better_supabase"."list_agent_mandates"(uuid, jsonb) t
 create policy bsb_tenant_scope_select on "better_supabase"."checkout_sessions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."checkout_sessions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."checkout_sessions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."checkout_sessions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."agent_mandates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."agent_mandates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."agent_mandates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."agent_mandates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
@@ -4686,7 +4686,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
--- @bsb-hash sha256:1096627f3952c196ddc06036770fb5b576c3bdd8f93329aa94cf1e0d5282b65e
+-- @bsb-hash sha256:f0cbe2b511a92a0ce4dc7c2a4e2e613007329a33db561f2eead1d52ecd9a9a54
 -- ACP and UCP checkout sessions over an orders cart with idempotency keys, and AP2 checkout mandates verified with signing keys and used once.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4719,7 +4719,7 @@ grant select on "better_supabase"."checkout_sessions" to authenticated;
 grant all on "better_supabase"."checkout_sessions" to service_role;
 create policy bsb_checkout_sessions_read on "better_supabase"."checkout_sessions"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))));
 
 -- A mandate an agent presents: the compact credential, its hash and the key
 -- that signed it. The TypeScript side verifies the signature with the
@@ -4749,7 +4749,7 @@ grant select on "better_supabase"."agent_mandates" to authenticated;
 grant all on "better_supabase"."agent_mandates" to service_role;
 create policy bsb_agent_mandates_read on "better_supabase"."agent_mandates"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))));
 
 -- Starts a checkout session over a cart, or returns the one this idempotency
 -- key made before (replayed true). The same key with another request_hash
@@ -5541,35 +5541,35 @@ grant execute on function "better_supabase"."list_agent_mandates"(uuid, jsonb) t
 create policy bsb_tenant_scope_select on "better_supabase"."checkout_sessions" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."checkout_sessions" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."checkout_sessions" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."checkout_sessions" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."agent_mandates" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('agent_checkout.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('agent_checkout.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."agent_mandates" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."agent_mandates" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."agent_mandates" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout

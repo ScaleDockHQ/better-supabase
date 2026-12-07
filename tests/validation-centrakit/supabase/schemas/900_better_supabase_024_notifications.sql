@@ -1,6 +1,6 @@
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:af77ece94a2d2c47c875eb33fb34820fdbb3628902d2a8edad946d0b5636c3a6
+-- @bsb-hash sha256:344ed3e3f77cbeaddf4ace532a65bcce8d78a2dc645d848506d53841fe515b50
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -93,11 +93,11 @@ create policy "bsb_notification_subscriptions_own_read" on "centrakit"."notifica
   using ("user_id" = (select auth.uid()));
 create policy "bsb_notification_subscriptions_own_insert" on "centrakit"."notification_subscriptions"
   for insert to authenticated
-  with check (("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" in (select better_supabase.tenant_ids_with('notifications.read')))) and (select centrakit.authz_actor_may_write()));
+  with check (("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" = any(array(select better_supabase.tenant_ids_with('notifications.read'))))) and (select centrakit.authz_actor_may_write()));
 create policy "bsb_notification_subscriptions_own_update" on "centrakit"."notification_subscriptions"
   for update to authenticated
   using (("user_id" = (select auth.uid())) and (select centrakit.authz_actor_may_write()))
-  with check (("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" in (select better_supabase.tenant_ids_with('notifications.read')))) and (select centrakit.authz_actor_may_write()));
+  with check (("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" = any(array(select better_supabase.tenant_ids_with('notifications.read'))))) and (select centrakit.authz_actor_may_write()));
 create policy "bsb_notification_subscriptions_own_delete" on "centrakit"."notification_subscriptions"
   for delete to authenticated
   using (("user_id" = (select auth.uid())) and (select centrakit.authz_actor_may_write()));
@@ -111,11 +111,11 @@ create policy "bsb_notification_preferences_own_read" on "centrakit"."notificati
   using ("user_id" = (select auth.uid()));
 create policy "bsb_notification_preferences_own_insert" on "centrakit"."notification_preferences"
   for insert to authenticated
-  with check (("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" in (select better_supabase.tenant_ids_with('notifications.read')))) and (select centrakit.authz_actor_may_write()));
+  with check (("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" = any(array(select better_supabase.tenant_ids_with('notifications.read'))))) and (select centrakit.authz_actor_may_write()));
 create policy "bsb_notification_preferences_own_update" on "centrakit"."notification_preferences"
   for update to authenticated
   using (("user_id" = (select auth.uid())) and (select centrakit.authz_actor_may_write()))
-  with check (("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" in (select better_supabase.tenant_ids_with('notifications.read')))) and (select centrakit.authz_actor_may_write()));
+  with check (("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" = any(array(select better_supabase.tenant_ids_with('notifications.read'))))) and (select centrakit.authz_actor_may_write()));
 create policy "bsb_notification_preferences_own_delete" on "centrakit"."notification_preferences"
   for delete to authenticated
   using (("user_id" = (select auth.uid())) and (select centrakit.authz_actor_may_write()));
@@ -1684,7 +1684,7 @@ create trigger "bsb_notifications_customer_cascade"
 create policy bsb_tenant_scope_select on "centrakit"."notification_events" as restrictive
   for select to public
   using (
-    "organization_id" in (select better_supabase.member_organization_ids())
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "centrakit"."notification_recipients" r
     where r."event_id" = "centrakit"."notification_events"."id"
@@ -1693,40 +1693,40 @@ create policy bsb_tenant_scope_select on "centrakit"."notification_events" as re
   );
 create policy bsb_tenant_scope_insert on "centrakit"."notification_events" as restrictive
   for insert to public
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "centrakit"."notification_events" as restrictive
   for update to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()))
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "centrakit"."notification_events" as restrictive
   for delete to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "centrakit"."notification_recipients" as restrictive
   for select to public
   using (
-    "organization_id" in (select better_supabase.member_organization_ids())
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("recipient_user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "centrakit"."notification_recipients" as restrictive
   for insert to public
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "centrakit"."notification_recipients" as restrictive
   for update to public
   using (
-    "organization_id" in (select better_supabase.member_organization_ids())
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("recipient_user_id" = (select auth.uid()))
   )
   with check (
-    "organization_id" in (select better_supabase.member_organization_ids())
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("recipient_user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_delete on "centrakit"."notification_recipients" as restrictive
   for delete to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "centrakit"."notification_deliveries" as restrictive
   for select to public
   using (
-    "organization_id" in (select better_supabase.member_organization_ids())
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "centrakit"."notification_recipients" r
     where r."id" = "centrakit"."notification_deliveries"."recipient_id"
@@ -1735,18 +1735,18 @@ create policy bsb_tenant_scope_select on "centrakit"."notification_deliveries" a
   );
 create policy bsb_tenant_scope_insert on "centrakit"."notification_deliveries" as restrictive
   for insert to public
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "centrakit"."notification_deliveries" as restrictive
   for update to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()))
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "centrakit"."notification_deliveries" as restrictive
   for delete to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."notification_delivery_events" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or (exists (
     select 1 from "centrakit"."notification_deliveries" d
     join "centrakit"."notification_recipients" r on r."id" = d."recipient_id"
@@ -1756,68 +1756,68 @@ create policy bsb_tenant_scope_select on "better_supabase"."notification_deliver
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."notification_delivery_events" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."notification_delivery_events" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."notification_delivery_events" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "centrakit"."notification_subscriptions" as restrictive
   for select to public
   using (
-    "organization_id" in (select better_supabase.member_organization_ids())
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "centrakit"."notification_subscriptions" as restrictive
   for insert to public
   with check (
-    "organization_id" in (select better_supabase.member_organization_ids())
-    or ("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" in (select better_supabase.tenant_ids_with('notifications.read'))))
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" = any(array(select better_supabase.tenant_ids_with('notifications.read')))))
   );
 create policy bsb_tenant_scope_update on "centrakit"."notification_subscriptions" as restrictive
   for update to public
   using (
-    "organization_id" in (select better_supabase.member_organization_ids())
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
-    "organization_id" in (select better_supabase.member_organization_ids())
-    or ("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" in (select better_supabase.tenant_ids_with('notifications.read'))))
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" = any(array(select better_supabase.tenant_ids_with('notifications.read')))))
   );
 create policy bsb_tenant_scope_delete on "centrakit"."notification_subscriptions" as restrictive
   for delete to public
   using (
-    "organization_id" in (select better_supabase.member_organization_ids())
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_select on "centrakit"."notification_preferences" as restrictive
   for select to public
   using (
-    "organization_id" in (select better_supabase.member_organization_ids())
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "centrakit"."notification_preferences" as restrictive
   for insert to public
   with check (
-    "organization_id" in (select better_supabase.member_organization_ids())
-    or ("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" in (select better_supabase.tenant_ids_with('notifications.read'))))
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" = any(array(select better_supabase.tenant_ids_with('notifications.read')))))
   );
 create policy bsb_tenant_scope_update on "centrakit"."notification_preferences" as restrictive
   for update to public
   using (
-    "organization_id" in (select better_supabase.member_organization_ids())
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   )
   with check (
-    "organization_id" in (select better_supabase.member_organization_ids())
-    or ("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" in (select better_supabase.tenant_ids_with('notifications.read'))))
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("user_id" = (select auth.uid()) and ("organization_id" is null or "organization_id" = any(array(select better_supabase.tenant_ids_with('notifications.read')))))
   );
 create policy bsb_tenant_scope_delete on "centrakit"."notification_preferences" as restrictive
   for delete to public
   using (
-    "organization_id" in (select better_supabase.member_organization_ids())
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 

@@ -1,6 +1,6 @@
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:acbf9aadf6662a36045f311e89f71a427d0f9e22aaafcf89a7ed825b4a670302
+-- @bsb-hash sha256:3bde55d967eaba2f8fd133c9d237b3cb81cc0f0503e050a9fb864bb81d720218
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -31,7 +31,7 @@ grant select on "better_supabase"."incident_status_components" to authenticated;
 grant all on "better_supabase"."incident_status_components" to service_role;
 create policy bsb_incident_status_components_read on "better_supabase"."incident_status_components"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('incidents.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))));
 
 -- One row per status a component held, for the uptime history.
 create table "better_supabase"."incident_status_component_history" (
@@ -52,7 +52,7 @@ grant select on "better_supabase"."incident_status_component_history" to authent
 grant all on "better_supabase"."incident_status_component_history" to service_role;
 create policy bsb_incident_status_component_history_read on "better_supabase"."incident_status_component_history"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('incidents.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))));
 
 create table "better_supabase"."incidents" (
   "id" uuid primary key default gen_random_uuid(),
@@ -83,7 +83,7 @@ grant select on "better_supabase"."incidents" to authenticated;
 grant all on "better_supabase"."incidents" to service_role;
 create policy bsb_incidents_read on "better_supabase"."incidents"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('incidents.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))));
 
 -- The status timeline: each update sets the incident's status.
 create table "better_supabase"."incident_updates" (
@@ -107,7 +107,7 @@ grant select on "better_supabase"."incident_updates" to authenticated;
 grant all on "better_supabase"."incident_updates" to service_role;
 create policy bsb_incident_updates_read on "better_supabase"."incident_updates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('incidents.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))));
 
 create table "better_supabase"."incident_impacts" (
   "tenant_id" uuid not null,
@@ -126,7 +126,7 @@ grant select on "better_supabase"."incident_impacts" to authenticated;
 grant all on "better_supabase"."incident_impacts" to service_role;
 create policy bsb_incident_impacts_read on "better_supabase"."incident_impacts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('incidents.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))));
 
 create table "better_supabase"."incident_postmortems" (
   "id" uuid primary key default gen_random_uuid(),
@@ -151,7 +151,7 @@ grant select on "better_supabase"."incident_postmortems" to authenticated;
 grant all on "better_supabase"."incident_postmortems" to service_role;
 create policy bsb_incident_postmortems_read on "better_supabase"."incident_postmortems"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('incidents.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))));
 
 -- A postmortem's action items: each one is a task, so it is assigned, due
 -- and closed in the tasks block.
@@ -171,7 +171,7 @@ grant select on "better_supabase"."incident_postmortem_actions" to authenticated
 grant all on "better_supabase"."incident_postmortem_actions" to service_role;
 create policy bsb_incident_postmortem_actions_read on "better_supabase"."incident_postmortem_actions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('incidents.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))));
 
 -- One status page per organization. Anonymous visitors read it only through
 -- public_status_page(slug), never through these tables.
@@ -191,7 +191,7 @@ grant select on "better_supabase"."incident_status_pages" to authenticated;
 grant all on "better_supabase"."incident_status_pages" to service_role;
 create policy bsb_incident_status_pages_read on "better_supabase"."incident_status_pages"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('incidents.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))));
 
 -- The regulatory reporting profile of an incident: which regimes apply, when
 -- the organization became aware, and the facts that move a deadline.
@@ -215,7 +215,7 @@ grant select on "better_supabase"."incident_regulatory_profiles" to authenticate
 grant all on "better_supabase"."incident_regulatory_profiles" to service_role;
 create policy bsb_incident_regulatory_profiles_read on "better_supabase"."incident_regulatory_profiles"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('incidents.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))));
 
 -- One row per deadline. A submission fills submitted_at and the reference the
 -- authority gave; reminder_id is the reminder that warns the commander.
@@ -241,7 +241,7 @@ grant select on "better_supabase"."incident_regulatory_filings" to authenticated
 grant all on "better_supabase"."incident_regulatory_filings" to service_role;
 create policy bsb_incident_regulatory_filings_read on "better_supabase"."incident_regulatory_filings"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('incidents.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))));
 
 -- A postmortem's action items with their task's title, state and due date,
 -- for whoever reads the incident; empty for anyone else.
@@ -1550,163 +1550,163 @@ grant execute on function "better_supabase"."public_status_page"(text, integer) 
 create policy bsb_tenant_scope_select on "better_supabase"."incident_status_components" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('incidents.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."incident_status_components" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."incident_status_components" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."incident_status_components" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."incident_status_component_history" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('incidents.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."incident_status_component_history" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."incident_status_component_history" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."incident_status_component_history" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."incidents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('incidents.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."incidents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."incidents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."incidents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."incident_updates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('incidents.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."incident_updates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."incident_updates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."incident_updates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."incident_impacts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('incidents.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."incident_impacts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."incident_impacts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."incident_impacts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."incident_postmortems" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('incidents.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."incident_postmortems" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."incident_postmortems" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."incident_postmortems" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."incident_postmortem_actions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('incidents.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."incident_postmortem_actions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."incident_postmortem_actions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."incident_postmortem_actions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."incident_regulatory_profiles" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('incidents.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."incident_regulatory_profiles" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."incident_regulatory_profiles" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."incident_regulatory_profiles" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."incident_regulatory_filings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('incidents.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."incident_regulatory_filings" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."incident_regulatory_filings" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."incident_regulatory_filings" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."incident_status_pages" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('incidents.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('incidents.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."incident_status_pages" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."incident_status_pages" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."incident_status_pages" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create trigger "bsb_search_incident_index"
   after insert or delete on "better_supabase"."incidents"
   for each row execute function "better_supabase"."search_index_row"('incident', 'id');

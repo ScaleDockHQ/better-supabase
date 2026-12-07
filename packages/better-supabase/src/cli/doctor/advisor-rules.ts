@@ -8,6 +8,8 @@ import type {
 } from "./rules.ts";
 
 import { errorText } from "../core/errors.ts";
+import { coversKey, soleCoverOf } from "./fk-cover.ts";
+import { catalogOf } from "./shared.ts";
 
 /**
  * One request per advisor category, shared by the advisor rules and the rules
@@ -37,6 +39,129 @@ function lintsOf(
   }
 
   return lints;
+}
+
+/** `metadata.<key>` of a lint as a string, when it is one. */
+const metaText = (lint: Lint, key: string): string | undefined => {
+  const value = lint.metadata?.[key];
+
+  return typeof value === "string" ? value : undefined;
+};
+
+/**
+ * The index `unused_index` names: its cache key is
+ * `unused_index_<schema>_<table>_<index>`.
+ */
+function unusedIndexName(lint: Lint): string | undefined {
+  const schema = metaText(lint, "schema");
+  const table = metaText(lint, "name");
+  const prefix = `unused_index_${schema ?? ""}_${table ?? ""}_`;
+
+  return schema !== undefined &&
+    table !== undefined &&
+    lint.cache_key.startsWith(prefix)
+    ? lint.cache_key.slice(prefix.length)
+    : undefined;
+}
+
+/** The indexes that back an exclusion constraint, as `schema.index`. */
+async function exclusionIndexes(
+  context: DoctorContext,
+): Promise<ReadonlySet<string>> {
+  const db = context.database;
+
+  if (!db || "skipped" in db) {
+    return new Set();
+  }
+
+  try {
+    const rows = await db.query<{ schema: string; name: string }>(
+      `select n.nspname as schema, i.relname as name
+from pg_catalog.pg_constraint c
+join pg_catalog.pg_class i on i.oid = c.conindid
+join pg_catalog.pg_namespace n on n.oid = i.relnamespace
+where c.contype = 'x'`,
+    );
+
+    return new Set(rows.map((row) => `${row.schema}.${row.name}`));
+  } catch {
+    return new Set();
+  }
+}
+
+/**
+ * Splinter's `unindexed_foreign_keys` (0001) and `unused_index` (0005), with
+ * the corrections splinter at the pinned commit lacks. Workaround for
+ * supabase/splinter#221 (fix in #223): 0001 compares a composite key with an
+ * index column by column in order and counts any partial index. Workaround for
+ * supabase/splinter#222 (fix in #224): 0005 reports an index that is the only
+ * cover of a foreign key, or that backs an exclusion constraint. Remove a
+ * correction when a pinned splinter release has its fix.
+ *
+ * - 0001 is dropped when an index covers the key's columns as a set, with a
+ *   partial index counting only when its `where` skips null keys. The keys 0001
+ *   misses because it counts any partial index are left to BS216, which reports
+ *   per key.
+ * - 0005 is dropped for an index whose removal would leave a foreign key without
+ *   an index, and for an index behind an exclusion constraint (only known when
+ *   doctor has the database).
+ */
+async function correctLints(
+  context: DoctorContext,
+  lints: readonly Lint[],
+): Promise<Lint[]> {
+  const relevant = lints.some(
+    (lint) =>
+      lint.name === "unindexed_foreign_keys" || lint.name === "unused_index",
+  );
+
+  if (!relevant) {
+    return [...lints];
+  }
+
+  const tables = new Map(
+    catalogOf(context).tables.map((table) => [
+      `${table.schema}.${table.name}`,
+      table,
+    ]),
+  );
+
+  const exclusion = lints.some((lint) => lint.name === "unused_index")
+    ? await exclusionIndexes(context)
+    : new Set<string>();
+
+  return lints.filter((lint) => {
+    const schema = metaText(lint, "schema");
+    const table = tables.get(`${schema ?? ""}.${metaText(lint, "name") ?? ""}`);
+
+    if (lint.name === "unindexed_foreign_keys") {
+      const key = table?.foreignKeys.find(
+        (entry) => entry.name === metaText(lint, "fkey_name"),
+      );
+
+      return !(
+        table !== undefined &&
+        key !== undefined &&
+        table.indexes.some((index) => coversKey(index, key.columns))
+      );
+    }
+
+    if (lint.name === "unused_index") {
+      const index = unusedIndexName(lint);
+
+      if (index === undefined) {
+        return true;
+      }
+
+      if (exclusion.has(`${schema ?? ""}.${index}`)) {
+        return false;
+      }
+
+      return table === undefined || soleCoverOf(table, index).length === 0;
+    }
+
+    return true;
+  });
 }
 
 const ADVISOR_SEVERITY: Record<Lint["level"], Severity> = {
@@ -109,7 +234,9 @@ export function advisorRule(
       }
 
       try {
-        return (await lintsOf(advisors, category)).map(lintFinding);
+        const lints = await lintsOf(advisors, category);
+
+        return (await correctLints(context, lints)).map(lintFinding);
       } catch (cause) {
         return [
           {
@@ -125,7 +252,9 @@ export function advisorRule(
 const PERFORMANCE_ADVISOR = "BS200";
 
 /**
- * The tables splinter reports `lint` for (`schema.table`), when the performance
+ * The tables splinter reports `lint` for (`schema.table`), or for
+ * `unindexed_foreign_keys` the keys (`schema.table.key`, `schema.table.*` when
+ * the lint doesn't name the key), after `correctLints`, when the performance
  * advisor runs in this run and its lints loaded. A rule that repeats the lint
  * (BS207, BS216) drops its findings for these tables; with `undefined` (no
  * advisors, a saved snapshot, an advisor error, or BS200 not in the run) it
@@ -148,9 +277,23 @@ export async function splinterTables(
   let lints: readonly Lint[];
 
   try {
-    lints = await lintsOf(advisors, "performance");
+    lints = await correctLints(context, await lintsOf(advisors, "performance"));
   } catch {
     return undefined;
+  }
+
+  if (lint === "unindexed_foreign_keys") {
+    return new Set(
+      lints.flatMap((entry) => {
+        const key = metaText(entry, "fkey_name");
+        const object = lintObject(entry);
+
+        // A lint without the key's name covers the whole table.
+        return entry.name === lint && object
+          ? [`${object.schema}.${object.name}.${key ?? "*"}`]
+          : [];
+      }),
+    );
   }
 
   return new Set(

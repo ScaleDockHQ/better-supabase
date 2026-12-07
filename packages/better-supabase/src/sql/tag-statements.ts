@@ -218,7 +218,7 @@ function accessBlock(
 
   const can = (policy: AccessPolicy): string => {
     if (options.canIn === undefined) {
-      return `${quote(policy.tenantColumn)} in (select better_supabase.tenant_ids_with(${sqlString(policy.key)}))`;
+      return `${quote(policy.tenantColumn)} = any(array(select better_supabase.tenant_ids_with(${sqlString(policy.key)})))`;
     }
 
     return `(${fillTemplate("authorization.functions.canIn", options.canIn, {

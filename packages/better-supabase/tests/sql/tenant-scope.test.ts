@@ -72,7 +72,7 @@ describe("tenantScopePolicy", () => {
     });
 
     expect(sql).toContain(`using (
-    "tenant_id" in (select ${MEMBERS})
+    "tenant_id" = any(array(select ${MEMBERS}))
     or (a = 1)
     or (b = 2)
   )`);
@@ -102,11 +102,11 @@ describe("applyTenantScope", () => {
 
     expect(scopePolicy(sql)).toContain(`for select to public
   using (
-    "tenant_id" in (select ${MEMBERS})
+    "tenant_id" = any(array(select ${MEMBERS}))
     or (owner = (select auth.uid()))
   );`);
     expect(sql).toMatch(
-      /bsb_tenant_scope_insert[^;]*with check \("tenant_id" in \(select better_supabase.member_organization_ids\(\)\)\);/,
+      /bsb_tenant_scope_insert[^;]*with check \("tenant_id" = any\(array\(select better_supabase.member_organization_ids\(\)\)\)\);/,
     );
   });
 
@@ -134,7 +134,7 @@ describe("applyTenantScope", () => {
   using (owner = (select auth.uid()));`);
 
     expect(scopePolicy(sql)).toContain(`with check (
-    "tenant_id" in (select ${MEMBERS})
+    "tenant_id" = any(array(select ${MEMBERS}))
     or (owner = (select auth.uid()))
   );`);
   });
@@ -148,7 +148,7 @@ describe("applyTenantScope", () => {
       "or (exists (select 1 from t where t.note = 'using (x)'))",
     );
     expect(scopePolicy(sql)).toContain(
-      `using ("tenant_id" in (select ${MEMBERS}))`,
+      `using ("tenant_id" = any(array(select ${MEMBERS})))`,
     );
   });
 
@@ -159,7 +159,7 @@ grant select on ${TABLE} to authenticated;`);
     expect(scopePolicy(sql))
       .toContain(`create policy bsb_tenant_scope_select on ${TABLE} as restrictive
   for select to public
-  using ("tenant_id" in (select ${MEMBERS}));`);
+  using ("tenant_id" = any(array(select ${MEMBERS})));`);
   });
 
   it("leaves a service-only table alone", () => {

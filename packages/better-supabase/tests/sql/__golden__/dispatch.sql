@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:eef451a24af4c5082c30840ded9ef5ff6d79496eb1204cc2fba7729909b4c7e3
+-- @bsb-hash sha256:8315303b7ae0332f6a0f3593426288bd409a82252d1ad897d15fee74c810be84
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -57,7 +57,7 @@ grant select on "better_supabase"."work_orders" to authenticated;
 grant all on "better_supabase"."work_orders" to service_role;
 create policy bsb_work_orders_read on "better_supabase"."work_orders"
   for select to authenticated
-  using ("technician_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- A technician's plan for one day: the work orders in the order they drive to
 -- them.
 create table "better_supabase"."dispatch_routes" (
@@ -77,7 +77,7 @@ grant select on "better_supabase"."dispatch_routes" to authenticated;
 grant all on "better_supabase"."dispatch_routes" to service_role;
 create policy bsb_dispatch_routes_read on "better_supabase"."dispatch_routes"
   for select to authenticated
-  using ("technician_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 create table "better_supabase"."dispatch_route_stops" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -94,7 +94,7 @@ grant select on "better_supabase"."dispatch_route_stops" to authenticated;
 grant all on "better_supabase"."dispatch_route_stops" to service_role;
 create policy bsb_dispatch_route_stops_read on "better_supabase"."dispatch_route_stops"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- The parts a job used: free text, or an asset, or a catalog variant taken
 -- from an inventory location.
 create table "better_supabase"."work_order_parts" (
@@ -120,7 +120,7 @@ grant select on "better_supabase"."work_order_parts" to authenticated;
 grant all on "better_supabase"."work_order_parts" to service_role;
 create policy bsb_work_order_parts_read on "better_supabase"."work_order_parts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- Creates a work order in tenant. With a technician and starts_at (or a
 -- booking to take the slot from) it is scheduled at once; otherwise it waits
 -- in the backlog. ends_at defaults to starts_at plus the default duration.
@@ -1065,67 +1065,67 @@ grant execute on function "better_supabase"."delete_work_order_part"(uuid) to au
 create policy bsb_tenant_scope_select on "better_supabase"."work_orders" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("technician_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."work_orders" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."work_orders" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."work_orders" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."dispatch_routes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("technician_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_routes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."dispatch_routes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_routes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."dispatch_route_stops" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_route_stops" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."dispatch_route_stops" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_route_stops" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."work_order_parts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."work_order_parts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."work_order_parts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -1149,7 +1149,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:042b8ea269f44153d8aabb9779b4ba7fba6b48608e3991a5282c7188398f15bc
+-- @bsb-hash sha256:cb4aeb61653db7244c9484be651c54aad73412d75f8343add0a7bed25699bf52
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1205,7 +1205,7 @@ grant select on "better_supabase"."work_orders" to authenticated;
 grant all on "better_supabase"."work_orders" to service_role;
 create policy bsb_work_orders_read on "better_supabase"."work_orders"
   for select to authenticated
-  using ("technician_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- A technician's plan for one day: the work orders in the order they drive to
 -- them.
 create table "better_supabase"."dispatch_routes" (
@@ -1225,7 +1225,7 @@ grant select on "better_supabase"."dispatch_routes" to authenticated;
 grant all on "better_supabase"."dispatch_routes" to service_role;
 create policy bsb_dispatch_routes_read on "better_supabase"."dispatch_routes"
   for select to authenticated
-  using ("technician_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 create table "better_supabase"."dispatch_route_stops" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -1242,7 +1242,7 @@ grant select on "better_supabase"."dispatch_route_stops" to authenticated;
 grant all on "better_supabase"."dispatch_route_stops" to service_role;
 create policy bsb_dispatch_route_stops_read on "better_supabase"."dispatch_route_stops"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- The parts a job used: free text, or an asset, or a catalog variant taken
 -- from an inventory location.
 create table "better_supabase"."work_order_parts" (
@@ -1268,7 +1268,7 @@ grant select on "better_supabase"."work_order_parts" to authenticated;
 grant all on "better_supabase"."work_order_parts" to service_role;
 create policy bsb_work_order_parts_read on "better_supabase"."work_order_parts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 alter table "better_supabase"."work_orders" add constraint "work_orders_location_fkey"
   foreign key ("location_id") references "better_supabase"."asset_locations" ("id") on delete set null;
 alter table "better_supabase"."work_orders" add constraint "work_orders_asset_fkey"
@@ -2321,67 +2321,67 @@ grant execute on function "better_supabase"."delete_work_order_part"(uuid) to au
 create policy bsb_tenant_scope_select on "better_supabase"."work_orders" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("technician_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."work_orders" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."work_orders" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."work_orders" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."dispatch_routes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("technician_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_routes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."dispatch_routes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_routes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."dispatch_route_stops" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_route_stops" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."dispatch_route_stops" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_route_stops" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."work_order_parts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."work_order_parts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."work_order_parts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -2410,7 +2410,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:a27901751e05d6d889511577d0e624c6105754687cfc967fe50cc8396c37b117
+-- @bsb-hash sha256:0632e6de36d94563d1fb937617645815cb11a0958e94eecdb5992bfb243e34fc
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2471,7 +2471,7 @@ grant select on "app_private"."work_orders" to authenticated;
 grant all on "app_private"."work_orders" to service_role;
 create policy bsb_work_orders_read on "app_private"."work_orders"
   for select to authenticated
-  using ("technician_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- A technician's plan for one day: the work orders in the order they drive to
 -- them.
 create table "app_private"."dispatch_routes" (
@@ -2491,7 +2491,7 @@ grant select on "app_private"."dispatch_routes" to authenticated;
 grant all on "app_private"."dispatch_routes" to service_role;
 create policy bsb_dispatch_routes_read on "app_private"."dispatch_routes"
   for select to authenticated
-  using ("technician_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 create table "app_private"."dispatch_route_stops" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -2508,7 +2508,7 @@ grant select on "app_private"."dispatch_route_stops" to authenticated;
 grant all on "app_private"."dispatch_route_stops" to service_role;
 create policy bsb_dispatch_route_stops_read on "app_private"."dispatch_route_stops"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- The parts a job used: free text, or an asset, or a catalog variant taken
 -- from an inventory location.
 create table "app_private"."work_order_parts" (
@@ -2534,7 +2534,7 @@ grant select on "app_private"."work_order_parts" to authenticated;
 grant all on "app_private"."work_order_parts" to service_role;
 create policy bsb_work_order_parts_read on "app_private"."work_order_parts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- Creates a work order in tenant. With a technician and starts_at (or a
 -- booking to take the slot from) it is scheduled at once; otherwise it waits
 -- in the backlog. ends_at defaults to starts_at plus the default duration.
@@ -3479,67 +3479,67 @@ grant execute on function "app_private"."delete_work_order_part"(uuid) to authen
 create policy bsb_tenant_scope_select on "app_private"."work_orders" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("technician_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."work_orders" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."work_orders" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."work_orders" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."dispatch_routes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("technician_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."dispatch_routes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."dispatch_routes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."dispatch_routes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."dispatch_route_stops" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."dispatch_route_stops" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."dispatch_route_stops" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."dispatch_route_stops" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."work_order_parts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."work_order_parts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."work_order_parts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."work_order_parts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -3563,7 +3563,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:37f54e4158a6000d595f1432cb046a278375f9d466f139a232ea7136a39dd783
+-- @bsb-hash sha256:72e5873d3eeae608f9288593d2904cbcca4e85d9d1e8b50b2adbb60adbd1cf8c
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3619,7 +3619,7 @@ grant select on "better_supabase"."work_orders" to authenticated;
 grant all on "better_supabase"."work_orders" to service_role;
 create policy bsb_work_orders_read on "better_supabase"."work_orders"
   for select to authenticated
-  using ("technician_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- A technician's plan for one day: the work orders in the order they drive to
 -- them.
 create table "better_supabase"."dispatch_routes" (
@@ -3639,7 +3639,7 @@ grant select on "better_supabase"."dispatch_routes" to authenticated;
 grant all on "better_supabase"."dispatch_routes" to service_role;
 create policy bsb_dispatch_routes_read on "better_supabase"."dispatch_routes"
   for select to authenticated
-  using ("technician_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 create table "better_supabase"."dispatch_route_stops" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -3656,7 +3656,7 @@ grant select on "better_supabase"."dispatch_route_stops" to authenticated;
 grant all on "better_supabase"."dispatch_route_stops" to service_role;
 create policy bsb_dispatch_route_stops_read on "better_supabase"."dispatch_route_stops"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- The parts a job used: free text, or an asset, or a catalog variant taken
 -- from an inventory location.
 create table "better_supabase"."work_order_parts" (
@@ -3682,7 +3682,7 @@ grant select on "better_supabase"."work_order_parts" to authenticated;
 grant all on "better_supabase"."work_order_parts" to service_role;
 create policy bsb_work_order_parts_read on "better_supabase"."work_order_parts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- Creates a work order in tenant. With a technician and starts_at (or a
 -- booking to take the slot from) it is scheduled at once; otherwise it waits
 -- in the backlog. ends_at defaults to starts_at plus the default duration.
@@ -4627,67 +4627,67 @@ grant execute on function "better_supabase"."delete_work_order_part"(uuid) to au
 create policy bsb_tenant_scope_select on "better_supabase"."work_orders" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("technician_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."work_orders" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."work_orders" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."work_orders" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."dispatch_routes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("technician_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_routes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."dispatch_routes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_routes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."dispatch_route_stops" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_route_stops" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."dispatch_route_stops" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_route_stops" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."work_order_parts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."work_order_parts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."work_order_parts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -4847,7 +4847,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:aaa0cb836a33921b5eab015303950834230cf0131bd3abf764bda21bccb62867
+-- @bsb-hash sha256:cd02ebc33d0c4ea30de8d6cdb6cd37833553216ae02cf7205b3d61e8c64b92da
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4897,7 +4897,7 @@ grant select on "better_supabase"."work_orders" to authenticated;
 grant all on "better_supabase"."work_orders" to service_role;
 create policy bsb_work_orders_select on "better_supabase"."work_orders"
   for select to authenticated
-  using ("technician_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- A technician's plan for one day: the work orders in the order they drive to
 -- them.
 -- better_supabase.dispatch_routes is the app's table: this block adds only the columns it needs.
@@ -4915,7 +4915,7 @@ grant select on "better_supabase"."dispatch_routes" to authenticated;
 grant all on "better_supabase"."dispatch_routes" to service_role;
 create policy bsb_dispatch_routes_select on "better_supabase"."dispatch_routes"
   for select to authenticated
-  using ("technician_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- better_supabase.dispatch_route_stops is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."dispatch_route_stops" add column if not exists "id" uuid default gen_random_uuid();
 alter table "better_supabase"."dispatch_route_stops" add column if not exists "tenant_id" uuid;
@@ -4928,7 +4928,7 @@ grant select on "better_supabase"."dispatch_route_stops" to authenticated;
 grant all on "better_supabase"."dispatch_route_stops" to service_role;
 create policy bsb_dispatch_route_stops_select on "better_supabase"."dispatch_route_stops"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- The parts a job used: free text, or an asset, or a catalog variant taken
 -- from an inventory location.
 -- better_supabase.work_order_parts is the app's table: this block adds only the columns it needs.
@@ -4952,7 +4952,7 @@ grant select on "better_supabase"."work_order_parts" to authenticated;
 grant all on "better_supabase"."work_order_parts" to service_role;
 create policy bsb_work_order_parts_select on "better_supabase"."work_order_parts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- Creates a work order in tenant. With a technician and starts_at (or a
 -- booking to take the slot from) it is scheduled at once; otherwise it waits
 -- in the backlog. ends_at defaults to starts_at plus the default duration.
@@ -5897,67 +5897,67 @@ grant execute on function "better_supabase"."delete_work_order_part"(uuid) to au
 create policy bsb_tenant_scope_select on "better_supabase"."work_orders" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("technician_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."work_orders" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."work_orders" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."work_orders" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."dispatch_routes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("technician_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("technician_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_routes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."dispatch_routes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_routes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."dispatch_route_stops" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_route_stops" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."dispatch_route_stops" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_route_stops" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."work_order_parts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."work_order_parts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."work_order_parts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -5981,7 +5981,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:1fb36373704f7b6bc83bb9c5c1624070cb9e7f9f4b74402e82fd496afd17d2ed
+-- @bsb-hash sha256:afab273dde94f58bcb31772ec40faf98bc1e50faaeb643a146d216efba66e4e0
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6037,7 +6037,7 @@ grant select on "better_supabase"."work_orders" to authenticated;
 grant all on "better_supabase"."work_orders" to service_role;
 create policy bsb_work_orders_read on "better_supabase"."work_orders"
   for select to authenticated
-  using ("technician_id" = (select auth.uid()) or "org_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("technician_id" = (select auth.uid()) or "org_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- A technician's plan for one day: the work orders in the order they drive to
 -- them.
 create table "better_supabase"."dispatch_routes" (
@@ -6057,7 +6057,7 @@ grant select on "better_supabase"."dispatch_routes" to authenticated;
 grant all on "better_supabase"."dispatch_routes" to service_role;
 create policy bsb_dispatch_routes_read on "better_supabase"."dispatch_routes"
   for select to authenticated
-  using ("technician_id" = (select auth.uid()) or "org_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("technician_id" = (select auth.uid()) or "org_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 create table "better_supabase"."dispatch_route_stops" (
   "id" uuid primary key default gen_random_uuid(),
   "org_id" uuid not null,
@@ -6074,7 +6074,7 @@ grant select on "better_supabase"."dispatch_route_stops" to authenticated;
 grant all on "better_supabase"."dispatch_route_stops" to service_role;
 create policy bsb_dispatch_route_stops_read on "better_supabase"."dispatch_route_stops"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- The parts a job used: free text, or an asset, or a catalog variant taken
 -- from an inventory location.
 create table "better_supabase"."work_order_parts" (
@@ -6100,7 +6100,7 @@ grant select on "better_supabase"."work_order_parts" to authenticated;
 grant all on "better_supabase"."work_order_parts" to service_role;
 create policy bsb_work_order_parts_read on "better_supabase"."work_order_parts"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('dispatch.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))));
 -- Creates a work order in tenant. With a technician and starts_at (or a
 -- booking to take the slot from) it is scheduled at once; otherwise it waits
 -- in the backlog. ends_at defaults to starts_at plus the default duration.
@@ -7045,67 +7045,67 @@ grant execute on function "better_supabase"."delete_work_order_part"(uuid) to au
 create policy bsb_tenant_scope_select on "better_supabase"."work_orders" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("technician_id" = (select auth.uid()) or "org_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("technician_id" = (select auth.uid()) or "org_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."work_orders" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."work_orders" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."work_orders" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."dispatch_routes" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("technician_id" = (select auth.uid()) or "org_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("technician_id" = (select auth.uid()) or "org_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_routes" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."dispatch_routes" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_routes" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."dispatch_route_stops" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."dispatch_route_stops" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."dispatch_route_stops" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."dispatch_route_stops" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."work_order_parts" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('dispatch.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('dispatch.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."work_order_parts" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."work_order_parts" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.

@@ -78,11 +78,12 @@ function attachmentSubjects(
 
 /**
  * Whether `expression` only checks that the caller is a member of the row's
- * tenant: `current_tenant_id()`, a `*_ids_with` or `*member_*ids` function in
- * any schema (the provider's own helpers included), `can('tenant', ...)` or
- * `member_can`, joined by `and`, with a soft-delete `is null` and the
- * support-session `actor_may_write()` guard allowed. A permission call passes
- * only with one of `keys`.
+ * tenant: `current_tenant_id()`, a `*_ids_with` or `*member_*ids` function (in
+ * `in (select ...)` or `= any(array(select ...))`) in any schema (the
+ * provider's own helpers included), `can('tenant', ...)` or `member_can`,
+ * joined by `and`, with a soft-delete `is null` and the support-session
+ * `actor_may_write()` guard allowed. A permission call passes only with one of
+ * `keys`.
  */
 function tenantOnly(
   expression: string,
@@ -96,6 +97,8 @@ function tenantOnly(
     `${col}\\s*=\\s*\\(?\\s*(?:select\\s+)?better_supabase\\.current_tenant_id\\(\\)(?:\\s+as\\s+\\w+)?`,
     `${col}\\s+in\\s+\\(\\s*select\\s+(?:\\w+\\.)?\\w*_ids_with\\(\\s*${key}\\s*\\)(?:\\s+as\\s+\\w+)?\\s*\\)`,
     `${col}\\s+in\\s+\\(\\s*select\\s+(?:\\w+\\.)?\\w*member_\\w*ids\\(\\s*\\)(?:\\s+as\\s+\\w+)?\\s*\\)`,
+    `${col}\\s*=\\s*any\\s*\\(\\s*array\\s*\\(\\s*select\\s+(?:\\w+\\.)?\\w*_ids_with\\(\\s*${key}\\s*\\)(?:\\s+as\\s+\\w+)?\\s*\\)\\s*\\)`,
+    `${col}\\s*=\\s*any\\s*\\(\\s*array\\s*\\(\\s*select\\s+(?:\\w+\\.)?\\w*member_\\w*ids\\(\\s*\\)(?:\\s+as\\s+\\w+)?\\s*\\)\\s*\\)`,
     `better_supabase\\.can\\(\\s*'tenant'(?:::text)?\\s*,\\s*${col}\\s*,\\s*${key}\\s*\\)`,
     `better_supabase\\.member_can\\(\\s*${col}\\s*,\\s*${key}\\s*\\)`,
     `(?:"?\\w+"?\\.)?"?\\w+"?\\s+is\\s+null`,

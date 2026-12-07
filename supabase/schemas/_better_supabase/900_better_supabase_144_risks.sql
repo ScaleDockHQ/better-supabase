@@ -1,6 +1,6 @@
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
--- @bsb-hash sha256:f3c232480dc4cc2b2bf66f3c84a9036297f64c5aa5c3bc10a1d9b83bf7fd6b99
+-- @bsb-hash sha256:d08a08e40e7524bf16f0ff63992db009a46b1e24eacc1cab358eef3699b14a9b
 -- A risk register per organization: risks numbered RSK-0001, scored on a configurable likelihood by impact matrix before and after controls, with an assessment history snapshotted in versions, treatment, scheduled reviews, barriers linked through relations, and a heatmap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -32,7 +32,7 @@ grant select on "better_supabase"."risk_matrices" to authenticated;
 grant all on "better_supabase"."risk_matrices" to service_role;
 create policy bsb_risk_matrices_read on "better_supabase"."risk_matrices"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('risks.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))));
 
 create table "better_supabase"."risks" (
   "id" uuid primary key default gen_random_uuid(),
@@ -86,7 +86,7 @@ grant select on "better_supabase"."risks" to authenticated;
 grant all on "better_supabase"."risks" to service_role;
 create policy bsb_risks_read on "better_supabase"."risks"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('risks.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))));
 
 create table "better_supabase"."risk_assessments" (
   "id" uuid primary key default gen_random_uuid(),
@@ -114,7 +114,7 @@ grant select on "better_supabase"."risk_assessments" to authenticated;
 grant all on "better_supabase"."risk_assessments" to service_role;
 create policy bsb_risk_assessments_read on "better_supabase"."risk_assessments"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('risks.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))));
 
 
 -- The organization's default matrix, seeded from options.defaultMatrix when it
@@ -1440,51 +1440,51 @@ grant execute on function "better_supabase"."seed_risks_defaults"(uuid, text, te
 create policy bsb_tenant_scope_select on "better_supabase"."risk_matrices" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('risks.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."risk_matrices" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."risk_matrices" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."risk_matrices" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."risks" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('risks.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."risks" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."risks" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."risks" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."risk_assessments" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('risks.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('risks.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."risk_assessments" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."risk_assessments" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."risk_assessments" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create trigger "bsb_search_risk_index"
   after insert or delete on "better_supabase"."risks"
   for each row execute function "better_supabase"."search_index_row"('risk', 'id');
