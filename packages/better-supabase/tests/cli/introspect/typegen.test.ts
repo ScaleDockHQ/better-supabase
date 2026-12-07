@@ -272,6 +272,15 @@ describe("stabilizeMetadata", () => {
     expect(f?.overloads[0]?.returns.relation_id).toBeNull();
     expect(f?.overloads[0]?.setof_options?.to).toBe("b_view");
   });
+
+  it("adds no rpcFunctions when restricting a document without them", () => {
+    expect(restrictSchemas(metadata, ["public"])).not.toHaveProperty(
+      "rpcFunctions",
+    );
+    expect(restrictTables(metadata, ["b_view"])).not.toHaveProperty(
+      "rpcFunctions",
+    );
+  });
 });
 
 describe("restrictSchemas", () => {

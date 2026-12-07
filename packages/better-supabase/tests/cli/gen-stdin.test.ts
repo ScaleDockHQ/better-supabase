@@ -5,13 +5,17 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { CliIo } from "../../src/cli/core/io.ts";
+import type { GeneratorMetadata } from "../../src/cli/introspect/typegen.ts";
 
 import { parseSnapshot } from "../../src/cli/commands/snapshot.ts";
 import { run } from "../../src/cli/core/run.ts";
 import { buildModel } from "../../src/cli/gen/model.ts";
 import { render } from "../../src/cli/gen/render.ts";
 import { fromMetadata } from "../../src/cli/introspect/from-metadata.ts";
-import { serializeGenerator } from "../../src/cli/introspect/typegen.ts";
+import {
+  MetadataRejectedError,
+  serializeGenerator,
+} from "../../src/cli/introspect/typegen.ts";
 import { resolveConfig } from "../../src/config/index.ts";
 import { snapshotFixture } from "./fixtures/library.ts";
 
@@ -283,5 +287,20 @@ describe("fromMetadata", () => {
     expect(
       built.extras.tables.find((entry) => entry.name === "customer_names"),
     ).toMatchObject({ uniques: [], foreignKeys: [], checks: [] });
+  });
+
+  it("rejects a reference to an object the document does not contain", () => {
+    const dangling = structuredClone(snapshot.generator);
+    dangling.columns[0]!.table_id = 77_777;
+    expect(() => fromMetadata(dangling)).toThrow(MetadataRejectedError);
+  });
+
+  it("rethrows any other failure", () => {
+    const broken = {
+      ...snapshot.generator,
+      tables: null,
+    } as unknown as GeneratorMetadata;
+
+    expect(() => fromMetadata(broken)).toThrow(TypeError);
   });
 });

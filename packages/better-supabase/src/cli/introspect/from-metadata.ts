@@ -31,11 +31,10 @@ function stabilized(document: GeneratorMetadata): GeneratorMetadata {
   try {
     return stabilizeMetadata(document).metadata;
   } catch (cause) {
-    if (
-      cause instanceof Error &&
-      cause.message.startsWith("stabilizeGeneratorMetadata:")
-    ) {
-      throw new MetadataRejectedError(errorText(cause), document.version);
+    const message = errorText(cause);
+
+    if (message.startsWith("stabilizeGeneratorMetadata:")) {
+      throw new MetadataRejectedError(message, document.version);
     }
 
     throw cause;
