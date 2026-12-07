@@ -1,14 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-/**
- * The supabase-js release whose realtime-js sends the access token with a
- * channel's first join, so no `setAuth()` is needed before it. Unset while
- * supabase/supabase-js#2655 ("do not join a channel before an in-flight auth
- * call settles") is open. When it ships, set this to its version; once the peer
- * range starts at that version, remove the `setAuth()` before joins.
- */
-export const JOIN_TOKEN_FIXED_IN: string | undefined = undefined;
-
 /** How long a token read through the memo answers later reads. */
 export const REALTIME_TOKEN_MEMO_MS = 1000;
 
@@ -17,8 +8,7 @@ export type RealtimeAuthClient = Pick<SupabaseClient, "realtime">;
 
 /**
  * Hands the client's access token to Realtime before a private join, unless the
- * app set one itself with `realtime.setAuth(token)` or realtime-js already
- * sends the token with the join (`JOIN_TOKEN_FIXED_IN`). A bare `setAuth()`
+ * app set one itself with `realtime.setAuth(token)`. A bare `setAuth()`
  * replaces a manual token with the session's, so a client that joins with a
  * token minted for Realtime (a service or agent token) keeps it. realtime-js
  * versions without the manual-token check always refresh.
@@ -26,6 +16,10 @@ export type RealtimeAuthClient = Pick<SupabaseClient, "realtime">;
  * It also installs the token memo (`memoizeRealtimeToken`), so the join, the
  * `setAuth()` each successful join makes and a reconnect share one session
  * read.
+ *
+ * Workaround for supabase/supabase-js#2655: realtime-js can join a private
+ * channel before an in-flight auth call settles. Remove the `setAuth()` here
+ * once that PR ships and the peer range starts at its release.
  */
 export async function refreshRealtimeAuth(
   client: RealtimeAuthClient,
@@ -36,63 +30,7 @@ export async function refreshRealtimeAuth(
     return;
   }
 
-  if (!joinNeedsAuth(supabaseJsVersion(client))) {
-    return;
-  }
-
   await client.realtime.setAuth();
-}
-
-/**
- * Whether a private join must wait for `setAuth()`: always, until
- * `JOIN_TOKEN_FIXED_IN` names a release and `version` is that or later. An
- * unknown version waits too.
- */
-export function joinNeedsAuth(
-  version: string | undefined,
-  fixedIn: string | undefined = JOIN_TOKEN_FIXED_IN,
-): boolean {
-  if (fixedIn === undefined || version === undefined) {
-    return true;
-  }
-
-  const have = version.split(/[.-]/).map(Number);
-  const want = fixedIn.split(/[.-]/).map(Number);
-
-  for (let index = 0; index < 3; index += 1) {
-    const a = have[index] ?? 0;
-    const b = want[index] ?? 0;
-
-    if (Number.isNaN(a) || Number.isNaN(b)) {
-      return true;
-    }
-
-    if (a !== b) {
-      return a < b;
-    }
-  }
-
-  return false;
-}
-
-/**
- * The supabase-js version from the client's `X-Client-Info` header
- * (`supabase-js/2.120.0; ...`). supabase-js pins realtime-js to its own
- * version, so this is realtime-js's too.
- */
-export function supabaseJsVersion(client: object): string | undefined {
-  const headers = "headers" in client ? client.headers : undefined;
-
-  if (typeof headers !== "object" || headers === null) {
-    return undefined;
-  }
-
-  const info =
-    "X-Client-Info" in headers ? headers["X-Client-Info"] : undefined;
-
-  return typeof info === "string"
-    ? /supabase-js(?:-[a-z]+)?\/(\d+\.\d+\.\d+)/.exec(info)?.[1]
-    : undefined;
 }
 
 /**

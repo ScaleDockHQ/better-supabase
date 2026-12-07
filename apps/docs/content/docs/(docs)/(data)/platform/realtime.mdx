@@ -524,10 +524,10 @@ skip the handler and go to `onInvalid`.
 The `setAuth()` before a private join works around realtime-js sending a
 channel's first join without the token
 ([supabase/supabase-js#2655](https://github.com/supabase/supabase-js/pull/2655)).
-better-supabase checks the supabase-js version, so the call can be dropped for
-the release that ships that fix. realtime-js also asks
+It goes away once that fix ships. realtime-js also asks
 for the token after every successful join and on every reconnect, which is one
-session read per channel. The first private join, and `createClient` from
+session read per channel
+([supabase/supabase-js#3030](https://github.com/supabase/supabase-js/issues/3030)). The first private join, and `createClient` from
 `better-supabase/client`, wrap that callback in a memo that answers repeats
 within one second from the last read: 1,000 channels joined and rejoined after
 a dropped socket read the session once instead of 2,002 times. An auth event

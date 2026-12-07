@@ -3,10 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 
 import {
-  joinNeedsAuth,
   memoizeRealtimeToken,
   refreshRealtimeAuth,
-  supabaseJsVersion,
 } from "../../src/realtime/auth.ts";
 
 const clientWith = (realtime: object) => {
@@ -48,30 +46,6 @@ describe("refreshRealtimeAuth", () => {
     const odd = clientWith({ _isManualToken: "yes" });
     await refreshRealtimeAuth(odd.client);
     expect([...calls, ...odd.calls]).toEqual([undefined, undefined]);
-  });
-});
-
-describe("joinNeedsAuth", () => {
-  it("waits until a fixed release is named and reached", () => {
-    expect(joinNeedsAuth("2.120.0")).toBe(true);
-    expect(joinNeedsAuth("2.130.0", "2.130.0")).toBe(false);
-    expect(joinNeedsAuth("2.131.2", "2.130.0")).toBe(false);
-    expect(joinNeedsAuth("2.129.9", "2.130.0")).toBe(true);
-    expect(joinNeedsAuth(undefined, "2.130.0")).toBe(true);
-  });
-
-  it("reads the supabase-js version from X-Client-Info", () => {
-    expect(
-      supabaseJsVersion({
-        headers: { "X-Client-Info": "supabase-js-node/2.120.0; runtime=node" },
-      }),
-    ).toBe("2.120.0");
-    expect(
-      supabaseJsVersion({
-        headers: { "X-Client-Info": "supabase-js/2.121.1" },
-      }),
-    ).toBe("2.121.1");
-    expect(supabaseJsVersion({})).toBeUndefined();
   });
 });
 
