@@ -318,6 +318,33 @@ describe("restrictSchemas", () => {
     );
   });
 
+  it("drops a relationship whose other end is dropped, and adds no rpcFunctions", () => {
+    const relationship = (relation: string, referenced: string) => ({
+      foreign_key_name: `${relation}_${referenced}_fkey`,
+      schema: "public",
+      relation,
+      columns: ["id"],
+      is_one_to_one: false,
+      referenced_schema: "public",
+      referenced_relation: referenced,
+      referenced_columns: ["id"],
+    });
+
+    const { rpcFunctions: _dropped, ...rest } = generator;
+
+    const metadata: GeneratorMetadata = {
+      ...rest,
+      relationships: [relationship("a", "b"), relationship("a", "a")],
+    };
+
+    const only = restrictTables(metadata, ["public.a"]);
+
+    expect(only.relationships.map((entry) => entry.foreign_key_name)).toEqual([
+      "a_a_fkey",
+    ]);
+    expect(only).not.toHaveProperty("rpcFunctions");
+  });
+
   it("filters views, materialized views and foreign tables by schema", () => {
     const relation = (schema: string, name: string) => ({
       id: 1,
