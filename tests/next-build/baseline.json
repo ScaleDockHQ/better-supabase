@@ -232,7 +232,7 @@
   "/[locale]/(app)/cases/[id]/page": {
     "raw": 1573152,
     "gzip": 510335,
-    "brotli": 443169
+    "brotli": 444294
   },
   "/[locale]/(app)/cases/page": {
     "raw": 1659076,
@@ -652,7 +652,7 @@
   "/[locale]/(app)/inbox/page": {
     "raw": 1504537,
     "gzip": 486651,
-    "brotli": 423072
+    "brotli": 424133
   },
   "/[locale]/(app)/incidents/[id]/page": {
     "raw": 1382090,
@@ -722,7 +722,7 @@
   "/[locale]/(app)/manufacturing/orders/[id]/page": {
     "raw": 1498631,
     "gzip": 485259,
-    "brotli": 421141
+    "brotli": 422197
   },
   "/[locale]/(app)/manufacturing/orders/page": {
     "raw": 1582955,
@@ -807,7 +807,7 @@
   "/[locale]/(app)/people/[id]/page": {
     "raw": 1499646,
     "gzip": 486011,
-    "brotli": 421802
+    "brotli": 422869
   },
   "/[locale]/(app)/people/encryption/page": {
     "raw": 1340080,
@@ -942,7 +942,7 @@
   "/[locale]/(app)/settings/ai-providers/page": {
     "raw": 1428974,
     "gzip": 460435,
-    "brotli": 399996
+    "brotli": 401000
   },
   "/[locale]/(app)/settings/api-keys/[id]/page": {
     "raw": 1305030,
@@ -1287,7 +1287,7 @@
   "/[locale]/(app)/tills/[id]/page": {
     "raw": 1497799,
     "gzip": 484953,
-    "brotli": 420886
+    "brotli": 421943
   },
   "/[locale]/(app)/tills/page": {
     "raw": 1577488,
