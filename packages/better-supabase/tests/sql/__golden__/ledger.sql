@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_080_ledger.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_081_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
 -- @bsb-hash sha256:e82762de84e77b06228f86918ecfcd181dbac72159675f0b40b2e636a79a7670
@@ -936,7 +936,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ledger_holds" as res
 -- don't start with it.
 create index "ledger_holds_tenant_idx" on "better_supabase"."ledger_holds" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_080_ledger.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_081_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block-data ledger
 -- @bsb-hash sha256:d6fff043a2bd36db9279ffde0a6e05ed2d0b76c491847a80d2057cb54e82905b
@@ -950,7 +950,7 @@ values ('ledger', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_080_ledger.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_081_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
 -- @bsb-hash sha256:a064944dfe0bc1c01c7426333a82acc645c01f8d7a08cb5d5480413200057a3a
@@ -1934,7 +1934,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.ledger_transactions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ledger_transaction","event_prefix":"ledger_transaction"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.ledger_holds deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ledger_hold","event_prefix":"ledger_hold"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_080_ledger.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_081_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block-data ledger
 -- @bsb-hash sha256:d6fff043a2bd36db9279ffde0a6e05ed2d0b76c491847a80d2057cb54e82905b
@@ -1948,7 +1948,7 @@ values ('ledger', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_080_ledger.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_081_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
 -- @bsb-hash sha256:5e7472d9cafc5b6dce37520131c89b6c316e0de38d99556c91a63e870616a07c
@@ -2891,7 +2891,7 @@ create policy bsb_tenant_scope_delete on "app_private"."ledger_holds" as restric
 -- don't start with it.
 create index "ledger_holds_tenant_idx" on "app_private"."ledger_holds" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_080_ledger.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_081_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block-data ledger
 -- @bsb-hash sha256:d6fff043a2bd36db9279ffde0a6e05ed2d0b76c491847a80d2057cb54e82905b
@@ -2905,7 +2905,7 @@ values ('ledger', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_080_ledger.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_081_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
 -- @bsb-hash sha256:314c2b21a25b4b26894122820ec54a65e749503d7e773dc13191317c087d8824
@@ -3962,7 +3962,7 @@ as $$ select "better_supabase"."get_ledger_transaction"($1) $$;
 revoke execute on function "api"."get_ledger_transaction"(uuid) from public, anon;
 grant execute on function "api"."get_ledger_transaction"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_080_ledger.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_081_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block-data ledger
 -- @bsb-hash sha256:d6fff043a2bd36db9279ffde0a6e05ed2d0b76c491847a80d2057cb54e82905b
@@ -3976,7 +3976,7 @@ values ('ledger', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_080_ledger.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_081_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
 -- @bsb-hash sha256:a9e79778458170e1a2dc01c2e0289a569d95e7d6194cd6309f90234fff2e3ebf
@@ -4896,7 +4896,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ledger_holds" as res
 -- don't start with it.
 create index if not exists "ledger_holds_tenant_idx" on "better_supabase"."ledger_holds" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_080_ledger.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_081_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block-data ledger
 -- @bsb-hash sha256:d6fff043a2bd36db9279ffde0a6e05ed2d0b76c491847a80d2057cb54e82905b
@@ -4910,7 +4910,7 @@ values ('ledger', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_080_ledger.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_081_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
 -- @bsb-hash sha256:16285e28b1fea24ba07f32bc77ca25a84fd456d4722e3cd0c7493923dd2b57d1
@@ -5848,7 +5848,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ledger_holds" as res
 -- don't start with it.
 create index "ledger_holds_tenant_idx" on "better_supabase"."ledger_holds" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_080_ledger.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_081_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block-data ledger
 -- @bsb-hash sha256:d6fff043a2bd36db9279ffde0a6e05ed2d0b76c491847a80d2057cb54e82905b

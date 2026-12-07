@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_129_messaging.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_130_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
 -- @bsb-hash sha256:4ef673024d28968c644aae3b611b7d48157c53e6cfbebd478d75fc304afeec23
@@ -2005,7 +2005,7 @@ create index "thread_reads_tenant_idx" on "better_supabase"."thread_reads" ("ten
 create index "message_record_mentions_tenant_idx" on "better_supabase"."message_record_mentions" ("tenant_id");
 create index "thread_summaries_tenant_idx" on "better_supabase"."thread_summaries" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_129_messaging.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_130_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block-data messaging
 -- @bsb-hash sha256:0e83164dcae527ea8ccd68b098e66804716ec959ac685c126b9100c721b4a768
@@ -2019,7 +2019,7 @@ values ('messaging', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_129_messaging.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_130_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
 -- @bsb-hash sha256:c2c639888e130e92e518b6fb12fa72f94035babbc2c98e53732d0cfacc6f39ce
@@ -4325,7 +4325,7 @@ create index "thread_summaries_tenant_idx" on "better_supabase"."thread_summarie
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.messages deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"message","event_prefix":"message"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.conversations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"conversation","event_prefix":"conversation","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_129_messaging.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_130_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block-data messaging
 -- @bsb-hash sha256:0e83164dcae527ea8ccd68b098e66804716ec959ac685c126b9100c721b4a768
@@ -4339,7 +4339,7 @@ values ('messaging', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_129_messaging.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_130_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
 -- @bsb-hash sha256:b65253efa3e33d185f48142b73df7534626223656634483033184bcabada98cd
@@ -6351,7 +6351,7 @@ create index "thread_reads_tenant_idx" on "app_private"."thread_reads" ("tenant_
 create index "message_record_mentions_tenant_idx" on "app_private"."message_record_mentions" ("tenant_id");
 create index "thread_summaries_tenant_idx" on "app_private"."thread_summaries" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_129_messaging.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_130_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block-data messaging
 -- @bsb-hash sha256:0e83164dcae527ea8ccd68b098e66804716ec959ac685c126b9100c721b4a768
@@ -6365,7 +6365,7 @@ values ('messaging', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_129_messaging.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_130_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
 -- @bsb-hash sha256:0a67aff79e1735d32ee1fe35a1963679f184e1e986ee9b02d63f7986c5e7f3d7
@@ -8655,7 +8655,7 @@ as $$ select "better_supabase"."upsert_thread_summary"($1, $2, $3, $4) $$;
 revoke execute on function "api"."upsert_thread_summary"(uuid, uuid, text, jsonb) from public, anon, authenticated;
 grant execute on function "api"."upsert_thread_summary"(uuid, uuid, text, jsonb) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_129_messaging.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_130_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block-data messaging
 -- @bsb-hash sha256:0e83164dcae527ea8ccd68b098e66804716ec959ac685c126b9100c721b4a768
@@ -8669,7 +8669,7 @@ values ('messaging', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_129_messaging.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_130_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
 -- @bsb-hash sha256:b21e763665085d78ebc2b27bde6dfe9782f15e96c062972d50c1eb20ef0c4048
@@ -10661,7 +10661,7 @@ create index if not exists "thread_reads_tenant_idx" on "better_supabase"."threa
 create index if not exists "message_record_mentions_tenant_idx" on "better_supabase"."message_record_mentions" ("tenant_id");
 create index if not exists "thread_summaries_tenant_idx" on "better_supabase"."thread_summaries" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_129_messaging.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_130_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block-data messaging
 -- @bsb-hash sha256:0e83164dcae527ea8ccd68b098e66804716ec959ac685c126b9100c721b4a768
@@ -10675,7 +10675,7 @@ values ('messaging', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_129_messaging.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_130_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
 -- @bsb-hash sha256:3ba75317f5a23cfb52e76fe09f0252ce3a59f75a581cafcf731ebdf1ea2791cc
@@ -12682,7 +12682,7 @@ create index "thread_reads_tenant_idx" on "better_supabase"."thread_reads" ("org
 create index "message_record_mentions_tenant_idx" on "better_supabase"."message_record_mentions" ("org_id");
 create index "thread_summaries_tenant_idx" on "better_supabase"."thread_summaries" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_129_messaging.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_130_messaging.sql
 -- better-supabase module: messaging
 -- @bsb-block-data messaging
 -- @bsb-hash sha256:0e83164dcae527ea8ccd68b098e66804716ec959ac685c126b9100c721b4a768

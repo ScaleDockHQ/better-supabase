@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_076_reactions.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_077_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@2 managed
 -- @bsb-hash sha256:dc47bfa95a3dca393b7fa1da7c5d293c66d20adc2b872cb2da86f1417ecdf455
@@ -524,7 +524,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."custom_emoji" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_076_reactions.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_077_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block-data reactions
 -- @bsb-hash sha256:5deb9a6c5e8fa6ac34d3276a3a2aad0f2b697ad0b07b884da22c9ed016f895f8
@@ -538,7 +538,7 @@ values ('reactions', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_076_reactions.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_077_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@2 managed
 -- @bsb-hash sha256:94a8f2f4de58c6e02d8e720a90514266d819b427d23c8edb912520c56a15fdc1
@@ -1067,7 +1067,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."custom_emoji" as res
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.reactions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"reaction","event_prefix":"reaction"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_076_reactions.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_077_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block-data reactions
 -- @bsb-hash sha256:5deb9a6c5e8fa6ac34d3276a3a2aad0f2b697ad0b07b884da22c9ed016f895f8
@@ -1081,7 +1081,7 @@ values ('reactions', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_076_reactions.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_077_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@2 managed
 -- @bsb-hash sha256:6bfb194e6c661131ae3ad822683eb7ece8f0f9ba77ed08f89aa922c98b8a1104
@@ -1612,7 +1612,7 @@ create policy bsb_tenant_scope_delete on "app_private"."custom_emoji" as restric
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_076_reactions.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_077_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block-data reactions
 -- @bsb-hash sha256:5deb9a6c5e8fa6ac34d3276a3a2aad0f2b697ad0b07b884da22c9ed016f895f8
@@ -1626,7 +1626,7 @@ values ('reactions', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_076_reactions.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_077_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@2 managed
 -- @bsb-hash sha256:34525e0df316aa11cdbc2127e72bb270050c785d64cb51ef980eaf3a54867d1d
@@ -2245,7 +2245,7 @@ as $$ select "better_supabase"."list_custom_emoji"($1) $$;
 revoke execute on function "api"."list_custom_emoji"(uuid) from public, anon;
 grant execute on function "api"."list_custom_emoji"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_076_reactions.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_077_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block-data reactions
 -- @bsb-hash sha256:5deb9a6c5e8fa6ac34d3276a3a2aad0f2b697ad0b07b884da22c9ed016f895f8
@@ -2259,7 +2259,7 @@ values ('reactions', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_076_reactions.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_077_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@2 managed
 -- @bsb-hash sha256:5648e3b94e015943e0d8bb5f39c657028aecd7d5cd3db014d273bb902672ae43
@@ -2776,7 +2776,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."custom_emoji" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_076_reactions.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_077_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block-data reactions
 -- @bsb-hash sha256:5deb9a6c5e8fa6ac34d3276a3a2aad0f2b697ad0b07b884da22c9ed016f895f8
@@ -2790,7 +2790,7 @@ values ('reactions', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_076_reactions.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_077_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@2 managed
 -- @bsb-hash sha256:f2c1aaeacef49f20e48ee2e1beff08f9824cd5ae7219e874eda9c9a0ab0301d3
@@ -3316,7 +3316,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."custom_emoji" as res
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_076_reactions.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_077_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block-data reactions
 -- @bsb-hash sha256:5deb9a6c5e8fa6ac34d3276a3a2aad0f2b697ad0b07b884da22c9ed016f895f8

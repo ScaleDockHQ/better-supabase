@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_067_saved_views.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_068_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@2 managed
 -- @bsb-hash sha256:d9fc7c7102d64a2b6d6aa8583e7cb51fa0de9bbface84a7aee8ec9b019238f66
@@ -838,7 +838,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."saved_view_preferenc
 -- don't start with it.
 create index "saved_view_preferences_tenant_idx" on "better_supabase"."saved_view_preferences" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_067_saved_views.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_068_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block-data saved-views
 -- @bsb-hash sha256:c7b5642e8303e22583d102851c071a83d2a86b6f5ab0aca5d15da41af490dba2
@@ -852,7 +852,7 @@ values ('saved-views', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_067_saved_views.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_068_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@2 managed
 -- @bsb-hash sha256:4a73441b1ba07d2689a3a7b6f4eea6fc0ab0aab77c591f21b2c1aa55d9c0e596
@@ -1706,7 +1706,7 @@ create index "saved_view_preferences_tenant_idx" on "better_supabase"."saved_vie
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.saved_views deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"saved_view","event_prefix":"saved_view"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_067_saved_views.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_068_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block-data saved-views
 -- @bsb-hash sha256:c7b5642e8303e22583d102851c071a83d2a86b6f5ab0aca5d15da41af490dba2
@@ -1720,7 +1720,7 @@ values ('saved-views', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_067_saved_views.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_068_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@2 managed
 -- @bsb-hash sha256:2609a8058a84f51df0893d691bfdb53c68e3f18166ca44c929cf02ae25d0fefe
@@ -2565,7 +2565,7 @@ create policy bsb_tenant_scope_delete on "app_private"."saved_view_preferences" 
 -- don't start with it.
 create index "saved_view_preferences_tenant_idx" on "app_private"."saved_view_preferences" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_067_saved_views.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_068_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block-data saved-views
 -- @bsb-hash sha256:c7b5642e8303e22583d102851c071a83d2a86b6f5ab0aca5d15da41af490dba2
@@ -2579,7 +2579,7 @@ values ('saved-views', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_067_saved_views.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_068_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@2 managed
 -- @bsb-hash sha256:0131612308802b53d1dac28a146a46aa18c733e31fe40f742ff87f6b45071442
@@ -3507,7 +3507,7 @@ as $$ select "better_supabase"."set_view_preference"($1, $2, $3, $4) $$;
 revoke execute on function "api"."set_view_preference"(uuid, boolean, boolean, boolean) from public, anon;
 grant execute on function "api"."set_view_preference"(uuid, boolean, boolean, boolean) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_067_saved_views.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_068_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block-data saved-views
 -- @bsb-hash sha256:c7b5642e8303e22583d102851c071a83d2a86b6f5ab0aca5d15da41af490dba2
@@ -3521,7 +3521,7 @@ values ('saved-views', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_067_saved_views.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_068_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@2 managed
 -- @bsb-hash sha256:6bbecf1d4c6bb96d51c0a2928ad5c3c6d8bd2ac746a2bd2870977b6a99f6c318
@@ -4354,7 +4354,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."saved_view_preferenc
 -- don't start with it.
 create index if not exists "saved_view_preferences_tenant_idx" on "better_supabase"."saved_view_preferences" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_067_saved_views.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_068_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block-data saved-views
 -- @bsb-hash sha256:c7b5642e8303e22583d102851c071a83d2a86b6f5ab0aca5d15da41af490dba2
@@ -4368,7 +4368,7 @@ values ('saved-views', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_067_saved_views.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_068_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@2 managed
 -- @bsb-hash sha256:1de82a5ba954fa4a893a693c33ee0d18500ff7ebce48325bfce4102b2cf52f59
@@ -5208,7 +5208,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."saved_view_preferenc
 -- don't start with it.
 create index "saved_view_preferences_tenant_idx" on "better_supabase"."saved_view_preferences" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_067_saved_views.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_068_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block-data saved-views
 -- @bsb-hash sha256:c7b5642e8303e22583d102851c071a83d2a86b6f5ab0aca5d15da41af490dba2

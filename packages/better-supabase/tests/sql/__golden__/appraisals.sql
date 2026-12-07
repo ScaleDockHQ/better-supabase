@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_166_appraisals.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
 -- @bsb-hash sha256:82658a63a3ca5193c5b0b83850477b3e65792a6d74c39aca57de73fb116c8d41
@@ -1353,7 +1353,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_goals" as 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_166_appraisals.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block-data appraisals
 -- @bsb-hash sha256:ff62b2a70053408f2fb6ab6aaeb54ae4ef08766cb052dce51c932a77fa5a9054
@@ -1367,7 +1367,7 @@ values ('appraisals', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_166_appraisals.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
 -- @bsb-hash sha256:6f991c6dc4ac4a89210ee523cff64dfd53f715c85ac69b17dfd7c6099f77e6ce
@@ -2900,7 +2900,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.appraisal_competencies deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal_competency","event_prefix":"appraisal_competency"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.appraisal_review_ratings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal_review_rating","event_prefix":"appraisal_review_rating"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_166_appraisals.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block-data appraisals
 -- @bsb-hash sha256:ff62b2a70053408f2fb6ab6aaeb54ae4ef08766cb052dce51c932a77fa5a9054
@@ -2914,7 +2914,7 @@ values ('appraisals', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_166_appraisals.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
 -- @bsb-hash sha256:243cd7d4c859fa0b108fccff4b2285b6d10ed3575459f0a427f57d8e001a5bb1
@@ -4274,7 +4274,7 @@ create policy bsb_tenant_scope_delete on "app_private"."appraisal_goals" as rest
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_166_appraisals.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block-data appraisals
 -- @bsb-hash sha256:ff62b2a70053408f2fb6ab6aaeb54ae4ef08766cb052dce51c932a77fa5a9054
@@ -4288,7 +4288,7 @@ values ('appraisals', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_166_appraisals.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
 -- @bsb-hash sha256:c79aa5b933dba099f5186588874c164e2187508db47bccb135f9dd90f097e272
@@ -5768,7 +5768,7 @@ as $$ select "better_supabase"."sign_off_appraisal"($1) $$;
 revoke execute on function "api"."sign_off_appraisal"(uuid) from public, anon;
 grant execute on function "api"."sign_off_appraisal"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_166_appraisals.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block-data appraisals
 -- @bsb-hash sha256:ff62b2a70053408f2fb6ab6aaeb54ae4ef08766cb052dce51c932a77fa5a9054
@@ -5782,7 +5782,7 @@ values ('appraisals', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_166_appraisals.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
 -- @bsb-hash sha256:55cbdf5f9b825bc6069f3e374f4f911630cbba7ede511019005bf4889ac15ccd
@@ -7095,7 +7095,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_goals" as 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_166_appraisals.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block-data appraisals
 -- @bsb-hash sha256:ff62b2a70053408f2fb6ab6aaeb54ae4ef08766cb052dce51c932a77fa5a9054
@@ -7109,7 +7109,7 @@ values ('appraisals', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_166_appraisals.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
 -- @bsb-hash sha256:af42928bbf07d7070fa22964ba0e80723c0ee88849e16e69b8950c5c2dfd7c3d
@@ -8464,7 +8464,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_goals" as 
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_166_appraisals.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_167_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block-data appraisals
 -- @bsb-hash sha256:ff62b2a70053408f2fb6ab6aaeb54ae4ef08766cb052dce51c932a77fa5a9054

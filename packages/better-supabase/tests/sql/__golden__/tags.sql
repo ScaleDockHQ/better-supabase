@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_059_tags.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_060_tags.sql
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
 -- @bsb-hash sha256:a935396feb65025704865c52617aa3a87ceecfed858acaf083a9eaa508360932
@@ -661,7 +661,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."taggings" as restric
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_059_tags.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_060_tags.sql
 -- better-supabase module: tags
 -- @bsb-block-data tags
 -- @bsb-hash sha256:baa1d5b6721528e763808c231522383a33db513a6254d0a316c15c1087308cb6
@@ -675,7 +675,7 @@ values ('tags', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_059_tags.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_060_tags.sql
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
 -- @bsb-hash sha256:0aaa2cea1263c8e45ddb03cafbb179199d471032c83d7a9bda32ef3dee9e74da
@@ -1341,7 +1341,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."taggings" as restric
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.tags deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"tag","event_prefix":"tag"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_059_tags.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_060_tags.sql
 -- better-supabase module: tags
 -- @bsb-block-data tags
 -- @bsb-hash sha256:baa1d5b6721528e763808c231522383a33db513a6254d0a316c15c1087308cb6
@@ -1355,7 +1355,7 @@ values ('tags', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_059_tags.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_060_tags.sql
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
 -- @bsb-hash sha256:3f09bdb150b9fd4cd2b3cd8bdb662046752a39f894beb4fb34765c3696eaaa38
@@ -2023,7 +2023,7 @@ create policy bsb_tenant_scope_delete on "app_private"."taggings" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_059_tags.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_060_tags.sql
 -- better-supabase module: tags
 -- @bsb-block-data tags
 -- @bsb-hash sha256:baa1d5b6721528e763808c231522383a33db513a6254d0a316c15c1087308cb6
@@ -2037,7 +2037,7 @@ values ('tags', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_059_tags.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_060_tags.sql
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
 -- @bsb-hash sha256:4b2fc0c4f707bbe4f965c89534e75f8db331c4c013d41bfa13a8f43d8bd7bf0a
@@ -2808,7 +2808,7 @@ as $$ select "better_supabase"."subjects_tags"($1, $2, $3) $$;
 revoke execute on function "api"."subjects_tags"(uuid, text, text[]) from public, anon;
 grant execute on function "api"."subjects_tags"(uuid, text, text[]) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_059_tags.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_060_tags.sql
 -- better-supabase module: tags
 -- @bsb-block-data tags
 -- @bsb-hash sha256:baa1d5b6721528e763808c231522383a33db513a6254d0a316c15c1087308cb6
@@ -2822,7 +2822,7 @@ values ('tags', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_059_tags.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_060_tags.sql
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
 -- @bsb-hash sha256:15790c775ed6c56d53bb1cbb35e14b9b148d185102e10c5a974cedf24530686d
@@ -3479,7 +3479,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."taggings" as restric
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_059_tags.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_060_tags.sql
 -- better-supabase module: tags
 -- @bsb-block-data tags
 -- @bsb-hash sha256:baa1d5b6721528e763808c231522383a33db513a6254d0a316c15c1087308cb6
@@ -3493,7 +3493,7 @@ values ('tags', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_059_tags.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_060_tags.sql
 -- better-supabase module: tags
 -- @bsb-block tags@2 managed
 -- @bsb-hash sha256:a20187605f9bec4ecba9313974635f11f1bfde05fd7dcbf2e2942f24e22e0b17
@@ -4156,7 +4156,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."taggings" as restric
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_059_tags.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_060_tags.sql
 -- better-supabase module: tags
 -- @bsb-block-data tags
 -- @bsb-hash sha256:baa1d5b6721528e763808c231522383a33db513a6254d0a316c15c1087308cb6

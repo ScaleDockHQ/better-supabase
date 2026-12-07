@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_171_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
 -- @bsb-hash sha256:5688e532dd1cf6f622d050eef5e2d09ec22a5b541b2aa96d412108867f368342
@@ -680,7 +680,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."care_alerts" as rest
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_171_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block-data clinical-decision-support
 -- @bsb-hash sha256:1489add5de9fc5ff5ff278865e0ec1ea4f9f80995d36f7d7a76c308f1be5e23b
@@ -694,7 +694,7 @@ values ('clinical-decision-support', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_171_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
 -- @bsb-hash sha256:3b573eccec27464ca3464f2dc0d9a6d97a32d3eecaeed54463dd2fb8043cdfe5
@@ -1469,7 +1469,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."care_alerts" as rest
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_alerts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_alert","event_prefix":"care_alert"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_rules deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_rule","event_prefix":"care_rule","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_171_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block-data clinical-decision-support
 -- @bsb-hash sha256:1489add5de9fc5ff5ff278865e0ec1ea4f9f80995d36f7d7a76c308f1be5e23b
@@ -1483,7 +1483,7 @@ values ('clinical-decision-support', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_171_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
 -- @bsb-hash sha256:079015d2839691600f14ddcdd76e7e505a83bb94e8163cc18515be247826f1cc
@@ -2170,7 +2170,7 @@ create policy bsb_tenant_scope_delete on "app_private"."care_alerts" as restrict
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_171_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block-data clinical-decision-support
 -- @bsb-hash sha256:1489add5de9fc5ff5ff278865e0ec1ea4f9f80995d36f7d7a76c308f1be5e23b
@@ -2184,7 +2184,7 @@ values ('clinical-decision-support', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_171_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
 -- @bsb-hash sha256:b9babecdafcb9678e9da992cea4b53118b3a72ae36d06b32e68efb294d9b3d64
@@ -2963,7 +2963,7 @@ as $$ select "better_supabase"."decide_care_alert"($1, $2, $3) $$;
 revoke execute on function "api"."decide_care_alert"(uuid, text, text) from public, anon;
 grant execute on function "api"."decide_care_alert"(uuid, text, text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_171_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block-data clinical-decision-support
 -- @bsb-hash sha256:1489add5de9fc5ff5ff278865e0ec1ea4f9f80995d36f7d7a76c308f1be5e23b
@@ -2977,7 +2977,7 @@ values ('clinical-decision-support', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_171_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
 -- @bsb-hash sha256:e2d6d84db5f022e402a16144a6f4efb54af476c2ac0f5ca53db4221cf4a3f065
@@ -3652,7 +3652,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."care_alerts" as rest
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_171_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block-data clinical-decision-support
 -- @bsb-hash sha256:1489add5de9fc5ff5ff278865e0ec1ea4f9f80995d36f7d7a76c308f1be5e23b
@@ -3666,7 +3666,7 @@ values ('clinical-decision-support', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_171_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
 -- @bsb-hash sha256:ccfcf33454f2231b76456047037c9853d8bb096acd4255a5cfcd279678dab251
@@ -4348,7 +4348,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."care_alerts" as rest
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_171_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block-data clinical-decision-support
 -- @bsb-hash sha256:1489add5de9fc5ff5ff278865e0ec1ea4f9f80995d36f7d7a76c308f1be5e23b

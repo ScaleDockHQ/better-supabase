@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_144_risks.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
 -- @bsb-hash sha256:dabe0c872617d259ebb7ac93b51f33f115e9fc9383533e26752f372284a08bdb
@@ -1319,7 +1319,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."risk_assessments" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_144_risks.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block-data risks
 -- @bsb-hash sha256:c9230989b9b165e7c6a5c6270cc003d39bc7d1c14630c7d79e62a15caf694035
@@ -1333,7 +1333,7 @@ values ('risks', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_144_risks.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
 -- @bsb-hash sha256:76dcc4e1390f53865155fbfd5ebb7d85e965e7e2410cd9255b221b42835a9f05
@@ -2827,7 +2827,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.risk_matrices deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"risk_matrix","event_prefix":"risk_matrix"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.risk_assessments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"risk_assessment","event_prefix":"risk_assessment"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_144_risks.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block-data risks
 -- @bsb-hash sha256:c9230989b9b165e7c6a5c6270cc003d39bc7d1c14630c7d79e62a15caf694035
@@ -2841,7 +2841,7 @@ values ('risks', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_144_risks.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
 -- @bsb-hash sha256:610ca883b9900794ea3fb63c4688c8a3ba4fbb36a2b61e4e21cae3de00f325fc
@@ -4167,7 +4167,7 @@ create policy bsb_tenant_scope_delete on "app_private"."risk_assessments" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_144_risks.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block-data risks
 -- @bsb-hash sha256:c9230989b9b165e7c6a5c6270cc003d39bc7d1c14630c7d79e62a15caf694035
@@ -4181,7 +4181,7 @@ values ('risks', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_144_risks.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
 -- @bsb-hash sha256:fcca372abdb0afef97045fba898bab284c4db0f404475856fbad0ce721d79219
@@ -5650,7 +5650,7 @@ as $$ select "better_supabase"."seed_risks_defaults"($1, $2, $3) $$;
 revoke execute on function "api"."seed_risks_defaults"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."seed_risks_defaults"(uuid, text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_144_risks.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block-data risks
 -- @bsb-hash sha256:c9230989b9b165e7c6a5c6270cc003d39bc7d1c14630c7d79e62a15caf694035
@@ -5664,7 +5664,7 @@ values ('risks', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_144_risks.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
 -- @bsb-hash sha256:35c53daca42e0183da268fbea8f780822667c2ac9e3e8726b3e16005b8f7dbbb
@@ -6970,7 +6970,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."risk_assessments" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_144_risks.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block-data risks
 -- @bsb-hash sha256:c9230989b9b165e7c6a5c6270cc003d39bc7d1c14630c7d79e62a15caf694035
@@ -6984,7 +6984,7 @@ values ('risks', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_144_risks.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block risks@1 managed
 -- @bsb-hash sha256:e44e2bf3ae1fd3d5c8acdcd14219ca23866ab3224690c0c486bc936a052caba2
@@ -8305,7 +8305,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."risk_assessments" as
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_144_risks.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_145_risks.sql
 -- better-supabase module: risks
 -- @bsb-block-data risks
 -- @bsb-hash sha256:c9230989b9b165e7c6a5c6270cc003d39bc7d1c14630c7d79e62a15caf694035

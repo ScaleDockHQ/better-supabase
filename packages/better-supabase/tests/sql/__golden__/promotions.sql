@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_085_promotions.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_086_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block promotions@1 managed
 -- @bsb-hash sha256:9db4cdeb187765a55656ad96c269ac40344c14a4dda60f96781bd13db02a86e9
@@ -841,7 +841,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."promotion_redemption
 create index "cart_promotion_codes_tenant_idx" on "better_supabase"."cart_promotion_codes" ("tenant_id");
 create index "promotion_redemptions_tenant_idx" on "better_supabase"."promotion_redemptions" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_086_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
 -- @bsb-hash sha256:6613b495bfa7fde131886986f78b3cfc77e334ad1345649f8c2f1453ac6f9b29
@@ -855,7 +855,7 @@ values ('promotions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_085_promotions.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_086_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block promotions@1 managed
 -- @bsb-hash sha256:df53f062f4e8e5dd537f09512a7f94e732123f977588c05f298f7157d7a3fab4
@@ -1701,7 +1701,7 @@ create index "promotion_redemptions_tenant_idx" on "better_supabase"."promotion_
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.promotions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"promotion","event_prefix":"promotion"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_086_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
 -- @bsb-hash sha256:6613b495bfa7fde131886986f78b3cfc77e334ad1345649f8c2f1453ac6f9b29
@@ -1715,7 +1715,7 @@ values ('promotions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_085_promotions.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_086_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block promotions@1 managed
 -- @bsb-hash sha256:2a7e03181a472091636aa7f0d74796e2663a5f7d030c3cf507879ffd86b3251d
@@ -2563,7 +2563,7 @@ create policy bsb_tenant_scope_delete on "app_private"."promotion_redemptions" a
 create index "cart_promotion_codes_tenant_idx" on "app_private"."cart_promotion_codes" ("tenant_id");
 create index "promotion_redemptions_tenant_idx" on "app_private"."promotion_redemptions" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_086_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
 -- @bsb-hash sha256:6613b495bfa7fde131886986f78b3cfc77e334ad1345649f8c2f1453ac6f9b29
@@ -2577,7 +2577,7 @@ values ('promotions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_085_promotions.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_086_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block promotions@1 managed
 -- @bsb-hash sha256:5fba22f7e449df651b38b4df1460412fdcdad80b824f7343c43d1ea563b98da7
@@ -3487,7 +3487,7 @@ as $$ select "better_supabase"."remove_promotion_code"($1, $2) $$;
 revoke execute on function "api"."remove_promotion_code"(uuid, text) from public, anon;
 grant execute on function "api"."remove_promotion_code"(uuid, text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_086_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
 -- @bsb-hash sha256:6613b495bfa7fde131886986f78b3cfc77e334ad1345649f8c2f1453ac6f9b29
@@ -3501,7 +3501,7 @@ values ('promotions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_085_promotions.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_086_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block promotions@1 managed
 -- @bsb-hash sha256:059008e7ef90f69c8e2e609a66113bb9e5ba84fd78584b6c1f81518530e5c2ef
@@ -4332,7 +4332,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."promotion_redemption
 create index if not exists "cart_promotion_codes_tenant_idx" on "better_supabase"."cart_promotion_codes" ("tenant_id");
 create index if not exists "promotion_redemptions_tenant_idx" on "better_supabase"."promotion_redemptions" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_086_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
 -- @bsb-hash sha256:6613b495bfa7fde131886986f78b3cfc77e334ad1345649f8c2f1453ac6f9b29
@@ -4346,7 +4346,7 @@ values ('promotions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_085_promotions.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_086_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block promotions@1 managed
 -- @bsb-hash sha256:27e7d12d9c4f9ac9f1a06182f508d54239c5f49533cd5641ae653fb2e86c4135
@@ -5189,7 +5189,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."promotion_redemption
 create index "cart_promotion_codes_tenant_idx" on "better_supabase"."cart_promotion_codes" ("org_id");
 create index "promotion_redemptions_tenant_idx" on "better_supabase"."promotion_redemptions" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_086_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
 -- @bsb-hash sha256:6613b495bfa7fde131886986f78b3cfc77e334ad1345649f8c2f1453ac6f9b29

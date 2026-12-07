@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_066_rank.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_067_rank.sql
 -- better-supabase module: rank
 -- @bsb-block rank@1 managed
 -- @bsb-hash sha256:3841fd1a2765eb6afbf1baabe52a5e245227ce20379343f7ee87d5cf3d1db642
@@ -137,7 +137,7 @@ $$;
 revoke execute on function "better_supabase"."rebalance_ranks"(text, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."rebalance_ranks"(text, text, text) to service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_066_rank.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_067_rank.sql
 -- better-supabase module: rank
 -- @bsb-block-data rank
 -- @bsb-hash sha256:f798697a0fce2c8a2157fde8c520ec5a38596bbc3870a3e082a069358fbb3c7a
@@ -151,7 +151,7 @@ values ('rank', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_066_rank.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_067_rank.sql
 -- better-supabase module: rank
 -- @bsb-block rank@1 managed
 -- @bsb-hash sha256:ad2f7ff0c1cf70a7dcf8ce77e428b08e0d19b0f52efe45bfadc4ab3e8d0e37d8
@@ -290,7 +290,7 @@ $$;
 revoke execute on function "better_supabase"."rebalance_ranks"(text, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."rebalance_ranks"(text, text, text) to service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_066_rank.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_067_rank.sql
 -- better-supabase module: rank
 -- @bsb-block-data rank
 -- @bsb-hash sha256:f798697a0fce2c8a2157fde8c520ec5a38596bbc3870a3e082a069358fbb3c7a
@@ -304,7 +304,7 @@ values ('rank', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_066_rank.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_067_rank.sql
 -- better-supabase module: rank
 -- @bsb-block rank@1 managed
 -- @bsb-hash sha256:d619678f1e8816f9de250dd0face093900687c54b49dd9978119a34830cd73f4
@@ -448,7 +448,7 @@ $$;
 revoke execute on function "app_private"."rebalance_ranks"(text, text, text) from public, anon, authenticated;
 grant execute on function "app_private"."rebalance_ranks"(text, text, text) to service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_066_rank.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_067_rank.sql
 -- better-supabase module: rank
 -- @bsb-block-data rank
 -- @bsb-hash sha256:f798697a0fce2c8a2157fde8c520ec5a38596bbc3870a3e082a069358fbb3c7a
@@ -462,7 +462,7 @@ values ('rank', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_066_rank.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_067_rank.sql
 -- better-supabase module: rank
 -- @bsb-block rank@1 managed
 -- @bsb-hash sha256:3afa288a2d52cea288856fa8cb5263f03c3aa0128ec5b2ed287cd5901874c959
@@ -643,7 +643,7 @@ as $$ select "better_supabase"."rebalance_ranks"($1, $2, $3) $$;
 revoke execute on function "api"."rebalance_ranks"(text, text, text) from public, anon, authenticated;
 grant execute on function "api"."rebalance_ranks"(text, text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_066_rank.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_067_rank.sql
 -- better-supabase module: rank
 -- @bsb-block-data rank
 -- @bsb-hash sha256:f798697a0fce2c8a2157fde8c520ec5a38596bbc3870a3e082a069358fbb3c7a

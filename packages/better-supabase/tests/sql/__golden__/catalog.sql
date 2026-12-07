@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_069_catalog.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_070_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
 -- @bsb-hash sha256:bd2acce367caaa00958aca0c95bc8055ffa0f15d10526605550a99b07221fd20
@@ -3997,7 +3997,7 @@ create index "product_translations_tenant_idx" on "better_supabase"."product_tra
 create index "product_variant_translations_tenant_idx" on "better_supabase"."product_variant_translations" ("tenant_id");
 create index "product_relations_tenant_idx" on "better_supabase"."product_relations" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_069_catalog.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_070_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block-data catalog
 -- @bsb-hash sha256:2033a9a55f3f1254315d7e49a0457c27bea8dd7841443521168e86d6f1d378c9
@@ -4011,7 +4011,7 @@ values ('catalog', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_069_catalog.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_070_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
 -- @bsb-hash sha256:7a5a9fc84c3fbbedb2fca223d9510a90e20215158dbed730fc9dfa117e15cc62
@@ -8253,7 +8253,7 @@ create index "product_relations_tenant_idx" on "better_supabase"."product_relati
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.products deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"product","event_prefix":"product"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.product_variants deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"product_variant","event_prefix":"product_variant"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_069_catalog.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_070_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block-data catalog
 -- @bsb-hash sha256:2033a9a55f3f1254315d7e49a0457c27bea8dd7841443521168e86d6f1d378c9
@@ -8267,7 +8267,7 @@ values ('catalog', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_069_catalog.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_070_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
 -- @bsb-hash sha256:5c48f8eb71231e7dd188b39844dfd2423007729550e908987eacd607879c8ea7
@@ -12271,7 +12271,7 @@ create index "product_translations_tenant_idx" on "app_private"."product_transla
 create index "product_variant_translations_tenant_idx" on "app_private"."product_variant_translations" ("tenant_id");
 create index "product_relations_tenant_idx" on "app_private"."product_relations" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_069_catalog.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_070_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block-data catalog
 -- @bsb-hash sha256:2033a9a55f3f1254315d7e49a0457c27bea8dd7841443521168e86d6f1d378c9
@@ -12285,7 +12285,7 @@ values ('catalog', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_069_catalog.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_070_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
 -- @bsb-hash sha256:f05e2fafd4d8ad97314cc3d4ecac10d44ec746a042a7a248bd8b9d8dc9f941b9
@@ -17011,7 +17011,7 @@ as $$ select "better_supabase"."import_party_discount_group"($1, $2, $3) $$;
 revoke execute on function "api"."import_party_discount_group"(uuid, jsonb, text) from public, anon, authenticated;
 grant execute on function "api"."import_party_discount_group"(uuid, jsonb, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_069_catalog.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_070_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block-data catalog
 -- @bsb-hash sha256:2033a9a55f3f1254315d7e49a0457c27bea8dd7841443521168e86d6f1d378c9
@@ -17025,7 +17025,7 @@ values ('catalog', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_069_catalog.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_070_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
 -- @bsb-hash sha256:e5d9ab6c21a6373b4cae1657fe12072fea072bcde3d3d1145d41e88571ab1ef6
@@ -20988,7 +20988,7 @@ create index "product_translations_tenant_idx" on "better_supabase"."product_tra
 create index "product_variant_translations_tenant_idx" on "better_supabase"."product_variant_translations" ("tenant_id");
 create index "product_relations_tenant_idx" on "better_supabase"."product_relations" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_069_catalog.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_070_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block-data catalog
 -- @bsb-hash sha256:2033a9a55f3f1254315d7e49a0457c27bea8dd7841443521168e86d6f1d378c9
@@ -21002,7 +21002,7 @@ values ('catalog', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_069_catalog.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_070_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
 -- @bsb-hash sha256:21bbb54ed612ecd763201f415f3aadec6db24731088395e9f5ca8c1bbde52227
@@ -25001,7 +25001,7 @@ create index "product_translations_tenant_idx" on "better_supabase"."product_tra
 create index "product_variant_translations_tenant_idx" on "better_supabase"."product_variant_translations" ("org_id");
 create index "product_relations_tenant_idx" on "better_supabase"."product_relations" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_069_catalog.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_070_catalog.sql
 -- better-supabase module: catalog
 -- @bsb-block-data catalog
 -- @bsb-hash sha256:2033a9a55f3f1254315d7e49a0457c27bea8dd7841443521168e86d6f1d378c9

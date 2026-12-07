@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_052_connectors.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_053_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
 -- @bsb-hash sha256:b0dd8e6d009ffc7154a87ada8c14100cbf1b6360f53cc4868c63de11ed7b0c04
@@ -507,7 +507,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."connector_grants" as
 -- don't start with it.
 create index "connector_grants_tenant_idx" on "better_supabase"."connector_grants" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_052_connectors.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_053_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block-data connectors
 -- @bsb-hash sha256:29335edcb89ba93004fa70b32f46f952067127195fa6ca8c364721346dd947e6
@@ -521,7 +521,7 @@ values ('connectors', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_052_connectors.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_053_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
 -- @bsb-hash sha256:93f23056d654f88ec0ac2acd5b40077207715b3da44ad964bf6756c2d0ddbc02
@@ -1085,7 +1085,7 @@ create index "connector_grants_tenant_idx" on "better_supabase"."connector_grant
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.connector_servers deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"connector_server","event_prefix":"connector_server"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_052_connectors.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_053_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block-data connectors
 -- @bsb-hash sha256:29335edcb89ba93004fa70b32f46f952067127195fa6ca8c364721346dd947e6
@@ -1099,7 +1099,7 @@ values ('connectors', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_052_connectors.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_053_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
 -- @bsb-hash sha256:61eb5983606bc6d1f3e94a700ddcb75a024076ed691f36e7d6eee97886d4390c
@@ -1613,7 +1613,7 @@ create policy bsb_tenant_scope_delete on "app_private"."connector_grants" as res
 -- don't start with it.
 create index "connector_grants_tenant_idx" on "app_private"."connector_grants" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_052_connectors.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_053_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block-data connectors
 -- @bsb-hash sha256:29335edcb89ba93004fa70b32f46f952067127195fa6ca8c364721346dd947e6
@@ -1627,7 +1627,7 @@ values ('connectors', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_052_connectors.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_053_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
 -- @bsb-hash sha256:23927682131b939ff9aaf65f61341d397a706d089ec6b56ad6357fe92dde9199
@@ -2261,7 +2261,7 @@ as $$ select "better_supabase"."purge_connector_sessions"() $$;
 revoke execute on function "api"."purge_connector_sessions"() from public, anon, authenticated;
 grant execute on function "api"."purge_connector_sessions"() to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_052_connectors.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_053_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block-data connectors
 -- @bsb-hash sha256:29335edcb89ba93004fa70b32f46f952067127195fa6ca8c364721346dd947e6
@@ -2275,7 +2275,7 @@ values ('connectors', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_052_connectors.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_053_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
 -- @bsb-hash sha256:43d5457765ca3704db8305749786aa0810ebceaa19afc11428952d4c624a5578
@@ -2775,7 +2775,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."connector_grants" as
 -- don't start with it.
 create index if not exists "connector_grants_tenant_idx" on "better_supabase"."connector_grants" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_052_connectors.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_053_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block-data connectors
 -- @bsb-hash sha256:29335edcb89ba93004fa70b32f46f952067127195fa6ca8c364721346dd947e6
@@ -2789,7 +2789,7 @@ values ('connectors', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_052_connectors.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_053_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
 -- @bsb-hash sha256:5e1723848468bb647e838318df2709c428967742efb5b2581d2b627b5fce97b2
@@ -3298,7 +3298,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."connector_grants" as
 -- don't start with it.
 create index "connector_grants_tenant_idx" on "better_supabase"."connector_grants" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_052_connectors.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_053_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block-data connectors
 -- @bsb-hash sha256:29335edcb89ba93004fa70b32f46f952067127195fa6ca8c364721346dd947e6

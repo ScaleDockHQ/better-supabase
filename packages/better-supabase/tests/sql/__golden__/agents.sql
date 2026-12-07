@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_051_agents.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_052_agents.sql
 -- better-supabase module: agents
 -- @bsb-block agents@2 managed
 -- @bsb-hash sha256:084f958095d30dea996e5528d3ac7fddcd62fa7ab5128427f03b68e796e862cf
@@ -910,7 +910,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."agent_installs" as r
 -- don't start with it.
 create index "agent_installs_tenant_idx" on "better_supabase"."agent_installs" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_051_agents.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_052_agents.sql
 -- better-supabase module: agents
 -- @bsb-block-data agents
 -- @bsb-hash sha256:89cbc764a7f121e0277343276dfc4456394a839780009117dc1dd6f25a6fbf28
@@ -924,7 +924,7 @@ values ('agents', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_051_agents.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_052_agents.sql
 -- better-supabase module: agents
 -- @bsb-block agents@2 managed
 -- @bsb-hash sha256:20d0f9f7733ddbc6a9bb52d1d479c00ac99e08a52a888132fdc83539b4a3c7f1
@@ -1909,7 +1909,7 @@ create index "agent_installs_tenant_idx" on "better_supabase"."agent_installs" (
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.agents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"agent","event_prefix":"agent","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_051_agents.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_052_agents.sql
 -- better-supabase module: agents
 -- @bsb-block-data agents
 -- @bsb-hash sha256:89cbc764a7f121e0277343276dfc4456394a839780009117dc1dd6f25a6fbf28
@@ -1923,7 +1923,7 @@ values ('agents', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_051_agents.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_052_agents.sql
 -- better-supabase module: agents
 -- @bsb-block agents@2 managed
 -- @bsb-hash sha256:a7ab399721b768fdb9f128af58c60d49ccef62bd64c905805c76da2855cf38f7
@@ -2840,7 +2840,7 @@ create policy bsb_tenant_scope_delete on "app_private"."agent_installs" as restr
 -- don't start with it.
 create index "agent_installs_tenant_idx" on "app_private"."agent_installs" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_051_agents.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_052_agents.sql
 -- better-supabase module: agents
 -- @bsb-block-data agents
 -- @bsb-hash sha256:89cbc764a7f121e0277343276dfc4456394a839780009117dc1dd6f25a6fbf28
@@ -2854,7 +2854,7 @@ values ('agents', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_051_agents.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_052_agents.sql
 -- better-supabase module: agents
 -- @bsb-block agents@2 managed
 -- @bsb-hash sha256:a2d2f187b6498549a24a2b9c46dd694d45b1ecbfc603bf64f14cd3a8576cb678
@@ -3881,7 +3881,7 @@ as $$ select "better_supabase"."record_skill_sync"($1, $2, $3, $4) $$;
 revoke execute on function "api"."record_skill_sync"(uuid, text, jsonb, text) from public, anon, authenticated;
 grant execute on function "api"."record_skill_sync"(uuid, text, jsonb, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_051_agents.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_052_agents.sql
 -- better-supabase module: agents
 -- @bsb-block-data agents
 -- @bsb-hash sha256:89cbc764a7f121e0277343276dfc4456394a839780009117dc1dd6f25a6fbf28
@@ -3895,7 +3895,7 @@ values ('agents', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_051_agents.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_052_agents.sql
 -- better-supabase module: agents
 -- @bsb-block agents@2 managed
 -- @bsb-hash sha256:97424a37d37d20944c5f716050f918ad6f322aa5bc2af66323df2536846cf7fd
@@ -4796,7 +4796,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."agent_installs" as r
 -- don't start with it.
 create index if not exists "agent_installs_tenant_idx" on "better_supabase"."agent_installs" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_051_agents.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_052_agents.sql
 -- better-supabase module: agents
 -- @bsb-block-data agents
 -- @bsb-hash sha256:89cbc764a7f121e0277343276dfc4456394a839780009117dc1dd6f25a6fbf28
@@ -4810,7 +4810,7 @@ values ('agents', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_051_agents.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_052_agents.sql
 -- better-supabase module: agents
 -- @bsb-block agents@2 managed
 -- @bsb-hash sha256:12d0eaef382d9e8b68db893ba9f469ec6d9b2791f44d9417e635659f47df57e8
@@ -5722,7 +5722,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."agent_installs" as r
 -- don't start with it.
 create index "agent_installs_tenant_idx" on "better_supabase"."agent_installs" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_051_agents.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_052_agents.sql
 -- better-supabase module: agents
 -- @bsb-block-data agents
 -- @bsb-hash sha256:89cbc764a7f121e0277343276dfc4456394a839780009117dc1dd6f25a6fbf28

@@ -39,6 +39,10 @@ export type SessionActor =
       /** `act.read_only`; a support token without it is read-only. */
       readonly readOnly: boolean;
       readonly reason?: string;
+      /** `act.session_kind`. Absent on a session minted before kinds existed. */
+      readonly sessionKind?: string;
+      /** `act.tenant_id`, set when the session kind is scoped to one tenant. */
+      readonly tenantId?: string;
     }
   | {
       readonly kind: "impersonation";
@@ -105,6 +109,17 @@ function actorAt(
       return INVALID;
     }
 
+    const sessionKind = outer["session_kind"];
+    const tenantId = outer["tenant_id"];
+
+    if (sessionKind !== undefined && typeof sessionKind !== "string") {
+      return INVALID;
+    }
+
+    if (tenantId !== undefined && typeof tenantId !== "string") {
+      return INVALID;
+    }
+
     return {
       ok: true,
       actor: {
@@ -113,6 +128,12 @@ function actorAt(
         sessionId,
         readOnly: readOnly ?? true,
         ...(typeof reason === "string" ? { reason } : {}),
+        ...(typeof sessionKind === "string" && sessionKind !== ""
+          ? { sessionKind }
+          : {}),
+        ...(typeof tenantId === "string" && tenantId !== ""
+          ? { tenantId }
+          : {}),
       },
     };
   }

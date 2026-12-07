@@ -1,7 +1,11 @@
 import type { BlockSqlFile, BlockSqlLayout } from "../module-types.ts";
 
 import { CONFIG_DEFAULTS } from "../../config/defaults.ts";
-import { ACTING_MEMBER, actorWriteFunctions } from "../actor-guard.ts";
+import {
+  ACTING_MEMBER,
+  actorWriteFunctions,
+  supportKindAllowsFunction,
+} from "../actor-guard.ts";
 import { columnTypeFunctions } from "../column-type.ts";
 import { DECLARED_DEFAULTS } from "../declared-defaults.ts";
 import { grantTable } from "../emit/grant.ts";
@@ -112,6 +116,7 @@ grant usage on schema better_supabase to anon, authenticated, service_role;`,
     DECLARED_DEFAULTS,
     ACTING_MEMBER,
     actorWriteFunctions().trim(),
+    ...[supportKindAllowsFunction(layout).trim()].filter((part) => part !== ""),
     columnTypeFunctions(),
     subjectMergeDispatcher(),
     MEMO_FUNCTIONS.trim(),

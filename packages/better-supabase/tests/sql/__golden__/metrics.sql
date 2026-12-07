@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_071_metrics.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_072_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block metrics@1 managed
 -- @bsb-hash sha256:b26de608605ccdcba12c8613098bd7e128e48c38bc96d11b40c269946ae24af4
@@ -125,7 +125,7 @@ as $$ select '[]'::jsonb $$;
 revoke execute on function "better_supabase"."metric_definitions"() from public, anon;
 grant execute on function "better_supabase"."metric_definitions"() to authenticated, service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_071_metrics.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_072_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block-data metrics
 -- @bsb-hash sha256:fcee29fea442efd6e7f2a62cbe985ebe2042e444f6d412430eb8b979ba0fb642
@@ -139,7 +139,7 @@ values ('metrics', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_071_metrics.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_072_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block metrics@1 managed
 -- @bsb-hash sha256:b26de608605ccdcba12c8613098bd7e128e48c38bc96d11b40c269946ae24af4
@@ -266,7 +266,7 @@ as $$ select '[]'::jsonb $$;
 revoke execute on function "better_supabase"."metric_definitions"() from public, anon;
 grant execute on function "better_supabase"."metric_definitions"() to authenticated, service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_071_metrics.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_072_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block-data metrics
 -- @bsb-hash sha256:fcee29fea442efd6e7f2a62cbe985ebe2042e444f6d412430eb8b979ba0fb642
@@ -280,7 +280,7 @@ values ('metrics', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_071_metrics.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_072_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block metrics@1 managed
 -- @bsb-hash sha256:08b4ba9bbc57e9dc4acce06115e86b22b2202211526098fe9277e1a5c21001b4
@@ -412,7 +412,7 @@ as $$ select '[]'::jsonb $$;
 revoke execute on function "app_private"."metric_definitions"() from public, anon;
 grant execute on function "app_private"."metric_definitions"() to authenticated, service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_071_metrics.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_072_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block-data metrics
 -- @bsb-hash sha256:fcee29fea442efd6e7f2a62cbe985ebe2042e444f6d412430eb8b979ba0fb642
@@ -426,7 +426,7 @@ values ('metrics', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_071_metrics.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_072_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block metrics@1 managed
 -- @bsb-hash sha256:43924e77fe6d108882beb9e684207fca8bb332abf8e0bbc527bf3f470a36ebcc
@@ -596,7 +596,7 @@ as $$ select "better_supabase"."metric_definitions"() $$;
 revoke execute on function "api"."metric_definitions"() from public, anon;
 grant execute on function "api"."metric_definitions"() to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_071_metrics.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_072_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block-data metrics
 -- @bsb-hash sha256:fcee29fea442efd6e7f2a62cbe985ebe2042e444f6d412430eb8b979ba0fb642
@@ -610,7 +610,7 @@ values ('metrics', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_071_metrics.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_072_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block metrics@1 managed
 -- @bsb-hash sha256:8eeb7d9f262c663d8c4704b5ae9b70c38f87fc10e5349f3876fc9f9989f2819e
@@ -734,7 +734,7 @@ as $$ select '[]'::jsonb $$;
 revoke execute on function "better_supabase"."metric_definitions"() from public, anon;
 grant execute on function "better_supabase"."metric_definitions"() to authenticated, service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_071_metrics.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_072_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block-data metrics
 -- @bsb-hash sha256:fcee29fea442efd6e7f2a62cbe985ebe2042e444f6d412430eb8b979ba0fb642
@@ -748,7 +748,7 @@ values ('metrics', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_071_metrics.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_072_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block metrics@1 managed
 -- @bsb-hash sha256:071c4ff4c919b9b01541d530b82a2c0c1b3da47065ff2323680e05ac4d2fc8e5
@@ -875,7 +875,7 @@ as $$ select '[]'::jsonb $$;
 revoke execute on function "better_supabase"."metric_definitions"() from public, anon;
 grant execute on function "better_supabase"."metric_definitions"() to authenticated, service_role;
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_071_metrics.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_072_metrics.sql
 -- better-supabase module: metrics
 -- @bsb-block-data metrics
 -- @bsb-hash sha256:fcee29fea442efd6e7f2a62cbe985ebe2042e444f6d412430eb8b979ba0fb642

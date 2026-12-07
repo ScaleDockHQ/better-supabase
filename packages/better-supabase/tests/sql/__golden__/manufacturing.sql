@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_155_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
 -- @bsb-hash sha256:a93bcbcfbd1201b4047f268bb5a2253f5b2fd9b8274b764ac2f7810fe1ae1324
@@ -2568,7 +2568,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."stock_lot_links" as 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_154_manufacturing.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_155_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block-data manufacturing
 -- @bsb-hash sha256:18e97e8f7006d8439ff170eb5ff50bad4ae04bd0bce4957faa697bb6da3b3dd2
@@ -2582,7 +2582,7 @@ values ('manufacturing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_155_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
 -- @bsb-hash sha256:d6d6f3301a75755e1a3413c9585e4980d2d263f671ce4003a1ec12fe4e7334b5
@@ -5245,7 +5245,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.production_consumptions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"production_consumption","event_prefix":"production_consumption"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.stock_lot_links deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"stock_lot_link","event_prefix":"stock_lot_link"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_154_manufacturing.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_155_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block-data manufacturing
 -- @bsb-hash sha256:18e97e8f7006d8439ff170eb5ff50bad4ae04bd0bce4957faa697bb6da3b3dd2
@@ -5259,7 +5259,7 @@ values ('manufacturing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_155_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
 -- @bsb-hash sha256:a2e039e185e8b2abebb224870b184355a843ed5205cf8ca31bba00f9d142f015
@@ -7834,7 +7834,7 @@ create policy bsb_tenant_scope_delete on "app_private"."stock_lot_links" as rest
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_154_manufacturing.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_155_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block-data manufacturing
 -- @bsb-hash sha256:18e97e8f7006d8439ff170eb5ff50bad4ae04bd0bce4957faa697bb6da3b3dd2
@@ -7848,7 +7848,7 @@ values ('manufacturing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_155_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
 -- @bsb-hash sha256:74383462a930a7c1da02e3b5edbb18188daee176068bae41a8d97fce7b9b2c20
@@ -10651,7 +10651,7 @@ as $$ select "better_supabase"."create_from_requirements"($1, $2) $$;
 revoke execute on function "api"."create_from_requirements"(uuid, jsonb) from public, anon;
 grant execute on function "api"."create_from_requirements"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_154_manufacturing.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_155_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block-data manufacturing
 -- @bsb-hash sha256:18e97e8f7006d8439ff170eb5ff50bad4ae04bd0bce4957faa697bb6da3b3dd2
@@ -10665,7 +10665,7 @@ values ('manufacturing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_155_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
 -- @bsb-hash sha256:f9528100e769b50ac52d32fd17e93514036b80a528bd023cdb4914b4e0a380ba
@@ -13188,7 +13188,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."stock_lot_links" as 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_154_manufacturing.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_155_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block-data manufacturing
 -- @bsb-hash sha256:18e97e8f7006d8439ff170eb5ff50bad4ae04bd0bce4957faa697bb6da3b3dd2
@@ -13202,7 +13202,7 @@ values ('manufacturing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_154_manufacturing.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_155_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block manufacturing@1 managed
 -- @bsb-hash sha256:5da44d5a149737def8f8210c02bb7abeb5b23433e682901c327f71065bf02471
@@ -15772,7 +15772,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."stock_lot_links" as 
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_154_manufacturing.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_155_manufacturing.sql
 -- better-supabase module: manufacturing
 -- @bsb-block-data manufacturing
 -- @bsb-hash sha256:18e97e8f7006d8439ff170eb5ff50bad4ae04bd0bce4957faa697bb6da3b3dd2

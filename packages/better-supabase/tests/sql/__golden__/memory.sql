@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_050_memory.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_051_memory.sql
 -- better-supabase module: memory
 -- @bsb-block memory@5 managed
 -- @bsb-hash sha256:a53d4e86823668060fb9d1ab6db2a6f8e02a421b384e915cf32d049b023c1f4b
@@ -1493,7 +1493,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."memory_message_embed
 -- don't start with it.
 create index "memory_message_embeddings_tenant_idx" on "better_supabase"."memory_message_embeddings" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_051_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
 -- @bsb-hash sha256:c9ee4b319d14d465c6f95834df79c6fe7d16c7730b2450ff8ad4fba0175be588
@@ -1507,7 +1507,7 @@ values ('memory', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_050_memory.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_051_memory.sql
 -- better-supabase module: memory
 -- @bsb-block memory@5 managed
 -- @bsb-hash sha256:dd7560d68872bce5f97eb381937b1746eb4a40300f6ad0d483772ad538627195
@@ -3008,7 +3008,7 @@ create index "memory_message_embeddings_tenant_idx" on "better_supabase"."memory
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.memories deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"memory","event_prefix":"memory"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_051_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
 -- @bsb-hash sha256:c9ee4b319d14d465c6f95834df79c6fe7d16c7730b2450ff8ad4fba0175be588
@@ -3022,7 +3022,7 @@ values ('memory', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_050_memory.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_051_memory.sql
 -- better-supabase module: memory
 -- @bsb-block memory@5 managed
 -- @bsb-hash sha256:4fc0152215d52e3088bee8fc59b51210b2d52935fbec46faa3d14f0a014f56fe
@@ -4522,7 +4522,7 @@ create policy bsb_tenant_scope_delete on "app_private"."memory_message_embedding
 -- don't start with it.
 create index "memory_message_embeddings_tenant_idx" on "app_private"."memory_message_embeddings" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_051_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
 -- @bsb-hash sha256:c9ee4b319d14d465c6f95834df79c6fe7d16c7730b2450ff8ad4fba0175be588
@@ -4536,7 +4536,7 @@ values ('memory', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_050_memory.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_051_memory.sql
 -- better-supabase module: memory
 -- @bsb-block memory@5 managed
 -- @bsb-hash sha256:60e8cfc47134e8739f62e877c4e66128dddb0ff99f551ea50d7f0f43a9d59826
@@ -6239,7 +6239,7 @@ as $$ select "better_supabase"."purge_memory_documents"($1) $$;
 revoke execute on function "api"."purge_memory_documents"(integer) from public, anon, authenticated;
 grant execute on function "api"."purge_memory_documents"(integer) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_051_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
 -- @bsb-hash sha256:c9ee4b319d14d465c6f95834df79c6fe7d16c7730b2450ff8ad4fba0175be588
@@ -6253,7 +6253,7 @@ values ('memory', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_050_memory.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_051_memory.sql
 -- better-supabase module: memory
 -- @bsb-block memory@5 managed
 -- @bsb-hash sha256:7d13bf7960f9d6ecd5b628ef65fea81654c1b09d41ed5051470d560e94093d07
@@ -7739,7 +7739,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."memory_message_embed
 -- don't start with it.
 create index if not exists "memory_message_embeddings_tenant_idx" on "better_supabase"."memory_message_embeddings" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_051_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
 -- @bsb-hash sha256:c9ee4b319d14d465c6f95834df79c6fe7d16c7730b2450ff8ad4fba0175be588
@@ -7753,7 +7753,7 @@ values ('memory', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_050_memory.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_051_memory.sql
 -- better-supabase module: memory
 -- @bsb-block memory@5 managed
 -- @bsb-hash sha256:e9bc750421b593c37877aec8eb7880c4406c9eceab7710a08678a078a894f296
@@ -9248,7 +9248,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."memory_message_embed
 -- don't start with it.
 create index "memory_message_embeddings_tenant_idx" on "better_supabase"."memory_message_embeddings" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_051_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
 -- @bsb-hash sha256:c9ee4b319d14d465c6f95834df79c6fe7d16c7730b2450ff8ad4fba0175be588

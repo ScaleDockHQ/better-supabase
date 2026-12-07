@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_062_share_links.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_063_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
 -- @bsb-hash sha256:5f32fce33bffe367698645ac357ef462e0aa87d39dffadf900164475cc9083e6
@@ -277,7 +277,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."share_links" as rest
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_062_share_links.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_063_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block-data share-links
 -- @bsb-hash sha256:7637f6eb6b2307a7cf52549ce1a65dbedbf85875d12cb740b65ff82e13399bd6
@@ -291,7 +291,7 @@ values ('share-links', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_062_share_links.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_063_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
 -- @bsb-hash sha256:d81f834757141d3fa0a709deefa7764589db59ef7edc16199fced863638b7f7a
@@ -734,7 +734,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."share_links" as rest
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.share_links deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"share_link","event_prefix":"share_link"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_062_share_links.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_063_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block-data share-links
 -- @bsb-hash sha256:6ed67e724fec9e3222ee8f093207411f31e082def1b0eceea1dbd9e018277ee0
@@ -755,7 +755,7 @@ values ('share-links', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_062_share_links.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_063_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
 -- @bsb-hash sha256:abd1fd14442aef9c2bd1afb43511c6594ccf1087c46e8cdab85c950dab80af0b
@@ -1039,7 +1039,7 @@ create policy bsb_tenant_scope_delete on "app_private"."share_links" as restrict
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_062_share_links.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_063_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block-data share-links
 -- @bsb-hash sha256:7637f6eb6b2307a7cf52549ce1a65dbedbf85875d12cb740b65ff82e13399bd6
@@ -1053,7 +1053,7 @@ values ('share-links', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_062_share_links.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_063_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
 -- @bsb-hash sha256:7bd2ddfe93a233c2551e71db53be27169da824972b45bf5e67c288796377cd87
@@ -1391,7 +1391,7 @@ as $$ select "better_supabase"."set_user_state"($1, $2, $3) $$;
 revoke execute on function "api"."set_user_state"(text, text, boolean) from public, anon;
 grant execute on function "api"."set_user_state"(text, text, boolean) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_062_share_links.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_063_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block-data share-links
 -- @bsb-hash sha256:7637f6eb6b2307a7cf52549ce1a65dbedbf85875d12cb740b65ff82e13399bd6
@@ -1405,7 +1405,7 @@ values ('share-links', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_062_share_links.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_063_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
 -- @bsb-hash sha256:ee992b97702dfff6cdfdfe3078dc82ca28de9badf11a2d6a97ece7e0979367d0
@@ -1676,7 +1676,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."share_links" as rest
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_062_share_links.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_063_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block-data share-links
 -- @bsb-hash sha256:7637f6eb6b2307a7cf52549ce1a65dbedbf85875d12cb740b65ff82e13399bd6
@@ -1690,7 +1690,7 @@ values ('share-links', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_062_share_links.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_063_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
 -- @bsb-hash sha256:6369c6a460be623280cdea8eceab0f1b4c8a79d29ab530a9e8ca556e32cc434d
@@ -1969,7 +1969,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."share_links" as rest
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_062_share_links.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_063_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block-data share-links
 -- @bsb-hash sha256:7637f6eb6b2307a7cf52549ce1a65dbedbf85875d12cb740b65ff82e13399bd6

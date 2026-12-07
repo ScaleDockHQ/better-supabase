@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_032_flags.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_033_flags.sql
 -- better-supabase module: flags
 -- @bsb-block flags@4 managed
 -- @bsb-hash sha256:c823d02e60fabe58fddcc9e95040589cf40fed2b2acc3a63f425af01395390a2
@@ -597,7 +597,7 @@ grant execute on function "better_supabase"."flag_evaluation"(text, uuid, uuid, 
 grant execute on function "better_supabase"."flag_enabled"(text, uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."flag_definitions"() to service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_032_flags.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_033_flags.sql
 -- better-supabase module: flags
 -- @bsb-block-data flags
 -- @bsb-hash sha256:4036cb86aa3b85d73b2ac180acf313c89af7cdb5b89f3c1de52a83f004a060dd
@@ -613,7 +613,7 @@ values ('flags', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_032_flags.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_033_flags.sql
 -- better-supabase module: flags
 -- @bsb-block flags@4 managed
 -- @bsb-hash sha256:8e8d3a10abe44085ff43c1f420bafb541f5beaddf229bc3e3acc5272a3a262c1
@@ -1252,7 +1252,7 @@ grant execute on function "better_supabase"."flag_definitions"() to service_role
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.flags deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"flag","event_prefix":"flag"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_032_flags.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_033_flags.sql
 -- better-supabase module: flags
 -- @bsb-block-data flags
 -- @bsb-hash sha256:4036cb86aa3b85d73b2ac180acf313c89af7cdb5b89f3c1de52a83f004a060dd
@@ -1268,7 +1268,7 @@ values ('flags', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_032_flags.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_033_flags.sql
 -- better-supabase module: flags
 -- @bsb-block flags@4 managed
 -- @bsb-hash sha256:bd2f39974866631457bf27d881e46e68305c2f59bec8f4a249966b48b61a09cb
@@ -1872,7 +1872,7 @@ grant execute on function "app_private"."flag_evaluation"(text, uuid, uuid, json
 grant execute on function "app_private"."flag_enabled"(text, uuid) to authenticated, service_role;
 grant execute on function "app_private"."flag_definitions"() to service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_032_flags.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_033_flags.sql
 -- better-supabase module: flags
 -- @bsb-block-data flags
 -- @bsb-hash sha256:4036cb86aa3b85d73b2ac180acf313c89af7cdb5b89f3c1de52a83f004a060dd
@@ -1888,7 +1888,7 @@ values ('flags', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_032_flags.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_033_flags.sql
 -- better-supabase module: flags
 -- @bsb-block flags@4 managed
 -- @bsb-hash sha256:b2bc60763140e26c5d7dfaf115923950bb5bdf82ba4b24c3e79fda3d206d8970
@@ -2645,7 +2645,7 @@ as $$ select "better_supabase"."flag_definitions"() $$;
 revoke execute on function "api"."flag_definitions"() from public, anon, authenticated;
 grant execute on function "api"."flag_definitions"() to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_032_flags.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_033_flags.sql
 -- better-supabase module: flags
 -- @bsb-block-data flags
 -- @bsb-hash sha256:4036cb86aa3b85d73b2ac180acf313c89af7cdb5b89f3c1de52a83f004a060dd
@@ -2661,7 +2661,7 @@ values ('flags', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_032_flags.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_033_flags.sql
 -- better-supabase module: flags
 -- @bsb-block flags@4 managed
 -- @bsb-hash sha256:3b7bf16da4fdf440c7e04c47fdc2eb3245b012e910844d03c4c76b10dc411827
@@ -3252,7 +3252,7 @@ grant execute on function "better_supabase"."flag_evaluation"(text, uuid, uuid, 
 grant execute on function "better_supabase"."flag_enabled"(text, uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."flag_definitions"() to service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_032_flags.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_033_flags.sql
 -- better-supabase module: flags
 -- @bsb-block-data flags
 -- @bsb-hash sha256:4036cb86aa3b85d73b2ac180acf313c89af7cdb5b89f3c1de52a83f004a060dd
@@ -3268,7 +3268,7 @@ values ('flags', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_032_flags.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_033_flags.sql
 -- better-supabase module: flags
 -- @bsb-block flags@4 managed
 -- @bsb-hash sha256:ab4c4833c9e04895f4fe4bb7eb623518971b928db026f26f8de832189e5f59e6
@@ -3867,7 +3867,7 @@ grant execute on function "better_supabase"."flag_evaluation"(text, uuid, uuid, 
 grant execute on function "better_supabase"."flag_enabled"(text, uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."flag_definitions"() to service_role;
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_032_flags.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_033_flags.sql
 -- better-supabase module: flags
 -- @bsb-block-data flags
 -- @bsb-hash sha256:4036cb86aa3b85d73b2ac180acf313c89af7cdb5b89f3c1de52a83f004a060dd

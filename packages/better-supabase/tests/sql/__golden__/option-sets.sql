@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_184_option_sets.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_185_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
 -- @bsb-hash sha256:2590e61ce93468505b7619c4a599df2f0f05ebe0225395a815dd1685e7f0e37b
@@ -742,7 +742,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."option_set_items" as
 -- don't start with it.
 create index "option_set_items_tenant_idx" on "better_supabase"."option_set_items" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_184_option_sets.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_185_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block-data option-sets
 -- @bsb-hash sha256:07e1ad1782c49422b596705ed05a07bfd597ba8914a65cd9968d04292f6152cf
@@ -756,7 +756,7 @@ values ('option-sets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_184_option_sets.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_185_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
 -- @bsb-hash sha256:42ca72166e0059c511281886f37a1bfccebf91044de85761a2a27605b56b65d5
@@ -1649,7 +1649,7 @@ create index "option_set_items_tenant_idx" on "better_supabase"."option_set_item
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.option_sets deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"option_set","event_prefix":"option_set","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_184_option_sets.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_185_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block-data option-sets
 -- @bsb-hash sha256:07e1ad1782c49422b596705ed05a07bfd597ba8914a65cd9968d04292f6152cf
@@ -1663,7 +1663,7 @@ values ('option-sets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_184_option_sets.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_185_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
 -- @bsb-hash sha256:6676862da86a9371e60d32cba16d1d629498aa2a68adb2555db272f473d16656
@@ -2412,7 +2412,7 @@ create policy bsb_tenant_scope_delete on "app_private"."option_set_items" as res
 -- don't start with it.
 create index "option_set_items_tenant_idx" on "app_private"."option_set_items" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_184_option_sets.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_185_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block-data option-sets
 -- @bsb-hash sha256:07e1ad1782c49422b596705ed05a07bfd597ba8914a65cd9968d04292f6152cf
@@ -2426,7 +2426,7 @@ values ('option-sets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_184_option_sets.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_185_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
 -- @bsb-hash sha256:f515dae6b135c32e9c49c83e4339de4dfb2b5838727df7a3690f9f85db925255
@@ -3267,7 +3267,7 @@ as $$ select "better_supabase"."restore_option_set_item"($1) $$;
 revoke execute on function "api"."restore_option_set_item"(uuid) from public, anon;
 grant execute on function "api"."restore_option_set_item"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_184_option_sets.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_185_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block-data option-sets
 -- @bsb-hash sha256:07e1ad1782c49422b596705ed05a07bfd597ba8914a65cd9968d04292f6152cf
@@ -3281,7 +3281,7 @@ values ('option-sets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_184_option_sets.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_185_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
 -- @bsb-hash sha256:1077361800fcf3818db795596d7a9bff0bd4391f67c464bddbcf612eb4d1d80a
@@ -4021,7 +4021,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."option_set_items" as
 -- don't start with it.
 create index if not exists "option_set_items_tenant_idx" on "better_supabase"."option_set_items" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_184_option_sets.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_185_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block-data option-sets
 -- @bsb-hash sha256:07e1ad1782c49422b596705ed05a07bfd597ba8914a65cd9968d04292f6152cf
@@ -4035,7 +4035,7 @@ values ('option-sets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_184_option_sets.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_185_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
 -- @bsb-hash sha256:3d51b0fa689047a2c400ed6258dbe9c12f9a6b348f797c0b25a82384b3929cd1
@@ -4779,7 +4779,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."option_set_items" as
 -- don't start with it.
 create index "option_set_items_tenant_idx" on "better_supabase"."option_set_items" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_184_option_sets.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_185_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block-data option-sets
 -- @bsb-hash sha256:07e1ad1782c49422b596705ed05a07bfd597ba8914a65cd9968d04292f6152cf

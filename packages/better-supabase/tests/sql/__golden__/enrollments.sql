@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_036_enrollments.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_037_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
 -- @bsb-hash sha256:df65e7c75a047e66dca32f59b38cea9e49e33591038587d7ec49629fbbfa6b69
@@ -1427,7 +1427,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."enrollment_steps" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_036_enrollments.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_037_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block-data enrollments
 -- @bsb-hash sha256:ba27786140fd499c4d1e2ab814ef20ead1970f014ec0279b82377d83afb2017a
@@ -1441,7 +1441,7 @@ values ('enrollments', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_036_enrollments.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_037_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
 -- @bsb-hash sha256:0609382d60de5d5bb98519f61650b1c559ab55f014b7ae21cd6e9ad9e8f8f185
@@ -2999,7 +2999,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."enrollment_steps" as
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.enrollment_programs deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"enrollment_program","event_prefix":"enrollment_program","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.enrollments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"enrollment","event_prefix":"enrollment"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_036_enrollments.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_037_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block-data enrollments
 -- @bsb-hash sha256:ba27786140fd499c4d1e2ab814ef20ead1970f014ec0279b82377d83afb2017a
@@ -3013,7 +3013,7 @@ values ('enrollments', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_036_enrollments.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_037_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
 -- @bsb-hash sha256:de24b6d9acb7031f72d2a3150e61775e3e6bde6299090e3fa625ab340395f1db
@@ -4447,7 +4447,7 @@ create policy bsb_tenant_scope_delete on "app_private"."enrollment_steps" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_036_enrollments.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_037_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block-data enrollments
 -- @bsb-hash sha256:ba27786140fd499c4d1e2ab814ef20ead1970f014ec0279b82377d83afb2017a
@@ -4461,7 +4461,7 @@ values ('enrollments', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_036_enrollments.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_037_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
 -- @bsb-hash sha256:db98d3122a7536eef9e57f8652a887041f4fd8a3724ea8d047ba3b7ce0e403fd
@@ -6053,7 +6053,7 @@ as $$ select "better_supabase"."open_enrollment_steps"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."open_enrollment_steps"(uuid, text, uuid, timestamptz, integer) from public, anon;
 grant execute on function "api"."open_enrollment_steps"(uuid, text, uuid, timestamptz, integer) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_036_enrollments.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_037_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block-data enrollments
 -- @bsb-hash sha256:ba27786140fd499c4d1e2ab814ef20ead1970f014ec0279b82377d83afb2017a
@@ -6067,7 +6067,7 @@ values ('enrollments', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_036_enrollments.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_037_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
 -- @bsb-hash sha256:4ae42e43bd84bb467a67b32de5276ca73b4475d377ab38f91b17bb21f3a932c5
@@ -7485,7 +7485,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."enrollment_steps" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_036_enrollments.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_037_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block-data enrollments
 -- @bsb-hash sha256:ba27786140fd499c4d1e2ab814ef20ead1970f014ec0279b82377d83afb2017a
@@ -7499,7 +7499,7 @@ values ('enrollments', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_036_enrollments.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_037_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
 -- @bsb-hash sha256:f84f34dc49bff7e1e71abf2679ce5660f1b3c6715c6247c6898519bec46be420
@@ -8928,7 +8928,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."enrollment_steps" as
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_036_enrollments.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_037_enrollments.sql
 -- better-supabase module: enrollments
 -- @bsb-block-data enrollments
 -- @bsb-hash sha256:ba27786140fd499c4d1e2ab814ef20ead1970f014ec0279b82377d83afb2017a

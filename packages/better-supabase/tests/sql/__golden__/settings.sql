@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_029_settings.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_030_settings.sql
 -- better-supabase module: settings
 -- @bsb-block settings@1 managed
 -- @bsb-hash sha256:55f3814a3dd3c2cbcd39c2d87ee0c14a6afd0309d568cdbe3b034f31385b60c3
@@ -281,7 +281,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."organization_setting
     or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
   );
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_029_settings.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_030_settings.sql
 -- better-supabase module: settings
 -- @bsb-block-data settings
 -- @bsb-hash sha256:7170a272de43c0c913d1b01e73565030d8974fb94e0fe36b6f491e1e6fc009e5
@@ -295,7 +295,7 @@ values ('settings', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_029_settings.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_030_settings.sql
 -- better-supabase module: settings
 -- @bsb-block settings@1 managed
 -- @bsb-hash sha256:3c6e062e272600efece40c2f3060fedab4889387248451f4dccc07448d775079
@@ -654,7 +654,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."organization_setting
     or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
   );
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_029_settings.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_030_settings.sql
 -- better-supabase module: settings
 -- @bsb-block-data settings
 -- @bsb-hash sha256:7170a272de43c0c913d1b01e73565030d8974fb94e0fe36b6f491e1e6fc009e5
@@ -668,7 +668,7 @@ values ('settings', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_029_settings.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_030_settings.sql
 -- better-supabase module: settings
 -- @bsb-block settings@1 managed
 -- @bsb-hash sha256:7ca01b386537efdc5b8d68f50f9edfc4cee1512cb1fc2a404279891681e49ee2
@@ -956,7 +956,7 @@ create policy bsb_tenant_scope_delete on "app_private"."organization_settings" a
     or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
   );
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_029_settings.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_030_settings.sql
 -- better-supabase module: settings
 -- @bsb-block-data settings
 -- @bsb-hash sha256:7170a272de43c0c913d1b01e73565030d8974fb94e0fe36b6f491e1e6fc009e5
@@ -970,7 +970,7 @@ values ('settings', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_029_settings.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_030_settings.sql
 -- better-supabase module: settings
 -- @bsb-block settings@1 managed
 -- @bsb-hash sha256:f26f6627d8f8829879b0d661547543e8e1ca5c0a518a319395d47e09f87ee5c2
@@ -1351,7 +1351,7 @@ as $$ select "better_supabase"."organization_setting"($1, $2) $$;
 revoke execute on function "api"."organization_setting"(uuid, text) from public, anon, authenticated;
 grant execute on function "api"."organization_setting"(uuid, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_029_settings.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_030_settings.sql
 -- better-supabase module: settings
 -- @bsb-block-data settings
 -- @bsb-hash sha256:7170a272de43c0c913d1b01e73565030d8974fb94e0fe36b6f491e1e6fc009e5
@@ -1365,7 +1365,7 @@ values ('settings', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_029_settings.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_030_settings.sql
 -- better-supabase module: settings
 -- @bsb-block settings@1 managed
 -- @bsb-hash sha256:44e2596b9633e4960051b3354f9cb8e014d0f3bd030c6c121081b5bbe266ee8a
@@ -1643,7 +1643,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."organization_setting
     or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
   );
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_029_settings.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_030_settings.sql
 -- better-supabase module: settings
 -- @bsb-block-data settings
 -- @bsb-hash sha256:7170a272de43c0c913d1b01e73565030d8974fb94e0fe36b6f491e1e6fc009e5
@@ -1657,7 +1657,7 @@ values ('settings', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_029_settings.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_030_settings.sql
 -- better-supabase module: settings
 -- @bsb-block settings@1 managed
 -- @bsb-hash sha256:12076f8709c7f439c9c84100d6566faa21257b20a364907192725ee35b7a7ec8
@@ -1940,7 +1940,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."organization_setting
     or ("org_id" in (select better_supabase.tenant_ids_with('settings.update')))
   );
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_029_settings.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_030_settings.sql
 -- better-supabase module: settings
 -- @bsb-block-data settings
 -- @bsb-hash sha256:7170a272de43c0c913d1b01e73565030d8974fb94e0fe36b6f491e1e6fc009e5

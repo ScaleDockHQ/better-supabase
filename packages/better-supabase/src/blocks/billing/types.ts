@@ -19,6 +19,11 @@ export interface BillingOptions extends BlockTemporalOptions {
   readonly logger?: Logger;
   readonly stripe: StripeSource;
   /**
+   * Set when `blocks.billing.options.contracts` is on, so `invoice.paid` and
+   * `credit_note.created` record partner commission.
+   */
+  readonly contracts?: boolean;
+  /**
    * A service-role transport: linking customers and reading seats are granted
    * to `service_role` only.
    */
@@ -430,4 +435,31 @@ export interface Billing extends BillingReads {
    * customer; other events are ignored. Call it from `inbox.process`.
    */
   handleStripeEvent(event: unknown): AsyncResult<StripeEventOutcome>;
+  /**
+   * Creates the Stripe schedule for an accepted contract and activates it.
+   * `metered` is `auto`, `mixed` or `separate`; `auto` tries one flexible
+   * schedule and falls back to a monthly metered subscription.
+   */
+  acceptContract(input: AcceptContractInput): AsyncResult<AcceptedContract>;
+}
+
+/** What `billing.acceptContract` needs from the accepted contract row. */
+export interface AcceptContractInput {
+  readonly contractId: string;
+  readonly customer: string;
+  readonly product: string;
+  readonly currency: string;
+  readonly unitAmount: number;
+  readonly termYears: number;
+  /** Unix seconds. Defaults to now. */
+  readonly startDate?: number;
+  readonly metered?: "auto" | "mixed" | "separate";
+  /** The monthly metered price, when the contract has usage. */
+  readonly meteredPrice?: string;
+}
+
+/** The schedule Stripe created and the mode that was stored on the contract. */
+export interface AcceptedContract {
+  readonly scheduleId: string;
+  readonly mode: "mixed" | "separate" | "none";
 }

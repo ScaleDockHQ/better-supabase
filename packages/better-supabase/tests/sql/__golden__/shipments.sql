@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_124_shipments.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_125_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
 -- @bsb-hash sha256:b7068ec8bca90f05e8138be98769e08eba2d01833273a019c8b32caa6bad7e65
@@ -1038,7 +1038,7 @@ create index "shipment_packages_tenant_idx" on "better_supabase"."shipment_packa
 create index "shipment_tracking_events_tenant_idx" on "better_supabase"."shipment_tracking_events" ("tenant_id");
 create index "shipment_lines_tenant_idx" on "better_supabase"."shipment_lines" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_124_shipments.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_125_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block-data shipments
 -- @bsb-hash sha256:13d8415aa86013cc95a5be9f7bc68a5581466832d90edd04f4e030c611afee74
@@ -1052,7 +1052,7 @@ values ('shipments', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_124_shipments.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_125_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
 -- @bsb-hash sha256:a56e8e503b600268250f95d32da4545c6a29e2723af18d0f93607ddd5fee504c
@@ -2598,7 +2598,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.shipment_tracking_events deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shipment_tracking_event","event_prefix":"shipment_tracking_event"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.shipment_lines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shipment_line","event_prefix":"shipment_line"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_124_shipments.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_125_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block-data shipments
 -- @bsb-hash sha256:13d8415aa86013cc95a5be9f7bc68a5581466832d90edd04f4e030c611afee74
@@ -2612,7 +2612,7 @@ values ('shipments', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_124_shipments.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_125_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
 -- @bsb-hash sha256:0e22fdd3bbedc4b748a786b4a6682898eaf309ab52bd56813c12972cb9d4f425
@@ -3657,7 +3657,7 @@ create index "shipment_packages_tenant_idx" on "app_private"."shipment_packages"
 create index "shipment_tracking_events_tenant_idx" on "app_private"."shipment_tracking_events" ("tenant_id");
 create index "shipment_lines_tenant_idx" on "app_private"."shipment_lines" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_124_shipments.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_125_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block-data shipments
 -- @bsb-hash sha256:13d8415aa86013cc95a5be9f7bc68a5581466832d90edd04f4e030c611afee74
@@ -3671,7 +3671,7 @@ values ('shipments', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_124_shipments.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_125_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
 -- @bsb-hash sha256:42f0bc70828337b5a5967b371232614e86e7fe553b9a834fc4b94512ada91069
@@ -4844,7 +4844,7 @@ as $$ select "better_supabase"."list_tracking_events"($1) $$;
 revoke execute on function "api"."list_tracking_events"(uuid) from public, anon;
 grant execute on function "api"."list_tracking_events"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_124_shipments.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_125_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block-data shipments
 -- @bsb-hash sha256:13d8415aa86013cc95a5be9f7bc68a5581466832d90edd04f4e030c611afee74
@@ -4858,7 +4858,7 @@ values ('shipments', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_124_shipments.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_125_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
 -- @bsb-hash sha256:944c5cd30ccdcec3b342d9eb66a53de85c404d39fba088b8f2557ad85ab47375
@@ -5884,7 +5884,7 @@ create index if not exists "shipment_packages_tenant_idx" on "better_supabase"."
 create index if not exists "shipment_tracking_events_tenant_idx" on "better_supabase"."shipment_tracking_events" ("tenant_id");
 create index if not exists "shipment_lines_tenant_idx" on "better_supabase"."shipment_lines" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_124_shipments.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_125_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block-data shipments
 -- @bsb-hash sha256:13d8415aa86013cc95a5be9f7bc68a5581466832d90edd04f4e030c611afee74
@@ -5898,7 +5898,7 @@ values ('shipments', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_124_shipments.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_125_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
 -- @bsb-hash sha256:e42346a6ada16fb83e42ea4faf120b1f38eaf6df9fd632cc09cb3546d2d8ea8b
@@ -6938,7 +6938,7 @@ create index "shipment_packages_tenant_idx" on "better_supabase"."shipment_packa
 create index "shipment_tracking_events_tenant_idx" on "better_supabase"."shipment_tracking_events" ("org_id");
 create index "shipment_lines_tenant_idx" on "better_supabase"."shipment_lines" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_124_shipments.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_125_shipments.sql
 -- better-supabase module: shipments
 -- @bsb-block-data shipments
 -- @bsb-hash sha256:13d8415aa86013cc95a5be9f7bc68a5581466832d90edd04f4e030c611afee74

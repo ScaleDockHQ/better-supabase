@@ -6,6 +6,7 @@ import { DEFAULT_ACTIVE_TENANT } from "../../config/blocks.ts";
 import { fillTemplate } from "../../core/access-sql.ts";
 import { isRecord } from "../../core/guards.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { supportTenantMatch } from "../actor-guard.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   activeMembership,
@@ -451,12 +452,14 @@ function tenantSql(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   where m.${user} = (select auth.uid())
     and (member_organization_ids.roles is null or ${holdsRole(ctx, "m", "member_organization_ids.roles", role)})
     and not better_supabase.user_disabled(m.${user})
-    and not better_supabase.tenant_disabled(m.${tenant})${active}`
+    and not better_supabase.tenant_disabled(m.${tenant})
+    and ${supportTenantMatch(`m.${tenant}`)}${active}`
       : `  select p.id
   from ${members.ids} as p(id)
   where member_organization_ids.roles is null
     and not better_supabase.user_disabled((select auth.uid()))
     and not better_supabase.tenant_disabled(p.id)
+    and ${supportTenantMatch("p.id")}
   union
   select m.${tenant}
   from ${m} m
@@ -464,7 +467,8 @@ function tenantSql(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     and m.${user} = (select auth.uid())
     and ${holdsRole(ctx, "m", "member_organization_ids.roles", role)}
     and not better_supabase.user_disabled(m.${user})
-    and not better_supabase.tenant_disabled(m.${tenant})${active}${inProvider(`m.${tenant}`)}`;
+    and not better_supabase.tenant_disabled(m.${tenant})
+    and ${supportTenantMatch(`m.${tenant}`)}${active}${inProvider(`m.${tenant}`)}`;
 
   const hasRoleBody =
     members.ids === undefined
@@ -475,7 +479,8 @@ function tenantSql(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
       and m.${user} = auth.uid()
       and (has_organization_role.roles is null or ${holdsRole(ctx, "m", "has_organization_role.roles", role)})
       and not better_supabase.user_disabled(m.${user})
-      and not better_supabase.tenant_disabled(m.${tenant})${active}
+      and not better_supabase.tenant_disabled(m.${tenant})
+      and ${supportTenantMatch("has_organization_role.organization")}${active}
   )`
       : `  select has_organization_role.organization in (
     select ${ctx.fn("member_organization_ids")}(has_organization_role.roles)

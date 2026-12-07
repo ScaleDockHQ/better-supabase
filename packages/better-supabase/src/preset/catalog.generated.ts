@@ -252,6 +252,7 @@ export const PRESET_CATALOG: PresetCatalog = {
       "integrates": [
         "invitations",
         "approvals",
+        "memberships",
         "housekeeping"
       ],
       "manifest": "impersonation",
@@ -331,6 +332,24 @@ export const PRESET_CATALOG: PresetCatalog = {
             "invitations"
           ]
         }
+      ]
+    },
+    {
+      "name": "partners",
+      "title": "Partners",
+      "category": "tenancy",
+      "requires": [
+        "permissions",
+        "organizations"
+      ],
+      "integrates": [
+        "impersonation",
+        "audit",
+        "outbox"
+      ],
+      "manifest": "partners",
+      "scopes": [
+        "tenant"
       ]
     },
     {
@@ -36723,6 +36742,19 @@ export const PRESET_CATALOG: PresetCatalog = {
           ]
         }
       }
+    },
+    {
+      "name": "partners",
+      "sql": [
+        "partners"
+      ],
+      "category": "tenancy",
+      "client": {
+        "export": "partnersBlock",
+        "subpath": "better-supabase/blocks/partners"
+      },
+      "consumes": {},
+      "provides": []
     },
     {
       "name": "tags",

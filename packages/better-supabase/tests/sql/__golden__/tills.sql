@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_169_tills.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
 -- @bsb-hash sha256:7eb954ce3f6d9ea9c2d57d554ba5e623095c3d6b21cabc03fa1608a47618e480
@@ -1161,7 +1161,7 @@ create index "till_movements_tenant_idx" on "better_supabase"."till_movements" (
 create index "till_counts_tenant_idx" on "better_supabase"."till_counts" ("tenant_id");
 create index "till_deposits_tenant_idx" on "better_supabase"."till_deposits" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_169_tills.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block-data tills
 -- @bsb-hash sha256:97aebb68082028b87343d802ec0cfa32a1001cebdc3f3b6c6f100af8709fdbfc
@@ -1175,7 +1175,7 @@ values ('tills', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_169_tills.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
 -- @bsb-hash sha256:90565ae8da5a11a4242025e5907edb207504b2fa2e35ade628b2b04774d946e4
@@ -2488,7 +2488,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.till_counts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"till_count","event_prefix":"till_count"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.till_deposits deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"till_deposit","event_prefix":"till_deposit"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_169_tills.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block-data tills
 -- @bsb-hash sha256:97aebb68082028b87343d802ec0cfa32a1001cebdc3f3b6c6f100af8709fdbfc
@@ -2502,7 +2502,7 @@ values ('tills', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_169_tills.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
 -- @bsb-hash sha256:afcb65293ea6b5a0483ba42b51a94bc62ff7a372acc3493ca2f28c3ac0ce3fbb
@@ -3670,7 +3670,7 @@ create index "till_movements_tenant_idx" on "app_private"."till_movements" ("ten
 create index "till_counts_tenant_idx" on "app_private"."till_counts" ("tenant_id");
 create index "till_deposits_tenant_idx" on "app_private"."till_deposits" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_169_tills.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block-data tills
 -- @bsb-hash sha256:97aebb68082028b87343d802ec0cfa32a1001cebdc3f3b6c6f100af8709fdbfc
@@ -3684,7 +3684,7 @@ values ('tills', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_169_tills.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
 -- @bsb-hash sha256:1ac0412a684d40a07235af6182fc7c9d0bbd2b4da973ebae442408d15bd51534
@@ -4954,7 +4954,7 @@ as $$ select "better_supabase"."reconcile_till_deposit"($1, $2) $$;
 revoke execute on function "api"."reconcile_till_deposit"(uuid, uuid) from public, anon;
 grant execute on function "api"."reconcile_till_deposit"(uuid, uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_169_tills.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block-data tills
 -- @bsb-hash sha256:97aebb68082028b87343d802ec0cfa32a1001cebdc3f3b6c6f100af8709fdbfc
@@ -4968,7 +4968,7 @@ values ('tills', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_169_tills.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
 -- @bsb-hash sha256:45904b0afd4e76f0248cfe95fe21a3ec18866c811f57ca29bfc87a6e725dc34a
@@ -6118,7 +6118,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."till_deposits" as re
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_169_tills.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block-data tills
 -- @bsb-hash sha256:97aebb68082028b87343d802ec0cfa32a1001cebdc3f3b6c6f100af8709fdbfc
@@ -6132,7 +6132,7 @@ values ('tills', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_169_tills.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
 -- @bsb-hash sha256:9b7832d8a7525607afa31abb7e914e51ef39cfc8980ac2f349892e6526eb7e1c
@@ -7295,7 +7295,7 @@ create index "till_movements_tenant_idx" on "better_supabase"."till_movements" (
 create index "till_counts_tenant_idx" on "better_supabase"."till_counts" ("org_id");
 create index "till_deposits_tenant_idx" on "better_supabase"."till_deposits" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_169_tills.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_170_tills.sql
 -- better-supabase module: tills
 -- @bsb-block-data tills
 -- @bsb-hash sha256:97aebb68082028b87343d802ec0cfa32a1001cebdc3f3b6c6f100af8709fdbfc

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_040_streams.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_041_streams.sql
 -- better-supabase module: streams
 -- @bsb-block streams@3 managed
 -- @bsb-hash sha256:a46ea36a8aab98650bade20770b4c759734890c41ed84249b83c3ccaf8db0740
@@ -386,7 +386,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."streams" as restrict
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_040_streams.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_041_streams.sql
 -- better-supabase module: streams
 -- @bsb-block-data streams
 -- @bsb-hash sha256:3bcf8a9d738998f816711012c470804d7e7c4ee577303fa3c7ed19df65969306
@@ -400,7 +400,7 @@ values ('streams', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_040_streams.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_041_streams.sql
 -- better-supabase module: streams
 -- @bsb-block streams@3 managed
 -- @bsb-hash sha256:a46ea36a8aab98650bade20770b4c759734890c41ed84249b83c3ccaf8db0740
@@ -788,7 +788,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."streams" as restrict
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_040_streams.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_041_streams.sql
 -- better-supabase module: streams
 -- @bsb-block-data streams
 -- @bsb-hash sha256:3bcf8a9d738998f816711012c470804d7e7c4ee577303fa3c7ed19df65969306
@@ -802,7 +802,7 @@ values ('streams', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_040_streams.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_041_streams.sql
 -- better-supabase module: streams
 -- @bsb-block streams@3 managed
 -- @bsb-hash sha256:fc29d4d532a7a39155deffab36e979865c2da3ee2259df516d067341fa7ed363
@@ -1195,7 +1195,7 @@ create policy bsb_tenant_scope_delete on "app_private"."streams" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_040_streams.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_041_streams.sql
 -- better-supabase module: streams
 -- @bsb-block-data streams
 -- @bsb-hash sha256:3bcf8a9d738998f816711012c470804d7e7c4ee577303fa3c7ed19df65969306
@@ -1209,7 +1209,7 @@ values ('streams', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_040_streams.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_041_streams.sql
 -- better-supabase module: streams
 -- @bsb-block streams@3 managed
 -- @bsb-hash sha256:f723bb0d778520317839fdf06f6243e87c99754e651b2570ec31bbff446ac5cf
@@ -1703,7 +1703,7 @@ as $$ select "better_supabase"."purge_streams"($1, $2) $$;
 revoke execute on function "api"."purge_streams"(interval, integer) from public, anon, authenticated;
 grant execute on function "api"."purge_streams"(interval, integer) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_040_streams.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_041_streams.sql
 -- better-supabase module: streams
 -- @bsb-block-data streams
 -- @bsb-hash sha256:3bcf8a9d738998f816711012c470804d7e7c4ee577303fa3c7ed19df65969306
@@ -1717,7 +1717,7 @@ values ('streams', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_040_streams.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_041_streams.sql
 -- better-supabase module: streams
 -- @bsb-block streams@3 managed
 -- @bsb-hash sha256:d8c81a8ff21fc6e02edccde6596c7892379af0da3fdced7a30dc5e80c54b3c33
@@ -2101,7 +2101,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."streams" as restrict
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_040_streams.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_041_streams.sql
 -- better-supabase module: streams
 -- @bsb-block-data streams
 -- @bsb-hash sha256:3bcf8a9d738998f816711012c470804d7e7c4ee577303fa3c7ed19df65969306
@@ -2115,7 +2115,7 @@ values ('streams', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_040_streams.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_041_streams.sql
 -- better-supabase module: streams
 -- @bsb-block streams@3 managed
 -- @bsb-hash sha256:07b33e552a5b934e98fcf028e6fedcd6bb82e7a3bc881735419a2527576e36e8
@@ -2503,7 +2503,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."streams" as restrict
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_040_streams.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_041_streams.sql
 -- better-supabase module: streams
 -- @bsb-block-data streams
 -- @bsb-hash sha256:3bcf8a9d738998f816711012c470804d7e7c4ee577303fa3c7ed19df65969306

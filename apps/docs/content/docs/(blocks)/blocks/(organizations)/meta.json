@@ -25,6 +25,7 @@
     "mfa",
     "sessions",
     "impersonation",
+    "partners",
     "reserved-slugs",
     "governance",
     "saas"

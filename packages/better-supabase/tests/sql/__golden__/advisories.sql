@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_180_advisories.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
 -- @bsb-hash sha256:fd36d3031252073321dc08cace245ba0e69ffe464ec06fc179e8a9cd2f996f0f
@@ -1687,7 +1687,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."advisory_vulnerabili
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_180_advisories.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block-data advisories
 -- @bsb-hash sha256:094b7d1f5a897653ebe15e328532177af1785e66afc5a320404d736edb77b705
@@ -1701,7 +1701,7 @@ values ('advisories', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_180_advisories.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
 -- @bsb-hash sha256:017b764a2ade932aaf366d6f71e30e9aa5e665c7dc6f35311f1cf6d702cc65c9
@@ -3499,7 +3499,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.vex_statements deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"vex_statement","event_prefix":"vex_statement"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.advisory_vulnerabilities deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"advisory_vulnerability","event_prefix":"advisory_vulnerability"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_180_advisories.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block-data advisories
 -- @bsb-hash sha256:094b7d1f5a897653ebe15e328532177af1785e66afc5a320404d736edb77b705
@@ -3513,7 +3513,7 @@ values ('advisories', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_180_advisories.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
 -- @bsb-hash sha256:0a623c6a79aa6c383cd410ec0371490b9a3c40ed1539bd4cb8186723280ba79c
@@ -5207,7 +5207,7 @@ create policy bsb_tenant_scope_delete on "app_private"."advisory_vulnerabilities
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_180_advisories.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block-data advisories
 -- @bsb-hash sha256:094b7d1f5a897653ebe15e328532177af1785e66afc5a320404d736edb77b705
@@ -5221,7 +5221,7 @@ values ('advisories', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_180_advisories.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
 -- @bsb-hash sha256:0ac9684b6af0ff286e5e1d1e78de0bb2b4996801184ab12f8ae3583b3595d8fb
@@ -7105,7 +7105,7 @@ as $$ select "better_supabase"."page_vulnerabilities"($1, $2) $$;
 revoke execute on function "api"."page_vulnerabilities"(uuid, jsonb) from public, anon;
 grant execute on function "api"."page_vulnerabilities"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_180_advisories.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block-data advisories
 -- @bsb-hash sha256:094b7d1f5a897653ebe15e328532177af1785e66afc5a320404d736edb77b705
@@ -7119,7 +7119,7 @@ values ('advisories', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_180_advisories.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
 -- @bsb-hash sha256:6b1d61de8f7466b00cbdba6372bf3c5a400a68c39393ee75e6cf59e4572d4b0f
@@ -8785,7 +8785,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."advisory_vulnerabili
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_180_advisories.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block-data advisories
 -- @bsb-hash sha256:094b7d1f5a897653ebe15e328532177af1785e66afc5a320404d736edb77b705
@@ -8799,7 +8799,7 @@ values ('advisories', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_180_advisories.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
 -- @bsb-hash sha256:3decffaa96f53ed610c72d436b16d8594b8da45387890c8c7214876fe9ff1b06
@@ -10488,7 +10488,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."advisory_vulnerabili
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_180_advisories.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_181_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block-data advisories
 -- @bsb-hash sha256:094b7d1f5a897653ebe15e328532177af1785e66afc5a320404d736edb77b705

@@ -34,13 +34,17 @@ describe("impersonation module", () => {
     expect(sql).toContain(`"is_platform"('system.users.manage')`);
     expect(sql).toContain(`"is_platform"('system.audit.read')`);
     expect(sql).toContain("hint = 'IMPERSONATION_REASON_REQUIRED'");
-    expect(sql).toContain("ttl > '4 hours'::interval");
-    expect(sql).toContain("return base -> 'claims';");
+    expect(sql).toContain("ttl_limit := '4 hours'::interval");
+    expect(sql).toContain("ttl > ttl_limit");
+    expect(sql).toContain("return claims;");
+    expect(sql).toContain("'session_kind', session_kind");
+    expect(sql).toContain("platform_support_authorizer");
+    expect(sql).toContain("IMPERSONATION_AUTHORIZER_MISSING");
     expect(sql).toContain(
       "event_type => 'support_session.started',\n    category => 'security',",
     );
     expect(sql).toContain(
-      'revoke execute on function "better_supabase"."support_target_claims"(uuid) from public, anon, authenticated;',
+      'revoke execute on function "better_supabase"."support_target_claims"(uuid, uuid) from public, anon, authenticated;',
     );
   });
 
@@ -107,6 +111,9 @@ describe("impersonation module", () => {
             readOnly: null,
             endedBy: null,
             metadata: null,
+            kind: null,
+            tenantScoped: null,
+            grantRef: null,
           },
         },
       },

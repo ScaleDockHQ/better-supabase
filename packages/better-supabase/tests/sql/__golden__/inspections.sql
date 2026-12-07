@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_153_inspections.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_154_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
 -- @bsb-hash sha256:6e83898ed69cfebbdf29dac426bf18e40bdacce1218ef6d68150bcae7097fb94
@@ -1485,7 +1485,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."inspection_findings"
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_153_inspections.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_154_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block-data inspections
 -- @bsb-hash sha256:2c877d673ffd6dbad827ec793bfa52d6ad605faaec97307b2daabb490a96d99f
@@ -1499,7 +1499,7 @@ values ('inspections', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_153_inspections.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_154_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
 -- @bsb-hash sha256:67a4066a61ee92ea3db9c3fb2a704affddcb009ede04894d270a4f83496f4c16
@@ -3298,7 +3298,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.inspection_findings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inspection_finding","event_prefix":"inspection_finding"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.inspection_members deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inspection_member","event_prefix":"inspection_member"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_153_inspections.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_154_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block-data inspections
 -- @bsb-hash sha256:2c877d673ffd6dbad827ec793bfa52d6ad605faaec97307b2daabb490a96d99f
@@ -3312,7 +3312,7 @@ values ('inspections', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_153_inspections.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_154_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
 -- @bsb-hash sha256:fcf2fcb1be5399119de8eba11f5e3dfb28f8c92b2475ec195218b3ed04fdad83
@@ -4804,7 +4804,7 @@ create policy bsb_tenant_scope_delete on "app_private"."inspection_findings" as 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_153_inspections.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_154_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block-data inspections
 -- @bsb-hash sha256:2c877d673ffd6dbad827ec793bfa52d6ad605faaec97307b2daabb490a96d99f
@@ -4818,7 +4818,7 @@ values ('inspections', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_153_inspections.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_154_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
 -- @bsb-hash sha256:ed5cd4d7a5c98183eac3b0d6f32d60f40fe05b2a39f270eced3d51ee2adf416e
@@ -6509,7 +6509,7 @@ as $$ select "better_supabase"."notify_overdue_inspections"() $$;
 revoke execute on function "api"."notify_overdue_inspections"() from public, anon, authenticated;
 grant execute on function "api"."notify_overdue_inspections"() to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_153_inspections.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_154_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block-data inspections
 -- @bsb-hash sha256:2c877d673ffd6dbad827ec793bfa52d6ad605faaec97307b2daabb490a96d99f
@@ -6523,7 +6523,7 @@ values ('inspections', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_153_inspections.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_154_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
 -- @bsb-hash sha256:2d313cc5e9c22f2e8c49fe1186d661d17bd0b62cc58eed26d3fbceffc26cefc6
@@ -7991,7 +7991,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."inspection_findings"
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_153_inspections.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_154_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block-data inspections
 -- @bsb-hash sha256:2c877d673ffd6dbad827ec793bfa52d6ad605faaec97307b2daabb490a96d99f
@@ -8005,7 +8005,7 @@ values ('inspections', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_153_inspections.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_154_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
 -- @bsb-hash sha256:d181571d1a8d01e34f5502ff8bc0d2f9ed20d6dc01158e84b9b41d7277813972
@@ -9492,7 +9492,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."inspection_findings"
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_153_inspections.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_154_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block-data inspections
 -- @bsb-hash sha256:2c877d673ffd6dbad827ec793bfa52d6ad605faaec97307b2daabb490a96d99f

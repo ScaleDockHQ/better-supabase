@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_027_incoming_webhooks.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_028_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block incoming-webhooks@5 managed
 -- @bsb-hash sha256:c633105c324dad0af343b354c06de3d14a74ba17c1f512dd11dbb10bd2276952
@@ -465,7 +465,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."incoming_webhooks" a
   for delete to public
   using ("tenant" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_027_incoming_webhooks.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_028_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block-data incoming-webhooks
 -- @bsb-hash sha256:c9b3c997e5987123b01f7ba985aa2e025f5096cbfa0f56da084694c8049e5804
@@ -479,7 +479,7 @@ values ('incoming-webhooks', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_027_incoming_webhooks.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_028_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block incoming-webhooks@5 managed
 -- @bsb-hash sha256:5b9f8a36c4829bdabd54ba792bd21507abb63efd2a064281685c07bd65ae6193
@@ -994,7 +994,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."incoming_webhooks" a
   for delete to public
   using ("tenant" in (select better_supabase.member_organization_ids()));
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_027_incoming_webhooks.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_028_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block-data incoming-webhooks
 -- @bsb-hash sha256:c9b3c997e5987123b01f7ba985aa2e025f5096cbfa0f56da084694c8049e5804
@@ -1008,7 +1008,7 @@ values ('incoming-webhooks', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_027_incoming_webhooks.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_028_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block incoming-webhooks@5 managed
 -- @bsb-hash sha256:a5a041ad83a2e9bd224162bd59f33676196331783227e62563cb5948f29d297f
@@ -1480,7 +1480,7 @@ create policy bsb_tenant_scope_delete on "app_private"."incoming_webhooks" as re
   for delete to public
   using ("tenant" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_027_incoming_webhooks.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_028_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block-data incoming-webhooks
 -- @bsb-hash sha256:c9b3c997e5987123b01f7ba985aa2e025f5096cbfa0f56da084694c8049e5804
@@ -1494,7 +1494,7 @@ values ('incoming-webhooks', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_027_incoming_webhooks.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_028_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block incoming-webhooks@5 managed
 -- @bsb-hash sha256:09dca5877af3bdc7f103c5f9c1459eea29cf5a19d436cf3a3a8359ac70e8494a
@@ -2051,7 +2051,7 @@ as $$ select "better_supabase"."record_incoming_webhook"($1, $2) $$;
 revoke execute on function "api"."record_incoming_webhook"(uuid, integer) from public, anon, authenticated;
 grant execute on function "api"."record_incoming_webhook"(uuid, integer) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_027_incoming_webhooks.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_028_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block-data incoming-webhooks
 -- @bsb-hash sha256:c9b3c997e5987123b01f7ba985aa2e025f5096cbfa0f56da084694c8049e5804
@@ -2065,7 +2065,7 @@ values ('incoming-webhooks', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_027_incoming_webhooks.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_028_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block incoming-webhooks@5 managed
 -- @bsb-hash sha256:9cae46f62dc679c1de7201cae34ac4829d977100a630691ffb838064ea9727de
@@ -2469,7 +2469,7 @@ grant execute on function "better_supabase"."incoming_webhook_by_token"(text) to
 revoke execute on function "better_supabase"."record_incoming_webhook"(uuid, integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."record_incoming_webhook"(uuid, integer) to service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_027_incoming_webhooks.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_028_incoming_webhooks.sql
 -- better-supabase module: incoming-webhooks
 -- @bsb-block-data incoming-webhooks
 -- @bsb-hash sha256:c9b3c997e5987123b01f7ba985aa2e025f5096cbfa0f56da084694c8049e5804

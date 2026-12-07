@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_162_dam.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_163_dam.sql
 -- better-supabase module: dam
 -- @bsb-block dam@1 managed
 -- @bsb-hash sha256:4527c5a077ad51263745002b40ba15a9e9dde1393338a8bbd927320128351e82
@@ -554,7 +554,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."dam_renditions" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_162_dam.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_163_dam.sql
 -- better-supabase module: dam
 -- @bsb-block-data dam
 -- @bsb-hash sha256:0918b26d3a424244b1f29164f093513009377a70fd55b9a20e20010069ace602
@@ -568,7 +568,7 @@ values ('dam', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_162_dam.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_163_dam.sql
 -- better-supabase module: dam
 -- @bsb-block dam@1 managed
 -- @bsb-hash sha256:d44ae30fca33eb1ef541ff30a11058da7727abe5952b1c36200b1a5cdaf8f101
@@ -1197,7 +1197,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."dam_renditions" as r
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.dam_usage_rights deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"dam_usage_right","event_prefix":"dam_usage_right"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.dam_renditions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"dam_rendition","event_prefix":"dam_rendition"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_162_dam.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_163_dam.sql
 -- better-supabase module: dam
 -- @bsb-block-data dam
 -- @bsb-hash sha256:0918b26d3a424244b1f29164f093513009377a70fd55b9a20e20010069ace602
@@ -1211,7 +1211,7 @@ values ('dam', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_162_dam.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_163_dam.sql
 -- better-supabase module: dam
 -- @bsb-block dam@1 managed
 -- @bsb-hash sha256:799ccaba697342a3d59b03783d46cae178b982e2e7b16607dbcdb625cb7c8d33
@@ -1772,7 +1772,7 @@ create policy bsb_tenant_scope_delete on "app_private"."dam_renditions" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_162_dam.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_163_dam.sql
 -- better-supabase module: dam
 -- @bsb-block-data dam
 -- @bsb-hash sha256:0918b26d3a424244b1f29164f093513009377a70fd55b9a20e20010069ace602
@@ -1786,7 +1786,7 @@ values ('dam', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_162_dam.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_163_dam.sql
 -- better-supabase module: dam
 -- @bsb-block dam@1 managed
 -- @bsb-hash sha256:239acb0acafccfeca3d0aec7c919318a9dd4db49f3dd5865864c2607ba721157
@@ -2422,7 +2422,7 @@ as $$ select "better_supabase"."notify_expiring_usage_rights"($1) $$;
 revoke execute on function "api"."notify_expiring_usage_rights"(integer) from public, anon, authenticated;
 grant execute on function "api"."notify_expiring_usage_rights"(integer) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_162_dam.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_163_dam.sql
 -- better-supabase module: dam
 -- @bsb-block-data dam
 -- @bsb-hash sha256:0918b26d3a424244b1f29164f093513009377a70fd55b9a20e20010069ace602
@@ -2436,7 +2436,7 @@ values ('dam', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_162_dam.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_163_dam.sql
 -- better-supabase module: dam
 -- @bsb-block dam@1 managed
 -- @bsb-hash sha256:613b6767d2036fe8c0826bb38cae4369af44eedcb0780e28aed6316b853000b0
@@ -2987,7 +2987,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."dam_renditions" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_162_dam.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_163_dam.sql
 -- better-supabase module: dam
 -- @bsb-block-data dam
 -- @bsb-hash sha256:0918b26d3a424244b1f29164f093513009377a70fd55b9a20e20010069ace602
@@ -3001,7 +3001,7 @@ values ('dam', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_162_dam.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_163_dam.sql
 -- better-supabase module: dam
 -- @bsb-block dam@1 managed
 -- @bsb-hash sha256:5cd0acae43878168f7f8c9c268f83c2fbeaf4455e3491cb2bee52b32b3f8e42c
@@ -3557,7 +3557,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."dam_renditions" as r
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_162_dam.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_163_dam.sql
 -- better-supabase module: dam
 -- @bsb-block-data dam
 -- @bsb-hash sha256:0918b26d3a424244b1f29164f093513009377a70fd55b9a20e20010069ace602

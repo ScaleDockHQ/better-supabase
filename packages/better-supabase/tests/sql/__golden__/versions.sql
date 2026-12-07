@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_074_versions.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_075_versions.sql
 -- better-supabase module: versions
 -- @bsb-block versions@2 managed
 -- @bsb-hash sha256:6037da22cf6876c28023062f76cefd859360fbc16a5a9079e2da6b5490132125
@@ -673,7 +673,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."versions" as restric
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_074_versions.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_075_versions.sql
 -- better-supabase module: versions
 -- @bsb-block-data versions
 -- @bsb-hash sha256:ca023546946699e2c1e5d216c5b54cdae641ecbe9b50f084f0f365f61389522c
@@ -687,7 +687,7 @@ values ('versions', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_074_versions.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_075_versions.sql
 -- better-supabase module: versions
 -- @bsb-block versions@2 managed
 -- @bsb-hash sha256:6dd4f0c47315a321b428cab355b2c79634049266f580f4e92a3265518ce60cb0
@@ -1420,7 +1420,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."versions" as restric
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.versions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"version","event_prefix":"version"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_074_versions.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_075_versions.sql
 -- better-supabase module: versions
 -- @bsb-block-data versions
 -- @bsb-hash sha256:ca023546946699e2c1e5d216c5b54cdae641ecbe9b50f084f0f365f61389522c
@@ -1434,7 +1434,7 @@ values ('versions', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_074_versions.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_075_versions.sql
 -- better-supabase module: versions
 -- @bsb-block versions@2 managed
 -- @bsb-hash sha256:25509e821e63a3bec40bc2facab0787ccbf6cf0cb1014500ab70fbb221fc6f6b
@@ -2114,7 +2114,7 @@ create policy bsb_tenant_scope_delete on "app_private"."versions" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_074_versions.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_075_versions.sql
 -- better-supabase module: versions
 -- @bsb-block-data versions
 -- @bsb-hash sha256:ca023546946699e2c1e5d216c5b54cdae641ecbe9b50f084f0f365f61389522c
@@ -2128,7 +2128,7 @@ values ('versions', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_074_versions.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_075_versions.sql
 -- better-supabase module: versions
 -- @bsb-block versions@2 managed
 -- @bsb-hash sha256:26bc8246c3c7f56aba7299bbc21f378201521649c6f8579272916b71e158aad6
@@ -2891,7 +2891,7 @@ as $$ select "better_supabase"."delete_version"($1) $$;
 revoke execute on function "api"."delete_version"(uuid) from public, anon;
 grant execute on function "api"."delete_version"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_074_versions.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_075_versions.sql
 -- better-supabase module: versions
 -- @bsb-block-data versions
 -- @bsb-hash sha256:ca023546946699e2c1e5d216c5b54cdae641ecbe9b50f084f0f365f61389522c
@@ -2905,7 +2905,7 @@ values ('versions', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_074_versions.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_075_versions.sql
 -- better-supabase module: versions
 -- @bsb-block versions@2 managed
 -- @bsb-hash sha256:85272e8603d7f1a5660877839d599dc952103178b273c20ceae093f52cb61fb3
@@ -3577,7 +3577,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."versions" as restric
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_074_versions.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_075_versions.sql
 -- better-supabase module: versions
 -- @bsb-block-data versions
 -- @bsb-hash sha256:ca023546946699e2c1e5d216c5b54cdae641ecbe9b50f084f0f365f61389522c
@@ -3591,7 +3591,7 @@ values ('versions', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_074_versions.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_075_versions.sql
 -- better-supabase module: versions
 -- @bsb-block versions@2 managed
 -- @bsb-hash sha256:ca06c2da367d5d8c2d241f4812bdb04eb4a3e1c4d883bdfad0ae65c8d8e3691c
@@ -4266,7 +4266,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."versions" as restric
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_074_versions.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_075_versions.sql
 -- better-supabase module: versions
 -- @bsb-block-data versions
 -- @bsb-hash sha256:ca023546946699e2c1e5d216c5b54cdae641ecbe9b50f084f0f365f61389522c

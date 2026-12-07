@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_056_ai_keys.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_057_ai_keys.sql
 -- better-supabase module: ai-keys
 -- @bsb-block ai-keys@2 managed
 -- @bsb-hash sha256:cb5dd23958e9aa97db9b1925535b6f809bbc398e16dabe1d35fcea07bf2f27e1
@@ -969,7 +969,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_batch_items" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_056_ai_keys.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_057_ai_keys.sql
 -- better-supabase module: ai-keys
 -- @bsb-block-data ai-keys
 -- @bsb-hash sha256:59f49d5cd582b88f958553f7215a99189f65f822edc9f26c08913b28d7fe4b72
@@ -983,7 +983,7 @@ values ('ai-keys', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_056_ai_keys.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_057_ai_keys.sql
 -- better-supabase module: ai-keys
 -- @bsb-block ai-keys@2 managed
 -- @bsb-hash sha256:b3089d810d12d27a634461527252d45e2d65ddc46c4711e76f8f953de8188705
@@ -1981,7 +1981,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_batch_items" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_056_ai_keys.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_057_ai_keys.sql
 -- better-supabase module: ai-keys
 -- @bsb-block-data ai-keys
 -- @bsb-hash sha256:59f49d5cd582b88f958553f7215a99189f65f822edc9f26c08913b28d7fe4b72
@@ -1995,7 +1995,7 @@ values ('ai-keys', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_056_ai_keys.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_057_ai_keys.sql
 -- better-supabase module: ai-keys
 -- @bsb-block ai-keys@2 managed
 -- @bsb-hash sha256:4b3df842a5bf8a4efdc5dde554b5f35f90cc839e9c7809579495181c7adc8cbc
@@ -2971,7 +2971,7 @@ create policy bsb_tenant_scope_delete on "app_private"."ai_batch_items" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_056_ai_keys.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_057_ai_keys.sql
 -- better-supabase module: ai-keys
 -- @bsb-block-data ai-keys
 -- @bsb-hash sha256:59f49d5cd582b88f958553f7215a99189f65f822edc9f26c08913b28d7fe4b72
@@ -2985,7 +2985,7 @@ values ('ai-keys', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_056_ai_keys.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_057_ai_keys.sql
 -- better-supabase module: ai-keys
 -- @bsb-block ai-keys@2 managed
 -- @bsb-hash sha256:2cdc4df69d3bb6252a191e78686814c19fd39c5f95dfef1d288d20029d2b85f3
@@ -4103,7 +4103,7 @@ as $$ select "better_supabase"."list_ai_batch_items"($1, $2, $3) $$;
 revoke execute on function "api"."list_ai_batch_items"(uuid, text, integer) from public, anon;
 grant execute on function "api"."list_ai_batch_items"(uuid, text, integer) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_056_ai_keys.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_057_ai_keys.sql
 -- better-supabase module: ai-keys
 -- @bsb-block-data ai-keys
 -- @bsb-hash sha256:59f49d5cd582b88f958553f7215a99189f65f822edc9f26c08913b28d7fe4b72
@@ -4117,7 +4117,7 @@ values ('ai-keys', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_056_ai_keys.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_057_ai_keys.sql
 -- better-supabase module: ai-keys
 -- @bsb-block ai-keys@2 managed
 -- @bsb-hash sha256:fd729a0f817332312758116decfa348de5e2a406202c4c2b630aa69d75b4b77e
@@ -5082,7 +5082,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_batch_items" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_056_ai_keys.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_057_ai_keys.sql
 -- better-supabase module: ai-keys
 -- @bsb-block-data ai-keys
 -- @bsb-hash sha256:59f49d5cd582b88f958553f7215a99189f65f822edc9f26c08913b28d7fe4b72
@@ -5096,7 +5096,7 @@ values ('ai-keys', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_056_ai_keys.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_057_ai_keys.sql
 -- better-supabase module: ai-keys
 -- @bsb-block ai-keys@2 managed
 -- @bsb-hash sha256:eefcdef7761889b1440e0377e97797e7cd2d2583a38fa4b8daf34acc6972ffc4
@@ -6067,7 +6067,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_batch_items" as r
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_056_ai_keys.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_057_ai_keys.sql
 -- better-supabase module: ai-keys
 -- @bsb-block-data ai-keys
 -- @bsb-hash sha256:59f49d5cd582b88f958553f7215a99189f65f822edc9f26c08913b28d7fe4b72

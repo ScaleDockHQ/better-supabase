@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_173_commissions.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_174_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
 -- @bsb-hash sha256:4c7098205dae9f1c73e21b6f5437e1b3e812b60a6f23e05de9575c4a35405a2c
@@ -1558,7 +1558,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."commission_statement
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_173_commissions.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_174_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block-data commissions
 -- @bsb-hash sha256:817e70daac986addaf1de50e6c6a05c808ddf586ef2f8008e6c6dc9ddf58053e
@@ -1572,7 +1572,7 @@ values ('commissions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_173_commissions.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_174_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
 -- @bsb-hash sha256:a73a00d9bd847a479e5bbbd219e7ee7665072e8710a36e4168224c561dc9b06a
@@ -3194,7 +3194,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.commissions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"commission","event_prefix":"commission"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.commission_statements deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"commission_statement","event_prefix":"commission_statement"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_173_commissions.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_174_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block-data commissions
 -- @bsb-hash sha256:817e70daac986addaf1de50e6c6a05c808ddf586ef2f8008e6c6dc9ddf58053e
@@ -3208,7 +3208,7 @@ values ('commissions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_173_commissions.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_174_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
 -- @bsb-hash sha256:9fe35b518678e535a15b0e550707935e83e97fa68c4b6ab918bab858e1c9efe9
@@ -4772,7 +4772,7 @@ create policy bsb_tenant_scope_delete on "app_private"."commission_statements" a
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_173_commissions.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_174_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block-data commissions
 -- @bsb-hash sha256:817e70daac986addaf1de50e6c6a05c808ddf586ef2f8008e6c6dc9ddf58053e
@@ -4786,7 +4786,7 @@ values ('commissions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_173_commissions.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_174_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
 -- @bsb-hash sha256:cb1840046bd16c1591f1318e0cc421d57b6f03eb0f24da998caa52521e026df9
@@ -6538,7 +6538,7 @@ as $$ select "better_supabase"."commission_close_range"($1, $2, $3) $$;
 revoke execute on function "api"."commission_close_range"(uuid, date, date) from public, anon, authenticated;
 grant execute on function "api"."commission_close_range"(uuid, date, date) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_173_commissions.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_174_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block-data commissions
 -- @bsb-hash sha256:817e70daac986addaf1de50e6c6a05c808ddf586ef2f8008e6c6dc9ddf58053e
@@ -6552,7 +6552,7 @@ values ('commissions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_173_commissions.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_174_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
 -- @bsb-hash sha256:cf547cbde25628f74db123b52e2d699cca1b36096ec05ab3165162d7682325e7
@@ -8086,7 +8086,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."commission_statement
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_173_commissions.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_174_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block-data commissions
 -- @bsb-hash sha256:817e70daac986addaf1de50e6c6a05c808ddf586ef2f8008e6c6dc9ddf58053e
@@ -8100,7 +8100,7 @@ values ('commissions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_173_commissions.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_174_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
 -- @bsb-hash sha256:6b659bb31aa07bd0a639897ede432be28fc44f39258f0d634c5b394155642533
@@ -9660,7 +9660,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."commission_statement
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_173_commissions.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_174_commissions.sql
 -- better-supabase module: commissions
 -- @bsb-block-data commissions
 -- @bsb-hash sha256:817e70daac986addaf1de50e6c6a05c808ddf586ef2f8008e6c6dc9ddf58053e

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_086_forms.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_087_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@2 managed
 -- @bsb-hash sha256:2d87a339f863d46b8e55fc4f9f5cc6df8c6d256396d06e9d28f4fea39136043b
@@ -1589,7 +1589,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."form_submissions" as
 -- don't start with it.
 create index "form_versions_tenant_idx" on "better_supabase"."form_versions" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_086_forms.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_087_forms.sql
 -- better-supabase module: forms
 -- @bsb-block-data forms
 -- @bsb-hash sha256:ba046d701cddbc2f816944c4e89a65d5c3aa2d200a4356ce41ce71820acfd8f0
@@ -1603,7 +1603,7 @@ values ('forms', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_086_forms.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_087_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@2 managed
 -- @bsb-hash sha256:c8f716ee05d05c265fff84b03024a78c8372723f266da45631fcf650f34d57ce
@@ -3363,7 +3363,7 @@ create index "form_versions_tenant_idx" on "better_supabase"."form_versions" ("t
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.forms deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"form","event_prefix":"form"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_086_forms.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_087_forms.sql
 -- better-supabase module: forms
 -- @bsb-block-data forms
 -- @bsb-hash sha256:ba046d701cddbc2f816944c4e89a65d5c3aa2d200a4356ce41ce71820acfd8f0
@@ -3377,7 +3377,7 @@ values ('forms', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_086_forms.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_087_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@2 managed
 -- @bsb-hash sha256:9b2522ec934ce207e28ae27d69869902e72deb2489debfa97de41d857a118350
@@ -4973,7 +4973,7 @@ create policy bsb_tenant_scope_delete on "app_private"."form_submissions" as res
 -- don't start with it.
 create index "form_versions_tenant_idx" on "app_private"."form_versions" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_086_forms.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_087_forms.sql
 -- better-supabase module: forms
 -- @bsb-block-data forms
 -- @bsb-hash sha256:ba046d701cddbc2f816944c4e89a65d5c3aa2d200a4356ce41ce71820acfd8f0
@@ -4987,7 +4987,7 @@ values ('forms', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_086_forms.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_087_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@2 managed
 -- @bsb-hash sha256:c598611dea5bc044e461613266d9e9a195e02c13a9a67f3a7dcb7ffe03fe990e
@@ -6724,7 +6724,7 @@ as $$ select "better_supabase"."purge_form_submission"($1) $$;
 revoke execute on function "api"."purge_form_submission"(uuid) from public, anon;
 grant execute on function "api"."purge_form_submission"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_086_forms.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_087_forms.sql
 -- better-supabase module: forms
 -- @bsb-block-data forms
 -- @bsb-hash sha256:ba046d701cddbc2f816944c4e89a65d5c3aa2d200a4356ce41ce71820acfd8f0
@@ -6738,7 +6738,7 @@ values ('forms', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_086_forms.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_087_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@2 managed
 -- @bsb-hash sha256:13187cb8a22dd52ea8803cc42c5ca0816e8d6843e76bd1cecc491fe38d31ed96
@@ -8321,7 +8321,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."form_submissions" as
 -- don't start with it.
 create index if not exists "form_versions_tenant_idx" on "better_supabase"."form_versions" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_086_forms.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_087_forms.sql
 -- better-supabase module: forms
 -- @bsb-block-data forms
 -- @bsb-hash sha256:ba046d701cddbc2f816944c4e89a65d5c3aa2d200a4356ce41ce71820acfd8f0
@@ -8335,7 +8335,7 @@ values ('forms', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_086_forms.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_087_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@2 managed
 -- @bsb-hash sha256:3d40c9ba9d4910a57cc58045b4cd97388a4693c05e3dfe7616cb6279942dfd61
@@ -9926,7 +9926,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."form_submissions" as
 -- don't start with it.
 create index "form_versions_tenant_idx" on "better_supabase"."form_versions" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_086_forms.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_087_forms.sql
 -- better-supabase module: forms
 -- @bsb-block-data forms
 -- @bsb-hash sha256:ba046d701cddbc2f816944c4e89a65d5c3aa2d200a4356ce41ce71820acfd8f0

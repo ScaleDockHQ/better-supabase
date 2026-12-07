@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_161_warranty.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_162_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@1 managed
 -- @bsb-hash sha256:4c37f2fbe9b2dc1cbaf0c97862fba2abb39cc8c8e8c14dc293daafb1bf8fb484
@@ -591,7 +591,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claims" as 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_162_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block-data warranty
 -- @bsb-hash sha256:411543576e589c7c77f423cb069ffdaa5d251fbb8b63d1529607528043cef875
@@ -605,7 +605,7 @@ values ('warranty', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_161_warranty.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_162_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@1 managed
 -- @bsb-hash sha256:3411a3219f583d273889ee46e161b82dd8ec2198316e5ed787986666f9bfd6f7
@@ -1201,7 +1201,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claims" as 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.warranty_claims deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"warranty_claim","event_prefix":"warranty_claim"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_162_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block-data warranty
 -- @bsb-hash sha256:411543576e589c7c77f423cb069ffdaa5d251fbb8b63d1529607528043cef875
@@ -1215,7 +1215,7 @@ values ('warranty', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_161_warranty.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_162_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@1 managed
 -- @bsb-hash sha256:e8c64237442630deece4a972cd538928959abc9a328baafffb6e5e9aa9730921
@@ -1813,7 +1813,7 @@ create policy bsb_tenant_scope_delete on "app_private"."warranty_claims" as rest
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_162_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block-data warranty
 -- @bsb-hash sha256:411543576e589c7c77f423cb069ffdaa5d251fbb8b63d1529607528043cef875
@@ -1827,7 +1827,7 @@ values ('warranty', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_161_warranty.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_162_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@1 managed
 -- @bsb-hash sha256:552acc8d15f8c88bd6efc905d9d1333c233ab48824e94cc5ff2ffee75dba3479
@@ -2471,7 +2471,7 @@ as $$ select "better_supabase"."list_warranty_claims"($1, $2) $$;
 revoke execute on function "api"."list_warranty_claims"(uuid, jsonb) from public, anon;
 grant execute on function "api"."list_warranty_claims"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_162_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block-data warranty
 -- @bsb-hash sha256:411543576e589c7c77f423cb069ffdaa5d251fbb8b63d1529607528043cef875
@@ -2485,7 +2485,7 @@ values ('warranty', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_161_warranty.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_162_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@1 managed
 -- @bsb-hash sha256:244b11d4aed231ff781f9c1423ba72e1146614ea2f3c87f397d7e982a17100c2
@@ -3073,7 +3073,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claims" as 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_162_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block-data warranty
 -- @bsb-hash sha256:411543576e589c7c77f423cb069ffdaa5d251fbb8b63d1529607528043cef875
@@ -3087,7 +3087,7 @@ values ('warranty', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_161_warranty.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_162_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@1 managed
 -- @bsb-hash sha256:a63d1ed2b4f7858e6ff2be1a3df1a1a86d5f3b5a550ef0fdfaa91b30c025fc18
@@ -3680,7 +3680,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claims" as 
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_162_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block-data warranty
 -- @bsb-hash sha256:411543576e589c7c77f423cb069ffdaa5d251fbb8b63d1529607528043cef875

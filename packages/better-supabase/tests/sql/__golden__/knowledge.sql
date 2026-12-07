@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_049_knowledge.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_050_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@7 managed
 -- @bsb-hash sha256:2c2977f54c301b3b662a8dd60b71472f481bb4135e71e2e86cfcb17471be606d
@@ -1282,7 +1282,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_collection
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_050_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
 -- @bsb-hash sha256:31229537e7fd8ac633d9c419d45cd77587d9d01d8e8ecb4cc956111f5a29f98c
@@ -1296,7 +1296,7 @@ values ('knowledge', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_049_knowledge.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_050_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@7 managed
 -- @bsb-hash sha256:3d13a46b827ead189cb06bbb9aabe64b235aa19257b6b62bbdc9de6a8e493a43
@@ -2629,7 +2629,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_collection
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.knowledge_documents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"knowledge_document","event_prefix":"knowledge_document"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_050_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
 -- @bsb-hash sha256:31229537e7fd8ac633d9c419d45cd77587d9d01d8e8ecb4cc956111f5a29f98c
@@ -2643,7 +2643,7 @@ values ('knowledge', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_049_knowledge.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_050_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@7 managed
 -- @bsb-hash sha256:63e9c60ada700ec1103e973b2efdf85be9c9292fb2ef5715a545d6589ccf6bdf
@@ -3932,7 +3932,7 @@ create policy bsb_tenant_scope_delete on "app_private"."knowledge_collections" a
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_050_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
 -- @bsb-hash sha256:31229537e7fd8ac633d9c419d45cd77587d9d01d8e8ecb4cc956111f5a29f98c
@@ -3946,7 +3946,7 @@ values ('knowledge', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_049_knowledge.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_050_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@7 managed
 -- @bsb-hash sha256:890517f2694484230f763f2dde54ca618df2926a66ad4040bc30158231017d8e
@@ -5434,7 +5434,7 @@ as $$ select "better_supabase"."reembed_knowledge"($1, $2) $$;
 revoke execute on function "api"."reembed_knowledge"(uuid, text) from public, anon, authenticated;
 grant execute on function "api"."reembed_knowledge"(uuid, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_050_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
 -- @bsb-hash sha256:31229537e7fd8ac633d9c419d45cd77587d9d01d8e8ecb4cc956111f5a29f98c
@@ -5448,7 +5448,7 @@ values ('knowledge', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_049_knowledge.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_050_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@7 managed
 -- @bsb-hash sha256:4370c1f5fd32d939b47835199322c87f57e744af8c11196b8ae527184f1522e4
@@ -6716,7 +6716,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_collection
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_050_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
 -- @bsb-hash sha256:31229537e7fd8ac633d9c419d45cd77587d9d01d8e8ecb4cc956111f5a29f98c
@@ -6730,7 +6730,7 @@ values ('knowledge', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_049_knowledge.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_050_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@7 managed
 -- @bsb-hash sha256:30dfce3a0500944c9655689c9aabde50754a0ea181eef80ea2dd293d6468c789
@@ -8014,7 +8014,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_collection
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_050_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
 -- @bsb-hash sha256:31229537e7fd8ac633d9c419d45cd77587d9d01d8e8ecb4cc956111f5a29f98c

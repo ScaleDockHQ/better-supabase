@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_119_billable_time.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_120_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@1 managed
 -- @bsb-hash sha256:e58f9bcd81e01cf0a4bb246317c04bb1efd315c136b6246449d7a4d680daa793
@@ -1028,7 +1028,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."time_invoice_entries
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_119_billable_time.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_120_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block-data billable-time
 -- @bsb-hash sha256:e03d1cc092ec5ad01389ac485d7354915fad1cc6732344906a9f3d41034c5eb8
@@ -1042,7 +1042,7 @@ values ('billable-time', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_119_billable_time.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_120_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@1 managed
 -- @bsb-hash sha256:abd7645d60152076d3601765f718bbb6f731d2f4518e3ebe1bb7155bf934732e
@@ -2186,7 +2186,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."time_invoice_entries
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.time_rates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"time_rate","event_prefix":"time_rate"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_119_billable_time.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_120_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block-data billable-time
 -- @bsb-hash sha256:e03d1cc092ec5ad01389ac485d7354915fad1cc6732344906a9f3d41034c5eb8
@@ -2200,7 +2200,7 @@ values ('billable-time', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_119_billable_time.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_120_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@1 managed
 -- @bsb-hash sha256:5d27eb63559cd4d832b0cccad564d8ac6a55036da1d7ebd9510b8f4d8a9aac9d
@@ -3235,7 +3235,7 @@ create policy bsb_tenant_scope_delete on "app_private"."time_invoice_entries" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_119_billable_time.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_120_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block-data billable-time
 -- @bsb-hash sha256:e03d1cc092ec5ad01389ac485d7354915fad1cc6732344906a9f3d41034c5eb8
@@ -3249,7 +3249,7 @@ values ('billable-time', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_119_billable_time.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_120_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@1 managed
 -- @bsb-hash sha256:cd7789f16a78394db5ce4321814f415e0ed0ab50b6729258e98198f7483d6018
@@ -4399,7 +4399,7 @@ as $$ select "better_supabase"."wip_valuation"($1, $2) $$;
 revoke execute on function "api"."wip_valuation"(uuid, date) from public, anon;
 grant execute on function "api"."wip_valuation"(uuid, date) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_119_billable_time.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_120_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block-data billable-time
 -- @bsb-hash sha256:e03d1cc092ec5ad01389ac485d7354915fad1cc6732344906a9f3d41034c5eb8
@@ -4413,7 +4413,7 @@ values ('billable-time', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_119_billable_time.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_120_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@1 managed
 -- @bsb-hash sha256:ce219da273c65ba1d4c45cd1dd7da5dd247b47b65c7c18b386cda90b700fe1a0
@@ -5437,7 +5437,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."time_invoice_entries
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_119_billable_time.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_120_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block-data billable-time
 -- @bsb-hash sha256:e03d1cc092ec5ad01389ac485d7354915fad1cc6732344906a9f3d41034c5eb8
@@ -5451,7 +5451,7 @@ values ('billable-time', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_119_billable_time.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_120_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@1 managed
 -- @bsb-hash sha256:293278f16e0c23e7ce81146d49ddda888f220f8b962ba8aa67021234b8ae56e9
@@ -6481,7 +6481,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."time_invoice_entries
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_119_billable_time.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_120_billable_time.sql
 -- better-supabase module: billable-time
 -- @bsb-block-data billable-time
 -- @bsb-hash sha256:e03d1cc092ec5ad01389ac485d7354915fad1cc6732344906a9f3d41034c5eb8

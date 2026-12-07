@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_165_lims.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_166_lims.sql
 -- better-supabase module: lims
 -- @bsb-block lims@1 managed
 -- @bsb-hash sha256:8cc18fc3ee835a1fc6a08dafafc0db42d5a1f1b8f583b3506dfa938f7e6953a6
@@ -1178,7 +1178,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."lims_results" as res
 -- don't start with it.
 create index "lims_results_tenant_idx" on "better_supabase"."lims_results" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_165_lims.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_166_lims.sql
 -- better-supabase module: lims
 -- @bsb-block-data lims
 -- @bsb-hash sha256:7b7e412cabd4be556c915fdce87de40880f85a2850a13ec2253ba8cffc91fa5e
@@ -1192,7 +1192,7 @@ values ('lims', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_165_lims.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_166_lims.sql
 -- better-supabase module: lims
 -- @bsb-block lims@1 managed
 -- @bsb-hash sha256:1ac2ba63703962642da9bac43e0444b6cb4e391c5609cb9bfc0b26f081fbe577
@@ -2472,7 +2472,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.lims_methods deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"lims_method","event_prefix":"lims_method","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.lims_results deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"lims_result","event_prefix":"lims_result"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_165_lims.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_166_lims.sql
 -- better-supabase module: lims
 -- @bsb-block-data lims
 -- @bsb-hash sha256:7b7e412cabd4be556c915fdce87de40880f85a2850a13ec2253ba8cffc91fa5e
@@ -2486,7 +2486,7 @@ values ('lims', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_165_lims.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_166_lims.sql
 -- better-supabase module: lims
 -- @bsb-block lims@1 managed
 -- @bsb-hash sha256:50dd7c11ec1aa15baf0b010105f558a8f0b585764c6ce449ccb6bec9f417ca22
@@ -3671,7 +3671,7 @@ create policy bsb_tenant_scope_delete on "app_private"."lims_results" as restric
 -- don't start with it.
 create index "lims_results_tenant_idx" on "app_private"."lims_results" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_165_lims.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_166_lims.sql
 -- better-supabase module: lims
 -- @bsb-block-data lims
 -- @bsb-hash sha256:7b7e412cabd4be556c915fdce87de40880f85a2850a13ec2253ba8cffc91fa5e
@@ -3685,7 +3685,7 @@ values ('lims', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_165_lims.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_166_lims.sql
 -- better-supabase module: lims
 -- @bsb-block lims@1 managed
 -- @bsb-hash sha256:d1401de9e9fee940318a8ec0cfcabf39785b677246c6eefdc1a94ddedb3c0eb7
@@ -5011,7 +5011,7 @@ as $$ select "better_supabase"."list_qualified_instruments"($1, $2) $$;
 revoke execute on function "api"."list_qualified_instruments"(uuid, date) from public, anon;
 grant execute on function "api"."list_qualified_instruments"(uuid, date) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_165_lims.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_166_lims.sql
 -- better-supabase module: lims
 -- @bsb-block-data lims
 -- @bsb-hash sha256:7b7e412cabd4be556c915fdce87de40880f85a2850a13ec2253ba8cffc91fa5e
@@ -5025,7 +5025,7 @@ values ('lims', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_165_lims.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_166_lims.sql
 -- better-supabase module: lims
 -- @bsb-block lims@1 managed
 -- @bsb-hash sha256:631bb04073165f3f208181be99993eb969c6c6f9bfcd8fc3de0ea7c6698b2b22
@@ -6195,7 +6195,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."lims_results" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_165_lims.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_166_lims.sql
 -- better-supabase module: lims
 -- @bsb-block-data lims
 -- @bsb-hash sha256:7b7e412cabd4be556c915fdce87de40880f85a2850a13ec2253ba8cffc91fa5e
@@ -6209,7 +6209,7 @@ values ('lims', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_165_lims.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_166_lims.sql
 -- better-supabase module: lims
 -- @bsb-block lims@1 managed
 -- @bsb-hash sha256:163ab5b2645d46504fc2d7c2ff83c0e67f55b5d21f5da58071a59cf3540dd1ea
@@ -7389,7 +7389,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."lims_results" as res
 -- don't start with it.
 create index "lims_results_tenant_idx" on "better_supabase"."lims_results" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_165_lims.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_166_lims.sql
 -- better-supabase module: lims
 -- @bsb-block-data lims
 -- @bsb-hash sha256:7b7e412cabd4be556c915fdce87de40880f85a2850a13ec2253ba8cffc91fa5e

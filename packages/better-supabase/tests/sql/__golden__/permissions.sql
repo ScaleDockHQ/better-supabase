@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:927533c1b8c3a47f383e04f0bc75df35716d433e23b1d0bf06d503750c35e101
+-- @bsb-hash sha256:e8b32dc12d9338fcef98dc2de8ebf8ee838f7c1611c3eb4252a106ac6fd09d1f
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -286,6 +286,7 @@ as $$
   where m."user_id" = (select auth.uid())
     and not better_supabase.user_disabled(auth.uid())
     and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+    and m."organization_id"::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), m."organization_id"::text)
     and better_supabase.cap_allows(tenant_ids_with.permission)
     and better_supabase.role_grants(m."role", tenant_ids_with.permission)
 $$;
@@ -408,6 +409,7 @@ as $$
   select case
     when can.scope = 'platform' then coalesce(better_supabase.platform_can(auth.uid(), can.permission), false)
     when can.scope in ('organization', 'tenant') then coalesce(better_supabase.member_can(auth.uid(), can.scope_id, can.permission), false)
+      and can.scope_id::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), can.scope_id::text)
     else false
   end
 $$;
@@ -639,7 +641,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:d86bb7cd46b7b1e071a5802b8815eb771a120d72448c7ae1796e1ff3655f492e
+-- @bsb-hash sha256:b45eaa6125ce3873f6dae9ac12591412ecf95703d523df651d6a7505e81abb35
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -869,7 +871,10 @@ as $$
     when 'billable-time.invoice' then 'billable_time.invoice'
     when 'billable-time.manage' then 'billable_time.manage'
     when 'billable-time.read' then 'billable_time.read'
+    when 'billing.acceptContract' then 'billing.contracts.accept'
+    when 'billing.commissionStatus' then 'billing.commission.status'
     when 'billing.manage' then 'billing.manage'
+    when 'billing.offerContract' then 'billing.contracts.offer'
     when 'billing.read' then 'billing.read'
     when 'billing.readAll' then 'billing.read'
     when 'bookings.create' then 'bookings.create'
@@ -1099,6 +1104,9 @@ as $$
     when 'organizations.transferOwnership' then 'organization.transfer_ownership'
     when 'organizations.update' then 'organization.update'
     when 'organizations.updateRole' then 'members.update_role'
+    when 'partners.assign' then 'partners.assign'
+    when 'partners.disable' then 'partners.disable'
+    when 'partners.read' then 'partners.read'
     when 'passes.checkIn' then 'passes.check_in'
     when 'passes.manage' then 'passes.manage'
     when 'passes.read' then 'passes.read'
@@ -1347,6 +1355,7 @@ as $$
   where m."user_id" = (select auth.uid())
     and not better_supabase.user_disabled(auth.uid())
     and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+    and m."organization_id"::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), m."organization_id"::text)
     and better_supabase.cap_allows(tenant_ids_with.permission)
     and better_supabase.role_grants(m."role", tenant_ids_with.permission)
 $$;
@@ -1469,6 +1478,7 @@ as $$
   select case
     when can.scope = 'platform' then coalesce(better_supabase.platform_can(auth.uid(), can.permission), false)
     when can.scope in ('organization', 'tenant') then coalesce(better_supabase.member_can(auth.uid(), can.scope_id, can.permission), false)
+      and can.scope_id::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), can.scope_id::text)
     else false
   end
 $$;
@@ -1700,7 +1710,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:7b29fd39ce03f316d6d03b631690921aa5a8660e63e4ab512c488dc8948ef248
+-- @bsb-hash sha256:33ab56769b9eac0aa7176a8df6fee0506c7a56f8589736fd7cf2232f185fdf47
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1990,6 +2000,7 @@ as $$
   where m."user_id" = (select auth.uid())
     and not better_supabase.user_disabled(auth.uid())
     and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+    and m."organization_id"::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), m."organization_id"::text)
     and better_supabase.cap_allows(tenant_ids_with.permission)
     and better_supabase.role_grants(m."role", tenant_ids_with.permission)
 $$;
@@ -2112,6 +2123,7 @@ as $$
   select case
     when can.scope = 'platform' then coalesce(better_supabase.platform_can(auth.uid(), can.permission), false)
     when can.scope in ('organization', 'tenant') then coalesce(better_supabase.member_can(auth.uid(), can.scope_id, can.permission), false)
+      and can.scope_id::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), can.scope_id::text)
     else false
   end
 $$;
@@ -2343,7 +2355,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:d5fa04ec3c7ca7fb7cacee2f5493666f5494178ca7d5b8089155c415dd123284
+-- @bsb-hash sha256:e9d2cf568c21ace2f6d26c2f6e7de68a3109a2d7584f9e39e8cb4b68a177b03d
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2628,6 +2640,7 @@ as $$
   where m."user_id" = (select auth.uid())
     and not better_supabase.user_disabled(auth.uid())
     and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+    and m."organization_id"::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), m."organization_id"::text)
     and better_supabase.cap_allows(tenant_ids_with.permission)
     and better_supabase.role_grants(m."role", tenant_ids_with.permission)
 $$;
@@ -2750,6 +2763,7 @@ as $$
   select case
     when can.scope = 'platform' then coalesce(better_supabase.platform_can(auth.uid(), can.permission), false)
     when can.scope in ('organization', 'tenant') then coalesce(better_supabase.member_can(auth.uid(), can.scope_id, can.permission), false)
+      and can.scope_id::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), can.scope_id::text)
     else false
   end
 $$;
@@ -3255,7 +3269,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:927533c1b8c3a47f383e04f0bc75df35716d433e23b1d0bf06d503750c35e101
+-- @bsb-hash sha256:e8b32dc12d9338fcef98dc2de8ebf8ee838f7c1611c3eb4252a106ac6fd09d1f
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3540,6 +3554,7 @@ as $$
   where m."user_id" = (select auth.uid())
     and not better_supabase.user_disabled(auth.uid())
     and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+    and m."organization_id"::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), m."organization_id"::text)
     and better_supabase.cap_allows(tenant_ids_with.permission)
     and better_supabase.role_grants(m."role", tenant_ids_with.permission)
 $$;
@@ -3662,6 +3677,7 @@ as $$
   select case
     when can.scope = 'platform' then coalesce(better_supabase.platform_can(auth.uid(), can.permission), false)
     when can.scope in ('organization', 'tenant') then coalesce(better_supabase.member_can(auth.uid(), can.scope_id, can.permission), false)
+      and can.scope_id::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), can.scope_id::text)
     else false
   end
 $$;
@@ -3893,7 +3909,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:51eb715fc62b812b2ec01413592d385ddfbaea73c0e7efba32bb7718a1c44fda
+-- @bsb-hash sha256:0fc59b2d44e9f35ae68e7c959a5447d6e16f428070c2283703d94d24b40c82da
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4178,6 +4194,7 @@ as $$
   where m."user_id" = (select auth.uid())
     and not better_supabase.user_disabled(auth.uid())
     and not better_supabase.tenant_disabled(m."org_id") and m."disabled_at" is null
+    and m."org_id"::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), m."org_id"::text)
     and better_supabase.cap_allows(tenant_ids_with.permission)
     and better_supabase.role_grants(m."role", tenant_ids_with.permission)
 $$;
@@ -4300,6 +4317,7 @@ as $$
   select case
     when can.scope = 'platform' then coalesce(better_supabase.platform_can(auth.uid(), can.permission), false)
     when can.scope in ('organization', 'tenant') then coalesce(better_supabase.member_can(auth.uid(), can.scope_id, can.permission), false)
+      and can.scope_id::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), can.scope_id::text)
     else false
   end
 $$;

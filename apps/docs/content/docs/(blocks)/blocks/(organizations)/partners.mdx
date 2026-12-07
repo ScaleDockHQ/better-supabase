@@ -1,0 +1,30 @@
+---
+title: Partners
+description: Partner companies that manage tenants, with a platform permission to assign one and support sessions that end when the partner is disabled.
+---
+
+`partners` stores partner companies and the tenant each one manages. A tenant's
+partner changes only through `assign_tenant_partner`, which needs the platform
+permission `partners.assign`. Disabling a partner ends support sessions whose
+grant is that partner.
+
+```bash
+better-supabase add partners
+```
+
+```ts
+import { createPartners } from "better-supabase/blocks/partners";
+
+const partners = createPartners({ transport });
+await partners.assign(tenantId, partnerId).orThrow();
+```
+
+`partner_can(partner, permission)` is false when the token carries an `act`
+claim, so a support session cannot act as the partner. `partner_tenant_ids`
+returns the tenants where the caller holds the permission. It memoizes that
+set for the transaction.
+
+When impersonation declares a `reseller_support` kind, the block also creates
+`reseller_support_authorizer`. The permission key that authorizer checks is
+the app's. An authorization provider decides who holds it, and narrows a
+scoped session by reading `act.tenant_id`.

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_140_posts.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
 -- @bsb-hash sha256:7a2a551fb4f361e715558a7510372786a327e08df06b196f5233ee06a52463f9
@@ -1289,7 +1289,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."posts" as restrictiv
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
 -- @bsb-hash sha256:cf3d9eb13597345e8c143e55724f0dfbbb72694518788ae9544aa9820b826e8d
@@ -1303,7 +1303,7 @@ values ('posts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_140_posts.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
 -- @bsb-hash sha256:e2181a8f6ba40249a9e730b10748a24a9c1973087d1667262628b9fa5281a734
@@ -2678,7 +2678,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."posts" as restrictiv
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.post_boards deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"post_board","event_prefix":"post_board","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.posts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"post","event_prefix":"post","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
 -- @bsb-hash sha256:cf3d9eb13597345e8c143e55724f0dfbbb72694518788ae9544aa9820b826e8d
@@ -2692,7 +2692,7 @@ values ('posts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_140_posts.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
 -- @bsb-hash sha256:7231af20da094fc93deb07e089bd5352e6995803aae6e8c6196bd10293cede7f
@@ -3988,7 +3988,7 @@ create policy bsb_tenant_scope_delete on "app_private"."posts" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
 -- @bsb-hash sha256:cf3d9eb13597345e8c143e55724f0dfbbb72694518788ae9544aa9820b826e8d
@@ -4002,7 +4002,7 @@ values ('posts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_140_posts.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
 -- @bsb-hash sha256:3c0448248c48bdbef7b3926b29516e1d9ed422b9b710f09ab27baf09abe139a5
@@ -5428,7 +5428,7 @@ as $$ select "better_supabase"."page_post_boards"($1, $2) $$;
 revoke execute on function "api"."page_post_boards"(uuid, jsonb) from public, anon;
 grant execute on function "api"."page_post_boards"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
 -- @bsb-hash sha256:cf3d9eb13597345e8c143e55724f0dfbbb72694518788ae9544aa9820b826e8d
@@ -5442,7 +5442,7 @@ values ('posts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_140_posts.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
 -- @bsb-hash sha256:80565875176881cc807b24da12503b3e263b5863dacda37b61330f97a010846a
@@ -6726,7 +6726,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."posts" as restrictiv
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
 -- @bsb-hash sha256:cf3d9eb13597345e8c143e55724f0dfbbb72694518788ae9544aa9820b826e8d
@@ -6740,7 +6740,7 @@ values ('posts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_140_posts.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
 -- @bsb-hash sha256:207b85b36630abc2f82e2dbbaed0b4d6f4136e2cf2bf008f6c8768284575131a
@@ -8031,7 +8031,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."posts" as restrictiv
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_141_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
 -- @bsb-hash sha256:cf3d9eb13597345e8c143e55724f0dfbbb72694518788ae9544aa9820b826e8d

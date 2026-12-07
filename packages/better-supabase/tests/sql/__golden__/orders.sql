@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_084_orders.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_085_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@5 managed
 -- @bsb-hash sha256:850e5028a11f9ba4394cf8cc4ba5fb85a7a2481183eb332247d5ec2b6454de0d
@@ -2964,7 +2964,7 @@ create index "order_returns_tenant_idx" on "better_supabase"."order_returns" ("t
 create index "order_return_lines_tenant_idx" on "better_supabase"."order_return_lines" ("tenant_id");
 create index "order_refunds_tenant_idx" on "better_supabase"."order_refunds" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_084_orders.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_085_orders.sql
 -- better-supabase module: orders
 -- @bsb-block-data orders
 -- @bsb-hash sha256:9ed30d81096c3bdb7513abbef921645a893af561edfc75bb6b9a57d3b4bfb7dc
@@ -2978,7 +2978,7 @@ values ('orders', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_084_orders.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_085_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@5 managed
 -- @bsb-hash sha256:7c1b0d95f83ac6b98b3dd58911c1899ad63a106c1777028e98894ba095834791
@@ -6204,7 +6204,7 @@ create index "order_refunds_tenant_idx" on "better_supabase"."order_refunds" ("t
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.orders deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"order","event_prefix":"order"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.carts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"cart","event_prefix":"cart"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_084_orders.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_085_orders.sql
 -- better-supabase module: orders
 -- @bsb-block-data orders
 -- @bsb-hash sha256:9ed30d81096c3bdb7513abbef921645a893af561edfc75bb6b9a57d3b4bfb7dc
@@ -6218,7 +6218,7 @@ values ('orders', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_084_orders.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_085_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@5 managed
 -- @bsb-hash sha256:a4cd97a36b037109ab97c6b836c8d2161675728a8620eb7757e09a9e4245a3f3
@@ -9189,7 +9189,7 @@ create index "order_returns_tenant_idx" on "app_private"."order_returns" ("tenan
 create index "order_return_lines_tenant_idx" on "app_private"."order_return_lines" ("tenant_id");
 create index "order_refunds_tenant_idx" on "app_private"."order_refunds" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_084_orders.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_085_orders.sql
 -- better-supabase module: orders
 -- @bsb-block-data orders
 -- @bsb-hash sha256:9ed30d81096c3bdb7513abbef921645a893af561edfc75bb6b9a57d3b4bfb7dc
@@ -9203,7 +9203,7 @@ values ('orders', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_084_orders.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_085_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@5 managed
 -- @bsb-hash sha256:a9d2cb237b4789d0db5c5a96077306397201844f46393adbf0137a3a963f612e
@@ -12511,7 +12511,7 @@ as $$ select "better_supabase"."page_orders"($1, $2) $$;
 revoke execute on function "api"."page_orders"(uuid, jsonb) from public, anon;
 grant execute on function "api"."page_orders"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_084_orders.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_085_orders.sql
 -- better-supabase module: orders
 -- @bsb-block-data orders
 -- @bsb-hash sha256:9ed30d81096c3bdb7513abbef921645a893af561edfc75bb6b9a57d3b4bfb7dc
@@ -12525,7 +12525,7 @@ values ('orders', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_084_orders.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_085_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@5 managed
 -- @bsb-hash sha256:c8fa3949dffa988961beb7ce04a69a78ced3b961325bf8c49c1e884dd1c8be96
@@ -15465,7 +15465,7 @@ create index if not exists "order_returns_tenant_idx" on "better_supabase"."orde
 create index if not exists "order_return_lines_tenant_idx" on "better_supabase"."order_return_lines" ("tenant_id");
 create index if not exists "order_refunds_tenant_idx" on "better_supabase"."order_refunds" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_084_orders.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_085_orders.sql
 -- better-supabase module: orders
 -- @bsb-block-data orders
 -- @bsb-hash sha256:9ed30d81096c3bdb7513abbef921645a893af561edfc75bb6b9a57d3b4bfb7dc
@@ -15479,7 +15479,7 @@ values ('orders', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_084_orders.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_085_orders.sql
 -- better-supabase module: orders
 -- @bsb-block orders@5 managed
 -- @bsb-hash sha256:ec5c73cb5a8599e47afc280abff50dfbeee0e43036204992f7440927b85941e0
@@ -18445,7 +18445,7 @@ create index "order_returns_tenant_idx" on "better_supabase"."order_returns" ("o
 create index "order_return_lines_tenant_idx" on "better_supabase"."order_return_lines" ("org_id");
 create index "order_refunds_tenant_idx" on "better_supabase"."order_refunds" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_084_orders.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_085_orders.sql
 -- better-supabase module: orders
 -- @bsb-block-data orders
 -- @bsb-hash sha256:9ed30d81096c3bdb7513abbef921645a893af561edfc75bb6b9a57d3b4bfb7dc

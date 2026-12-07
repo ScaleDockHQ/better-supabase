@@ -708,3 +708,28 @@ for (const { name, claims, valid } of cases.cases) {
   test(name, () => expect(myParser(claims).ok).toBe(valid));
 }
 ```
+
+## Session kinds
+
+`act.kind` stays `support` for every session. A session also carries
+`act.session_kind` (default `support`) and, when the kind is scoped to one
+tenant, `act.tenant_id`.
+
+`blocks.impersonation.options.authorize` is a list of SQL functions tried after
+`better_supabase.platform_support_authorizer`. The first row wins. Each
+function takes the admin, the target, the organization id and metadata, and
+returns `kind`, `read_only_forced`, `max_ttl` and `grant_ref`.
+
+`kinds` names the kinds an authorizer may return. A scoped kind requires the
+organization id and an active membership. `excludeTargets` lists predicates
+that refuse a target for every kind. A kind's `deny` list keeps named
+functions, tables or blocks read-only even when the session allows writes.
+
+A four-argument `before_support_start` hook still runs. The six-argument form
+also receives the kind and the organization id.
+
+Run `better-supabase upgrade`, generate a migration, then `add --adopt`. That
+moves impersonation from 3 to 4 and audit from 16 to 17. Nothing changes until
+`authorize` or `kinds` is set. A provider that should narrow a scoped session
+reads `act.tenant_id` in its own templates. The library already narrows
+`member_organization_ids`, `tenant_ids_with` and `can()` when that claim is set.

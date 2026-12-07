@@ -6,6 +6,7 @@ import type {
 } from "../module-types.ts";
 
 import { sqlString } from "../../core/template.ts";
+import { supportTenantMatch } from "../actor-guard.ts";
 import { providerGuestFunctions } from "../guest-sql.ts";
 import {
   activeMembership,
@@ -393,6 +394,7 @@ as $$
   where m.${n.user} = (select auth.uid())
     and not better_supabase.user_disabled(auth.uid())
     and not better_supabase.tenant_disabled(m.${n.tenant})${active}
+    and ${supportTenantMatch(`m.${n.tenant}`)}
     and better_supabase.cap_allows(tenant_ids_with.permission)
     and ${grants(ctx, n, "tenant_ids_with.permission")}
 $$;
@@ -780,7 +782,9 @@ as $$
   select t.id::${id} from ${idsWith("tenant_ids_with.permission")} as t(id)
   where better_supabase.cap_allows(tenant_ids_with.permission)
     and not better_supabase.user_disabled(auth.uid())
-    and not better_supabase.tenant_disabled(t.id::${id})${notSuspended(ctx, `t.id::${id}`, "auth.uid()")}
+    and not better_supabase.tenant_disabled(t.id::${id})
+    and ${supportTenantMatch("t.id")}
+    ${notSuspended(ctx, `t.id::${id}`, "auth.uid()")}
 $$;
 
 -- blocks.permissions.functions.canAssign, else authorization.functions.canAssign,
@@ -872,7 +876,9 @@ as $$
   select t.id::${id} from ${fill(functions.tenantIdsWith!, { permission: "tenant_ids_with.permission" })} as t(id)
   where better_supabase.cap_allows(tenant_ids_with.permission)
     and not better_supabase.user_disabled(auth.uid())
-    and not better_supabase.tenant_disabled(t.id::${id})${notSuspended(ctx, `t.id::${id}`, "auth.uid()")}
+    and not better_supabase.tenant_disabled(t.id::${id})
+    and ${supportTenantMatch("t.id")}
+    ${notSuspended(ctx, `t.id::${id}`, "auth.uid()")}
 $$;
 
 create or replace function better_supabase.can_assign(tenant ${id}, role text)
@@ -967,6 +973,7 @@ as $$
   select case
     when can.scope = 'platform' then coalesce(better_supabase.platform_can(auth.uid(), can.permission), false)
     when can.scope in (${scope}, 'tenant') then coalesce(better_supabase.member_can(auth.uid(), can.scope_id, can.permission), false)
+      and ${supportTenantMatch("can.scope_id")}
     else false
   end
 $$;

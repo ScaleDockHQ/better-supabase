@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_058_teams.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_059_teams.sql
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
 -- @bsb-hash sha256:4d2e5bf8b205e1f09e3a8a2e5006c46b4558f70947483be6c7c61e9f6329afd9
@@ -651,7 +651,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."team_members" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_058_teams.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_059_teams.sql
 -- better-supabase module: teams
 -- @bsb-block-data teams
 -- @bsb-hash sha256:343c6d189b386e49106859fc04e329bcaaa000b06471bf85ee6b94cd5f5c4867
@@ -665,7 +665,7 @@ values ('teams', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_058_teams.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_059_teams.sql
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
 -- @bsb-hash sha256:cb216e057b1ae418d841d6b4ca27317fe9966b8315ce7d25133c7c95d4d36ee4
@@ -1486,7 +1486,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."team_members" as res
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.teams deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"team","event_prefix":"team"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_058_teams.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_059_teams.sql
 -- better-supabase module: teams
 -- @bsb-block-data teams
 -- @bsb-hash sha256:481baacff0f1311ce2d36402d32ec2aea3b163a9f2866c0912bdc0f6369702bf
@@ -1520,7 +1520,7 @@ values ('teams', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_058_teams.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_059_teams.sql
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
 -- @bsb-hash sha256:1f25dd9f648acb0b1fc943f3a80257c8eaeda9359e7a5f13e105cb46d5a60bb3
@@ -2178,7 +2178,7 @@ create policy bsb_tenant_scope_delete on "app_private"."team_members" as restric
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_058_teams.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_059_teams.sql
 -- better-supabase module: teams
 -- @bsb-block-data teams
 -- @bsb-hash sha256:343c6d189b386e49106859fc04e329bcaaa000b06471bf85ee6b94cd5f5c4867
@@ -2192,7 +2192,7 @@ values ('teams', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_058_teams.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_059_teams.sql
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
 -- @bsb-hash sha256:eea84894848354560acb80aad5aadde2bc8c97fca1857356fdad330a3e2aaeab
@@ -2942,7 +2942,7 @@ as $$ select "better_supabase"."get_team"($1) $$;
 revoke execute on function "api"."get_team"(uuid) from public, anon;
 grant execute on function "api"."get_team"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_058_teams.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_059_teams.sql
 -- better-supabase module: teams
 -- @bsb-block-data teams
 -- @bsb-hash sha256:343c6d189b386e49106859fc04e329bcaaa000b06471bf85ee6b94cd5f5c4867
@@ -2956,7 +2956,7 @@ values ('teams', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_058_teams.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_059_teams.sql
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
 -- @bsb-hash sha256:78468dda04f5f525403e46bd5244b2cbefff8161fa3a4b8593fa223262935d21
@@ -3592,7 +3592,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."team_members" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_058_teams.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_059_teams.sql
 -- better-supabase module: teams
 -- @bsb-block-data teams
 -- @bsb-hash sha256:343c6d189b386e49106859fc04e329bcaaa000b06471bf85ee6b94cd5f5c4867
@@ -3606,7 +3606,7 @@ values ('teams', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_058_teams.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_059_teams.sql
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
 -- @bsb-hash sha256:464bf6b45f5fb55f905a92224b4da3065b1194fae8cf16271cc37a24828093d7
@@ -4259,7 +4259,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."team_members" as res
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_058_teams.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_059_teams.sql
 -- better-supabase module: teams
 -- @bsb-block-data teams
 -- @bsb-hash sha256:343c6d189b386e49106859fc04e329bcaaa000b06471bf85ee6b94cd5f5c4867

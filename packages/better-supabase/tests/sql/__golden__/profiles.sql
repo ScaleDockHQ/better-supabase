@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_022_profiles.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_023_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block profiles@3 managed
 -- @bsb-hash sha256:35b532e22b789bce81ddae117bb12bd3ce327577838e02107d5dcc9760d216b2
@@ -264,7 +264,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."mirror_profile_email"() from public, anon, authenticated;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_022_profiles.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_023_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block-data profiles
 -- @bsb-hash sha256:ab80b3837365dff9910f5918c9250069c5fc621b6f8fe7ab925508801c48eb9f
@@ -281,7 +281,7 @@ values ('profiles', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_022_profiles.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_023_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block profiles@3 managed
 -- @bsb-hash sha256:195e9272e4038d73a415119cebb19fcbe8ab10857e3096a69c84629a29759033
@@ -551,7 +551,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."mirror_profile_email"() from public, anon, authenticated;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_022_profiles.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_023_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block-data profiles
 -- @bsb-hash sha256:ab80b3837365dff9910f5918c9250069c5fc621b6f8fe7ab925508801c48eb9f
@@ -568,7 +568,7 @@ values ('profiles', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_022_profiles.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_023_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block profiles@3 managed
 -- @bsb-hash sha256:b9dd3902741ea2cdaadbc599e095a6fbbf02ef7bc6a2addc6003f7b3cfc68915
@@ -839,7 +839,7 @@ end;
 $$;
 revoke execute on function "app_private"."mirror_profile_email"() from public, anon, authenticated;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_022_profiles.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_023_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block-data profiles
 -- @bsb-hash sha256:ab80b3837365dff9910f5918c9250069c5fc621b6f8fe7ab925508801c48eb9f
@@ -856,7 +856,7 @@ values ('profiles', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_022_profiles.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_023_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block profiles@3 managed
 -- @bsb-hash sha256:ea0d7afe0966995022980bcf4d6c46bcd17d3c78e2e2f0eabb1ed3bd4bbf6b5d
@@ -1172,7 +1172,7 @@ as $$ select "better_supabase"."update_my_profile"($1) $$;
 revoke execute on function "api"."update_my_profile"(jsonb) from public, anon;
 grant execute on function "api"."update_my_profile"(jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_022_profiles.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_023_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block-data profiles
 -- @bsb-hash sha256:ab80b3837365dff9910f5918c9250069c5fc621b6f8fe7ab925508801c48eb9f
@@ -1189,7 +1189,7 @@ values ('profiles', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_022_profiles.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_023_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block profiles@3 managed
 -- @bsb-hash sha256:1b46c22be4c011276b379d9e6be169c09e10687d843d8c7c21cd436e256b8256
@@ -1438,7 +1438,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."mirror_profile_email"() from public, anon, authenticated;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_022_profiles.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_023_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block-data profiles
 -- @bsb-hash sha256:ab80b3837365dff9910f5918c9250069c5fc621b6f8fe7ab925508801c48eb9f

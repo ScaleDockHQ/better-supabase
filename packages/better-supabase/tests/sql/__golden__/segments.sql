@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_133_segments.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_134_segments.sql
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
 -- @bsb-hash sha256:8831fbc89937da5b1a410243d2f8c3be96108eab609589c1ecf4d0de4775998b
@@ -651,7 +651,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."segment_members" as 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_133_segments.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_134_segments.sql
 -- better-supabase module: segments
 -- @bsb-block-data segments
 -- @bsb-hash sha256:f76caa6bc2fb8d61d0ab4f737a547139fcba649cfba64eedafa2b1164210a29b
@@ -665,7 +665,7 @@ values ('segments', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_133_segments.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_134_segments.sql
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
 -- @bsb-hash sha256:a4c94c1ce2f4ee8554865b373873765be6df571036a07a26ba12d50db61e2923
@@ -1348,7 +1348,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."segment_members" as 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.segments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"segment","event_prefix":"segment"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_133_segments.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_134_segments.sql
 -- better-supabase module: segments
 -- @bsb-block-data segments
 -- @bsb-hash sha256:f76caa6bc2fb8d61d0ab4f737a547139fcba649cfba64eedafa2b1164210a29b
@@ -1362,7 +1362,7 @@ values ('segments', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_133_segments.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_134_segments.sql
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
 -- @bsb-hash sha256:193bd8bbb7def2b136f5e556e63145257e98054482cf8d7993e303882ddde69d
@@ -2020,7 +2020,7 @@ create policy bsb_tenant_scope_delete on "app_private"."segment_members" as rest
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_133_segments.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_134_segments.sql
 -- better-supabase module: segments
 -- @bsb-block-data segments
 -- @bsb-hash sha256:f76caa6bc2fb8d61d0ab4f737a547139fcba649cfba64eedafa2b1164210a29b
@@ -2034,7 +2034,7 @@ values ('segments', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_133_segments.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_134_segments.sql
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
 -- @bsb-hash sha256:1c9f019171755cf0c5f8e058ba42571ba4888da386b0458075eaf6369778ba8c
@@ -2777,7 +2777,7 @@ as $$ select "better_supabase"."refresh_due_segments"($1, $2) $$;
 revoke execute on function "api"."refresh_due_segments"(integer, interval) from public, anon, authenticated;
 grant execute on function "api"."refresh_due_segments"(integer, interval) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_133_segments.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_134_segments.sql
 -- better-supabase module: segments
 -- @bsb-block-data segments
 -- @bsb-hash sha256:f76caa6bc2fb8d61d0ab4f737a547139fcba649cfba64eedafa2b1164210a29b
@@ -2791,7 +2791,7 @@ values ('segments', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_133_segments.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_134_segments.sql
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
 -- @bsb-hash sha256:9aa93c08ea6b25909cdc2b4be8de915e26b6493526548562489746eca151fe72
@@ -3439,7 +3439,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."segment_members" as 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_133_segments.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_134_segments.sql
 -- better-supabase module: segments
 -- @bsb-block-data segments
 -- @bsb-hash sha256:f76caa6bc2fb8d61d0ab4f737a547139fcba649cfba64eedafa2b1164210a29b
@@ -3453,7 +3453,7 @@ values ('segments', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_133_segments.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_134_segments.sql
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
 -- @bsb-hash sha256:cb4915b8b5c314d414a5fe097cc02ce636aa323b73774861a9fe4f41a27efa1b
@@ -4106,7 +4106,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."segment_members" as 
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_133_segments.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_134_segments.sql
 -- better-supabase module: segments
 -- @bsb-block-data segments
 -- @bsb-hash sha256:f76caa6bc2fb8d61d0ab4f737a547139fcba649cfba64eedafa2b1164210a29b

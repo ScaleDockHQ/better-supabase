@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_036_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
 -- @bsb-hash sha256:a4e34fd70d4da5418d8adef1b83ac28d0e03d48f15bc1cc7d66bfbefb1e81842
@@ -1783,7 +1783,7 @@ grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) 
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_036_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
 -- @bsb-hash sha256:454bffec4b7e024f75d25fd323bc740cda249507fe6ed6669359a9e5e508588c
@@ -1801,7 +1801,7 @@ values ('data-lifecycle', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_036_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
 -- @bsb-hash sha256:286ec2eb5902559460f5e4599536ce08505e5e70d9b491624c7aab05176ec21a
@@ -4842,7 +4842,7 @@ grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) 
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_036_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
 -- @bsb-hash sha256:454bffec4b7e024f75d25fd323bc740cda249507fe6ed6669359a9e5e508588c
@@ -4860,7 +4860,7 @@ values ('data-lifecycle', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_036_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
 -- @bsb-hash sha256:11224316f1b5bf3bcf4bc7eaacb41e14283b6b7a5ad587d70c11f8c6386e51b2
@@ -6650,7 +6650,7 @@ grant execute on function "app_private"."organization_deletions_of"(uuid[]) to a
 grant execute on function "app_private"."due_organization_deletions"(integer) to service_role;
 grant execute on function "app_private"."purge_organization"(uuid) to service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_036_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
 -- @bsb-hash sha256:454bffec4b7e024f75d25fd323bc740cda249507fe6ed6669359a9e5e508588c
@@ -6668,7 +6668,7 @@ values ('data-lifecycle', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_036_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
 -- @bsb-hash sha256:66b7b5c8116c245efd5db1c166116be012411b193e59e7eb4b18b98dcce692fb
@@ -8866,7 +8866,7 @@ as $$ select "better_supabase"."purge_organization"($1) $$;
 revoke execute on function "api"."purge_organization"(uuid) from public, anon, authenticated;
 grant execute on function "api"."purge_organization"(uuid) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_036_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
 -- @bsb-hash sha256:454bffec4b7e024f75d25fd323bc740cda249507fe6ed6669359a9e5e508588c
@@ -8884,7 +8884,7 @@ values ('data-lifecycle', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_036_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
 -- @bsb-hash sha256:1e5568362e3230457d588862922e6398bfdde41b369ee73c56cf175888142e03
@@ -10645,7 +10645,7 @@ grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) 
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_036_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
 -- @bsb-hash sha256:454bffec4b7e024f75d25fd323bc740cda249507fe6ed6669359a9e5e508588c
@@ -10663,7 +10663,7 @@ values ('data-lifecycle', 9, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_036_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
 -- @bsb-hash sha256:1cb6cb6ccdd286604c8a8c3da6ce3a2befa9b935cbde19a2697ddb76f21c0753
@@ -12448,7 +12448,7 @@ grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) 
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_036_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
 -- @bsb-hash sha256:454bffec4b7e024f75d25fd323bc740cda249507fe6ed6669359a9e5e508588c

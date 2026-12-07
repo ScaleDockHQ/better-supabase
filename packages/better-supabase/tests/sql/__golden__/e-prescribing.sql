@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
 -- @bsb-hash sha256:b555f478591dd2f5376b570d97135974e4057aa4afd8991a95c3a64e2c786907
@@ -608,7 +608,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."prescriptions" as re
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_178_e_prescribing.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block-data e-prescribing
 -- @bsb-hash sha256:ee8e0a6f8aee44c28fe5af663969a83d12a0783824592651edb998fa04f281fe
@@ -622,7 +622,7 @@ values ('e-prescribing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
 -- @bsb-hash sha256:43083a35ebab5918b44b6d7aa06db038612eafad74542003199d5d8d483a1a83
@@ -1295,7 +1295,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."prescriptions" as re
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.prescriptions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"prescription","event_prefix":"prescription"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_178_e_prescribing.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block-data e-prescribing
 -- @bsb-hash sha256:ee8e0a6f8aee44c28fe5af663969a83d12a0783824592651edb998fa04f281fe
@@ -1309,7 +1309,7 @@ values ('e-prescribing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
 -- @bsb-hash sha256:0cf41663422b6b20bf074bd17d78a4169b699985f70ab0611300a69dd9098aaf
@@ -1924,7 +1924,7 @@ create policy bsb_tenant_scope_delete on "app_private"."prescriptions" as restri
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_178_e_prescribing.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block-data e-prescribing
 -- @bsb-hash sha256:ee8e0a6f8aee44c28fe5af663969a83d12a0783824592651edb998fa04f281fe
@@ -1938,7 +1938,7 @@ values ('e-prescribing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
 -- @bsb-hash sha256:8ffd4f762f8b84c4859291fd2f385f92f2f80909600d71c03d8b4baff5fcec19
@@ -2617,7 +2617,7 @@ as $$ select "better_supabase"."list_prescriptions"($1, $2) $$;
 revoke execute on function "api"."list_prescriptions"(uuid, jsonb) from public, anon;
 grant execute on function "api"."list_prescriptions"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_178_e_prescribing.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block-data e-prescribing
 -- @bsb-hash sha256:ee8e0a6f8aee44c28fe5af663969a83d12a0783824592651edb998fa04f281fe
@@ -2631,7 +2631,7 @@ values ('e-prescribing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
 -- @bsb-hash sha256:6816d9aaf165c38e9ef3393352e175973ac59130316b9686c93f5fa91ef7549b
@@ -3234,7 +3234,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."prescriptions" as re
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_178_e_prescribing.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block-data e-prescribing
 -- @bsb-hash sha256:ee8e0a6f8aee44c28fe5af663969a83d12a0783824592651edb998fa04f281fe
@@ -3248,7 +3248,7 @@ values ('e-prescribing', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_178_e_prescribing.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
 -- @bsb-hash sha256:a3dbdc60c25f0a59aacc8aaef1a999c17f5b0fa2a40af09a0b684acf9fb419d8
@@ -3858,7 +3858,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."prescriptions" as re
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_178_e_prescribing.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_179_e_prescribing.sql
 -- better-supabase module: e-prescribing
 -- @bsb-block-data e-prescribing
 -- @bsb-hash sha256:ee8e0a6f8aee44c28fe5af663969a83d12a0783824592651edb998fa04f281fe

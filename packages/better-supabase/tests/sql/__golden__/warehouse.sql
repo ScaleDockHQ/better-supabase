@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_167_warehouse.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_168_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@1 managed
 -- @bsb-hash sha256:43c935761b5e33946eacf281f4d7c3c7e04a7b12d8489dcebe7e972570fc2bc0
@@ -2650,7 +2650,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."variant_sizes" as re
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_168_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block-data warehouse
 -- @bsb-hash sha256:de99a8b453ef3a1d4c58c453b819cfb6b0f618135357c930067906efa72c5215
@@ -2664,7 +2664,7 @@ values ('warehouse', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_167_warehouse.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_168_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@1 managed
 -- @bsb-hash sha256:925171b0dfd2f5d86bcd3d6600318a3b12cd79711c9d45e230f7f04e3684aaf5
@@ -5416,7 +5416,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.bin_slots deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bin_slot","event_prefix":"bin_slot"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.variant_sizes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"variant_size","event_prefix":"variant_size"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_168_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block-data warehouse
 -- @bsb-hash sha256:de99a8b453ef3a1d4c58c453b819cfb6b0f618135357c930067906efa72c5215
@@ -5430,7 +5430,7 @@ values ('warehouse', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_167_warehouse.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_168_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@1 managed
 -- @bsb-hash sha256:75ba175164e3749fd52ddc5bea58859fbeec47c16500afe81e18980fa21392d9
@@ -8087,7 +8087,7 @@ create policy bsb_tenant_scope_delete on "app_private"."variant_sizes" as restri
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_168_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block-data warehouse
 -- @bsb-hash sha256:de99a8b453ef3a1d4c58c453b819cfb6b0f618135357c930067906efa72c5215
@@ -8101,7 +8101,7 @@ values ('warehouse', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_167_warehouse.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_168_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@1 managed
 -- @bsb-hash sha256:00cd4a8f1f96ff8b25cffd17a1318c78335751dfd3994b052fb84ae57beeede5
@@ -11042,7 +11042,7 @@ as $$ select "better_supabase"."set_pick_route"($1, $2) $$;
 revoke execute on function "api"."set_pick_route"(uuid, uuid[]) from public, anon;
 grant execute on function "api"."set_pick_route"(uuid, uuid[]) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_168_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block-data warehouse
 -- @bsb-hash sha256:de99a8b453ef3a1d4c58c453b819cfb6b0f618135357c930067906efa72c5215
@@ -11056,7 +11056,7 @@ values ('warehouse', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_167_warehouse.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_168_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@1 managed
 -- @bsb-hash sha256:0ffb2a7423cea2abaf13e5f5563378d587cb41bfc4ab20a223e475dc0591cac7
@@ -13692,7 +13692,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."variant_sizes" as re
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_168_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block-data warehouse
 -- @bsb-hash sha256:de99a8b453ef3a1d4c58c453b819cfb6b0f618135357c930067906efa72c5215
@@ -13706,7 +13706,7 @@ values ('warehouse', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_167_warehouse.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_168_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block warehouse@1 managed
 -- @bsb-hash sha256:12d7c711c8af73ed927b67ff4dfb32e4d2d2851b3352324431ae003571238e8e
@@ -16358,7 +16358,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."variant_sizes" as re
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_167_warehouse.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_168_warehouse.sql
 -- better-supabase module: warehouse
 -- @bsb-block-data warehouse
 -- @bsb-hash sha256:de99a8b453ef3a1d4c58c453b819cfb6b0f618135357c930067906efa72c5215

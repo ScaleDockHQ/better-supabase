@@ -36,6 +36,7 @@ import {
   textOf,
 } from "../shared.ts";
 import { lazyStripe } from "../stripe.ts";
+import { acceptContractOnStripe, planBaseAmount } from "./contracts.ts";
 import { billingReads } from "./reads.ts";
 import {
   ORGANIZATION_KEY,
@@ -449,6 +450,57 @@ export function createBilling(options: BillingOptions): Billing {
           accountId,
           invalidated: [],
         });
+      }
+
+      if (
+        options.contracts === true &&
+        (input.type === "invoice.paid" || input.type === "credit_note.created")
+      ) {
+        const metadata = isRecord(object["metadata"]) ? object["metadata"] : {};
+        const contractId = optionalText(metadata["contract_id"]);
+        const planPrice = optionalText(metadata["plan_price"]);
+        const currency = optionalText(object["currency"]);
+
+        if (
+          contractId !== undefined &&
+          planPrice !== undefined &&
+          currency !== undefined
+        ) {
+          const base = planBaseAmount(object, planPrice);
+
+          const period = isRecord(object["period_start"])
+            ? undefined
+            : typeof object["period_start"] === "number"
+              ? new Date(object["period_start"] * 1000)
+                  .toISOString()
+                  .slice(0, 10)
+              : undefined;
+
+          if (period !== undefined && base !== 0) {
+            const recorded = await call(
+              "record_partner_commission",
+              {
+                document_id: input.id,
+                kind:
+                  input.type === "credit_note.created"
+                    ? "credit_note"
+                    : "invoice",
+                contract: contractId,
+                period_start: period,
+                base_amount: Math.abs(base),
+                currency,
+                source_document: optionalText(object["invoice"]) ?? null,
+              },
+              () => undefined,
+            );
+
+            if (!recorded.ok) {
+              return recorded;
+            }
+          }
+        }
+
+        return ok(ignored);
       }
 
       const type = (
@@ -1059,6 +1111,35 @@ export function createBilling(options: BillingOptions): Billing {
       });
     },
     handleStripeEvent,
+    acceptContract: (input) =>
+      AsyncResult.from(async () => {
+        const client = await stripe();
+
+        const accepted = await acceptContractOnStripe(
+          client,
+          input,
+          async (result) => {
+            const activated = await call(
+              "activate_billing_contract",
+              {
+                id: input.contractId,
+                subscription: result.scheduleId,
+                schedule: result.scheduleId,
+                metered_mode: result.mode,
+              },
+              () => undefined,
+            );
+
+            return activated.ok ? ok(undefined) : activated;
+          },
+        );
+
+        if (!accepted.ok) {
+          return accepted;
+        }
+
+        return ok(accepted.data);
+      }),
   };
 
   // Helpers call the hooked client, so app hooks see each step.

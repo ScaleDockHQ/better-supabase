@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_122_donations.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
 -- @bsb-hash sha256:fe62a5cda1157f1d01d00644be126f98e11e798194c57013c40a00adccc79249
@@ -1376,7 +1376,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."donations" as restri
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_122_donations.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block-data donations
 -- @bsb-hash sha256:766adfa3e7067c6f8172269a3181465a320dd4dc98f6ab433fc4ba3e69980c75
@@ -1390,7 +1390,7 @@ values ('donations', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_122_donations.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
 -- @bsb-hash sha256:410cd382867ed9fde41efa5e725c792b6794e845d6044616ea78cd3167d218d0
@@ -2891,7 +2891,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.donation_funds deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"donation_fund","event_prefix":"donation_fund","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.donation_receipts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"donation_receipt","event_prefix":"donation_receipt"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_122_donations.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block-data donations
 -- @bsb-hash sha256:766adfa3e7067c6f8172269a3181465a320dd4dc98f6ab433fc4ba3e69980c75
@@ -2905,7 +2905,7 @@ values ('donations', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_122_donations.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
 -- @bsb-hash sha256:c097e0aa39a364210d16d23c421b26dacbea9535d02694a7a1d6f8c97e78e54d
@@ -4288,7 +4288,7 @@ create policy bsb_tenant_scope_delete on "app_private"."donations" as restrictiv
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_122_donations.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block-data donations
 -- @bsb-hash sha256:766adfa3e7067c6f8172269a3181465a320dd4dc98f6ab433fc4ba3e69980c75
@@ -4302,7 +4302,7 @@ values ('donations', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_122_donations.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
 -- @bsb-hash sha256:b5abb0bd042494236682eaecf0948145271361264c61b3669fad3849b196db8f
@@ -5853,7 +5853,7 @@ as $$ select "better_supabase"."yearly_giving_summary"($1, $2, $3, $4) $$;
 revoke execute on function "api"."yearly_giving_summary"(uuid, text, text, integer) from public, anon;
 grant execute on function "api"."yearly_giving_summary"(uuid, text, text, integer) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_122_donations.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block-data donations
 -- @bsb-hash sha256:766adfa3e7067c6f8172269a3181465a320dd4dc98f6ab433fc4ba3e69980c75
@@ -5867,7 +5867,7 @@ values ('donations', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_122_donations.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
 -- @bsb-hash sha256:353af071603d008d69df8b51a4644248f51f944cd4655e0d2d9f84ab740293aa
@@ -7230,7 +7230,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."donations" as restri
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_122_donations.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block-data donations
 -- @bsb-hash sha256:766adfa3e7067c6f8172269a3181465a320dd4dc98f6ab433fc4ba3e69980c75
@@ -7244,7 +7244,7 @@ values ('donations', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_122_donations.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
 -- @bsb-hash sha256:5dc654846fe06ae402162b38e811cfe27ca03fbe4ac3c6af60cb115e93ae145e
@@ -8622,7 +8622,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."donations" as restri
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_122_donations.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_123_donations.sql
 -- better-supabase module: donations
 -- @bsb-block-data donations
 -- @bsb-hash sha256:766adfa3e7067c6f8172269a3181465a320dd4dc98f6ab433fc4ba3e69980c75

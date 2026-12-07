@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_078_access_requests.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_079_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
 -- @bsb-hash sha256:64c561bdb021e83818a06f7ddaea0f4f557e99a78de436b57827fe5f4daa154a
@@ -483,7 +483,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."access_requests" as 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_078_access_requests.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_079_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block-data access-requests
 -- @bsb-hash sha256:5ecfb15306bd8d51b0820b8afc96355b2183538887699d447a1077c7e0e498cf
@@ -497,7 +497,7 @@ values ('access-requests', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_078_access_requests.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_079_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
 -- @bsb-hash sha256:d7ffeaee5c31b6e33583637cd38561c728268a70da9f4a88db9f399362f685c8
@@ -1345,7 +1345,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."access_requests" as 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.access_requests deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"access_request","event_prefix":"access_request"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_078_access_requests.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_079_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block-data access-requests
 -- @bsb-hash sha256:5ecfb15306bd8d51b0820b8afc96355b2183538887699d447a1077c7e0e498cf
@@ -1359,7 +1359,7 @@ values ('access-requests', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_078_access_requests.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_079_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
 -- @bsb-hash sha256:322c748900db87710b4f32491a7baa451a29b267cb8fadd28bc67685bb3834bc
@@ -1849,7 +1849,7 @@ create policy bsb_tenant_scope_delete on "app_private"."access_requests" as rest
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_078_access_requests.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_079_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block-data access-requests
 -- @bsb-hash sha256:5ecfb15306bd8d51b0820b8afc96355b2183538887699d447a1077c7e0e498cf
@@ -1863,7 +1863,7 @@ values ('access-requests', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_078_access_requests.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_079_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
 -- @bsb-hash sha256:1fc8a7eda63a218dd49f75fef69540cb0a7436ae10ce64a51f213d7e7939ee07
@@ -2399,7 +2399,7 @@ as $$ select "better_supabase"."list_access_requests"($1, $2) $$;
 revoke execute on function "api"."list_access_requests"(uuid, jsonb) from public, anon;
 grant execute on function "api"."list_access_requests"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_078_access_requests.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_079_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block-data access-requests
 -- @bsb-hash sha256:5ecfb15306bd8d51b0820b8afc96355b2183538887699d447a1077c7e0e498cf
@@ -2413,7 +2413,7 @@ values ('access-requests', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_078_access_requests.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_079_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
 -- @bsb-hash sha256:209e19e70d043eb82603a3a76d01a6f047c4b0306aa76a3d7a92c1a4e41aca25
@@ -2896,7 +2896,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."access_requests" as 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_078_access_requests.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_079_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block-data access-requests
 -- @bsb-hash sha256:5ecfb15306bd8d51b0820b8afc96355b2183538887699d447a1077c7e0e498cf
@@ -2910,7 +2910,7 @@ values ('access-requests', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_078_access_requests.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_079_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
 -- @bsb-hash sha256:32a4e4c93b417454572cfb536eff03826b42d8b71190e85274b26efc00d82ce2
@@ -3395,7 +3395,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."access_requests" as 
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_078_access_requests.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_079_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block-data access-requests
 -- @bsb-hash sha256:5ecfb15306bd8d51b0820b8afc96355b2183538887699d447a1077c7e0e498cf

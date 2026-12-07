@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_107_domains.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_108_domains.sql
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
 -- @bsb-hash sha256:a4b16a63ac48b09c5b4f987c3c539868f293fb3fbf0f242da01ba3c0cd74889c
@@ -427,7 +427,7 @@ grant execute on function "better_supabase"."set_primary_hostname"(uuid) to auth
 grant execute on function "better_supabase"."delete_hostname"(uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."resolve_hostname"(text) to anon, authenticated, service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_107_domains.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_108_domains.sql
 -- better-supabase module: domains
 -- @bsb-block-data domains
 -- @bsb-hash sha256:1fdb6ed2bdc3f6e526b02790a600104d58146ed08079604f3e5e94f9c403d812
@@ -441,7 +441,7 @@ values ('domains', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_107_domains.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_108_domains.sql
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
 -- @bsb-hash sha256:6044d5c77e841b6e1bb7b074c555189753a8f72800a10c24487d79f10743d775
@@ -920,7 +920,7 @@ grant execute on function "better_supabase"."set_primary_hostname"(uuid) to auth
 grant execute on function "better_supabase"."delete_hostname"(uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."resolve_hostname"(text) to anon, authenticated, service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_107_domains.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_108_domains.sql
 -- better-supabase module: domains
 -- @bsb-block-data domains
 -- @bsb-hash sha256:1fdb6ed2bdc3f6e526b02790a600104d58146ed08079604f3e5e94f9c403d812
@@ -934,7 +934,7 @@ values ('domains', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_107_domains.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_108_domains.sql
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
 -- @bsb-hash sha256:c8d068361a7a07dc825722e8153f1f1a6ab1125db26d81c327519871b681ac9a
@@ -1368,7 +1368,7 @@ grant execute on function "app_private"."set_primary_hostname"(uuid) to authenti
 grant execute on function "app_private"."delete_hostname"(uuid) to authenticated, service_role;
 grant execute on function "app_private"."resolve_hostname"(text) to anon, authenticated, service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_107_domains.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_108_domains.sql
 -- better-supabase module: domains
 -- @bsb-block-data domains
 -- @bsb-hash sha256:1fdb6ed2bdc3f6e526b02790a600104d58146ed08079604f3e5e94f9c403d812
@@ -1382,7 +1382,7 @@ values ('domains', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_107_domains.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_108_domains.sql
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
 -- @bsb-hash sha256:45bb481f78a0f56756bb5b9692f60328a7b60f3807712a5a899eff0c4e7a1da2
@@ -1881,7 +1881,7 @@ as $$ select "better_supabase"."resolve_hostname"($1) $$;
 revoke execute on function "api"."resolve_hostname"(text) from public;
 grant execute on function "api"."resolve_hostname"(text) to anon, authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_107_domains.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_108_domains.sql
 -- better-supabase module: domains
 -- @bsb-block-data domains
 -- @bsb-hash sha256:1fdb6ed2bdc3f6e526b02790a600104d58146ed08079604f3e5e94f9c403d812
@@ -1895,7 +1895,7 @@ values ('domains', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_107_domains.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_108_domains.sql
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
 -- @bsb-hash sha256:72c5e130efb6d9b00e04816c4b05fcc3ea7e0fc6ef175f1d913f468f7cf0e7d5
@@ -2320,7 +2320,7 @@ grant execute on function "better_supabase"."set_primary_hostname"(uuid) to auth
 grant execute on function "better_supabase"."delete_hostname"(uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."resolve_hostname"(text) to anon, authenticated, service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_107_domains.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_108_domains.sql
 -- better-supabase module: domains
 -- @bsb-block-data domains
 -- @bsb-hash sha256:1fdb6ed2bdc3f6e526b02790a600104d58146ed08079604f3e5e94f9c403d812
@@ -2334,7 +2334,7 @@ values ('domains', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_107_domains.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_108_domains.sql
 -- better-supabase module: domains
 -- @bsb-block domains@2 managed
 -- @bsb-hash sha256:61f50322d71db3f9585df9eb5e6ffa3d6fceda0a4ed9ed4bc9f8b1eff0f0ab56
@@ -2763,7 +2763,7 @@ grant execute on function "better_supabase"."set_primary_hostname"(uuid) to auth
 grant execute on function "better_supabase"."delete_hostname"(uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."resolve_hostname"(text) to anon, authenticated, service_role;
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_107_domains.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_108_domains.sql
 -- better-supabase module: domains
 -- @bsb-block-data domains
 -- @bsb-hash sha256:1fdb6ed2bdc3f6e526b02790a600104d58146ed08079604f3e5e94f9c403d812

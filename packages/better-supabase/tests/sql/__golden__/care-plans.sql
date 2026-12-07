@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_151_care_plans.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_152_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
 -- @bsb-hash sha256:ed7a050ec2b40896a34fbecbb4cd0c4b1adcdd71cde4d72e5dfe832254f4f239
@@ -1912,7 +1912,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."care_plan_evaluation
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_151_care_plans.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_152_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block-data care-plans
 -- @bsb-hash sha256:34a4d6e1f181a5c140dcd50eb8a2994ffa2f7f8a4fca1661583b103e5da02950
@@ -1926,7 +1926,7 @@ values ('care-plans', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_151_care_plans.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_152_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
 -- @bsb-hash sha256:12715d2c34f8c707e5bb2087c7a03476223df4bf0180fe13809abac42bbfab9e
@@ -4148,7 +4148,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_plan_actions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_plan_action","event_prefix":"care_plan_action"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_plan_evaluations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_plan_evaluation","event_prefix":"care_plan_evaluation"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_151_care_plans.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_152_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block-data care-plans
 -- @bsb-hash sha256:34a4d6e1f181a5c140dcd50eb8a2994ffa2f7f8a4fca1661583b103e5da02950
@@ -4162,7 +4162,7 @@ values ('care-plans', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_151_care_plans.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_152_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
 -- @bsb-hash sha256:c62c418bae892a25247ea5ebafb996f6396bca24747c7a663401f50fc7b79929
@@ -6081,7 +6081,7 @@ create policy bsb_tenant_scope_delete on "app_private"."care_plan_evaluations" a
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_151_care_plans.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_152_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block-data care-plans
 -- @bsb-hash sha256:34a4d6e1f181a5c140dcd50eb8a2994ffa2f7f8a4fca1661583b103e5da02950
@@ -6095,7 +6095,7 @@ values ('care-plans', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_151_care_plans.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_152_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
 -- @bsb-hash sha256:5890c1a3d8c83440127d550f4aca538fc9109a76f9354abb90e5677aa2c3421c
@@ -8244,7 +8244,7 @@ as $$ select "better_supabase"."due_care_plan_reviews"() $$;
 revoke execute on function "api"."due_care_plan_reviews"() from public, anon, authenticated;
 grant execute on function "api"."due_care_plan_reviews"() to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_151_care_plans.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_152_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block-data care-plans
 -- @bsb-hash sha256:34a4d6e1f181a5c140dcd50eb8a2994ffa2f7f8a4fca1661583b103e5da02950
@@ -8258,7 +8258,7 @@ values ('care-plans', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_151_care_plans.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_152_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
 -- @bsb-hash sha256:dafe96c6c1d8a05edc239f7b959a5fb3686f320465c72b1f4ee8a400f2033ddc
@@ -10139,7 +10139,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."care_plan_evaluation
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_151_care_plans.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_152_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block-data care-plans
 -- @bsb-hash sha256:34a4d6e1f181a5c140dcd50eb8a2994ffa2f7f8a4fca1661583b103e5da02950
@@ -10153,7 +10153,7 @@ values ('care-plans', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_151_care_plans.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_152_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
 -- @bsb-hash sha256:ad1db1cf716fc6741e951140af15a0318f0ccbf46b3d42d023f9a0421e50ca63
@@ -12067,7 +12067,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."care_plan_evaluation
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_151_care_plans.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_152_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block-data care-plans
 -- @bsb-hash sha256:34a4d6e1f181a5c140dcd50eb8a2994ffa2f7f8a4fca1661583b103e5da02950

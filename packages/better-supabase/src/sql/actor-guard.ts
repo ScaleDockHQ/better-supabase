@@ -1,6 +1,11 @@
 import type { BlockSqlLayout } from "./module-types.ts";
 
 import { fillTemplate, templatePlaceholders } from "../core/access-sql.ts";
+import { sqlString } from "../core/template.ts";
+import {
+  supportDenyDocument,
+  supportDenyTables,
+} from "./modules/support-kinds.ts";
 import { closingParen, getPolicies } from "./policy.ts";
 import { SERVICE_CALLER } from "./shared.ts";
 
@@ -16,6 +21,44 @@ export const WRITE_GUARD_ALLOWLIST: ReadonlySet<string> = new Set([
   // Runs for every request, including reads. It only counts the request.
   "check_request",
 ]);
+
+function denyDocument(layout: BlockSqlLayout): string {
+  return supportDenyDocument(
+    layout.modules?.["impersonation"]?.options?.["kinds"],
+  );
+}
+
+/**
+ * True unless `act.session_kind` denies this function, block or table. Created
+ * only when a kind configures `deny`, so a default install never calls it.
+ */
+export function supportKindAllowsFunction(layout: BlockSqlLayout): string {
+  const document = denyDocument(layout);
+
+  if (document === "{}") {
+    return "";
+  }
+
+  return `
+create or replace function better_supabase.support_kind_allows(subject text)
+returns boolean
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select not coalesce(
+    (${sqlString(document)}::jsonb -> coalesce(auth.jwt() -> 'act' ->> 'session_kind', ''))
+      -> 'functions' ? subject
+    or (${sqlString(document)}::jsonb -> coalesce(auth.jwt() -> 'act' ->> 'session_kind', ''))
+      -> 'blocks' ? subject
+    or (${sqlString(document)}::jsonb -> coalesce(auth.jwt() -> 'act' ->> 'session_kind', ''))
+      -> 'tables' ? subject,
+    false)
+$$;
+revoke execute on function better_supabase.support_kind_allows(text) from public;
+grant execute on function better_supabase.support_kind_allows(text) to anon, authenticated, service_role;`;
+}
 
 /** The built-in check and the raise SQL-language functions call. */
 export function actorWriteFunctions(): string {
@@ -88,22 +131,73 @@ function applyProviderCheck(sql: string, expression: string): string {
   return sql.replaceAll(BUILTIN_CALL, `(${expression})`);
 }
 
+/**
+ * A tenant column matches `act.tenant_id` when a scoped support session set
+ * one, and matches every row when the claim is absent. One claim read per
+ * statement.
+ */
+export function supportTenantMatch(columnSql: string): string {
+  return `${columnSql}::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), ${columnSql}::text)`;
+}
+
 const WRITE = /\b(insert\s+into|update\s+(?:only\s+)?["a-z_]|delete\s+from)\b/i;
 
 /** Puts the read-only check on user-callable write functions and write policies. */
+function deniedTables(layout: BlockSqlLayout): ReadonlySet<string> {
+  return supportDenyTables(
+    layout.modules?.["impersonation"]?.options?.["kinds"],
+  );
+}
+
+function bareTable(table: string): string {
+  return table.replaceAll('"', "").toLowerCase();
+}
+
 export function applyActorWriteGuards(
   sql: string,
   layout: BlockSqlLayout,
 ): string {
   const expression = actorMayWriteExpression(layout);
+  const deny = denyDocument(layout) !== "{}";
 
   return applyProviderCheck(
-    guardPolicies(guardFunctions(sql, expression), expression),
+    guardPolicies(
+      guardFunctions(sql, expression, deny),
+      expression,
+      deny ? deniedTables(layout) : undefined,
+    ),
     expression,
   );
 }
 
-function guardFunctions(sql: string, expression: string): string {
+function blockAt(sql: string, index: number): string | undefined {
+  const marks = /^-- @bsb-block ([a-zA-Z0-9-]+)@/gm;
+  let block: string | undefined;
+
+  for (const match of sql.matchAll(marks)) {
+    if (match.index > index) {
+      break;
+    }
+
+    block = match[1];
+  }
+
+  return block;
+}
+
+function kindGuard(expression: string, subjects: readonly string[]): string {
+  const checks = subjects.map(
+    (subject) => `better_supabase.support_kind_allows(${sqlString(subject)})`,
+  );
+
+  return [expression, ...checks].join(" and ");
+}
+
+function guardFunctions(
+  sql: string,
+  expression: string,
+  deny: boolean,
+): string {
   const granted = grantedFunctionNames(sql);
   let cursor = 0;
   let out = "";
@@ -145,8 +239,22 @@ function guardFunctions(sql: string, expression: string): string {
       !body.includes("ACTOR_READ_ONLY") &&
       !body.includes("raise_actor_readonly()");
 
+    const subjects = [name].filter(
+      (value): value is string => value !== undefined,
+    );
+
+    const block = blockAt(sql, at);
+
+    if (block !== undefined) {
+      subjects.push(block);
+    }
+
     out += guard
-      ? injectGuard(body, expression, /\blanguage\s+sql\b/i.test(header))
+      ? injectGuard(
+          body,
+          deny ? kindGuard(expression, subjects) : expression,
+          /\blanguage\s+sql\b/i.test(header),
+        )
       : body;
     cursor = bodyEnd;
   }
@@ -208,20 +316,29 @@ function grantedFunctionNames(sql: string): Set<string> {
   return names;
 }
 
-function guardPolicies(sql: string, expression: string): string {
+function guardPolicies(
+  sql: string,
+  expression: string,
+  tables?: ReadonlySet<string>,
+): string {
   let out = sql;
 
   for (const read of getPolicies(sql).toReversed()) {
-    const { command, roles } = read.policy;
+    const { command, roles, table } = read.policy;
+    const denied = tables?.has(bareTable(table)) === true;
+
+    const check = denied
+      ? kindGuard(expression, [bareTable(table)])
+      : expression;
 
     if (
       (command === "insert" || command === "update" || command === "delete") &&
       roles.includes("authenticated")
     ) {
       const guarded = wrapClause(
-        wrapClause(read.statement, "with check", expression),
+        wrapClause(read.statement, "with check", check),
         "using",
-        expression,
+        check,
       );
 
       out = `${out.slice(0, read.span[0])}${guarded}${out.slice(read.span[1])}`;

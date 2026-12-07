@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_158_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
 -- @bsb-hash sha256:1d53ab49b3b6a2e366cd9befea40b085016b9774817104d5b337725ec16075fc
@@ -717,7 +717,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."legal_entity_setting
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_157_legal_entities.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_158_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block-data legal-entities
 -- @bsb-hash sha256:2f562e0fc37b73534d82eec86c0b9b2fbd8131c55be9ab68dee46882609313a6
@@ -731,7 +731,7 @@ values ('legal-entities', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_158_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
 -- @bsb-hash sha256:e82f255b637feba1a12f5da7252171a4380e2be50eba83c51c15357e06c1a658
@@ -1494,7 +1494,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."legal_entity_setting
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.legal_entities deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"legal_entity","event_prefix":"legal_entity","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.legal_entity_settings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"legal_entity_setting","event_prefix":"legal_entity_setting"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_157_legal_entities.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_158_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block-data legal-entities
 -- @bsb-hash sha256:773f444cb0e1d9ea5c00dca78917f80da680b89eca39f1567506cf56d1199705
@@ -1654,7 +1654,7 @@ values ('legal-entities', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_158_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
 -- @bsb-hash sha256:aaea7e4e0dcab37cf3a7b8266773343d0e880050dfbafee18679ed98cf2d33bd
@@ -2378,7 +2378,7 @@ create policy bsb_tenant_scope_delete on "app_private"."legal_entity_settings" a
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_157_legal_entities.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_158_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block-data legal-entities
 -- @bsb-hash sha256:2f562e0fc37b73534d82eec86c0b9b2fbd8131c55be9ab68dee46882609313a6
@@ -2392,7 +2392,7 @@ values ('legal-entities', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_158_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
 -- @bsb-hash sha256:ce0a7ef94bd38922d7bf865574ca7ab4124d8071d4884dc055ccb084df7275ad
@@ -3219,7 +3219,7 @@ as $$ select "better_supabase"."resolve_setting"($1, $2, $3) $$;
 revoke execute on function "api"."resolve_setting"(uuid, text, uuid) from public, anon;
 grant execute on function "api"."resolve_setting"(uuid, text, uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_157_legal_entities.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_158_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block-data legal-entities
 -- @bsb-hash sha256:2f562e0fc37b73534d82eec86c0b9b2fbd8131c55be9ab68dee46882609313a6
@@ -3233,7 +3233,7 @@ values ('legal-entities', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_158_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
 -- @bsb-hash sha256:5ea46e421cf81d2d00f70e1b039f522eba40ed5d2b60623b6c49bf6f5dc3c40e
@@ -3943,7 +3943,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."legal_entity_setting
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_157_legal_entities.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_158_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block-data legal-entities
 -- @bsb-hash sha256:2f562e0fc37b73534d82eec86c0b9b2fbd8131c55be9ab68dee46882609313a6
@@ -3957,7 +3957,7 @@ values ('legal-entities', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_158_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
 -- @bsb-hash sha256:38ca855e8ea619af9430961fca912200d99f146034096067ff2458febeb749b3
@@ -4676,7 +4676,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."legal_entity_setting
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_157_legal_entities.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_158_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block-data legal-entities
 -- @bsb-hash sha256:2f562e0fc37b73534d82eec86c0b9b2fbd8131c55be9ab68dee46882609313a6

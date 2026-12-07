@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_042_workflows.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_043_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block workflows@4 managed
 -- @bsb-hash sha256:d2711d4ba03d588cced6fd68cf9f59d69c8be4ec11c3b3b2ed8aab97eeb4fb52
@@ -1021,7 +1021,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."workflow_schedules" 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_042_workflows.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_043_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block-data workflows
 -- @bsb-hash sha256:3cc4bded653535df1a54113b9e1236344f4495b4c720f94b388a05996109b0d9
@@ -1035,7 +1035,7 @@ values ('workflows', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_042_workflows.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_043_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block workflows@4 managed
 -- @bsb-hash sha256:1c24bb95c10da5678077fd3cb2dac007aa094df7b21efb7eb6be0a89d78ea271
@@ -2072,7 +2072,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."workflow_schedules" 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_042_workflows.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_043_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block-data workflows
 -- @bsb-hash sha256:3cc4bded653535df1a54113b9e1236344f4495b4c720f94b388a05996109b0d9
@@ -2086,7 +2086,7 @@ values ('workflows', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_042_workflows.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_043_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block workflows@4 managed
 -- @bsb-hash sha256:84e319e03cf4b2770652a296e2d5757f01f10230bb99881d70382c55e8d3f5b6
@@ -3114,7 +3114,7 @@ create policy bsb_tenant_scope_delete on "app_private"."workflow_schedules" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_042_workflows.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_043_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block-data workflows
 -- @bsb-hash sha256:3cc4bded653535df1a54113b9e1236344f4495b4c720f94b388a05996109b0d9
@@ -3128,7 +3128,7 @@ values ('workflows', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_042_workflows.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_043_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block workflows@4 managed
 -- @bsb-hash sha256:b09e68903ad55d0d5aa583f57727d1f2a19cc3d72d830b868064e4a43ed78003
@@ -4330,7 +4330,7 @@ as $$ select "better_supabase"."mark_workflow_start_request"($1, $2) $$;
 revoke execute on function "api"."mark_workflow_start_request"(uuid, text) from public, anon, authenticated;
 grant execute on function "api"."mark_workflow_start_request"(uuid, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_042_workflows.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_043_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block-data workflows
 -- @bsb-hash sha256:3cc4bded653535df1a54113b9e1236344f4495b4c720f94b388a05996109b0d9
@@ -4344,7 +4344,7 @@ values ('workflows', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_042_workflows.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_043_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block workflows@4 managed
 -- @bsb-hash sha256:e81580429a14dfabb7de64437885a08a9cab8c01b4fd15cd0bbff9fb1995fb2d
@@ -5356,7 +5356,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."workflow_schedules" 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_042_workflows.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_043_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block-data workflows
 -- @bsb-hash sha256:3cc4bded653535df1a54113b9e1236344f4495b4c720f94b388a05996109b0d9
@@ -5370,7 +5370,7 @@ values ('workflows', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_042_workflows.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_043_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block workflows@4 managed
 -- @bsb-hash sha256:2cadc0f6cbdfefb615cf741e793b8114eef35b689cab834ba23391137aafeb88
@@ -6393,7 +6393,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."workflow_schedules" 
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_042_workflows.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_043_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block-data workflows
 -- @bsb-hash sha256:3cc4bded653535df1a54113b9e1236344f4495b4c720f94b388a05996109b0d9

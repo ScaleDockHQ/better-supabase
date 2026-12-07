@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_105_security_events.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_106_security_events.sql
 -- better-supabase module: security-events
 -- @bsb-block security-events@1 managed
 -- @bsb-hash sha256:984510418b715fd107a005f2ee2f2235bf504b176614d62a21fba36c8cd57d72
@@ -484,7 +484,7 @@ $$;
 revoke execute on function "better_supabase"."purge_shared_signals"(interval) from public, anon, authenticated;
 grant execute on function "better_supabase"."purge_shared_signals"(interval) to service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_105_security_events.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_106_security_events.sql
 -- better-supabase module: security-events
 -- @bsb-block-data security-events
 -- @bsb-hash sha256:568fda81d4fdbefffe9626c784a9d5794ce77fd93c3de9c933d0e67de0cfb115
@@ -498,7 +498,7 @@ values ('security-events', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_105_security_events.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_106_security_events.sql
 -- better-supabase module: security-events
 -- @bsb-block security-events@1 managed
 -- @bsb-hash sha256:b11a8a2ddc3758979ecbb1f627a0c435833f7480e8ac00a32145ab94adbe1769
@@ -1022,7 +1022,7 @@ $$;
 revoke execute on function "better_supabase"."purge_shared_signals"(interval) from public, anon, authenticated;
 grant execute on function "better_supabase"."purge_shared_signals"(interval) to service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_105_security_events.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_106_security_events.sql
 -- better-supabase module: security-events
 -- @bsb-block-data security-events
 -- @bsb-hash sha256:568fda81d4fdbefffe9626c784a9d5794ce77fd93c3de9c933d0e67de0cfb115
@@ -1036,7 +1036,7 @@ values ('security-events', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_105_security_events.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_106_security_events.sql
 -- better-supabase module: security-events
 -- @bsb-block security-events@1 managed
 -- @bsb-hash sha256:c633a824bf94609af024ac3b4cbb79381fcdcaab29923cc0a6b52621c9cb73c7
@@ -1527,7 +1527,7 @@ $$;
 revoke execute on function "app_private"."purge_shared_signals"(interval) from public, anon, authenticated;
 grant execute on function "app_private"."purge_shared_signals"(interval) to service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_105_security_events.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_106_security_events.sql
 -- better-supabase module: security-events
 -- @bsb-block-data security-events
 -- @bsb-hash sha256:568fda81d4fdbefffe9626c784a9d5794ce77fd93c3de9c933d0e67de0cfb115
@@ -1541,7 +1541,7 @@ values ('security-events', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_105_security_events.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_106_security_events.sql
 -- better-supabase module: security-events
 -- @bsb-block security-events@1 managed
 -- @bsb-hash sha256:7cb8c4279b320b438289b0318799ae3d96ea281183a56a34024716cb053688f1
@@ -2151,7 +2151,7 @@ as $$ select "better_supabase"."purge_shared_signals"($1) $$;
 revoke execute on function "api"."purge_shared_signals"(interval) from public, anon, authenticated;
 grant execute on function "api"."purge_shared_signals"(interval) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_105_security_events.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_106_security_events.sql
 -- better-supabase module: security-events
 -- @bsb-block-data security-events
 -- @bsb-hash sha256:568fda81d4fdbefffe9626c784a9d5794ce77fd93c3de9c933d0e67de0cfb115
@@ -2165,7 +2165,7 @@ values ('security-events', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_105_security_events.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_106_security_events.sql
 -- better-supabase module: security-events
 -- @bsb-block security-events@1 managed
 -- @bsb-hash sha256:ea8a8f192f63c5458a6b37b757cca765c2063b098a20eb027327225608e9af40
@@ -2646,7 +2646,7 @@ $$;
 revoke execute on function "better_supabase"."purge_shared_signals"(interval) from public, anon, authenticated;
 grant execute on function "better_supabase"."purge_shared_signals"(interval) to service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_105_security_events.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_106_security_events.sql
 -- better-supabase module: security-events
 -- @bsb-block-data security-events
 -- @bsb-hash sha256:568fda81d4fdbefffe9626c784a9d5794ce77fd93c3de9c933d0e67de0cfb115
@@ -2660,7 +2660,7 @@ values ('security-events', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_105_security_events.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_106_security_events.sql
 -- better-supabase module: security-events
 -- @bsb-block security-events@1 managed
 -- @bsb-hash sha256:31cb46c26fb6a4b4df4584cea386377a9accf4aff184db47f5fc0c9b3617a00c
@@ -3146,7 +3146,7 @@ $$;
 revoke execute on function "better_supabase"."purge_shared_signals"(interval) from public, anon, authenticated;
 grant execute on function "better_supabase"."purge_shared_signals"(interval) to service_role;
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_105_security_events.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_106_security_events.sql
 -- better-supabase module: security-events
 -- @bsb-block-data security-events
 -- @bsb-hash sha256:568fda81d4fdbefffe9626c784a9d5794ce77fd93c3de9c933d0e67de0cfb115

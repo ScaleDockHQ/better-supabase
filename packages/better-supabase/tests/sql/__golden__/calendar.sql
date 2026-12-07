@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_072_calendar.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_073_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block calendar@1 managed
 -- @bsb-hash sha256:13dd1b954d8b4fc188e927eaf7d5eac6ccc30afa64bfc35ea9a1339f9737f9f0
@@ -2321,7 +2321,7 @@ create index "calendar_events_tenant_idx" on "better_supabase"."calendar_events"
 create index "calendar_attendees_tenant_idx" on "better_supabase"."calendar_attendees" ("tenant_id");
 create index "calendar_event_alarms_tenant_idx" on "better_supabase"."calendar_event_alarms" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_072_calendar.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_073_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block-data calendar
 -- @bsb-hash sha256:d394b8cd042344b4f2cc937a4b1a75f47403ab3daa823c307e6f4711cc462311
@@ -2335,7 +2335,7 @@ values ('calendar', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_072_calendar.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_073_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block calendar@1 managed
 -- @bsb-hash sha256:0e6e6ea01ae257b5ea982954218706a01a87f0f358738401873eecf402c899c7
@@ -4761,7 +4761,7 @@ create index "calendar_event_alarms_tenant_idx" on "better_supabase"."calendar_e
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.calendar_events deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"calendar_event","event_prefix":"calendar_event"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.calendars deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"calendar","event_prefix":"calendar"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_072_calendar.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_073_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block-data calendar
 -- @bsb-hash sha256:d394b8cd042344b4f2cc937a4b1a75f47403ab3daa823c307e6f4711cc462311
@@ -4775,7 +4775,7 @@ values ('calendar', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_072_calendar.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_073_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block calendar@1 managed
 -- @bsb-hash sha256:59cdecf608ba82dc295498803d792ed68da9ffe0f55698af221636368b6847a9
@@ -7103,7 +7103,7 @@ create index "calendar_events_tenant_idx" on "app_private"."calendar_events" ("t
 create index "calendar_attendees_tenant_idx" on "app_private"."calendar_attendees" ("tenant_id");
 create index "calendar_event_alarms_tenant_idx" on "app_private"."calendar_event_alarms" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_072_calendar.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_073_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block-data calendar
 -- @bsb-hash sha256:d394b8cd042344b4f2cc937a4b1a75f47403ab3daa823c307e6f4711cc462311
@@ -7117,7 +7117,7 @@ values ('calendar', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_072_calendar.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_073_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block calendar@1 managed
 -- @bsb-hash sha256:07a25039742a7d23a7a28a4f2d4e72ed886929962aa8d40ddaae246742fe09b5
@@ -9662,7 +9662,7 @@ as $$ select "better_supabase"."seed_calendar_defaults"($1, $2, $3) $$;
 revoke execute on function "api"."seed_calendar_defaults"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."seed_calendar_defaults"(uuid, text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_072_calendar.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_073_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block-data calendar
 -- @bsb-hash sha256:d394b8cd042344b4f2cc937a4b1a75f47403ab3daa823c307e6f4711cc462311
@@ -9676,7 +9676,7 @@ values ('calendar', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_072_calendar.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_073_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block calendar@1 managed
 -- @bsb-hash sha256:ddff5a3cf1adc3d0aa50cfae541787f3682344f8658d65f670545be032a15765
@@ -11971,7 +11971,7 @@ create index if not exists "calendar_events_tenant_idx" on "better_supabase"."ca
 create index if not exists "calendar_attendees_tenant_idx" on "better_supabase"."calendar_attendees" ("tenant_id");
 create index if not exists "calendar_event_alarms_tenant_idx" on "better_supabase"."calendar_event_alarms" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_072_calendar.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_073_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block-data calendar
 -- @bsb-hash sha256:d394b8cd042344b4f2cc937a4b1a75f47403ab3daa823c307e6f4711cc462311
@@ -11985,7 +11985,7 @@ values ('calendar', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_072_calendar.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_073_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block calendar@1 managed
 -- @bsb-hash sha256:bc27d7078b9401ef0a30d39c5903b02f0c7867ebf164aebf0357c273a98624a7
@@ -14308,7 +14308,7 @@ create index "calendar_events_tenant_idx" on "better_supabase"."calendar_events"
 create index "calendar_attendees_tenant_idx" on "better_supabase"."calendar_attendees" ("org_id");
 create index "calendar_event_alarms_tenant_idx" on "better_supabase"."calendar_event_alarms" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_072_calendar.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_073_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block-data calendar
 -- @bsb-hash sha256:d394b8cd042344b4f2cc937a4b1a75f47403ab3daa823c307e6f4711cc462311

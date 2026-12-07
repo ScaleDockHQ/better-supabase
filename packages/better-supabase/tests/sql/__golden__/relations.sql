@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_068_relations.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_069_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
 -- @bsb-hash sha256:434f2ec095817645fdbc171dc3e5c5ff1c2d95bb635122d26dd8aabac880d122
@@ -432,7 +432,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."relations" as restri
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_068_relations.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_069_relations.sql
 -- better-supabase module: relations
 -- @bsb-block-data relations
 -- @bsb-hash sha256:7f45922dc27a85579c3fd0b09d0b2504d8a3fc579388a16f2bd423a834360920
@@ -446,7 +446,7 @@ values ('relations', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_068_relations.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_069_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
 -- @bsb-hash sha256:57fc6d8458394c773e2594ea2d0139b129bbcdd2911c7c12174b485a06b270ec
@@ -922,7 +922,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."relations" as restri
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.relations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"relation","event_prefix":"relation"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_068_relations.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_069_relations.sql
 -- better-supabase module: relations
 -- @bsb-block-data relations
 -- @bsb-hash sha256:7f45922dc27a85579c3fd0b09d0b2504d8a3fc579388a16f2bd423a834360920
@@ -936,7 +936,7 @@ values ('relations', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_068_relations.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_069_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
 -- @bsb-hash sha256:3e139fe301985b277fce36d6e53b8ffc383dc0583e704b06fc144eff2ad37d2b
@@ -1375,7 +1375,7 @@ create policy bsb_tenant_scope_delete on "app_private"."relations" as restrictiv
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_068_relations.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_069_relations.sql
 -- better-supabase module: relations
 -- @bsb-block-data relations
 -- @bsb-hash sha256:7f45922dc27a85579c3fd0b09d0b2504d8a3fc579388a16f2bd423a834360920
@@ -1389,7 +1389,7 @@ values ('relations', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_068_relations.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_069_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
 -- @bsb-hash sha256:2739d2d7140c15709e00c781c513690defb8c8b3726a42a667a2771f1fbb852b
@@ -1915,7 +1915,7 @@ as $$ select "better_supabase"."relation_rollup"($1, $2, $3, $4, $5, $6, $7) $$;
 revoke execute on function "api"."relation_rollup"(uuid, text, text, text, text, text, text) from public, anon;
 grant execute on function "api"."relation_rollup"(uuid, text, text, text, text, text, text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_068_relations.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_069_relations.sql
 -- better-supabase module: relations
 -- @bsb-block-data relations
 -- @bsb-hash sha256:7f45922dc27a85579c3fd0b09d0b2504d8a3fc579388a16f2bd423a834360920
@@ -1929,7 +1929,7 @@ values ('relations', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_068_relations.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_069_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
 -- @bsb-hash sha256:7c244e631430494c7a18839860fe14b9eaff83579f2f8011effda6e8e00fc100
@@ -2359,7 +2359,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."relations" as restri
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_068_relations.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_069_relations.sql
 -- better-supabase module: relations
 -- @bsb-block-data relations
 -- @bsb-hash sha256:7f45922dc27a85579c3fd0b09d0b2504d8a3fc579388a16f2bd423a834360920
@@ -2373,7 +2373,7 @@ values ('relations', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_068_relations.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_069_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
 -- @bsb-hash sha256:f68033cf14129c519d8415c2723e20ca19b1e9f4db62956fc13b4b7cb8499357
@@ -2807,7 +2807,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."relations" as restri
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_068_relations.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_069_relations.sql
 -- better-supabase module: relations
 -- @bsb-block-data relations
 -- @bsb-hash sha256:7f45922dc27a85579c3fd0b09d0b2504d8a3fc579388a16f2bd423a834360920

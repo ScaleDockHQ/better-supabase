@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_115_scores.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_116_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
 -- @bsb-hash sha256:b0ae295540b56f8b0ab8c77c695d492c823247291bab6463efb883dd42c9d42f
@@ -896,7 +896,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."scores" as restricti
 -- don't start with it.
 create index "score_model_versions_tenant_idx" on "better_supabase"."score_model_versions" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_115_scores.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_116_scores.sql
 -- better-supabase module: scores
 -- @bsb-block-data scores
 -- @bsb-hash sha256:6f7c9cc86a08b5480b4f7941a14408ff700c102e1241a9529bcf6e776cacf087
@@ -910,7 +910,7 @@ values ('scores', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_115_scores.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_116_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
 -- @bsb-hash sha256:368b45a1eb1b122ec38b03be138a4a83a2ce2dceffa3ea360b135cf6e8714975
@@ -1861,7 +1861,7 @@ create index "score_model_versions_tenant_idx" on "better_supabase"."score_model
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.score_models deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"score_model","event_prefix":"score_model","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_115_scores.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_116_scores.sql
 -- better-supabase module: scores
 -- @bsb-block-data scores
 -- @bsb-hash sha256:6f7c9cc86a08b5480b4f7941a14408ff700c102e1241a9529bcf6e776cacf087
@@ -1875,7 +1875,7 @@ values ('scores', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_115_scores.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_116_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
 -- @bsb-hash sha256:7ce2b1ccbfdfc8d1396a8f1fd81231f1a51679265f985208c5109a68f5a03646
@@ -2778,7 +2778,7 @@ create policy bsb_tenant_scope_delete on "app_private"."scores" as restrictive
 -- don't start with it.
 create index "score_model_versions_tenant_idx" on "app_private"."score_model_versions" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_115_scores.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_116_scores.sql
 -- better-supabase module: scores
 -- @bsb-block-data scores
 -- @bsb-hash sha256:6f7c9cc86a08b5480b4f7941a14408ff700c102e1241a9529bcf6e776cacf087
@@ -2792,7 +2792,7 @@ values ('scores', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_115_scores.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_116_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
 -- @bsb-hash sha256:e26c8f1a0cb159d0ef13d38e4d7ce5edd94cf8a772829b3fb0ca2cd5210ab3b0
@@ -3799,7 +3799,7 @@ as $$ select "better_supabase"."top_scores"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."top_scores"(uuid, text, text, numeric, integer) from public, anon;
 grant execute on function "api"."top_scores"(uuid, text, text, numeric, integer) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_115_scores.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_116_scores.sql
 -- better-supabase module: scores
 -- @bsb-block-data scores
 -- @bsb-hash sha256:6f7c9cc86a08b5480b4f7941a14408ff700c102e1241a9529bcf6e776cacf087
@@ -3813,7 +3813,7 @@ values ('scores', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_115_scores.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_116_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
 -- @bsb-hash sha256:e6316d31db576e2b0d9dced9e12ff781366afb4fec38c33f57536f7311fb864f
@@ -4699,7 +4699,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."scores" as restricti
 -- don't start with it.
 create index if not exists "score_model_versions_tenant_idx" on "better_supabase"."score_model_versions" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_115_scores.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_116_scores.sql
 -- better-supabase module: scores
 -- @bsb-block-data scores
 -- @bsb-hash sha256:6f7c9cc86a08b5480b4f7941a14408ff700c102e1241a9529bcf6e776cacf087
@@ -4713,7 +4713,7 @@ values ('scores', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_115_scores.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_116_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
 -- @bsb-hash sha256:3ed960baf4dd8e9c67fc215689b1bd68bd9ab1327d566979a4aa13e0c9915b50
@@ -5611,7 +5611,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."scores" as restricti
 -- don't start with it.
 create index "score_model_versions_tenant_idx" on "better_supabase"."score_model_versions" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_115_scores.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_116_scores.sql
 -- better-supabase module: scores
 -- @bsb-block-data scores
 -- @bsb-hash sha256:6f7c9cc86a08b5480b4f7941a14408ff700c102e1241a9529bcf6e776cacf087

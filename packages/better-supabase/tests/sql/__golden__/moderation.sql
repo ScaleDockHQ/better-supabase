@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_108_moderation.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_109_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@2 managed
 -- @bsb-hash sha256:a432af2f753bcaf508df6059cb0b34a2d9909a242c28b7d652d4d27505680bf3
@@ -1185,7 +1185,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."moderation_appeals" 
 create index "moderation_reports_tenant_idx" on "better_supabase"."moderation_reports" ("tenant_id");
 create index "moderation_actions_tenant_idx" on "better_supabase"."moderation_actions" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_108_moderation.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_109_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block-data moderation
 -- @bsb-hash sha256:97d80d244d5ecfdb00b7662ae72c988dec37f9a47d1839281040f4050ac1d3b5
@@ -1199,7 +1199,7 @@ values ('moderation', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_108_moderation.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_109_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@2 managed
 -- @bsb-hash sha256:0aed6e6ac777c8fecc94c03e66e3c777c1dfb97b1ad81a57968e58a8ec9f34f2
@@ -2486,7 +2486,7 @@ create index "moderation_actions_tenant_idx" on "better_supabase"."moderation_ac
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.moderation_items deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"moderation_item","event_prefix":"moderation_item"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_108_moderation.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_109_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block-data moderation
 -- @bsb-hash sha256:97d80d244d5ecfdb00b7662ae72c988dec37f9a47d1839281040f4050ac1d3b5
@@ -2500,7 +2500,7 @@ values ('moderation', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_108_moderation.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_109_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@2 managed
 -- @bsb-hash sha256:22e35c803f05180a89b9f9391db9406898003f7dea8f897292a85dafbb32a6bb
@@ -3692,7 +3692,7 @@ create policy bsb_tenant_scope_delete on "app_private"."moderation_appeals" as r
 create index "moderation_reports_tenant_idx" on "app_private"."moderation_reports" ("tenant_id");
 create index "moderation_actions_tenant_idx" on "app_private"."moderation_actions" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_108_moderation.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_109_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block-data moderation
 -- @bsb-hash sha256:97d80d244d5ecfdb00b7662ae72c988dec37f9a47d1839281040f4050ac1d3b5
@@ -3706,7 +3706,7 @@ values ('moderation', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_108_moderation.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_109_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@2 managed
 -- @bsb-hash sha256:b66def5a5f153e43f87da9808cf287483fc81d4a9393e5f647cfca76fcb6596d
@@ -5057,7 +5057,7 @@ as $$ select "better_supabase"."transparency_report"($1, $2, $3) $$;
 revoke execute on function "api"."transparency_report"(uuid, timestamptz, timestamptz) from public, anon;
 grant execute on function "api"."transparency_report"(uuid, timestamptz, timestamptz) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_108_moderation.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_109_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block-data moderation
 -- @bsb-hash sha256:97d80d244d5ecfdb00b7662ae72c988dec37f9a47d1839281040f4050ac1d3b5
@@ -5071,7 +5071,7 @@ values ('moderation', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_108_moderation.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_109_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@2 managed
 -- @bsb-hash sha256:717bb7be93fa17a04e6a17787796a5cdece3f627ecaad1c408c5291a8e7f0cf6
@@ -6240,7 +6240,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."moderation_appeals" 
 create index if not exists "moderation_reports_tenant_idx" on "better_supabase"."moderation_reports" ("tenant_id");
 create index if not exists "moderation_actions_tenant_idx" on "better_supabase"."moderation_actions" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_108_moderation.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_109_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block-data moderation
 -- @bsb-hash sha256:97d80d244d5ecfdb00b7662ae72c988dec37f9a47d1839281040f4050ac1d3b5
@@ -6254,7 +6254,7 @@ values ('moderation', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_108_moderation.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_109_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block moderation@2 managed
 -- @bsb-hash sha256:13ee2cb6a736dcba42a70fe12d74e14b9bf84a0d978e9768356e3603b3cf1f03
@@ -7441,7 +7441,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."moderation_appeals" 
 create index "moderation_reports_tenant_idx" on "better_supabase"."moderation_reports" ("org_id");
 create index "moderation_actions_tenant_idx" on "better_supabase"."moderation_actions" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_108_moderation.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_109_moderation.sql
 -- better-supabase module: moderation
 -- @bsb-block-data moderation
 -- @bsb-hash sha256:97d80d244d5ecfdb00b7662ae72c988dec37f9a47d1839281040f4050ac1d3b5

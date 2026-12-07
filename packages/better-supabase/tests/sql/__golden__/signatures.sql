@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_087_signatures.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_088_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@1 managed
 -- @bsb-hash sha256:7c2c0cdf506a35ee27a2cb26f8ad03a8c12b018a6a1c0d7539ed3fb4a79eaa77
@@ -701,7 +701,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."signatures" as restr
 -- don't start with it.
 create index "signatures_tenant_idx" on "better_supabase"."signatures" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_088_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block-data signatures
 -- @bsb-hash sha256:60d4f60f0497e6f4c25a101c6509c7c3f2624d76a1b38ef0dd34918d9d221802
@@ -715,7 +715,7 @@ values ('signatures', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_087_signatures.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_088_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@1 managed
 -- @bsb-hash sha256:189e1f1ebeaaa619bbe5ba65ff05fc05fd7d98d296a1dd9a1e39629ebb843364
@@ -1471,7 +1471,7 @@ create index "signatures_tenant_idx" on "better_supabase"."signatures" ("tenant_
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.signature_requests deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"signature_request","event_prefix":"signature_request"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_088_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block-data signatures
 -- @bsb-hash sha256:60d4f60f0497e6f4c25a101c6509c7c3f2624d76a1b38ef0dd34918d9d221802
@@ -1485,7 +1485,7 @@ values ('signatures', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_087_signatures.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_088_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@1 managed
 -- @bsb-hash sha256:6b4948d46a0603a0c5a7c5f31f8acb598089450322e774395a7ab9c93afc52cd
@@ -2193,7 +2193,7 @@ create policy bsb_tenant_scope_delete on "app_private"."signatures" as restricti
 -- don't start with it.
 create index "signatures_tenant_idx" on "app_private"."signatures" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_088_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block-data signatures
 -- @bsb-hash sha256:60d4f60f0497e6f4c25a101c6509c7c3f2624d76a1b38ef0dd34918d9d221802
@@ -2207,7 +2207,7 @@ values ('signatures', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_087_signatures.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_088_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@1 managed
 -- @bsb-hash sha256:da930f20c6a0bf2d22bd757211b1ca486a35208ba99424a35a6ae532c85e860d
@@ -2980,7 +2980,7 @@ as $$ select "better_supabase"."page_signature_requests"($1, $2) $$;
 revoke execute on function "api"."page_signature_requests"(uuid, jsonb) from public, anon;
 grant execute on function "api"."page_signature_requests"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_088_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block-data signatures
 -- @bsb-hash sha256:60d4f60f0497e6f4c25a101c6509c7c3f2624d76a1b38ef0dd34918d9d221802
@@ -2994,7 +2994,7 @@ values ('signatures', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_087_signatures.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_088_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@1 managed
 -- @bsb-hash sha256:9c3babb37d33afbaead4ec80443b92b0b8cecbf0d743f152b4717a6189ca823b
@@ -3690,7 +3690,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."signatures" as restr
 -- don't start with it.
 create index if not exists "signatures_tenant_idx" on "better_supabase"."signatures" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_088_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block-data signatures
 -- @bsb-hash sha256:60d4f60f0497e6f4c25a101c6509c7c3f2624d76a1b38ef0dd34918d9d221802
@@ -3704,7 +3704,7 @@ values ('signatures', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_087_signatures.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_088_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block signatures@1 managed
 -- @bsb-hash sha256:581249cc7677347b1cf35e075df48c26f03a3746263638e856a5f5cab6a25ae3
@@ -4407,7 +4407,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."signatures" as restr
 -- don't start with it.
 create index "signatures_tenant_idx" on "better_supabase"."signatures" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_088_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block-data signatures
 -- @bsb-hash sha256:60d4f60f0497e6f4c25a101c6509c7c3f2624d76a1b38ef0dd34918d9d221802

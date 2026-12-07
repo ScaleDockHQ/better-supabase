@@ -119,6 +119,7 @@ import { optionSetsBlock } from "./option-sets/manifest.ts";
 import { ordersBlock } from "./orders/manifest.ts";
 import { organizationsBlock } from "./organizations/manifest.ts";
 import { outboxBlock } from "./outbox/manifest.ts";
+import { partnersBlock } from "./partners/manifest.ts";
 import { passesBlock } from "./passes/manifest.ts";
 import { payrollExportBlock } from "./payroll-export/manifest.ts";
 import { peopleBlock } from "./people/manifest.ts";
@@ -386,6 +387,7 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   streamsBlock,
   subjectsBlock,
   impersonationBlock,
+  partnersBlock,
   tagsBlock,
   goalsBlock,
   teamsBlock,

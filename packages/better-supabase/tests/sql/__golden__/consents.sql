@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_148_consents.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
 -- @bsb-hash sha256:746d5c4c748094e3f94214e38f23d34f8acef73ffda7a145d46612cc2c6260a7
@@ -1319,7 +1319,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."consent_receipts" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_148_consents.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block-data consents
 -- @bsb-hash sha256:75bbd3251d7271aedc139089507b6011d9694a53e34c5e5b8cc42ccd7a84baf2
@@ -1333,7 +1333,7 @@ values ('consents', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_148_consents.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
 -- @bsb-hash sha256:69f398be39b420c1d03f674d730974eb143faa7197c1a3e8566938e40bc7acc7
@@ -2877,7 +2877,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."consent_receipts" as
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.consents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"consent","event_prefix":"consent"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.consent_purposes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"consent_purpose","event_prefix":"consent_purpose","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_148_consents.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block-data consents
 -- @bsb-hash sha256:27d49be5cdda34627a545e29cfe262e1684baa638d6ae3fe6c7ce16c16b662a5
@@ -2899,7 +2899,7 @@ values ('consents', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_148_consents.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
 -- @bsb-hash sha256:306ec2152c71b1db6e0086c9ae62c45ee93fd9ea43edfc15c0c40e12d809da4c
@@ -4225,7 +4225,7 @@ create policy bsb_tenant_scope_delete on "app_private"."consent_receipts" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_148_consents.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block-data consents
 -- @bsb-hash sha256:75bbd3251d7271aedc139089507b6011d9694a53e34c5e5b8cc42ccd7a84baf2
@@ -4239,7 +4239,7 @@ values ('consents', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_148_consents.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
 -- @bsb-hash sha256:a88b080ec89fe8317392cb7c4928791490ca734ea70a830726b744f23ed8b485
@@ -5719,7 +5719,7 @@ as $$ select "better_supabase"."requires_consent"($1, $2, $3) $$;
 revoke execute on function "api"."requires_consent"(text, text, text) from public, anon;
 grant execute on function "api"."requires_consent"(text, text, text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_148_consents.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block-data consents
 -- @bsb-hash sha256:75bbd3251d7271aedc139089507b6011d9694a53e34c5e5b8cc42ccd7a84baf2
@@ -5733,7 +5733,7 @@ values ('consents', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_148_consents.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
 -- @bsb-hash sha256:695780a4685f76dc4abf563d094aa30e39357256fe0626abbfaed2ea1d4b2913
@@ -7040,7 +7040,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."consent_receipts" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_148_consents.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block-data consents
 -- @bsb-hash sha256:75bbd3251d7271aedc139089507b6011d9694a53e34c5e5b8cc42ccd7a84baf2
@@ -7054,7 +7054,7 @@ values ('consents', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_148_consents.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
 -- @bsb-hash sha256:eab9d2aea8b5d12874bdd7d1e1def59015fec6a5ff5963f221ce884e5572691c
@@ -8375,7 +8375,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."consent_receipts" as
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_148_consents.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_149_consents.sql
 -- better-supabase module: consents
 -- @bsb-block-data consents
 -- @bsb-hash sha256:75bbd3251d7271aedc139089507b6011d9694a53e34c5e5b8cc42ccd7a84baf2

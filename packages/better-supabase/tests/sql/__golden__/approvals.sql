@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_077_approvals.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_078_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
 -- @bsb-hash sha256:7ba2bcb7cbaa68972d9801c7973c55be3d79cf7cb768ecd2f2b24a2b25ff861d
@@ -1745,7 +1745,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."approval_items" as r
 -- don't start with it.
 create index "approval_decisions_tenant_idx" on "better_supabase"."approval_decisions" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_077_approvals.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_078_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block-data approvals
 -- @bsb-hash sha256:da02e6ffffcd02aa45a310f334a3e7760cd0703fe3fb56be217118f66f4c56e8
@@ -1802,7 +1802,7 @@ select extensions.is(
 select * from extensions.finish();
 rollback;
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_077_approvals.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_078_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
 -- @bsb-hash sha256:8876bc80230ab342491c78dfb8765480538215bdbc4d9facb8a677b4d5b22a71
@@ -3901,7 +3901,7 @@ create index "approval_decisions_tenant_idx" on "better_supabase"."approval_deci
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.approval_requests deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"approval","event_prefix":"approval"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_077_approvals.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_078_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block-data approvals
 -- @bsb-hash sha256:da02e6ffffcd02aa45a310f334a3e7760cd0703fe3fb56be217118f66f4c56e8
@@ -3958,7 +3958,7 @@ select extensions.is(
 select * from extensions.finish();
 rollback;
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_077_approvals.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_078_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
 -- @bsb-hash sha256:599c152eca67ad9892f795ab01ad846da93afa4237c72bccb0c3d0ca16b40071
@@ -5710,7 +5710,7 @@ create policy bsb_tenant_scope_delete on "app_private"."approval_items" as restr
 -- don't start with it.
 create index "approval_decisions_tenant_idx" on "app_private"."approval_decisions" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_077_approvals.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_078_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block-data approvals
 -- @bsb-hash sha256:da02e6ffffcd02aa45a310f334a3e7760cd0703fe3fb56be217118f66f4c56e8
@@ -5767,7 +5767,7 @@ select extensions.is(
 select * from extensions.finish();
 rollback;
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_077_approvals.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_078_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
 -- @bsb-hash sha256:868f2a26bf51065e4882ca4abdfd761e64f1dae3191f57a605e7193c9e9a9048
@@ -7736,7 +7736,7 @@ as $$ select "better_supabase"."escalate_approvals"($1) $$;
 revoke execute on function "api"."escalate_approvals"(integer) from public, anon, authenticated;
 grant execute on function "api"."escalate_approvals"(integer) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_077_approvals.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_078_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block-data approvals
 -- @bsb-hash sha256:da02e6ffffcd02aa45a310f334a3e7760cd0703fe3fb56be217118f66f4c56e8
@@ -7793,7 +7793,7 @@ select extensions.is(
 select * from extensions.finish();
 rollback;
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_077_approvals.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_078_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
 -- @bsb-hash sha256:2dfbabb45b8efcb83b0c3e36e9a74a44216920c47e2d59b2d814e448a2870945
@@ -9532,7 +9532,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."approval_items" as r
 -- don't start with it.
 create index if not exists "approval_decisions_tenant_idx" on "better_supabase"."approval_decisions" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_077_approvals.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_078_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block-data approvals
 -- @bsb-hash sha256:da02e6ffffcd02aa45a310f334a3e7760cd0703fe3fb56be217118f66f4c56e8
@@ -9589,7 +9589,7 @@ select extensions.is(
 select * from extensions.finish();
 rollback;
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_077_approvals.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_078_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
 -- @bsb-hash sha256:7e1f81f5c38609bb30ab598a2ae13d4bae66c9ff9fd7d622d38cafc494f73860
@@ -11336,7 +11336,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."approval_items" as r
 -- don't start with it.
 create index "approval_decisions_tenant_idx" on "better_supabase"."approval_decisions" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_077_approvals.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_078_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block-data approvals
 -- @bsb-hash sha256:da02e6ffffcd02aa45a310f334a3e7760cd0703fe3fb56be217118f66f4c56e8

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_025_webhooks.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_026_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@8 managed
 -- @bsb-hash sha256:65a8fd75f31061d40ad54ee5545b2753a0362891b65e08050ff1cf5868ebfc52
@@ -748,7 +748,7 @@ $$;
 revoke execute on function "better_supabase"."delete_webhook_endpoint"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."delete_webhook_endpoint"(uuid) to authenticated, service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_025_webhooks.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_026_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block-data webhooks
 -- @bsb-hash sha256:9bbe485907b1327b7199b73c5a60b820523ebfcdd8fb5eed646cdc42a1832f73
@@ -762,7 +762,7 @@ values ('webhooks', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_025_webhooks.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_026_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@8 managed
 -- @bsb-hash sha256:0f04bf94d9495e6117652554dc8e62145b8b239afa69014a287faa2fa27517ff
@@ -1600,7 +1600,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."webhook_deliveries" 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.webhook_endpoints deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"webhook_endpoint","event_prefix":"webhook_endpoint"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_025_webhooks.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_026_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block-data webhooks
 -- @bsb-hash sha256:9bbe485907b1327b7199b73c5a60b820523ebfcdd8fb5eed646cdc42a1832f73
@@ -1614,7 +1614,7 @@ values ('webhooks', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_025_webhooks.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_026_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@8 managed
 -- @bsb-hash sha256:89d579875615f13c28cd6b81a5de3ce20bd943fb098e5e13839f71b17a3739bd
@@ -2369,7 +2369,7 @@ $$;
 revoke execute on function "app_private"."delete_webhook_endpoint"(uuid) from public, anon, authenticated;
 grant execute on function "app_private"."delete_webhook_endpoint"(uuid) to authenticated, service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_025_webhooks.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_026_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block-data webhooks
 -- @bsb-hash sha256:9bbe485907b1327b7199b73c5a60b820523ebfcdd8fb5eed646cdc42a1832f73
@@ -2383,7 +2383,7 @@ values ('webhooks', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_025_webhooks.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_026_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@8 managed
 -- @bsb-hash sha256:38a701c088a6da6091cef06aa291a24078b6cefd63d36260e54cc047c594539d
@@ -3276,7 +3276,7 @@ as $$ select "better_supabase"."delete_webhook_endpoint"($1) $$;
 revoke execute on function "api"."delete_webhook_endpoint"(uuid) from public, anon;
 grant execute on function "api"."delete_webhook_endpoint"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_025_webhooks.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_026_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block-data webhooks
 -- @bsb-hash sha256:9bbe485907b1327b7199b73c5a60b820523ebfcdd8fb5eed646cdc42a1832f73
@@ -3290,7 +3290,7 @@ values ('webhooks', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_025_webhooks.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_026_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@8 managed
 -- @bsb-hash sha256:0ece6bf84031051f4045360a92b639ec84ed2d163d148ca478b2a6c6ca827083
@@ -4024,7 +4024,7 @@ $$;
 revoke execute on function "better_supabase"."delete_webhook_endpoint"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."delete_webhook_endpoint"(uuid) to authenticated, service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_025_webhooks.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_026_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block-data webhooks
 -- @bsb-hash sha256:9bbe485907b1327b7199b73c5a60b820523ebfcdd8fb5eed646cdc42a1832f73
@@ -4038,7 +4038,7 @@ values ('webhooks', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_025_webhooks.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_026_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@8 managed
 -- @bsb-hash sha256:79917b508c059fac1f5ef31b6d4cf4aa86e89d4a49b4774def80a3c10ca2f182
@@ -4788,7 +4788,7 @@ $$;
 revoke execute on function "better_supabase"."delete_webhook_endpoint"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."delete_webhook_endpoint"(uuid) to authenticated, service_role;
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_025_webhooks.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_026_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block-data webhooks
 -- @bsb-hash sha256:9bbe485907b1327b7199b73c5a60b820523ebfcdd8fb5eed646cdc42a1832f73

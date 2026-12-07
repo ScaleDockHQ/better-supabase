@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_182_ai_evals.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_183_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block ai-evals@1 managed
 -- @bsb-hash sha256:d883a0191653615fb71baad6aba2a1405ba481f2ad16a1e61284ef8d204c8c99
@@ -1012,7 +1012,7 @@ $$;
 revoke execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric) from public, anon, authenticated;
 grant execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric) to service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_182_ai_evals.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_183_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block-data ai-evals
 -- @bsb-hash sha256:29804813de8ce89a753953e7c33b5e6ba8a2a96b56aa5d12ccea830e60103d08
@@ -1026,7 +1026,7 @@ values ('ai-evals', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_182_ai_evals.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_183_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block ai-evals@1 managed
 -- @bsb-hash sha256:225cab4ae168859e2a7403175aa0e477daac6a918d06cfa1b44a7d42ef0b235b
@@ -2081,7 +2081,7 @@ $$;
 revoke execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric) from public, anon, authenticated;
 grant execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric) to service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_182_ai_evals.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_183_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block-data ai-evals
 -- @bsb-hash sha256:29804813de8ce89a753953e7c33b5e6ba8a2a96b56aa5d12ccea830e60103d08
@@ -2095,7 +2095,7 @@ values ('ai-evals', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_182_ai_evals.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_183_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block ai-evals@1 managed
 -- @bsb-hash sha256:b3ba8ab87b3997fd7f2b8b477d6f0d6f1d5f17b145d9615870eec8f992ae841d
@@ -3114,7 +3114,7 @@ $$;
 revoke execute on function "app_private"."compare_eval_runs"(uuid, uuid, numeric) from public, anon, authenticated;
 grant execute on function "app_private"."compare_eval_runs"(uuid, uuid, numeric) to service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_182_ai_evals.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_183_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block-data ai-evals
 -- @bsb-hash sha256:29804813de8ce89a753953e7c33b5e6ba8a2a96b56aa5d12ccea830e60103d08
@@ -3128,7 +3128,7 @@ values ('ai-evals', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_182_ai_evals.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_183_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block ai-evals@1 managed
 -- @bsb-hash sha256:a44db89e8afbdb7132ba00edba46ae1f1e6fabddff3f0638fe672ca6bf95e5aa
@@ -4300,7 +4300,7 @@ as $$ select "better_supabase"."compare_eval_runs"($1, $2, $3) $$;
 revoke execute on function "api"."compare_eval_runs"(uuid, uuid, numeric) from public, anon, authenticated;
 grant execute on function "api"."compare_eval_runs"(uuid, uuid, numeric) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_182_ai_evals.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_183_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block-data ai-evals
 -- @bsb-hash sha256:29804813de8ce89a753953e7c33b5e6ba8a2a96b56aa5d12ccea830e60103d08
@@ -4314,7 +4314,7 @@ values ('ai-evals', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_182_ai_evals.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_183_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block ai-evals@1 managed
 -- @bsb-hash sha256:2e011178791edbefb70b7711d206a4330b902e703a6f80fd48d2a6d683a46eac
@@ -5319,7 +5319,7 @@ $$;
 revoke execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric) from public, anon, authenticated;
 grant execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric) to service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_182_ai_evals.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_183_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block-data ai-evals
 -- @bsb-hash sha256:29804813de8ce89a753953e7c33b5e6ba8a2a96b56aa5d12ccea830e60103d08
@@ -5333,7 +5333,7 @@ values ('ai-evals', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_182_ai_evals.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_183_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block ai-evals@1 managed
 -- @bsb-hash sha256:ff9b9c95a9eff1a0aa0998b676e9ccfedaf8a820a35c28f5a974e58351839cbe
@@ -6347,7 +6347,7 @@ $$;
 revoke execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric) from public, anon, authenticated;
 grant execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric) to service_role;
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_182_ai_evals.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_183_ai_evals.sql
 -- better-supabase module: ai-evals
 -- @bsb-block-data ai-evals
 -- @bsb-hash sha256:29804813de8ce89a753953e7c33b5e6ba8a2a96b56aa5d12ccea830e60103d08

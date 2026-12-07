@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_160_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
 -- @bsb-hash sha256:023900335f72494a0d64c8f2f794608e653fcf8993abdd00d41fb49cda36e59d
@@ -541,7 +541,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."payroll_lines" as re
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_159_payroll_export.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_160_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block-data payroll-export
 -- @bsb-hash sha256:87e29a2610aa11f95cfd1ee674f2c7ad1a9b3fd957079d4d7faa69011f00cd1c
@@ -555,7 +555,7 @@ values ('payroll-export', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_160_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
 -- @bsb-hash sha256:b3f77fe87eee4e6bb76bdf217b66477e0f43f1e8d1c580011019c9b6c7fc796c
@@ -1152,7 +1152,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."payroll_lines" as re
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.payroll_runs deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payroll_run","event_prefix":"payroll_run"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.payroll_lines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payroll_line","event_prefix":"payroll_line"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_159_payroll_export.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_160_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block-data payroll-export
 -- @bsb-hash sha256:87e29a2610aa11f95cfd1ee674f2c7ad1a9b3fd957079d4d7faa69011f00cd1c
@@ -1166,7 +1166,7 @@ values ('payroll-export', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_160_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
 -- @bsb-hash sha256:30c934cb3c38fc7fcecf54aa8b5a3cfbb1cf946882fd365031e307f3a62bf333
@@ -1714,7 +1714,7 @@ create policy bsb_tenant_scope_delete on "app_private"."payroll_lines" as restri
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_159_payroll_export.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_160_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block-data payroll-export
 -- @bsb-hash sha256:87e29a2610aa11f95cfd1ee674f2c7ad1a9b3fd957079d4d7faa69011f00cd1c
@@ -1728,7 +1728,7 @@ values ('payroll-export', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_160_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
 -- @bsb-hash sha256:d49d469f06097c189bfdd2675c7fb182a9d3409bf4f5fb678e92599c1b691e74
@@ -2341,7 +2341,7 @@ as $$ select "better_supabase"."delete_payroll_run"($1) $$;
 revoke execute on function "api"."delete_payroll_run"(uuid) from public, anon;
 grant execute on function "api"."delete_payroll_run"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_159_payroll_export.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_160_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block-data payroll-export
 -- @bsb-hash sha256:87e29a2610aa11f95cfd1ee674f2c7ad1a9b3fd957079d4d7faa69011f00cd1c
@@ -2355,7 +2355,7 @@ values ('payroll-export', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_160_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
 -- @bsb-hash sha256:374d4ae452afaf5b00c66c142e794efc198bcd864887d6dffbcc1cecf3d4028b
@@ -2884,7 +2884,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."payroll_lines" as re
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_159_payroll_export.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_160_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block-data payroll-export
 -- @bsb-hash sha256:87e29a2610aa11f95cfd1ee674f2c7ad1a9b3fd957079d4d7faa69011f00cd1c
@@ -2898,7 +2898,7 @@ values ('payroll-export', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_159_payroll_export.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_160_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
 -- @bsb-hash sha256:af920155e5515decc346de5c969fa1a3d9b09d6a06fd9f54ba3efbec12504d8a
@@ -3441,7 +3441,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."payroll_lines" as re
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_159_payroll_export.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_160_payroll_export.sql
 -- better-supabase module: payroll-export
 -- @bsb-block-data payroll-export
 -- @bsb-hash sha256:87e29a2610aa11f95cfd1ee674f2c7ad1a9b3fd957079d4d7faa69011f00cd1c

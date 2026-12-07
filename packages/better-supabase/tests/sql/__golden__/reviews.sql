@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_109_reviews.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_110_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
 -- @bsb-hash sha256:c1a35e87bd7a843ee55b7d73350de816d7e8cff62d91103926a903c79d838c1e
@@ -756,7 +756,7 @@ $$;
 revoke execute on function "better_supabase"."review_summary"(uuid, text, text[]) from public;
 grant execute on function "better_supabase"."review_summary"(uuid, text, text[]) to anon, authenticated, service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_109_reviews.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_110_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block-data reviews
 -- @bsb-hash sha256:eca482e72d47f7bec9778aee91022da731eeb8923934dd7c289ea657debbff27
@@ -778,7 +778,7 @@ values ('reviews', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_109_reviews.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_110_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
 -- @bsb-hash sha256:2533d0c7be91eda2e148c3e4c342dec790d73c5e32ab5e3607715e0d59393940
@@ -1637,7 +1637,7 @@ grant execute on function "better_supabase"."review_summary"(uuid, text, text[])
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.reviews deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"review","event_prefix":"review"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_109_reviews.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_110_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block-data reviews
 -- @bsb-hash sha256:eca482e72d47f7bec9778aee91022da731eeb8923934dd7c289ea657debbff27
@@ -1659,7 +1659,7 @@ values ('reviews', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_109_reviews.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_110_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
 -- @bsb-hash sha256:90b5f3da4fbf6cfe116bdb32ef37439e8f717d0ef4bee71bd00ab4ff561704a7
@@ -2422,7 +2422,7 @@ $$;
 revoke execute on function "app_private"."review_summary"(uuid, text, text[]) from public;
 grant execute on function "app_private"."review_summary"(uuid, text, text[]) to anon, authenticated, service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_109_reviews.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_110_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block-data reviews
 -- @bsb-hash sha256:d0de9e6695a3b89f998f6858bd7c9adad38e2e6043374b74a2d3a11c41f643d6
@@ -2444,7 +2444,7 @@ values ('reviews', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_109_reviews.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_110_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
 -- @bsb-hash sha256:e30bc7fad76050bf0cc85622d280163dc15bc87e8b2294341ac601da03282ed4
@@ -3311,7 +3311,7 @@ as $$ select "better_supabase"."review_summary"($1, $2, $3) $$;
 revoke execute on function "api"."review_summary"(uuid, text, text[]) from public;
 grant execute on function "api"."review_summary"(uuid, text, text[]) to anon, authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_109_reviews.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_110_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block-data reviews
 -- @bsb-hash sha256:eca482e72d47f7bec9778aee91022da731eeb8923934dd7c289ea657debbff27
@@ -3333,7 +3333,7 @@ values ('reviews', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_109_reviews.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_110_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
 -- @bsb-hash sha256:826cf9559283699048732af1433f5bc84aa2cc0c43212b278ff3515d7e5abb5c
@@ -4087,7 +4087,7 @@ $$;
 revoke execute on function "better_supabase"."review_summary"(uuid, text, text[]) from public;
 grant execute on function "better_supabase"."review_summary"(uuid, text, text[]) to anon, authenticated, service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_109_reviews.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_110_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block-data reviews
 -- @bsb-hash sha256:eca482e72d47f7bec9778aee91022da731eeb8923934dd7c289ea657debbff27
@@ -4109,7 +4109,7 @@ values ('reviews', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_109_reviews.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_110_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
 -- @bsb-hash sha256:f3148df2d6a6b7a14ab23290e3f0e4fd6e62a94be98919a4d05fb7daeb7639c5
@@ -4867,7 +4867,7 @@ $$;
 revoke execute on function "better_supabase"."review_summary"(uuid, text, text[]) from public;
 grant execute on function "better_supabase"."review_summary"(uuid, text, text[]) to anon, authenticated, service_role;
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_109_reviews.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_110_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block-data reviews
 -- @bsb-hash sha256:ff6e2b5ce12102af9246a3230c49ad16f06490fb089475d95614aa11df3ee486

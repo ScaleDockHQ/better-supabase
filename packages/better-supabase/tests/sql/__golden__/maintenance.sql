@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_160_maintenance.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_161_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
 -- @bsb-hash sha256:ddf173d12e91a81d6ce16ffebadf33fd5d66f49cd208dd87ff1590b3941dc2f6
@@ -1753,7 +1753,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_calibrat
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_160_maintenance.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_161_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block-data maintenance
 -- @bsb-hash sha256:aa67977ca8bdd7c9dee7e72445d71fb451fd1793d30bf571fe1ddd58a7d20225
@@ -1767,7 +1767,7 @@ values ('maintenance', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_160_maintenance.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_161_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
 -- @bsb-hash sha256:6ecc86bdef67e7b4e7aa8dbe4fc944e240430e7f9abbc6c01393577cc2d0f342
@@ -3764,7 +3764,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.maintenance_meter_readings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"maintenance_meter_reading","event_prefix":"maintenance_meter_reading"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.maintenance_calibrations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"maintenance_calibration","event_prefix":"maintenance_calibration"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_160_maintenance.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_161_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block-data maintenance
 -- @bsb-hash sha256:aa67977ca8bdd7c9dee7e72445d71fb451fd1793d30bf571fe1ddd58a7d20225
@@ -3778,7 +3778,7 @@ values ('maintenance', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_160_maintenance.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_161_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
 -- @bsb-hash sha256:e411e570bc7f35139e74b33d266b7c1b7c10c1eb8c19098362b713b3f0a3bfa0
@@ -5538,7 +5538,7 @@ create policy bsb_tenant_scope_delete on "app_private"."maintenance_calibrations
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_160_maintenance.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_161_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block-data maintenance
 -- @bsb-hash sha256:aa67977ca8bdd7c9dee7e72445d71fb451fd1793d30bf571fe1ddd58a7d20225
@@ -5552,7 +5552,7 @@ values ('maintenance', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_160_maintenance.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_161_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
 -- @bsb-hash sha256:1fb8e5d7413e61732a30c49b70b64243e5ea19c0c0011758acd48c3a18b55627
@@ -7463,7 +7463,7 @@ as $$ select "better_supabase"."list_maintenance_plans"($1, $2) $$;
 revoke execute on function "api"."list_maintenance_plans"(uuid, jsonb) from public, anon;
 grant execute on function "api"."list_maintenance_plans"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_160_maintenance.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_161_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block-data maintenance
 -- @bsb-hash sha256:aa67977ca8bdd7c9dee7e72445d71fb451fd1793d30bf571fe1ddd58a7d20225
@@ -7477,7 +7477,7 @@ values ('maintenance', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_160_maintenance.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_161_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
 -- @bsb-hash sha256:47e6bbf2dbb07dff622a907a87899aca76bce1696563c87cc61e7155ad5368da
@@ -9204,7 +9204,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_calibrat
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_160_maintenance.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_161_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block-data maintenance
 -- @bsb-hash sha256:aa67977ca8bdd7c9dee7e72445d71fb451fd1793d30bf571fe1ddd58a7d20225
@@ -9218,7 +9218,7 @@ values ('maintenance', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_160_maintenance.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_161_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
 -- @bsb-hash sha256:2c0f8d6644cd356e1b3d035f7f7695e50cd26da7bf3e4a5126c660b80136c382
@@ -10973,7 +10973,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_calibrat
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_160_maintenance.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_161_maintenance.sql
 -- better-supabase module: maintenance
 -- @bsb-block-data maintenance
 -- @bsb-hash sha256:aa67977ca8bdd7c9dee7e72445d71fb451fd1793d30bf571fe1ddd58a7d20225

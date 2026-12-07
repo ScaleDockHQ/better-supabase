@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_120_leases.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_121_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
 -- @bsb-hash sha256:a3d17acad6e318ffd26a4702c13b388d9f1a6a97d890f838dcf47d0bcb1102d9
@@ -811,7 +811,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."lease_charges" as re
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_120_leases.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_121_leases.sql
 -- better-supabase module: leases
 -- @bsb-block-data leases
 -- @bsb-hash sha256:916537b0ac15a44d934f0953f1905d46b0489cbc62ee42af0d92f389f7ae4b1d
@@ -825,7 +825,7 @@ values ('leases', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_120_leases.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_121_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
 -- @bsb-hash sha256:9655f97c3877c38432b1cb2212c051457fa44fe61ee76e5b14f6bc5bfbc7ea1b
@@ -1758,7 +1758,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."lease_charges" as re
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.leases deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"lease","event_prefix":"lease"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_120_leases.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_121_leases.sql
 -- better-supabase module: leases
 -- @bsb-block-data leases
 -- @bsb-hash sha256:916537b0ac15a44d934f0953f1905d46b0489cbc62ee42af0d92f389f7ae4b1d
@@ -1772,7 +1772,7 @@ values ('leases', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_120_leases.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_121_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
 -- @bsb-hash sha256:27680c347078f2c9a9035f20b6cd982bed4493c3cf846b4b6210eaef829ec454
@@ -2590,7 +2590,7 @@ create policy bsb_tenant_scope_delete on "app_private"."lease_charges" as restri
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_120_leases.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_121_leases.sql
 -- better-supabase module: leases
 -- @bsb-block-data leases
 -- @bsb-hash sha256:916537b0ac15a44d934f0953f1905d46b0489cbc62ee42af0d92f389f7ae4b1d
@@ -2604,7 +2604,7 @@ values ('leases', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_120_leases.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_121_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
 -- @bsb-hash sha256:81137e669b1b3cfd64dea5c0ab2e0db75feba6d2cbb75cedcbef255128e3cf97
@@ -3505,7 +3505,7 @@ as $$ select "better_supabase"."list_lease_charges"($1, $2) $$;
 revoke execute on function "api"."list_lease_charges"(uuid, integer) from public, anon;
 grant execute on function "api"."list_lease_charges"(uuid, integer) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_120_leases.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_121_leases.sql
 -- better-supabase module: leases
 -- @bsb-block-data leases
 -- @bsb-hash sha256:916537b0ac15a44d934f0953f1905d46b0489cbc62ee42af0d92f389f7ae4b1d
@@ -3519,7 +3519,7 @@ values ('leases', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_120_leases.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_121_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
 -- @bsb-hash sha256:1996f7ba1cce6ecdf0f0a5446033288a58ea686cf6877377079f355ea57e15e5
@@ -4322,7 +4322,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."lease_charges" as re
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_120_leases.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_121_leases.sql
 -- better-supabase module: leases
 -- @bsb-block-data leases
 -- @bsb-hash sha256:916537b0ac15a44d934f0953f1905d46b0489cbc62ee42af0d92f389f7ae4b1d
@@ -4336,7 +4336,7 @@ values ('leases', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_120_leases.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_121_leases.sql
 -- better-supabase module: leases
 -- @bsb-block leases@3 managed
 -- @bsb-hash sha256:d2529e736ad6a824c5e1030c2307a147a680a2a74a5a4a65ccfeaffc0cfb2f82
@@ -5149,7 +5149,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."lease_charges" as re
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_120_leases.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_121_leases.sql
 -- better-supabase module: leases
 -- @bsb-block-data leases
 -- @bsb-hash sha256:916537b0ac15a44d934f0953f1905d46b0489cbc62ee42af0d92f389f7ae4b1d

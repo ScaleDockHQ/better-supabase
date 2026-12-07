@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_089_identities.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_090_identities.sql
 -- better-supabase module: identities
 -- @bsb-block identities@1 managed
 -- @bsb-hash sha256:3029e0ea83094683baeddbcb1ae67d0ce3b1eeebc3ee1121a317b2a107725ded
@@ -263,7 +263,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."on_auth_user_email"() from public, anon, authenticated;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_089_identities.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_090_identities.sql
 -- better-supabase module: identities
 -- @bsb-block-data identities
 -- @bsb-hash sha256:cd6777a400827759d290e0dde0a7d52f5d50f12b8537a48f4be35b8b3a40cf69
@@ -277,7 +277,7 @@ values ('identities', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_089_identities.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_090_identities.sql
 -- better-supabase module: identities
 -- @bsb-block identities@1 managed
 -- @bsb-hash sha256:3029e0ea83094683baeddbcb1ae67d0ce3b1eeebc3ee1121a317b2a107725ded
@@ -542,7 +542,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."on_auth_user_email"() from public, anon, authenticated;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_089_identities.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_090_identities.sql
 -- better-supabase module: identities
 -- @bsb-block-data identities
 -- @bsb-hash sha256:cd6777a400827759d290e0dde0a7d52f5d50f12b8537a48f4be35b8b3a40cf69
@@ -556,7 +556,7 @@ values ('identities', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_089_identities.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_090_identities.sql
 -- better-supabase module: identities
 -- @bsb-block identities@1 managed
 -- @bsb-hash sha256:04eeb94b499d2adee94fa2f5a84b74b74c45f8966a340b07d71341451d59ae2a
@@ -826,7 +826,7 @@ end;
 $$;
 revoke execute on function "app_private"."on_auth_user_email"() from public, anon, authenticated;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_089_identities.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_090_identities.sql
 -- better-supabase module: identities
 -- @bsb-block-data identities
 -- @bsb-hash sha256:cd6777a400827759d290e0dde0a7d52f5d50f12b8537a48f4be35b8b3a40cf69
@@ -840,7 +840,7 @@ values ('identities', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_089_identities.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_090_identities.sql
 -- better-supabase module: identities
 -- @bsb-block identities@1 managed
 -- @bsb-hash sha256:e0be43c38fadae60790715be9e3809cf9445eed7cfe63af5f06ee43f9e3e6e97
@@ -1174,7 +1174,7 @@ as $$ select "better_supabase"."unlink_identity"($1) $$;
 revoke execute on function "api"."unlink_identity"(uuid) from public, anon;
 grant execute on function "api"."unlink_identity"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_089_identities.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_090_identities.sql
 -- better-supabase module: identities
 -- @bsb-block-data identities
 -- @bsb-hash sha256:cd6777a400827759d290e0dde0a7d52f5d50f12b8537a48f4be35b8b3a40cf69
@@ -1188,7 +1188,7 @@ values ('identities', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_089_identities.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_090_identities.sql
 -- better-supabase module: identities
 -- @bsb-block identities@1 managed
 -- @bsb-hash sha256:8fe53c15cdd88a0e4088d5a022085b0216df150a525f39e82f54ea3ff56974ea
@@ -1447,7 +1447,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."on_auth_user_email"() from public, anon, authenticated;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_089_identities.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_090_identities.sql
 -- better-supabase module: identities
 -- @bsb-block-data identities
 -- @bsb-hash sha256:cd6777a400827759d290e0dde0a7d52f5d50f12b8537a48f4be35b8b3a40cf69

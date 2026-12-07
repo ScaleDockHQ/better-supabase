@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_024_notifications.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_025_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
 -- @bsb-hash sha256:12dce5c0e593e7db32f2bde0a5080884a703b6654c09e8323b521e2f44dd233c
@@ -1753,7 +1753,7 @@ create index "notification_deliveries_tenant_idx" on "better_supabase"."notifica
 create index "notification_delivery_events_tenant_idx" on "better_supabase"."notification_delivery_events" ("tenant_id");
 create index "notification_preferences_tenant_idx" on "better_supabase"."notification_preferences" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_024_notifications.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_025_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block-data notifications
 -- @bsb-hash sha256:592f818e5b3042da7ce5f497b54c518e69e17d1e0046a062f9823859a8ee4c1d
@@ -1767,7 +1767,7 @@ values ('notifications', 12, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_024_notifications.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_025_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
 -- @bsb-hash sha256:22d162a7cccee6807aa44e6b5ebfe51acc01e726df6e77a31481da8c7de2500e
@@ -3600,7 +3600,7 @@ create index "notification_deliveries_tenant_idx" on "better_supabase"."notifica
 create index "notification_delivery_events_tenant_idx" on "better_supabase"."notification_delivery_events" ("tenant_id");
 create index "notification_preferences_tenant_idx" on "better_supabase"."notification_preferences" ("tenant_id");
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_024_notifications.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_025_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block-data notifications
 -- @bsb-hash sha256:592f818e5b3042da7ce5f497b54c518e69e17d1e0046a062f9823859a8ee4c1d
@@ -3614,7 +3614,7 @@ values ('notifications', 12, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_024_notifications.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_025_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
 -- @bsb-hash sha256:872920ab23f93336be1841cffbcdbd45df866cb74207c2485aa614db631ca38f
@@ -5374,7 +5374,7 @@ create index "notification_deliveries_tenant_idx" on "app_private"."notification
 create index "notification_delivery_events_tenant_idx" on "app_private"."notification_delivery_events" ("tenant_id");
 create index "notification_preferences_tenant_idx" on "app_private"."notification_preferences" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_024_notifications.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_025_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block-data notifications
 -- @bsb-hash sha256:592f818e5b3042da7ce5f497b54c518e69e17d1e0046a062f9823859a8ee4c1d
@@ -5388,7 +5388,7 @@ values ('notifications', 12, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_024_notifications.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_025_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
 -- @bsb-hash sha256:0f19788099d5b04edab4cb06d28d6f0449ad20d7de7b4de65ce7fed872ecc0ad
@@ -7440,7 +7440,7 @@ as $$ select "better_supabase"."purge_notifications"($1, $2) $$;
 revoke execute on function "api"."purge_notifications"(interval, integer) from public, anon, authenticated;
 grant execute on function "api"."purge_notifications"(interval, integer) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_024_notifications.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_025_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block-data notifications
 -- @bsb-hash sha256:592f818e5b3042da7ce5f497b54c518e69e17d1e0046a062f9823859a8ee4c1d
@@ -7454,7 +7454,7 @@ values ('notifications', 12, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_024_notifications.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_025_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
 -- @bsb-hash sha256:938fff7ad55215dda52bc864474dd539cd503a7d397ecab53e928cca614a727f
@@ -9195,7 +9195,7 @@ create index if not exists "notification_deliveries_tenant_idx" on "better_supab
 create index "notification_delivery_events_tenant_idx" on "better_supabase"."notification_delivery_events" ("tenant_id");
 create index if not exists "notification_preferences_tenant_idx" on "better_supabase"."notification_preferences" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_024_notifications.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_025_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block-data notifications
 -- @bsb-hash sha256:592f818e5b3042da7ce5f497b54c518e69e17d1e0046a062f9823859a8ee4c1d
@@ -9209,7 +9209,7 @@ values ('notifications', 12, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_024_notifications.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_025_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
 -- @bsb-hash sha256:715a48b9f76251e68737d0c66933938703710c9fc524e6bc003b424fca0deeec
@@ -10964,7 +10964,7 @@ create index "notification_deliveries_tenant_idx" on "better_supabase"."notifica
 create index "notification_delivery_events_tenant_idx" on "better_supabase"."notification_delivery_events" ("org_id");
 create index "notification_preferences_tenant_idx" on "better_supabase"."notification_preferences" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_024_notifications.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_025_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block-data notifications
 -- @bsb-hash sha256:592f818e5b3042da7ce5f497b54c518e69e17d1e0046a062f9823859a8ee4c1d

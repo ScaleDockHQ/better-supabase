@@ -673,6 +673,10 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1292](1292-block-list-surface.md)                                                   | The block list surface: page, facets, count, keyset paging, sorts and exports (living record)                                                                                              |
 | [1293](1293-archive-restore-and-purge.md)                                            | Archive, restore and purge for block records, with the per-block outcomes (living record)                                                                                                  |
 | [1294](1294-imports.md)                                                              | The import pipeline: record map, import mode, chunks, triggers and targets (living record)                                                                                                 |
+| [1295](1295-support-session-kinds.md)                                                | Support sessions keep `act.kind` as `support` and add `session_kind`, `tenant_id`, authorizers and a per-kind write deny list                                                              |
+| [1296](1296-partners-block.md)                                                       | Partners are a block: tenant assignment, `partner_can`, and ending support sessions when a partner is disabled                                                                             |
+| [1297](1297-billing-contracts-and-commission.md)                                     | Billing contracts and an append-only partner commission ledger, both opt-in                                                                                                                |
+| [1298](1298-metered-billing-mode.md)                                                 | A yearly contract can bill metered usage monthly, in one flexible schedule or a separate subscription                                                                                      |
 
 ## Archive
 

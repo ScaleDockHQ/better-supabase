@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_032_guests.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_033_guests.sql
 -- better-supabase module: guests
 -- @bsb-block guests@1 managed
 -- @bsb-hash sha256:41e5c774774726e19c14cb13dab9d81d1147537654e8ad217a523874e765cbcd
@@ -703,7 +703,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."guest_grants" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_032_guests.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_033_guests.sql
 -- better-supabase module: guests
 -- @bsb-block-data guests
 -- @bsb-hash sha256:4a19d1ee72e2093a935c6efbfefa8034950fd9bfb109063d45605c54bd34d9a6
@@ -717,7 +717,7 @@ values ('guests', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_032_guests.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_033_guests.sql
 -- better-supabase module: guests
 -- @bsb-block guests@1 managed
 -- @bsb-hash sha256:af7baac443cf13273a4146ea4e9b91911c82ee9a3d04788cf8b6c099ddc60aa0
@@ -1482,7 +1482,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."guest_grants" as res
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.guests deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"guest","event_prefix":"guest"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.guest_grants deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"guest_grant","event_prefix":"guest_grant"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_032_guests.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_033_guests.sql
 -- better-supabase module: guests
 -- @bsb-block-data guests
 -- @bsb-hash sha256:4a19d1ee72e2093a935c6efbfefa8034950fd9bfb109063d45605c54bd34d9a6
@@ -1496,7 +1496,7 @@ values ('guests', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_032_guests.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_033_guests.sql
 -- better-supabase module: guests
 -- @bsb-block guests@1 managed
 -- @bsb-hash sha256:c2491853ac2e3205018c995960bd809443d115da7efac7e1bbe504e10ff623c0
@@ -2206,7 +2206,7 @@ create policy bsb_tenant_scope_delete on "app_private"."guest_grants" as restric
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_032_guests.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_033_guests.sql
 -- better-supabase module: guests
 -- @bsb-block-data guests
 -- @bsb-hash sha256:4a19d1ee72e2093a935c6efbfefa8034950fd9bfb109063d45605c54bd34d9a6
@@ -2220,7 +2220,7 @@ values ('guests', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_032_guests.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_033_guests.sql
 -- better-supabase module: guests
 -- @bsb-block guests@1 managed
 -- @bsb-hash sha256:7a91387c0c649a2e003111d89ad028c0c91b0d2d789d1ccca7a7436629a0f591
@@ -3054,7 +3054,7 @@ as $$ select "better_supabase"."my_guest_access"() $$;
 revoke execute on function "api"."my_guest_access"() from public, anon;
 grant execute on function "api"."my_guest_access"() to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_032_guests.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_033_guests.sql
 -- better-supabase module: guests
 -- @bsb-block-data guests
 -- @bsb-hash sha256:4a19d1ee72e2093a935c6efbfefa8034950fd9bfb109063d45605c54bd34d9a6
@@ -3068,7 +3068,7 @@ values ('guests', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_032_guests.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_033_guests.sql
 -- better-supabase module: guests
 -- @bsb-block guests@1 managed
 -- @bsb-hash sha256:def071e7c9a7e90aa4005bc16d7fbf3cf3f6bb05089fdefee2a3e4a7ee021fe8
@@ -3767,7 +3767,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."guest_grants" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_032_guests.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_033_guests.sql
 -- better-supabase module: guests
 -- @bsb-block-data guests
 -- @bsb-hash sha256:4a19d1ee72e2093a935c6efbfefa8034950fd9bfb109063d45605c54bd34d9a6
@@ -3781,7 +3781,7 @@ values ('guests', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_032_guests.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_033_guests.sql
 -- better-supabase module: guests
 -- @bsb-block guests@1 managed
 -- @bsb-hash sha256:a10087a2024431b57ada94ff9bc64141544fb1c704f486efdcb3ee8d4e5cd24b
@@ -4486,7 +4486,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."guest_grants" as res
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_032_guests.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_033_guests.sql
 -- better-supabase module: guests
 -- @bsb-block-data guests
 -- @bsb-hash sha256:4a19d1ee72e2093a935c6efbfefa8034950fd9bfb109063d45605c54bd34d9a6

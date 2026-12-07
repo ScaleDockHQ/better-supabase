@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_118_passes.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_119_passes.sql
 -- better-supabase module: passes
 -- @bsb-block passes@2 managed
 -- @bsb-hash sha256:b2e972406302436f871ca20018c5b89382493f136f988e6e1776c30c5e8b308d
@@ -570,7 +570,7 @@ $$;
 revoke execute on function "better_supabase"."list_pass_check_ins"(uuid, timestamptz, integer) from public, anon;
 grant execute on function "better_supabase"."list_pass_check_ins"(uuid, timestamptz, integer) to authenticated, service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_118_passes.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_119_passes.sql
 -- better-supabase module: passes
 -- @bsb-block-data passes
 -- @bsb-hash sha256:8ce9cd04377f76de85e1d62902a4c9015c59b4fbe8ead634899d989972b2e02b
@@ -584,7 +584,7 @@ values ('passes', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_118_passes.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_119_passes.sql
 -- better-supabase module: passes
 -- @bsb-block passes@2 managed
 -- @bsb-hash sha256:67d2ede07750c1a9dc159e3e8d85f9052d71e9d40d0e94d4ec162a2b63608fd8
@@ -1261,7 +1261,7 @@ grant execute on function "better_supabase"."pass_occupancy"(uuid) to authentica
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.passes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pass","event_prefix":"pass"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.pass_check_ins deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pass_check_in","event_prefix":"pass_check_in"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_118_passes.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_119_passes.sql
 -- better-supabase module: passes
 -- @bsb-block-data passes
 -- @bsb-hash sha256:8ce9cd04377f76de85e1d62902a4c9015c59b4fbe8ead634899d989972b2e02b
@@ -1275,7 +1275,7 @@ values ('passes', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_118_passes.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_119_passes.sql
 -- better-supabase module: passes
 -- @bsb-block passes@2 managed
 -- @bsb-hash sha256:91391fbb8fbd47763bef1f939524761d9dfe56576691c09326fe4f3abddf1001
@@ -1852,7 +1852,7 @@ $$;
 revoke execute on function "app_private"."list_pass_check_ins"(uuid, timestamptz, integer) from public, anon;
 grant execute on function "app_private"."list_pass_check_ins"(uuid, timestamptz, integer) to authenticated, service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_118_passes.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_119_passes.sql
 -- better-supabase module: passes
 -- @bsb-block-data passes
 -- @bsb-hash sha256:8ce9cd04377f76de85e1d62902a4c9015c59b4fbe8ead634899d989972b2e02b
@@ -1866,7 +1866,7 @@ values ('passes', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_118_passes.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_119_passes.sql
 -- better-supabase module: passes
 -- @bsb-block passes@2 managed
 -- @bsb-hash sha256:eec9a7637c49be20b45369b54c10f54b290d8aa2b6a0130b452992580a50dd08
@@ -2519,7 +2519,7 @@ as $$ select "better_supabase"."list_pass_check_ins"($1, $2, $3) $$;
 revoke execute on function "api"."list_pass_check_ins"(uuid, timestamptz, integer) from public, anon;
 grant execute on function "api"."list_pass_check_ins"(uuid, timestamptz, integer) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_118_passes.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_119_passes.sql
 -- better-supabase module: passes
 -- @bsb-block-data passes
 -- @bsb-hash sha256:8ce9cd04377f76de85e1d62902a4c9015c59b4fbe8ead634899d989972b2e02b
@@ -2533,7 +2533,7 @@ values ('passes', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_118_passes.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_119_passes.sql
 -- better-supabase module: passes
 -- @bsb-block passes@2 managed
 -- @bsb-hash sha256:8f74319fb4053b72b8664c9029cf6ae7b42c26b481c521a246c3e6c958610a1e
@@ -3097,7 +3097,7 @@ $$;
 revoke execute on function "better_supabase"."list_pass_check_ins"(uuid, timestamptz, integer) from public, anon;
 grant execute on function "better_supabase"."list_pass_check_ins"(uuid, timestamptz, integer) to authenticated, service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_118_passes.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_119_passes.sql
 -- better-supabase module: passes
 -- @bsb-block-data passes
 -- @bsb-hash sha256:8ce9cd04377f76de85e1d62902a4c9015c59b4fbe8ead634899d989972b2e02b
@@ -3111,7 +3111,7 @@ values ('passes', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_118_passes.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_119_passes.sql
 -- better-supabase module: passes
 -- @bsb-block passes@2 managed
 -- @bsb-hash sha256:34ed1aa9b6d357b9ce0a030f0a7224f74b718908fbe7c823323e306119c364d6
@@ -3683,7 +3683,7 @@ $$;
 revoke execute on function "better_supabase"."list_pass_check_ins"(uuid, timestamptz, integer) from public, anon;
 grant execute on function "better_supabase"."list_pass_check_ins"(uuid, timestamptz, integer) to authenticated, service_role;
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_118_passes.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_119_passes.sql
 -- better-supabase module: passes
 -- @bsb-block-data passes
 -- @bsb-hash sha256:8ce9cd04377f76de85e1d62902a4c9015c59b4fbe8ead634899d989972b2e02b

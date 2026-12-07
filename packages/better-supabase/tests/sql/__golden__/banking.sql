@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_155_banking.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_156_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
 -- @bsb-hash sha256:2d72a4cd36c44a1b8a4d30049dbf7f87808c016773ac274f37b9e70e0704fd0c
@@ -1533,7 +1533,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bank_matches" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_155_banking.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_156_banking.sql
 -- better-supabase module: banking
 -- @bsb-block-data banking
 -- @bsb-hash sha256:0104094d35c4212d5c0d1245406934860479cf630e6eb25c1d97901403901c73
@@ -1547,7 +1547,7 @@ values ('banking', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_155_banking.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_156_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
 -- @bsb-hash sha256:d2a29233eb1f7ac4c3b295ac7eaf10bda50dd7f698c02ba897b187628558f366
@@ -3933,7 +3933,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.bank_matches deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_match","event_prefix":"bank_match"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.bank_rules deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_rule","event_prefix":"bank_rule"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_155_banking.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_156_banking.sql
 -- better-supabase module: banking
 -- @bsb-block-data banking
 -- @bsb-hash sha256:0104094d35c4212d5c0d1245406934860479cf630e6eb25c1d97901403901c73
@@ -3947,7 +3947,7 @@ values ('banking', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_155_banking.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_156_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
 -- @bsb-hash sha256:d116f03b75992646ad9683c6561fd4156b35fe8a6b51ef307344407441d2355e
@@ -5487,7 +5487,7 @@ create policy bsb_tenant_scope_delete on "app_private"."bank_matches" as restric
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_155_banking.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_156_banking.sql
 -- better-supabase module: banking
 -- @bsb-block-data banking
 -- @bsb-hash sha256:0104094d35c4212d5c0d1245406934860479cf630e6eb25c1d97901403901c73
@@ -5501,7 +5501,7 @@ values ('banking', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_155_banking.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_156_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
 -- @bsb-hash sha256:034775149c722802ef2f661c085112cefdfae6b193d5e3c7027cae1f0feffd7f
@@ -7211,7 +7211,7 @@ as $$ select "better_supabase"."bank_reconciliation_board"($1, $2) $$;
 revoke execute on function "api"."bank_reconciliation_board"(uuid, integer) from public, anon;
 grant execute on function "api"."bank_reconciliation_board"(uuid, integer) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_155_banking.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_156_banking.sql
 -- better-supabase module: banking
 -- @bsb-block-data banking
 -- @bsb-hash sha256:0104094d35c4212d5c0d1245406934860479cf630e6eb25c1d97901403901c73
@@ -7225,7 +7225,7 @@ values ('banking', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_155_banking.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_156_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
 -- @bsb-hash sha256:219f5f99dad1c26f678d2702e4cb7a3df382c98614653c8314b89afbcf7a6416
@@ -8722,7 +8722,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bank_matches" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_155_banking.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_156_banking.sql
 -- better-supabase module: banking
 -- @bsb-block-data banking
 -- @bsb-hash sha256:0104094d35c4212d5c0d1245406934860479cf630e6eb25c1d97901403901c73
@@ -8736,7 +8736,7 @@ values ('banking', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_155_banking.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_156_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
 -- @bsb-hash sha256:e78e7025d4c0d2d19ae498523e73b0e2309a84884e5ef05f3d3ba3c58f3fade7
@@ -10271,7 +10271,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bank_matches" as res
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_155_banking.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_156_banking.sql
 -- better-supabase module: banking
 -- @bsb-block-data banking
 -- @bsb-hash sha256:0104094d35c4212d5c0d1245406934860479cf630e6eb25c1d97901403901c73

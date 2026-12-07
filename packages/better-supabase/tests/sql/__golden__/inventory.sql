@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_081_inventory.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_082_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
 -- @bsb-hash sha256:218f94fdadd42aca6585fc8b101b53e96646b2894cb8ee27eaa50477eb676c09
@@ -5635,7 +5635,7 @@ create index "inventory_receipts_tenant_idx" on "better_supabase"."inventory_rec
 create index "inventory_receipt_lines_tenant_idx" on "better_supabase"."inventory_receipt_lines" ("tenant_id");
 create index "stock_count_lines_tenant_idx" on "better_supabase"."stock_count_lines" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_081_inventory.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_082_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block-data inventory
 -- @bsb-hash sha256:3955e2faa68965857f25c48c7053d797451ab9fe7242409bae6a5f682cdb5972
@@ -5649,7 +5649,7 @@ values ('inventory', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_081_inventory.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_082_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
 -- @bsb-hash sha256:e80196567e50ea400ae9bcdcb3c24ec95a1ab2f4b57c16ddf47fcd2434537902
@@ -11353,7 +11353,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.purchase_requisitions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"purchase_requisition","event_prefix":"purchase_requisition"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.inventory_receipts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inventory_receipt","event_prefix":"inventory_receipt"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_081_inventory.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_082_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block-data inventory
 -- @bsb-hash sha256:3955e2faa68965857f25c48c7053d797451ab9fe7242409bae6a5f682cdb5972
@@ -11367,7 +11367,7 @@ values ('inventory', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_081_inventory.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_082_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
 -- @bsb-hash sha256:e14daec987082d84f62cd709dab4f5faa39af0dfc2de2fc9e4202ad9372e0b5b
@@ -17009,7 +17009,7 @@ create index "inventory_receipts_tenant_idx" on "app_private"."inventory_receipt
 create index "inventory_receipt_lines_tenant_idx" on "app_private"."inventory_receipt_lines" ("tenant_id");
 create index "stock_count_lines_tenant_idx" on "app_private"."stock_count_lines" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_081_inventory.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_082_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block-data inventory
 -- @bsb-hash sha256:3955e2faa68965857f25c48c7053d797451ab9fe7242409bae6a5f682cdb5972
@@ -17023,7 +17023,7 @@ values ('inventory', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_081_inventory.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_082_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
 -- @bsb-hash sha256:5493ce2713a3ecbc3dca66a2db641013405efa7a3ea55f6d3c5c33096fa2168e
@@ -23262,7 +23262,7 @@ as $$ select "better_supabase"."page_stock_variants"($1, $2) $$;
 revoke execute on function "api"."page_stock_variants"(uuid, jsonb) from public, anon;
 grant execute on function "api"."page_stock_variants"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_081_inventory.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_082_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block-data inventory
 -- @bsb-hash sha256:3955e2faa68965857f25c48c7053d797451ab9fe7242409bae6a5f682cdb5972
@@ -23276,7 +23276,7 @@ values ('inventory', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_081_inventory.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_082_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
 -- @bsb-hash sha256:1b9e0e8d58906edaea721419bd6f38f859e0616a5027ef0c99c52947976e91c9
@@ -28851,7 +28851,7 @@ create index if not exists "inventory_receipts_tenant_idx" on "better_supabase".
 create index if not exists "inventory_receipt_lines_tenant_idx" on "better_supabase"."inventory_receipt_lines" ("tenant_id");
 create index if not exists "stock_count_lines_tenant_idx" on "better_supabase"."stock_count_lines" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_081_inventory.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_082_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block-data inventory
 -- @bsb-hash sha256:3955e2faa68965857f25c48c7053d797451ab9fe7242409bae6a5f682cdb5972
@@ -28865,7 +28865,7 @@ values ('inventory', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_081_inventory.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_082_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
 -- @bsb-hash sha256:0561c8862389e312417e3e6839d88e592f0ece10b8c7606fc84fe86e966e24d1
@@ -34502,7 +34502,7 @@ create index "inventory_receipts_tenant_idx" on "better_supabase"."inventory_rec
 create index "inventory_receipt_lines_tenant_idx" on "better_supabase"."inventory_receipt_lines" ("org_id");
 create index "stock_count_lines_tenant_idx" on "better_supabase"."stock_count_lines" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_081_inventory.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_082_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block-data inventory
 -- @bsb-hash sha256:3955e2faa68965857f25c48c7053d797451ab9fe7242409bae6a5f682cdb5972

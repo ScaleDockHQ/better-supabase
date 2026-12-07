@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_041_credentials.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_042_credentials.sql
 -- better-supabase module: credentials
 -- @bsb-block credentials@1 managed
 -- @bsb-hash sha256:7e66c78fa0db9965f8c249f31c0af5a5f6b351b271f00d2bf9394a109b56ffff
@@ -100,7 +100,7 @@ $$;
 revoke execute on function "better_supabase"."credential_delete"(text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."credential_delete"(text, text) to service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_041_credentials.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_042_credentials.sql
 -- better-supabase module: credentials
 -- @bsb-block-data credentials
 -- @bsb-hash sha256:3d1dc5f51081386b5208cc7fc619b0d93bf725b4d1b8f33978d7c8eaf0c602c6
@@ -114,7 +114,7 @@ values ('credentials', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_041_credentials.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_042_credentials.sql
 -- better-supabase module: credentials
 -- @bsb-block credentials@1 managed
 -- @bsb-hash sha256:d7d15686ce7c58877f40221a9d13ffb5157d48070059d293897ff5914634afbc
@@ -230,7 +230,7 @@ $$;
 revoke execute on function "better_supabase"."credential_delete"(text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."credential_delete"(text, text) to service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_041_credentials.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_042_credentials.sql
 -- better-supabase module: credentials
 -- @bsb-block-data credentials
 -- @bsb-hash sha256:3d1dc5f51081386b5208cc7fc619b0d93bf725b4d1b8f33978d7c8eaf0c602c6
@@ -244,7 +244,7 @@ values ('credentials', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_041_credentials.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_042_credentials.sql
 -- better-supabase module: credentials
 -- @bsb-block credentials@1 managed
 -- @bsb-hash sha256:fbbbd30685168df327cd01aced46805e8780838fe32cc3b737d3371f8c63a23a
@@ -351,7 +351,7 @@ $$;
 revoke execute on function "app_private"."credential_delete"(text, text) from public, anon, authenticated;
 grant execute on function "app_private"."credential_delete"(text, text) to service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_041_credentials.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_042_credentials.sql
 -- better-supabase module: credentials
 -- @bsb-block-data credentials
 -- @bsb-hash sha256:3d1dc5f51081386b5208cc7fc619b0d93bf725b4d1b8f33978d7c8eaf0c602c6
@@ -365,7 +365,7 @@ values ('credentials', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_041_credentials.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_042_credentials.sql
 -- better-supabase module: credentials
 -- @bsb-block credentials@1 managed
 -- @bsb-hash sha256:fbc4d06bef5f44e68d0f3e2d492d2d1d3d7f997ce45f525f68dd6c56d0356b71
@@ -499,7 +499,7 @@ as $$ select "better_supabase"."credential_delete"($1, $2) $$;
 revoke execute on function "api"."credential_delete"(text, text) from public, anon, authenticated;
 grant execute on function "api"."credential_delete"(text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_041_credentials.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_042_credentials.sql
 -- better-supabase module: credentials
 -- @bsb-block-data credentials
 -- @bsb-hash sha256:3d1dc5f51081386b5208cc7fc619b0d93bf725b4d1b8f33978d7c8eaf0c602c6
@@ -513,7 +513,7 @@ values ('credentials', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_041_credentials.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_042_credentials.sql
 -- better-supabase module: credentials
 -- @bsb-block credentials@1 managed
 -- @bsb-hash sha256:14fe3de5682a6bd52a9e436c7baaff094e8dee6bf4c852ea1c787f2af3590d1e
@@ -699,7 +699,7 @@ revoke execute on function "better_supabase"."drop_credential_vault_secret"() fr
 create trigger "bsb_credential_vault" after delete or update of "vault_id" on "better_supabase"."credentials"
   for each row execute function "better_supabase"."drop_credential_vault_secret"();
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_041_credentials.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_042_credentials.sql
 -- better-supabase module: credentials
 -- @bsb-block-data credentials
 -- @bsb-hash sha256:3d1dc5f51081386b5208cc7fc619b0d93bf725b4d1b8f33978d7c8eaf0c602c6
