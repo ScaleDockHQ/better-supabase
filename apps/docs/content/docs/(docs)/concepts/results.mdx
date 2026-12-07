@@ -67,6 +67,27 @@ A `DbException` has the `DbError` as `error` and `cause`, and its own
 The `status` field feeds the [RFC 9457](/docs/standards) problem details
 mapping in the server adapters.
 
+### PostgREST codes
+
+`POSTGREST_ERROR_CODES` from `better-supabase` lists the PostgREST codes
+callers branch on (`PGRST000` to `PGRST003`, `PGRST103`, `PGRST116`,
+`PGRST200`, `PGRST202`, `PGRST204`, `PGRST205` and `PGRST300` to `PGRST303`).
+postgrest-js types `PostgrestError.code` as a plain string, so
+`postgrestErrorCode(error)` narrows a postgrest-js `PostgrestError` to that
+union, and `isPostgrestJwtError(error)` says whether PostgREST refused the token
+(`PGRST301` to `PGRST303`). The list goes away once postgrest-js types the code
+itself (supabase/supabase-js#3028).
+
+```ts
+import { postgrestErrorCode } from "better-supabase";
+
+const { error } = await supabase.from("notes").select().single();
+
+if (postgrestErrorCode(error) === "PGRST116") {
+  // No row, or more than one.
+}
+```
+
 ## Stale writes
 
 A block's `update` takes an `expectedVersion`: the `updatedAt` of the row as the caller read it. When the row changed since, the write is refused with a `conflict` error whose `hint` is `STALE_WRITE` (status 409), and nothing is written. Problem Details answers it with the type `https://bettersupabase.com/problems/stale-write`, so a client can refetch the row and offer the user the choice. `isStaleWrite(error)` from `better-supabase` tells it from a unique violation, which is also a `conflict`.

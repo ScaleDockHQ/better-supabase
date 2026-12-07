@@ -107,6 +107,28 @@ missing source function fails rather than falling back to the table.
 `db.$client` stays the given client. The server uses this to wrap two
 PostgREST executors for [read replicas](/docs/guides/read-replicas).
 
+### Pool pressure
+
+`postgrestExecutor` sends a read once more when PostgREST answers it with
+`PGRST003` (HTTP 504, no pool connection was free in time), after a wait of
+`readRetryDelayMs` (default 100) plus a random share of it, so readers that
+failed together don't come back together. postgrest-js already retries 503 and
+520 on GET and HEAD, and never retries `PGRST003`; a builder without its own
+retry also gets the one extra send on 503. Writes are never sent twice, and a
+call with `retry: false` is not retried.
+
+`concurrency` caps how many requests one executor has in flight. The server
+builds one executor per request, so the cap keeps one render or job from taking
+more than its share of the pool. It is off by default.
+
+```ts
+const db = betterSupabase.connect(
+  client,
+  {},
+  { executor: postgrestExecutor(client, { concurrency: 4 }) },
+);
+```
+
 ## Compiler
 
 `Compiler<TTarget>` turns an operation into what a backend runs:

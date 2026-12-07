@@ -1,7 +1,5 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
-import { REALTIME_SUBSCRIBE_STATES } from "@supabase/supabase-js";
-
 import type { DataChanges } from "../bindings/data-engine.ts";
 import type { DbError } from "../core/errors.ts";
 import type { Result } from "../core/result.ts";
@@ -12,6 +10,7 @@ import type { RealtimeClient, SubscriptionStatus } from "./index.ts";
 import { refreshRealtimeAuth } from "./auth.ts";
 import { DEFAULT_LINGER_MS, realtimeCaller } from "./linger.ts";
 import { createReplayCursor, heartbeatOf } from "./replay.ts";
+import { stateName, SUBSCRIBE_STATES } from "./subscribe-states.ts";
 
 /**
  * What `liveQuery` needs from `betterSupabase`: metadata and the tables a spec
@@ -271,8 +270,10 @@ function join(
       await refreshRealtimeAuth(client);
       await new Promise<void>((resolve, reject) => {
         channel.subscribe((status, error) => {
-          switch (status) {
-            case REALTIME_SUBSCRIBE_STATES.SUBSCRIBED: {
+          const named = stateName(status);
+
+          switch (named) {
+            case SUBSCRIBE_STATES.SUBSCRIBED: {
               if (joined) {
                 // Broadcasts sent while disconnected arrive as a replay; without
                 // one, a rejoin counts as a change.
@@ -291,14 +292,14 @@ function join(
               return;
             }
 
-            case REALTIME_SUBSCRIBE_STATES.CLOSED: {
+            case SUBSCRIBE_STATES.CLOSED: {
               resolve();
 
               return;
             }
 
-            case REALTIME_SUBSCRIBE_STATES.CHANNEL_ERROR:
-            case REALTIME_SUBSCRIBE_STATES.TIMED_OUT: {
+            case SUBSCRIBE_STATES.CHANNEL_ERROR:
+            case SUBSCRIBE_STATES.TIMED_OUT: {
               const failure =
                 error ??
                 new Error(`Realtime ${status.toLowerCase()} on ${topic}`);
@@ -325,7 +326,7 @@ function join(
             }
 
             default: {
-              const unknown: never = status;
+              const unknown: never = named;
               reject(new Error(`Unknown realtime status ${String(unknown)}`));
             }
           }

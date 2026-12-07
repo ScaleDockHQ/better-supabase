@@ -1,5 +1,9 @@
 export { defineTopic, rowChange, rowKeys } from "./topic.ts";
 
+export { memoizeRealtimeToken } from "./auth.ts";
+
+export type { RealtimeTokenMemoOptions } from "./auth.ts";
+
 export { topicPort, watchTopic } from "./watch-topic.ts";
 
 export { relayRealtimeClient, relayTopicPort } from "./relay.ts";

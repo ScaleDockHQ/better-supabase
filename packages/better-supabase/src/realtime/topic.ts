@@ -1271,7 +1271,7 @@ export function defineTopic<
             );
           }
 
-          const answer = await run();
+          const answer = await shared.presenceThrottle(run);
 
           return answer === "ok"
             ? ok(undefined)
