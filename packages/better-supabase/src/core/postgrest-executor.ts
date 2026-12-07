@@ -67,6 +67,8 @@ interface BuilderLike extends PromiseLike<PostgrestResponseLike> {
   maxAffected?(rows: number): BuilderLike;
   /** Postgrest-js 2.x: retries idempotent requests on network errors, 503 and 520. */
   retry?(enabled: boolean): BuilderLike;
+  /** The request URL postgrest-js builds; filters and `select` write to it. */
+  readonly url?: unknown;
   /** Postgrest-js 2.x: asks for the plan instead of the rows. */
   explain?(options: {
     analyze?: boolean;
@@ -260,6 +262,37 @@ function bounded(
   return query.maxAffected(plan.maxAffected);
 }
 
+/**
+ * `builder.select(columns, options)` without postgrest-js's per-character
+ * whitespace cleaning, which costs about 140 us for a 6,600-character generated
+ * list: a list with no whitespace is already clean, so it goes on the URL as it
+ * is. A list with whitespace, or a builder without a URL, takes the plain
+ * path.
+ *
+ * Workaround: postgrest-js's `select()` strips whitespace with a split, a regex
+ * test and a join per character. Drop this once postgrest-js skips the cleaning
+ * for a list without whitespace.
+ */
+function selectColumns(
+  builder: BuilderLike,
+  columns: string | undefined,
+  options?: { count?: string; head?: boolean },
+): BuilderLike {
+  if (columns === undefined || /\s/.test(columns)) {
+    return builder.select(columns, options);
+  }
+
+  const selected = builder.select("*", options);
+
+  if (!(selected.url instanceof URL)) {
+    return builder.select(columns, options);
+  }
+
+  selected.url.searchParams.set("select", columns);
+
+  return selected;
+}
+
 function build(
   client: PostgrestClientLike,
   op: Operation,
@@ -284,8 +317,8 @@ function build(
       // through the client's fetch. Workaround for supabase/supabase-js#2967:
       // pass `fetch` to rpc() once it takes one.
       const selected = op.source
-        ? fromFunction(client, op.source, options).select(plan.select)
-        : base.select(plan.select, options);
+        ? selectColumns(fromFunction(client, op.source, options), plan.select)
+        : selectColumns(base, plan.select, options);
 
       let query = applyOrderAndLimits(applyFilters(selected, plan), plan);
 
@@ -314,7 +347,7 @@ function build(
         : base.insert(rows, { defaultToNull: op.defaultToNull, ...count });
 
       if (plan.select !== undefined) {
-        query = query.select(plan.select);
+        query = selectColumns(query, plan.select);
       }
 
       return query;
@@ -324,7 +357,7 @@ function build(
       let query = applyFilters(base.update(op.set, countOf(op, plan)), plan);
 
       if (plan.select !== undefined) {
-        query = query.select(plan.select);
+        query = selectColumns(query, plan.select);
       }
 
       return bounded(query, op, plan);
@@ -334,7 +367,7 @@ function build(
       let query = applyFilters(base.delete(countOf(op, plan)), plan);
 
       if (plan.select !== undefined) {
-        query = query.select(plan.select);
+        query = selectColumns(query, plan.select);
       }
 
       return bounded(query, op, plan);
