@@ -3898,7 +3898,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_051_agents.sql
 -- better-supabase module: agents
 -- @bsb-block agents@2 managed
--- @bsb-hash sha256:47aedd97671100c00d30b3adf5b5ecccc6a58600d2115d0c30577713733ea15f
+-- @bsb-hash sha256:988be47a1a19397d037f36d24f638de331e5944f5eee961451ac73aec4ee7590
 -- Custom assistants with instructions, a model, tools, connectors, knowledge scopes and starters; private until published to the organization or the public store, with installs, ratings and provider skills.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3935,7 +3935,7 @@ grant select on "better_supabase"."agents" to authenticated;
 grant all on "better_supabase"."agents" to service_role;
 create policy bsb_agents_select on "better_supabase"."agents"
   for select to authenticated
-  using (("better_supabase"."agents"."owner_id" = (select auth.uid()) or ("better_supabase"."agents"."published_at" is not null and ("better_supabase"."agents"."visibility" = 'public' or ("better_supabase"."agents"."visibility" = 'organization' and "better_supabase"."agents"."tenant_id" = any(array(select better_supabase.tenant_ids_with('agents.read')))))) or "better_supabase"."agents"."tenant_id" = any(array(select better_supabase.tenant_ids_with('agents.moderate')))));
+  using (("better_supabase"."agents"."owner_id" = (select auth.uid()) or ("better_supabase"."agents"."published_at" is not null and ("better_supabase"."agents"."visibility" = 'public' or ("better_supabase"."agents"."visibility" = 'organization' and "better_supabase"."agents"."tenant_id" in (select better_supabase.tenant_ids_with('agents.read'))))) or "better_supabase"."agents"."tenant_id" in (select better_supabase.tenant_ids_with('agents.moderate'))));
 
 -- better_supabase.agent_installs is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."agent_installs" add column if not exists "agent_id" uuid references "better_supabase"."agents" ("id") on delete cascade;
@@ -4762,19 +4762,19 @@ grant execute on function "better_supabase"."record_skill_sync"(uuid, text, json
 create policy bsb_tenant_scope_select on "better_supabase"."agents" as restrictive
   for select to public
   using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("better_supabase"."agents"."owner_id" = (select auth.uid()) or ("better_supabase"."agents"."published_at" is not null and ("better_supabase"."agents"."visibility" = 'public' or ("better_supabase"."agents"."visibility" = 'organization' and "better_supabase"."agents"."tenant_id" = any(array(select better_supabase.tenant_ids_with('agents.read')))))) or "better_supabase"."agents"."tenant_id" = any(array(select better_supabase.tenant_ids_with('agents.moderate')))))
+    "tenant_id" in (select better_supabase.member_organization_ids())
+    or (("better_supabase"."agents"."owner_id" = (select auth.uid()) or ("better_supabase"."agents"."published_at" is not null and ("better_supabase"."agents"."visibility" = 'public' or ("better_supabase"."agents"."visibility" = 'organization' and "better_supabase"."agents"."tenant_id" in (select better_supabase.tenant_ids_with('agents.read'))))) or "better_supabase"."agents"."tenant_id" in (select better_supabase.tenant_ids_with('agents.moderate'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."agents" as restrictive
   for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_update on "better_supabase"."agents" as restrictive
   for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()))
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_delete on "better_supabase"."agents" as restrictive
   for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_select on "better_supabase"."agent_installs" as restrictive
   for select to public
   using (

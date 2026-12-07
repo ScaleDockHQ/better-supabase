@@ -9679,7 +9679,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block calendar@1 managed
--- @bsb-hash sha256:3ce2e451a21e4ddeb5a22f7f601eb989bde03c628994f075a3b7dcf87602575a
+-- @bsb-hash sha256:27302e192df2b477c80fe94397d2f1ce5b8e8a30c452f759c727cf889e7dd88b
 -- Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence overrides) and attendees, working hours, out-of-office and focus-time blocks, and a free/busy query that counts approved leave. Series expand in TypeScript with the reminders block's expandRule and in SQL for free/busy; a share link serves an iCal feed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9788,7 +9788,7 @@ grant select on "better_supabase"."calendar_working_hours" to authenticated;
 grant all on "better_supabase"."calendar_working_hours" to service_role;
 create policy bsb_calendar_working_hours_select on "better_supabase"."calendar_working_hours"
   for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('calendar.read'))) or "user_id" = (select auth.uid()));
+  using ("tenant_id" in (select better_supabase.tenant_ids_with('calendar.read')) or "user_id" = (select auth.uid()));
 
 create or replace function "better_supabase"."create_calendar"(tenant uuid, name text, tz text, owner_type text, owner_id text)
 returns jsonb
@@ -11951,19 +11951,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."calendar_event_alarm
 create policy bsb_tenant_scope_select on "better_supabase"."calendar_working_hours" as restrictive
   for select to public
   using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('calendar.read'))) or "user_id" = (select auth.uid()))
+    "tenant_id" in (select better_supabase.member_organization_ids())
+    or ("tenant_id" in (select better_supabase.tenant_ids_with('calendar.read')) or "user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."calendar_working_hours" as restrictive
   for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_update on "better_supabase"."calendar_working_hours" as restrictive
   for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()))
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_delete on "better_supabase"."calendar_working_hours" as restrictive
   for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.

@@ -2959,7 +2959,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_058_teams.sql
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:3d341accd3e78c40c4d940dd2192dc31d4a87a5be8a2d6ec6c10585e21bf39af
+-- @bsb-hash sha256:eeaf13fd52a823ef20e0a6910ad7e1122fcc629f48c8442935f7d47bfd384c48
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2980,7 +2980,7 @@ grant select on "better_supabase"."teams" to authenticated;
 grant all on "better_supabase"."teams" to service_role;
 create policy bsb_teams_select on "better_supabase"."teams"
   for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('teams.read'))));
+  using ("tenant_id" in (select better_supabase.tenant_ids_with('teams.read')));
 
 -- better_supabase.team_members is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."team_members" add column if not exists "team_id" uuid references "better_supabase"."teams" ("id") on delete cascade;
@@ -3562,19 +3562,19 @@ grant execute on function "better_supabase"."get_team"(uuid) to authenticated, s
 create policy bsb_tenant_scope_select on "better_supabase"."teams" as restrictive
   for select to public
   using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('teams.read'))))
+    "tenant_id" in (select better_supabase.member_organization_ids())
+    or ("tenant_id" in (select better_supabase.tenant_ids_with('teams.read')))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."teams" as restrictive
   for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_update on "better_supabase"."teams" as restrictive
   for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()))
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_delete on "better_supabase"."teams" as restrictive
   for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_select on "better_supabase"."team_members" as restrictive
   for select to public
   using (

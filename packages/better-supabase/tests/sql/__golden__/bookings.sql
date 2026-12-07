@@ -5555,7 +5555,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@1 managed
--- @bsb-hash sha256:e3d0c309f24d434bff3aa6c6fb4d38649f3886e5441190572d44145d115635a2
+-- @bsb-hash sha256:a5d1157a45b171682b53a25e250960200ebf3abcd50525b1ca1f166310ee9abf
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5662,7 +5662,7 @@ grant select on "better_supabase"."bookings" to authenticated;
 grant all on "better_supabase"."bookings" to service_role;
 create policy bsb_bookings_select on "better_supabase"."bookings"
   for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "customer_id" = (select auth.uid()));
+  using ("tenant_id" in (select better_supabase.tenant_ids_with('bookings.read')) or "customer_id" = (select auth.uid()));
 
 create or replace function "better_supabase"."upsert_booking_resource"(tenant uuid, item jsonb)
 returns jsonb
@@ -6766,19 +6766,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."booking_services" as
 create policy bsb_tenant_scope_select on "better_supabase"."bookings" as restrictive
   for select to public
   using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "customer_id" = (select auth.uid()))
+    "tenant_id" in (select better_supabase.member_organization_ids())
+    or ("tenant_id" in (select better_supabase.tenant_ids_with('bookings.read')) or "customer_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."bookings" as restrictive
   for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_update on "better_supabase"."bookings" as restrictive
   for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()))
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_delete on "better_supabase"."bookings" as restrictive
   for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.

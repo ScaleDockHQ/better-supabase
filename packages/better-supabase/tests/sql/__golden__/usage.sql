@@ -4579,7 +4579,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:a6487c8b2b34d6146aa68ebf0652ee7af8bcd037fc3a3424bc4bfa90cdd0f3ed
+-- @bsb-hash sha256:6887a987d4b3326a1506c63ba61e8da83b8cb72c7f2a50c6fdc8dc8981ce033b
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4630,7 +4630,7 @@ grant select on "better_supabase"."usage_quotas" to authenticated;
 grant all on "better_supabase"."usage_quotas" to service_role;
 create policy bsb_usage_quotas_select on "better_supabase"."usage_quotas"
   for select to authenticated
-  using ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('usage.read'))));
+  using ("tenant_id" is null or "tenant_id" in (select better_supabase.tenant_ids_with('usage.read')));
 
 -- The quota that applies to each pair of tenants and meters that has one. It
 -- resolves each distinct tenant's plans once, then picks a quota per pair in
@@ -5573,19 +5573,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."usage_counters" as r
 create policy bsb_tenant_scope_select on "better_supabase"."usage_quotas" as restrictive
   for select to public
   using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.tenant_ids_with('usage.read'))))
+    "tenant_id" in (select better_supabase.member_organization_ids())
+    or ("tenant_id" is null or "tenant_id" in (select better_supabase.tenant_ids_with('usage.read')))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."usage_quotas" as restrictive
   for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_update on "better_supabase"."usage_quotas" as restrictive
   for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()))
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_delete on "better_supabase"."usage_quotas" as restrictive
   for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_030_usage.sql
 -- better-supabase module: usage

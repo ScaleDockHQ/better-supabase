@@ -2138,7 +2138,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
--- @bsb-hash sha256:13f91933dd5fc8390c272f019854f0da60d8c700393d369b0ed0b9dd4ea4bf4a
+-- @bsb-hash sha256:7bd41c8c934d410874aede20348e9889894f5f799ef37ef9ee188b58aff1ff67
 -- Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2598,17 +2598,17 @@ grant execute on function "better_supabase"."list_reminder_schedule"() to servic
 -- table to the caller's organizations and what the block's policies grant.
 create policy bsb_tenant_scope_select on "better_supabase"."recurrence_rules" as restrictive
   for select to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_insert on "better_supabase"."recurrence_rules" as restrictive
   for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_update on "better_supabase"."recurrence_rules" as restrictive
   for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()))
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_delete on "better_supabase"."recurrence_rules" as restrictive
   for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_select on "better_supabase"."reminders" as restrictive
   for select to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));

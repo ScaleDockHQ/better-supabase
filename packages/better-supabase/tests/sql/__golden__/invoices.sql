@@ -20909,7 +20909,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
--- @bsb-hash sha256:12d6044f6214704b9ad6caf45facefdd2c27ef5279cc8e218054e3a67bfca1e2
+-- @bsb-hash sha256:b513a3909bc56088109cbd8fdfef12cc5b220badc8eff8c136e5b958da9caaeb
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -21014,7 +21014,7 @@ grant select on "better_supabase"."invoice_dunning_levels" to authenticated;
 grant all on "better_supabase"."invoice_dunning_levels" to service_role;
 create policy bsb_invoice_dunning_levels_select on "better_supabase"."invoice_dunning_levels"
   for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))));
+  using ("tenant_id" in (select better_supabase.tenant_ids_with('invoices.read')));
 
 -- better_supabase.invoice_dunning_runs is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."invoice_dunning_runs" add column if not exists "id" uuid default gen_random_uuid();
@@ -25498,19 +25498,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."invoice_charges" as 
 create policy bsb_tenant_scope_select on "better_supabase"."invoice_dunning_levels" as restrictive
   for select to public
   using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
+    "tenant_id" in (select better_supabase.member_organization_ids())
+    or ("tenant_id" in (select better_supabase.tenant_ids_with('invoices.read')))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."invoice_dunning_levels" as restrictive
   for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_update on "better_supabase"."invoice_dunning_levels" as restrictive
   for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()))
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_delete on "better_supabase"."invoice_dunning_levels" as restrictive
   for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_select on "better_supabase"."invoice_dunning_runs" as restrictive
   for select to public
   using (

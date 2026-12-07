@@ -6741,7 +6741,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_086_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@2 managed
--- @bsb-hash sha256:77588e921b946a333242a679c8e9f20e9a7f0b4ba7fdbc0a5d4dd3adddf43e09
+-- @bsb-hash sha256:43b5c243f947dcd8298a1911051c835f6f07de70e6b8713d01e86ca0f0fccc18
 -- Forms with numbered versions (steps and show or skip logic), a JSON Schema 2020-12 per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6762,7 +6762,7 @@ grant select on "better_supabase"."forms" to authenticated;
 grant all on "better_supabase"."forms" to service_role;
 create policy bsb_forms_select on "better_supabase"."forms"
   for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forms.read'))));
+  using ("tenant_id" in (select better_supabase.tenant_ids_with('forms.read')));
 
 -- better_supabase.form_versions is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."form_versions" add column if not exists "id" uuid default gen_random_uuid();
@@ -8271,19 +8271,19 @@ grant execute on function "better_supabase"."purge_form_submission"(uuid) to aut
 create policy bsb_tenant_scope_select on "better_supabase"."forms" as restrictive
   for select to public
   using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forms.read'))))
+    "tenant_id" in (select better_supabase.member_organization_ids())
+    or ("tenant_id" in (select better_supabase.tenant_ids_with('forms.read')))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."forms" as restrictive
   for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_update on "better_supabase"."forms" as restrictive
   for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()))
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_delete on "better_supabase"."forms" as restrictive
   for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_select on "better_supabase"."form_versions" as restrictive
   for select to public
   using (

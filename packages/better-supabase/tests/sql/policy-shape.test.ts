@@ -4,6 +4,7 @@ import { createPolicy } from "../../src/sql/emit/policy.ts";
 import {
   indexFriendlyPolicy,
   setMemberships,
+  withoutUnindexedArrays,
 } from "../../src/sql/policy-shape.ts";
 
 describe("indexFriendlyPolicy", () => {
@@ -77,5 +78,37 @@ describe("indexFriendlyPolicy", () => {
     ).toContain(
       "using (organization_id = any(array(select better_supabase.tenant_ids_with('notes.read'))))",
     );
+  });
+});
+
+describe("withoutUnindexedArrays", () => {
+  const SQL = `create policy app_read on "public"."notes" for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('notes.read'))));
+create policy block_read on "better_supabase"."tags" for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('tags.read'))));`;
+
+  it("writes the hashed form back on an app table no index leads with", () => {
+    const out = withoutUnindexedArrays(SQL, ["public.notes"]);
+
+    expect(out).toContain(
+      `"tenant_id" in (select better_supabase.tenant_ids_with('notes.read'))`,
+    );
+    expect(out).toContain(
+      `"tenant_id" = any(array(select better_supabase.tenant_ids_with('tags.read')))`,
+    );
+  });
+
+  it("keeps the array form when the app or the module has the index", () => {
+    expect(
+      withoutUnindexedArrays(SQL, ["public.notes"], {
+        "public.notes": [{ columns: ["tenant_id", "created_at"] }],
+      }),
+    ).toBe(SQL);
+    expect(
+      withoutUnindexedArrays(
+        `create index if not exists notes_tenant_idx on "public"."notes" ("tenant_id");\n${SQL}`,
+        ["public.notes"],
+      ),
+    ).not.toContain(" in (select");
   });
 });

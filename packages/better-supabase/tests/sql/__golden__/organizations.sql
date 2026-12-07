@@ -5167,7 +5167,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@1 managed
--- @bsb-hash sha256:3c0e3c108a62d65303f348daa570119d28306971fa65db936bdbc0d1a7a79c3c
+-- @bsb-hash sha256:ae88a6b92d29fda1329ab9eb86fa2d48f4603e5ea80d112a16c5ed40d9d9dcb9
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5191,7 +5191,7 @@ grant select on "better_supabase"."organizations" to authenticated;
 grant all on "better_supabase"."organizations" to service_role;
 create policy bsb_organizations_select on "better_supabase"."organizations"
   for select to authenticated
-  using ("id" = any(array(select better_supabase.member_organization_ids())));
+  using ("id" in (select better_supabase.member_organization_ids()));
 
 -- Why a slug can't be used, or null: 'invalid' (length and pattern from
 -- blocks.organizations.options), 'reserved' or 'taken'. except_organization skips the
@@ -6180,7 +6180,7 @@ grant select on "better_supabase"."organization_profiles" to authenticated;
 grant all on "better_supabase"."organization_profiles" to service_role;
 create policy bsb_organization_profiles_select on "better_supabase"."organization_profiles"
   for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
 -- better_supabase.organization_payment_accounts is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."organization_payment_accounts" add column if not exists "id" uuid default gen_random_uuid();

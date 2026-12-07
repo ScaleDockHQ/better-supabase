@@ -6491,7 +6491,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block drive@2 managed
--- @bsb-hash sha256:dc02becd636ec3c424437c6dd3e18c4ec5de1189d0ae5aac15089d3c6f5a7a07
+-- @bsb-hash sha256:67e3099fbfacde96a10576ba55df21a2a7e19d2818171c397b8858c63f6626f9
 -- Folders and files on the attachments module: access granted to users, teams or roles and inherited down the tree, enforced by storage policies too; moves and renames with a name-conflict policy; revisions through versions, a bin through trash, starred and recent items through share-links' user state, and folder share links.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6773,7 +6773,7 @@ grant execute on function "better_supabase"."drive_readable_ids"() to authentica
 
 create policy bsb_drive_nodes_select on "better_supabase"."drive_nodes"
   for select to authenticated
-  using ("archived_at" is null and "id" = any(array(select "better_supabase"."drive_readable_ids"())));
+  using ("archived_at" is null and "id" in (select "better_supabase"."drive_readable_ids"()));
 
 -- Keeps path, the ids from the root to the node, in step with parent, so
 -- any writer (a function, the service role, a migration) stays consistent.
@@ -7886,19 +7886,19 @@ grant execute on function "better_supabase"."drive_transfer_ownership"(uuid, uui
 create policy bsb_tenant_scope_select on "better_supabase"."drive_nodes" as restrictive
   for select to public
   using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("archived_at" is null and "id" = any(array(select "better_supabase"."drive_readable_ids"())))
+    "tenant_id" in (select better_supabase.member_organization_ids())
+    or ("archived_at" is null and "id" in (select "better_supabase"."drive_readable_ids"()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."drive_nodes" as restrictive
   for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_update on "better_supabase"."drive_nodes" as restrictive
   for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()))
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_delete on "better_supabase"."drive_nodes" as restrictive
   for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_032_drive.sql
 -- better-supabase module: drive

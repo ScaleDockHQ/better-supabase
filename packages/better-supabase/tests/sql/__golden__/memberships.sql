@@ -969,7 +969,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_004_memberships.sql
 -- better-supabase module: memberships
 -- @bsb-block memberships@3 managed
--- @bsb-hash sha256:2339eea7ca3c2f561dc3ddbe1afb653830b4e128104859b0c1d5f8fe488ab6dd
+-- @bsb-hash sha256:62309beba3a91bcc147481d83c9fc3776b3cc5c93d83ed0a413278d9075c2859
 -- Memberships with roles, member_organization_ids() and has_organization_role() for RLS policies, and membership_claims() for the access token hook. Adopt an existing memberships table through blocks.memberships.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1114,7 +1114,7 @@ grant execute on function better_supabase.organization_member_roles(uuid, uuid) 
 
 create policy bsb_memberships_read on "better_supabase"."memberships"
   for select to authenticated
-  using ("user_id" = (select auth.uid()) or "organization_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("user_id" = (select auth.uid()) or "organization_id" in (select better_supabase.member_organization_ids()));
 
 revoke execute on function better_supabase.member_organization_ids(text[]) from public;
 revoke execute on function better_supabase.has_organization_role(uuid, text[]) from public;
@@ -1159,19 +1159,19 @@ grant execute on function better_supabase.membership_claims(uuid) to service_rol
 create policy bsb_tenant_scope_select on "better_supabase"."memberships" as restrictive
   for select to public
   using (
-    "organization_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("user_id" = (select auth.uid()) or "organization_id" = any(array(select better_supabase.member_organization_ids())))
+    "organization_id" in (select better_supabase.member_organization_ids())
+    or ("user_id" = (select auth.uid()) or "organization_id" in (select better_supabase.member_organization_ids()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."memberships" as restrictive
   for insert to public
-  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
+  with check ("organization_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_update on "better_supabase"."memberships" as restrictive
   for update to public
-  using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("organization_id" in (select better_supabase.member_organization_ids()))
+  with check ("organization_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_delete on "better_supabase"."memberships" as restrictive
   for delete to public
-  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("organization_id" in (select better_supabase.member_organization_ids()));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_004_memberships.sql
 -- better-supabase module: memberships

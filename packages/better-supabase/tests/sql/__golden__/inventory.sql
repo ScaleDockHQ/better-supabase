@@ -23279,7 +23279,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_081_inventory.sql
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:60b0c20dd9ab89561b4dc71e522de0c6d83b03eeafe45ffacde0a0713422b312
+-- @bsb-hash sha256:4a47029a16c3f29d3eb6ea9e3a7f513f484354868b6c96646029883645da45eb
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -23304,7 +23304,7 @@ grant select on "better_supabase"."inventory_locations" to authenticated;
 grant all on "better_supabase"."inventory_locations" to service_role;
 create policy bsb_inventory_locations_select on "better_supabase"."inventory_locations"
   for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inventory.read'))));
+  using ("tenant_id" in (select better_supabase.tenant_ids_with('inventory.read')));
 
 -- better_supabase.stock_levels is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."stock_levels" add column if not exists "tenant_id" uuid;
@@ -28521,19 +28521,19 @@ grant execute on function "better_supabase"."page_stock_variants"(uuid, jsonb) t
 create policy bsb_tenant_scope_select on "better_supabase"."inventory_locations" as restrictive
   for select to public
   using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inventory.read'))))
+    "tenant_id" in (select better_supabase.member_organization_ids())
+    or ("tenant_id" in (select better_supabase.tenant_ids_with('inventory.read')))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inventory_locations" as restrictive
   for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_update on "better_supabase"."inventory_locations" as restrictive
   for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()))
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_delete on "better_supabase"."inventory_locations" as restrictive
   for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_select on "better_supabase"."stock_levels" as restrictive
   for select to public
   using (

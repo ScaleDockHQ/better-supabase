@@ -2794,7 +2794,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
--- @bsb-hash sha256:01a9c20b0b9199a161ab8b7e6f59cd2096ae72ee99ab266fc8630e56d1cbf7cb
+-- @bsb-hash sha256:a1776d51ec25bedce9b376e649b636559b2d65cef2d5b928015507136c577489
 -- Saved filters over a subject type, such as companies in a region or deals over a size: the matching records materialized as members, refreshed on demand or from a cron, with an event when a record enters or leaves.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2830,7 +2830,7 @@ grant select on "better_supabase"."segment_members" to authenticated;
 grant all on "better_supabase"."segment_members" to service_role;
 create policy bsb_segments_select on "better_supabase"."segments"
   for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('segments.read'))));
+  using ("tenant_id" in (select better_supabase.tenant_ids_with('segments.read')));
 create policy bsb_segment_members_select on "better_supabase"."segment_members"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('segments.read'))));
@@ -3409,19 +3409,19 @@ grant execute on function "better_supabase"."refresh_due_segments"(integer, inte
 create policy bsb_tenant_scope_select on "better_supabase"."segments" as restrictive
   for select to public
   using (
-    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('segments.read'))))
+    "tenant_id" in (select better_supabase.member_organization_ids())
+    or ("tenant_id" in (select better_supabase.tenant_ids_with('segments.read')))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."segments" as restrictive
   for insert to public
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_update on "better_supabase"."segments" as restrictive
   for update to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
-  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()))
+  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_delete on "better_supabase"."segments" as restrictive
   for delete to public
-  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+  using ("tenant_id" in (select better_supabase.member_organization_ids()));
 create policy bsb_tenant_scope_select on "better_supabase"."segment_members" as restrictive
   for select to public
   using (

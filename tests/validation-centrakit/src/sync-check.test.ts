@@ -207,6 +207,14 @@ describe.skipIf(!live)("doctor on the installed fixture", () => {
           "centrakit.inbound_webhook_events",
           "centrakit.workflow_events",
         ],
+        // CentraKit's own policies that test membership with `in (select ...)` on a
+        // column an index leads with.
+        "warning BS246": [
+          "centrakit.webhook_destinations.webhook_destinations_delete.organization_id",
+          "centrakit.webhook_destinations.webhook_destinations_insert.organization_id",
+          "centrakit.webhook_destinations.webhook_destinations_select.organization_id",
+          "centrakit.webhook_destinations.webhook_destinations_update.organization_id",
+        ],
         // The adopt options that keep CentraKit's own token storage, secret column,
         // audit values and event sources.
         "warning BS314": [

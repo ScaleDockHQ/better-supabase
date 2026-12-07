@@ -94,3 +94,81 @@ export function indexFriendlyPolicy(expression: string): string {
         : `${column} = any(array(select ${call}))`,
   );
 }
+
+/** `schema.table` with quotes dropped and lowercased, `public` when unqualified. */
+const tableKey = (name: string): string => {
+  const plain = name.replaceAll('"', "").toLowerCase();
+
+  return plain.includes(".") ? plain : `public.${plain}`;
+};
+
+const unquoted = (name: string): string =>
+  name
+    .trim()
+    .replace(/^"(.*)"$/s, "$1")
+    .replaceAll('""', '"');
+
+const POLICY = /\bcreate\s+policy\s+\S+\s+on\s+([\w."$]+)[\s\S]*?;/gi;
+
+const INDEX =
+  /\bcreate\s+(?:unique\s+)?index\s+(?:concurrently\s+)?(?:if\s+not\s+exists\s+)?\S+\s+on\s+(?:only\s+)?([\w."$]+)\s+(?:using\s+btree\s*)?\(\s*("(?:[^"]|"")+"|[\w$]+)\s*[,)]/gi;
+
+/**
+ * `sql` with each `col = any(array(select fn()))` on an app table written back
+ * as `col in (select fn())` when no index leads with `col`: neither one in
+ * `ownIndexes` nor one `indexSql` (by default `sql`) creates. Without that
+ * index the array form compares every row with each element and is slower than
+ * the hashed `in` (ADR 1301, doctor BS247). Tables the blocks create always
+ * have the index.
+ */
+export function withoutUnindexedArrays(
+  sql: string,
+  appTables: Iterable<string>,
+  ownIndexes: Readonly<
+    Record<string, readonly { readonly columns: readonly string[] }[]>
+  > = {},
+  indexSql: string = sql,
+): string {
+  const apps = new Set([...appTables].map(tableKey));
+
+  if (apps.size === 0) {
+    return sql;
+  }
+
+  const leads = new Set<string>();
+
+  for (const [table, indexes] of Object.entries(ownIndexes)) {
+    for (const index of indexes) {
+      const [first] = index.columns;
+
+      if (first !== undefined) {
+        leads.add(`${tableKey(table)}:${first.toLowerCase()}`);
+      }
+    }
+  }
+
+  for (const match of indexSql.matchAll(INDEX)) {
+    leads.add(`${tableKey(match[1]!)}:${unquoted(match[2]!).toLowerCase()}`);
+  }
+
+  return sql.replaceAll(POLICY, (statement, target: string) => {
+    const table = tableKey(target);
+
+    if (!apps.has(table)) {
+      return statement;
+    }
+
+    const name = table.split(".").at(-1)!;
+
+    return statement.replaceAll(
+      ARRAY_MEMBERSHIP,
+      (found, column: string, call: string) => {
+        const parts = column.split(".").map(unquoted);
+        const own = parts.length === 1 || parts.at(-2)!.toLowerCase() === name;
+        const key = `${table}:${parts.at(-1)!.toLowerCase()}`;
+
+        return own && !leads.has(key) ? `${column} in (select ${call})` : found;
+      },
+    );
+  });
+}
