@@ -576,3 +576,145 @@ async function captureSelect(): Promise<Operation> {
 
   return op;
 }
+
+describe("postgrestExecutor pool pressure", () => {
+  const betterSupabase = createSupabase(schema);
+
+  const poolTimeout = () =>
+    Response.json(
+      {
+        code: "PGRST003",
+        message: "Timed out acquiring connection from connection pool.",
+        details: null,
+        hint: null,
+      },
+      { status: 504 },
+    );
+
+  function sequenced(answers: (() => Response)[]) {
+    const methods: string[] = [];
+
+    const client = new PostgrestClient("http://localhost/rest/v1", {
+      fetch: async (_input, init) => {
+        methods.push(init?.method ?? "GET");
+
+        return (answers.shift() ?? (() => Response.json([])))();
+      },
+    });
+
+    return { client, methods };
+  }
+
+  it("sends a read once more after PGRST003", async () => {
+    const { client, methods } = sequenced([poolTimeout]);
+
+    const db = betterSupabase.connect(
+      client,
+      {},
+      { executor: postgrestExecutor(client, { readRetryDelayMs: 0 }) },
+    );
+
+    const listed = await db.tags.list();
+
+    expect(listed.ok).toBe(true);
+    expect(methods).toEqual(["GET", "GET"]);
+  });
+
+  it("retries a read only once, and never a write or a call with retry off", async () => {
+    const { client, methods } = sequenced([
+      poolTimeout,
+      poolTimeout,
+      poolTimeout,
+      poolTimeout,
+    ]);
+
+    const db = betterSupabase.connect(
+      client,
+      {},
+      { executor: postgrestExecutor(client, { readRetryDelayMs: 0 }) },
+    );
+
+    const listed = await db.tags.list();
+
+    expect(listed.ok ? undefined : listed.error.kind).toBe("timeout");
+    expect(methods).toEqual(["GET", "GET"]);
+
+    const deleted = await db.tags.delete({ where: { name: "a" } });
+
+    expect(deleted.ok).toBe(false);
+    expect(methods).toEqual(["GET", "GET", "DELETE"]);
+
+    await db.tags.list({ retry: false });
+    expect(methods).toEqual(["GET", "GET", "DELETE", "GET"]);
+  });
+
+  it("retries a 503 only when the builder does not retry itself", async () => {
+    let sent = 0;
+
+    const builder = (): object => {
+      sent += 1;
+
+      const answer =
+        sent === 1
+          ? {
+              data: null,
+              error: { code: "", message: "Service Unavailable" },
+              status: 503,
+            }
+          : { data: [], error: null, count: null, status: 200 };
+
+      const self: object = Object.assign(Promise.resolve(answer), {
+        select: () => self,
+        filter: () => self,
+        order: () => self,
+        limit: () => self,
+        abortSignal: () => self,
+      });
+
+      return self;
+    };
+
+    // SAFETY: the executor only calls from() and the builder methods above.
+    const client = { from: builder } as unknown as PostgrestClientLike;
+
+    const db = betterSupabase.connect(
+      client,
+      {},
+      { executor: postgrestExecutor(client, { readRetryDelayMs: 0 }) },
+    );
+
+    expect((await db.tags.list()).ok).toBe(true);
+    expect(sent).toBe(2);
+  });
+
+  it("keeps at most `concurrency` requests in flight", async () => {
+    let active = 0;
+    let peak = 0;
+
+    const client = new PostgrestClient("http://localhost/rest/v1", {
+      fetch: async () => {
+        active += 1;
+        peak = Math.max(peak, active);
+        await new Promise((resolve) => {
+          setTimeout(resolve, 5);
+        });
+        active -= 1;
+
+        return Response.json([]);
+      },
+    });
+
+    const db = betterSupabase.connect(
+      client,
+      {},
+      { executor: postgrestExecutor(client, { concurrency: 2 }) },
+    );
+
+    const answers = await Promise.all(
+      Array.from({ length: 6 }, async () => db.tags.list()),
+    );
+
+    expect(answers.every((answer) => answer.ok)).toBe(true);
+    expect(peak).toBe(2);
+  });
+});
