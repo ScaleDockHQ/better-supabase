@@ -16,6 +16,7 @@ export const TEMPLATE_PLACEHOLDERS: Readonly<
 > = {
   idsWith: ["permission", "scope"],
   isPlatform: ["permission"],
+  idsReaching: ["permission", "scope"],
   idsWithFor: ["user", "permission", "scope"],
   isPlatformFor: ["user", "permission"],
   memberIds: ["scope"],

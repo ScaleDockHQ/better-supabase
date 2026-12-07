@@ -5,7 +5,6 @@ import type {
   BlockSqlDefinition,
 } from "../module-types.ts";
 
-import { fillTemplate } from "../../core/access-sql.ts";
 import { sqlString } from "../../core/template.ts";
 import { providerGuestFunctions } from "../guest-sql.ts";
 import {
@@ -39,6 +38,8 @@ import {
 } from "./permissions-model.ts";
 import { operationsSql } from "./permissions-operations.ts";
 import { hasPlatformRoles } from "./permissions-platform.ts";
+import { providerOf, providerSql } from "./permissions-provider.ts";
+import { canReachSql } from "./permissions-reach.ts";
 import {
   catalogRoleFunctions,
   rendersRoleFunctions,
@@ -483,42 +484,25 @@ grant execute on function better_supabase.platform_can_assign(uuid, text) to ser
  * from the config's `authorization`. Never a default, so a project without one
  * never gets functions that call functions that don't exist.
  */
-function providerOf(
+/** `canReachSql` with the provider's `idsReaching`, when it sets one. */
+function canReach(
   ctx: BlockSqlContext,
   layout: BlockSqlLayout,
-): BlockSqlAccessProvider {
-  const provider = layout.accessProvider;
-
-  if (!provider) {
-    throw new TypeError(
-      "blocks.permissions.model 'provider' needs an authorization provider: set authorization in better-supabase.config.ts.",
-    );
-  }
-
-  if (provider.idType !== ctx.idType) {
-    throw new TypeError(
-      `blocks.permissions: the authorization provider (${provider.name}) gives scope "${provider.scope}" the type ${provider.idType}, but the access module renders ${ctx.idType} ids. Set blocks.permissions.idType to "${provider.idType}".`,
-    );
-  }
-
-  return provider;
-}
-
-/** A provider template with `{scope}` and `values` filled. */
-function providerSql(
-  provider: BlockSqlAccessProvider,
-  name: keyof BlockSqlAccessProvider["functions"],
-  values: Readonly<Record<string, string>>,
+  scope: string,
 ): string {
-  const template = provider.functions[name];
+  const provider =
+    accessModel(ctx) === "provider" ? providerOf(ctx, layout) : undefined;
 
-  if (template === undefined) {
-    throw new TypeError(`authorization.functions.${name} is not set`);
-  }
-
-  return fillTemplate(`authorization.functions.${name}`, template, {
-    scope: provider.scope,
-    ...values,
+  return canReachSql({
+    id: ctx.idType,
+    scope,
+    reaching:
+      provider?.functions.idsReaching === undefined
+        ? undefined
+        : providerSql(provider, "idsReaching", {
+            permission: "can_reach.permission",
+          }),
+    suspended: notSuspended(ctx, "can_reach.scope_id", "auth.uid()"),
   });
 }
 
@@ -987,6 +971,8 @@ as $$
   end
 $$;
 
+${canReach(ctx, layout, scope)}
+
 -- The same question for another user, for checks such as an inviter's
 -- authority at accept time. ${model === "provider" ? (answersForOthers ? "The provider model answers through the provider's idsWithFor and isPlatformFor." : "The provider model can't answer for others.") : "Null when the model can't answer for others."}
 create or replace function better_supabase.can_user(member uuid, scope text, scope_id ${id}, permission text)
@@ -1039,6 +1025,7 @@ ${[
   "interactive_only_role(text)",
   "operation_permission(text)",
   `can(text, ${id}, text)`,
+  `can_reach(text, ${id}, text)`,
   "tenant_ids_with(text)",
   "is_platform(text)",
   `can_assign(${id}, text)`,

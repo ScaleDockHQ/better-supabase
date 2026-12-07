@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:c1c40960eccbf2304a7d91e2297dfc97e7e327183093463505359dab00a860c0
+-- @bsb-hash sha256:927533c1b8c3a47f383e04f0bc75df35716d433e23b1d0bf06d503750c35e101
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -412,6 +412,20 @@ as $$
   end
 $$;
 
+-- can() for minting: whether the caller could hold the permission on some
+-- row, through a share or a row condition as well as a role. The api-keys
+-- module refuses a key scope the creator can't reach.
+create or replace function better_supabase.can_reach(scope text, scope_id uuid, permission text)
+returns boolean
+language sql
+stable
+security definer
+cost 1000
+set search_path = ''
+as $$
+  select better_supabase.can(can_reach.scope, can_reach.scope_id, can_reach.permission)
+$$;
+
 -- The same question for another user, for checks such as an inviter's
 -- authority at accept time. Null when the model can't answer for others.
 create or replace function better_supabase.can_user(member uuid, scope text, scope_id uuid, permission text)
@@ -567,6 +581,8 @@ revoke execute on function better_supabase.operation_permission(text) from publi
 grant execute on function better_supabase.operation_permission(text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.can(text, uuid, text) from public;
 grant execute on function better_supabase.can(text, uuid, text) to anon, authenticated, service_role;
+revoke execute on function better_supabase.can_reach(text, uuid, text) from public;
+grant execute on function better_supabase.can_reach(text, uuid, text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.tenant_ids_with(text) from public;
 grant execute on function better_supabase.tenant_ids_with(text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.is_platform(text) from public;
@@ -623,7 +639,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:6adeaee51f0736900f168276af307674882c98e6b7a554df8380e9395f8e533f
+-- @bsb-hash sha256:d86bb7cd46b7b1e071a5802b8815eb771a120d72448c7ae1796e1ff3655f492e
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1457,6 +1473,20 @@ as $$
   end
 $$;
 
+-- can() for minting: whether the caller could hold the permission on some
+-- row, through a share or a row condition as well as a role. The api-keys
+-- module refuses a key scope the creator can't reach.
+create or replace function better_supabase.can_reach(scope text, scope_id uuid, permission text)
+returns boolean
+language sql
+stable
+security definer
+cost 1000
+set search_path = ''
+as $$
+  select better_supabase.can(can_reach.scope, can_reach.scope_id, can_reach.permission)
+$$;
+
 -- The same question for another user, for checks such as an inviter's
 -- authority at accept time. Null when the model can't answer for others.
 create or replace function better_supabase.can_user(member uuid, scope text, scope_id uuid, permission text)
@@ -1612,6 +1642,8 @@ revoke execute on function better_supabase.operation_permission(text) from publi
 grant execute on function better_supabase.operation_permission(text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.can(text, uuid, text) from public;
 grant execute on function better_supabase.can(text, uuid, text) to anon, authenticated, service_role;
+revoke execute on function better_supabase.can_reach(text, uuid, text) from public;
+grant execute on function better_supabase.can_reach(text, uuid, text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.tenant_ids_with(text) from public;
 grant execute on function better_supabase.tenant_ids_with(text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.is_platform(text) from public;
@@ -1668,7 +1700,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:0657bc46013b82ac23b15d28cd216854103a850a0b859091e87cf597933066b7
+-- @bsb-hash sha256:7b29fd39ce03f316d6d03b631690921aa5a8660e63e4ab512c488dc8948ef248
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2084,6 +2116,20 @@ as $$
   end
 $$;
 
+-- can() for minting: whether the caller could hold the permission on some
+-- row, through a share or a row condition as well as a role. The api-keys
+-- module refuses a key scope the creator can't reach.
+create or replace function better_supabase.can_reach(scope text, scope_id uuid, permission text)
+returns boolean
+language sql
+stable
+security definer
+cost 1000
+set search_path = ''
+as $$
+  select better_supabase.can(can_reach.scope, can_reach.scope_id, can_reach.permission)
+$$;
+
 -- The same question for another user, for checks such as an inviter's
 -- authority at accept time. Null when the model can't answer for others.
 create or replace function better_supabase.can_user(member uuid, scope text, scope_id uuid, permission text)
@@ -2239,6 +2285,8 @@ revoke execute on function better_supabase.operation_permission(text) from publi
 grant execute on function better_supabase.operation_permission(text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.can(text, uuid, text) from public;
 grant execute on function better_supabase.can(text, uuid, text) to anon, authenticated, service_role;
+revoke execute on function better_supabase.can_reach(text, uuid, text) from public;
+grant execute on function better_supabase.can_reach(text, uuid, text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.tenant_ids_with(text) from public;
 grant execute on function better_supabase.tenant_ids_with(text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.is_platform(text) from public;
@@ -2295,7 +2343,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:0b392a949e49970b3a07112e697173de317308c091ffcd71d60401e7fa8f1c00
+-- @bsb-hash sha256:d5fa04ec3c7ca7fb7cacee2f5493666f5494178ca7d5b8089155c415dd123284
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2706,6 +2754,20 @@ as $$
   end
 $$;
 
+-- can() for minting: whether the caller could hold the permission on some
+-- row, through a share or a row condition as well as a role. The api-keys
+-- module refuses a key scope the creator can't reach.
+create or replace function better_supabase.can_reach(scope text, scope_id uuid, permission text)
+returns boolean
+language sql
+stable
+security definer
+cost 1000
+set search_path = ''
+as $$
+  select better_supabase.can(can_reach.scope, can_reach.scope_id, can_reach.permission)
+$$;
+
 -- The same question for another user, for checks such as an inviter's
 -- authority at accept time. Null when the model can't answer for others.
 create or replace function better_supabase.can_user(member uuid, scope text, scope_id uuid, permission text)
@@ -2861,6 +2923,8 @@ revoke execute on function better_supabase.operation_permission(text) from publi
 grant execute on function better_supabase.operation_permission(text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.can(text, uuid, text) from public;
 grant execute on function better_supabase.can(text, uuid, text) to anon, authenticated, service_role;
+revoke execute on function better_supabase.can_reach(text, uuid, text) from public;
+grant execute on function better_supabase.can_reach(text, uuid, text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.tenant_ids_with(text) from public;
 grant execute on function better_supabase.tenant_ids_with(text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.is_platform(text) from public;
@@ -3044,6 +3108,16 @@ as $$ select "better_supabase"."can"($1, $2, $3) $$;
 revoke execute on function "api"."can"(text, uuid, text) from public;
 grant execute on function "api"."can"(text, uuid, text) to anon, authenticated, service_role;
 
+create or replace function "api"."can_reach"(scope text, scope_id uuid, permission text)
+returns boolean
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."can_reach"($1, $2, $3) $$;
+revoke execute on function "api"."can_reach"(text, uuid, text) from public;
+grant execute on function "api"."can_reach"(text, uuid, text) to anon, authenticated, service_role;
+
 create or replace function "api"."tenant_ids_with"(permission text)
 returns setof uuid
 language sql
@@ -3181,7 +3255,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:c1c40960eccbf2304a7d91e2297dfc97e7e327183093463505359dab00a860c0
+-- @bsb-hash sha256:927533c1b8c3a47f383e04f0bc75df35716d433e23b1d0bf06d503750c35e101
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3592,6 +3666,20 @@ as $$
   end
 $$;
 
+-- can() for minting: whether the caller could hold the permission on some
+-- row, through a share or a row condition as well as a role. The api-keys
+-- module refuses a key scope the creator can't reach.
+create or replace function better_supabase.can_reach(scope text, scope_id uuid, permission text)
+returns boolean
+language sql
+stable
+security definer
+cost 1000
+set search_path = ''
+as $$
+  select better_supabase.can(can_reach.scope, can_reach.scope_id, can_reach.permission)
+$$;
+
 -- The same question for another user, for checks such as an inviter's
 -- authority at accept time. Null when the model can't answer for others.
 create or replace function better_supabase.can_user(member uuid, scope text, scope_id uuid, permission text)
@@ -3747,6 +3835,8 @@ revoke execute on function better_supabase.operation_permission(text) from publi
 grant execute on function better_supabase.operation_permission(text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.can(text, uuid, text) from public;
 grant execute on function better_supabase.can(text, uuid, text) to anon, authenticated, service_role;
+revoke execute on function better_supabase.can_reach(text, uuid, text) from public;
+grant execute on function better_supabase.can_reach(text, uuid, text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.tenant_ids_with(text) from public;
 grant execute on function better_supabase.tenant_ids_with(text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.is_platform(text) from public;
@@ -3803,7 +3893,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:65efe11243eb2458c9e81f97d5d944fe7225e8902128f8ecf707937828803381
+-- @bsb-hash sha256:51eb715fc62b812b2ec01413592d385ddfbaea73c0e7efba32bb7718a1c44fda
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4214,6 +4304,20 @@ as $$
   end
 $$;
 
+-- can() for minting: whether the caller could hold the permission on some
+-- row, through a share or a row condition as well as a role. The api-keys
+-- module refuses a key scope the creator can't reach.
+create or replace function better_supabase.can_reach(scope text, scope_id uuid, permission text)
+returns boolean
+language sql
+stable
+security definer
+cost 1000
+set search_path = ''
+as $$
+  select better_supabase.can(can_reach.scope, can_reach.scope_id, can_reach.permission)
+$$;
+
 -- The same question for another user, for checks such as an inviter's
 -- authority at accept time. Null when the model can't answer for others.
 create or replace function better_supabase.can_user(member uuid, scope text, scope_id uuid, permission text)
@@ -4369,6 +4473,8 @@ revoke execute on function better_supabase.operation_permission(text) from publi
 grant execute on function better_supabase.operation_permission(text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.can(text, uuid, text) from public;
 grant execute on function better_supabase.can(text, uuid, text) to anon, authenticated, service_role;
+revoke execute on function better_supabase.can_reach(text, uuid, text) from public;
+grant execute on function better_supabase.can_reach(text, uuid, text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.tenant_ids_with(text) from public;
 grant execute on function better_supabase.tenant_ids_with(text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.is_platform(text) from public;

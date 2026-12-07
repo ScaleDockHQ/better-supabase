@@ -260,7 +260,12 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
       scopes,
       tenant,
       catalog,
-      can: (id, key) => ctx.can("tenant", id, key),
+      // can_reach also counts a permission the creator holds only on some rows
+      // (through a share or a row condition), when the provider says so.
+      can: (id, key) =>
+        ctx.scope.kind === "tenant"
+          ? `coalesce(better_supabase.can_reach('tenant', ${id}, ${key}), false)`
+          : ctx.can("tenant", id, key),
       memberTenants: `${ctx.of("memberships").fn("member_organization_ids")}()`,
     });
 
@@ -732,7 +737,7 @@ export const API_KEYS: BlockSqlDefinition = {
     {
       from: 4,
       description:
-        "create_api_key and rotate_api_key refuse a scope the caller does not hold in the key's tenant (API_KEY_SCOPE_NOT_HELD), for signed-in users too; * and prefix.* need every key they stand for. Stored keys are not re-checked: the api-keys docs page has the query that finds keys whose scopes exceed their creator's.",
+        "create_api_key and rotate_api_key refuse a scope the caller can't reach in the key's tenant (API_KEY_SCOPE_NOT_HELD), for signed-in users too: better_supabase.can_reach, which counts a permission held only through shares when the provider sets functions.idsReaching; * and prefix.* need every key they stand for. Stored keys are not re-checked: the api-keys docs page has the query that finds keys whose scopes exceed their creator's.",
       sql: () => "",
     },
   ],

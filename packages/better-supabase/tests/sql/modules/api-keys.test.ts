@@ -65,14 +65,14 @@ describe("api-keys module", () => {
       `select old."tenant_id" where old."tenant_id" is not null`,
     );
     expect(sql).toContain(
-      "else coalesce(better_supabase.can('tenant', t.id, s), false)",
+      "else coalesce(better_supabase.can_reach('tenant', t.id, s), false)",
     );
     // * and prefix.* need every catalog key they stand for.
     expect(sql).toContain(
       `select p."key"::text as scope_key from "better_supabase"."permissions" p`,
     );
     expect(sql).toContain(
-      "select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)",
+      "select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)",
     );
   });
 

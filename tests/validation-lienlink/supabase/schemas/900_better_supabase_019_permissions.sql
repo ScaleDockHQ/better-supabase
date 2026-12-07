@@ -1,6 +1,6 @@
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:940d30a0c8348dde6f6b4e76efcdd24298087ccf410f34bd4078782bc2c5943f
+-- @bsb-hash sha256:233d792dccf96b3877742c8350312600441e4d1a8f77b223fb612d5d76750bb3
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -424,6 +424,20 @@ as $$
   end
 $$;
 
+-- can() for minting: whether the caller could hold the permission on some
+-- row, through a share or a row condition as well as a role. The api-keys
+-- module refuses a key scope the creator can't reach.
+create or replace function better_supabase.can_reach(scope text, scope_id uuid, permission text)
+returns boolean
+language sql
+stable
+security definer
+cost 1000
+set search_path = ''
+as $$
+  select better_supabase.can(can_reach.scope, can_reach.scope_id, can_reach.permission)
+$$;
+
 -- The same question for another user, for checks such as an inviter's
 -- authority at accept time. Null when the model can't answer for others.
 create or replace function better_supabase.can_user(member uuid, scope text, scope_id uuid, permission text)
@@ -579,6 +593,8 @@ revoke execute on function better_supabase.operation_permission(text) from publi
 grant execute on function better_supabase.operation_permission(text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.can(text, uuid, text) from public;
 grant execute on function better_supabase.can(text, uuid, text) to anon, authenticated, service_role;
+revoke execute on function better_supabase.can_reach(text, uuid, text) from public;
+grant execute on function better_supabase.can_reach(text, uuid, text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.tenant_ids_with(text) from public;
 grant execute on function better_supabase.tenant_ids_with(text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.is_platform(text) from public;
