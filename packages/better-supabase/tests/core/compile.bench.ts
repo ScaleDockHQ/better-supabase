@@ -7,6 +7,7 @@ import type { Executor } from "../../src/core/executor.ts";
 import type { Operation, Selection } from "../../src/ir/types.ts";
 
 import { compilePostgrest } from "../../src/compile/postgrest.ts";
+import { provideLeanConnectionRuntime } from "../../src/core/define-runtime.ts";
 import { createSupabase } from "../../src/core/define.ts";
 import { ok } from "../../src/core/result.ts";
 import { decodeRows } from "../../src/ir/codec.ts";
@@ -40,6 +41,10 @@ const executor: Executor = {
     return Promise.resolve(ok({ rows, count: rows.length }));
   },
 };
+
+// `connect` needs the connection runtime, which the client and server entries
+// install; the bench installs the lean one directly.
+provideLeanConnectionRuntime();
 
 const betterSupabase = createSupabase(schema);
 const db = betterSupabase.connect(executor);
