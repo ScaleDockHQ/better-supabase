@@ -155,6 +155,9 @@ export const permissions = {
     read: "billing.read",
     manage: "billing.manage",
     readAll: "billing.read",
+    offerContract: "billing.contracts.offer",
+    acceptContract: "billing.contracts.accept",
+    commissionStatus: "billing.commission.status",
   },
   enrollments: {
     read: "enrollments.read",
@@ -221,4 +224,4 @@ export const permissions = {
  * the `permission` of actions and routes.
  * @public
  */
-export type PermissionKey = "ai_chat.create" | "ai_chat.manage" | "ai_chat.moderate" | "ai_chat.read" | "ai_chat.share" | "ai_files.manage" | "ai_files.upload" | "ai_keys.manage" | "ai_keys.use" | "api_keys.manage" | "api_keys.own" | "audit.read" | "audit.revert" | "billing.manage" | "billing.read" | "enrollments.enroll" | "enrollments.manage" | "enrollments.read" | "knowledge.manage" | "knowledge.read" | "knowledge.write" | "members.invite" | "members.read" | "members.remove" | "members.update_role" | "memory.manage" | "memory.read" | "notifications.read" | "notifications.send" | "onboarding.complete" | "onboarding.read" | "organization.delete" | "organization.transfer_ownership" | "organization.update" | "settings.manage" | "settings.read" | "settings.update" | "teams.manage" | "teams.read" | "usage.read" | "usage.record" | "versions.create" | "versions.manage" | "versions.read" | "versions.restore";
+export type PermissionKey = "ai_chat.create" | "ai_chat.manage" | "ai_chat.moderate" | "ai_chat.read" | "ai_chat.share" | "ai_files.manage" | "ai_files.upload" | "ai_keys.manage" | "ai_keys.use" | "api_keys.manage" | "api_keys.own" | "audit.read" | "audit.revert" | "billing.commission.status" | "billing.contracts.accept" | "billing.contracts.offer" | "billing.manage" | "billing.read" | "enrollments.enroll" | "enrollments.manage" | "enrollments.read" | "knowledge.manage" | "knowledge.read" | "knowledge.write" | "members.invite" | "members.read" | "members.remove" | "members.update_role" | "memory.manage" | "memory.read" | "notifications.read" | "notifications.send" | "onboarding.complete" | "onboarding.read" | "organization.delete" | "organization.transfer_ownership" | "organization.update" | "settings.manage" | "settings.read" | "settings.update" | "teams.manage" | "teams.read" | "usage.read" | "usage.record" | "versions.create" | "versions.manage" | "versions.read" | "versions.restore";

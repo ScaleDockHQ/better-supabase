@@ -16,10 +16,16 @@ export interface PartnersOptions extends Pick<
 
 /** Assigns tenants to partners and disables a partner or one of its members. */
 export interface Partners {
-  assign(tenant: string, partner: string): AsyncResult<void>;
+  assign(input: {
+    readonly tenant: string;
+    readonly partner: string;
+  }): AsyncResult<void>;
   detach(tenant: string): AsyncResult<void>;
   disable(partner: string): AsyncResult<void>;
-  disableMember(partner: string, user: string): AsyncResult<void>;
+  disableMember(input: {
+    readonly partner: string;
+    readonly user: string;
+  }): AsyncResult<void>;
 }
 
 /**
@@ -33,7 +39,7 @@ export function createPartners(options: PartnersOptions): Partners {
   const done = (): void => undefined;
 
   const client: Partners = {
-    assign: (tenant, partner) =>
+    assign: ({ tenant, partner }) =>
       call("assign_tenant_partner", { tenant, partner }, done).map(
         () => undefined,
       ),
@@ -41,7 +47,7 @@ export function createPartners(options: PartnersOptions): Partners {
       call("detach_tenant_partner", { tenant }, done).map(() => undefined),
     disable: (partner) =>
       call("disable_partner", { partner }, done).map(() => undefined),
-    disableMember: (partner, user) =>
+    disableMember: ({ partner, user }) =>
       call("disable_partner_member", { partner, subject: user }, done).map(
         () => undefined,
       ),

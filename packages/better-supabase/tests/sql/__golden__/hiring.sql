@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_092_hiring.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
 -- @bsb-hash sha256:658b1c853384ff845741e45553fa4108ad95ac57b428ac46aacf1810651b6d87
@@ -534,7 +534,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."interviews" as restr
 create index "application_scorecards_tenant_idx" on "better_supabase"."application_scorecards" ("tenant_id");
 create index "interviews_tenant_idx" on "better_supabase"."interviews" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_092_hiring.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block-data hiring
 -- @bsb-hash sha256:801dba9c4c7577449f5a89527cf0b1dc34056296390ab79d15998c47b81661e1
@@ -548,7 +548,7 @@ values ('hiring', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_092_hiring.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
 -- @bsb-hash sha256:a5429246ebfa08360f519ac813e848b3c905344a6dafcb77b737e1f5f741a535
@@ -1089,7 +1089,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.applications deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"application","event_prefix":"application"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.interviews deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"interview","event_prefix":"interview"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_092_hiring.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block-data hiring
 -- @bsb-hash sha256:ecb394318a7f0a663d198da337981d9f1aaca2eb00a3f886abc543a6eb4ad201
@@ -1107,7 +1107,7 @@ values ('hiring', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_092_hiring.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
 -- @bsb-hash sha256:caf25d750afb31c68db56737e50987ab897b369c50e6f5c68a3f0f1cb253d251
@@ -1648,7 +1648,7 @@ create policy bsb_tenant_scope_delete on "app_private"."interviews" as restricti
 create index "application_scorecards_tenant_idx" on "app_private"."application_scorecards" ("tenant_id");
 create index "interviews_tenant_idx" on "app_private"."interviews" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_092_hiring.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block-data hiring
 -- @bsb-hash sha256:801dba9c4c7577449f5a89527cf0b1dc34056296390ab79d15998c47b81661e1
@@ -1662,7 +1662,7 @@ values ('hiring', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_092_hiring.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
 -- @bsb-hash sha256:e6750c28e27320668e35ed61504fa618e9bd8c15dd0b481f8f965f66be1302b8
@@ -2287,7 +2287,7 @@ as $$ select "better_supabase"."list_applications_for_jobs"($1, $2) $$;
 revoke execute on function "api"."list_applications_for_jobs"(uuid[], text) from public, anon;
 grant execute on function "api"."list_applications_for_jobs"(uuid[], text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_092_hiring.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block-data hiring
 -- @bsb-hash sha256:801dba9c4c7577449f5a89527cf0b1dc34056296390ab79d15998c47b81661e1
@@ -2301,7 +2301,7 @@ values ('hiring', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_092_hiring.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
 -- @bsb-hash sha256:35e5e372fccb96f81d23bdccc25493cc5202b948a0450658824eb87827d118e4
@@ -2834,7 +2834,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."interviews" as restr
 create index if not exists "application_scorecards_tenant_idx" on "better_supabase"."application_scorecards" ("tenant_id");
 create index if not exists "interviews_tenant_idx" on "better_supabase"."interviews" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_092_hiring.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block-data hiring
 -- @bsb-hash sha256:801dba9c4c7577449f5a89527cf0b1dc34056296390ab79d15998c47b81661e1
@@ -2848,7 +2848,7 @@ values ('hiring', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_092_hiring.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
 -- @bsb-hash sha256:1958ad32364c4c04fa80421592713848a23e89f4c66c06b15224b01e4f4fae4c
@@ -3384,7 +3384,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."interviews" as restr
 create index "application_scorecards_tenant_idx" on "better_supabase"."application_scorecards" ("org_id");
 create index "interviews_tenant_idx" on "better_supabase"."interviews" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_092_hiring.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block-data hiring
 -- @bsb-hash sha256:801dba9c4c7577449f5a89527cf0b1dc34056296390ab79d15998c47b81661e1

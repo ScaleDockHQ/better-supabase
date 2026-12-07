@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_062_custom_fields.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@4 managed
 -- @bsb-hash sha256:805d08d2562c4be3dbe0601df23c90cb8489010223d8e40e7780c841a201fe5e
@@ -1070,7 +1070,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."field_values" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_062_custom_fields.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block-data custom-fields
 -- @bsb-hash sha256:2f372e03cc31a3775142510e905c3eac5585015d0adfc00b13e88d16eeb1e378
@@ -1084,7 +1084,7 @@ values ('custom-fields', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_062_custom_fields.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@4 managed
 -- @bsb-hash sha256:0814b8f3940bb7e0313de89efcb2d81d6ddf41eaadcaa2f88c5fdd669d880969
@@ -2289,7 +2289,7 @@ create index "field_values_tenant_idx" on "better_supabase"."field_values" ("ten
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.field_definitions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"field_definition","event_prefix":"field_definition","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_062_custom_fields.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block-data custom-fields
 -- @bsb-hash sha256:2f372e03cc31a3775142510e905c3eac5585015d0adfc00b13e88d16eeb1e378
@@ -2303,7 +2303,7 @@ values ('custom-fields', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_062_custom_fields.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@4 managed
 -- @bsb-hash sha256:b83353c544cc0d81e5fc8b46839f3b93c262320e22b2e5fbee91b99f6b3875bc
@@ -3380,7 +3380,7 @@ create policy bsb_tenant_scope_delete on "app_private"."field_values" as restric
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_062_custom_fields.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block-data custom-fields
 -- @bsb-hash sha256:2f372e03cc31a3775142510e905c3eac5585015d0adfc00b13e88d16eeb1e378
@@ -3394,7 +3394,7 @@ values ('custom-fields', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_062_custom_fields.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@4 managed
 -- @bsb-hash sha256:e283692d56043905fd28dd3b0c4630cd9d99d09f2bab995175ca8bbc955ed6f4
@@ -4611,7 +4611,7 @@ as $$ select "better_supabase"."install_field_pack"($1, $2) $$;
 revoke execute on function "api"."install_field_pack"(uuid, jsonb) from public, anon;
 grant execute on function "api"."install_field_pack"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_062_custom_fields.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block-data custom-fields
 -- @bsb-hash sha256:2f372e03cc31a3775142510e905c3eac5585015d0adfc00b13e88d16eeb1e378
@@ -4625,7 +4625,7 @@ values ('custom-fields', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_062_custom_fields.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@4 managed
 -- @bsb-hash sha256:4a632b5dd33d3df86037ac745d16f6c4f8e2a3a102a7b30c5e37312009000692
@@ -5689,7 +5689,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."field_values" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_062_custom_fields.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block-data custom-fields
 -- @bsb-hash sha256:2f372e03cc31a3775142510e905c3eac5585015d0adfc00b13e88d16eeb1e378
@@ -5703,7 +5703,7 @@ values ('custom-fields', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_062_custom_fields.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@4 managed
 -- @bsb-hash sha256:8a0eeedf1ca54ebc562c7562c871c8e1b94f604c262bd1cf2a67d3d33e99faba
@@ -6775,7 +6775,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."field_values" as res
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_062_custom_fields.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_061_custom_fields.sql
 -- better-supabase module: custom-fields
 -- @bsb-block-data custom-fields
 -- @bsb-hash sha256:2f372e03cc31a3775142510e905c3eac5585015d0adfc00b13e88d16eeb1e378

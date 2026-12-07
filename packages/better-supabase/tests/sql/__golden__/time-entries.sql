@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_089_time_entries.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
 -- @bsb-hash sha256:8e378f3c00adb18a1d434576e5e9fd76d4e24b2d775da9c3daee21ec8b55d7eb
@@ -1357,7 +1357,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."timesheets" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_089_time_entries.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block-data time-entries
 -- @bsb-hash sha256:b1197322254cf1401214edec5cadf9e9bc318e77ca002479cb59c2f3aad88988
@@ -1373,7 +1373,7 @@ values ('time-entries', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_089_time_entries.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
 -- @bsb-hash sha256:353e8bc20da485c48dda381aa15481a94b85ea63f4e6c667b51a2475d573dd3e
@@ -2772,7 +2772,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."timesheets" as restr
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.time_entries deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"time_entry","event_prefix":"time_entry","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.timesheets deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"timesheet","event_prefix":"timesheet"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_089_time_entries.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block-data time-entries
 -- @bsb-hash sha256:b1197322254cf1401214edec5cadf9e9bc318e77ca002479cb59c2f3aad88988
@@ -2788,7 +2788,7 @@ values ('time-entries', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_089_time_entries.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
 -- @bsb-hash sha256:404589e74fb87e4a775641c9b34f43191f61c53a7724906bfa4bc7bdad1f55f7
@@ -4152,7 +4152,7 @@ create policy bsb_tenant_scope_delete on "app_private"."timesheets" as restricti
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_089_time_entries.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block-data time-entries
 -- @bsb-hash sha256:b1197322254cf1401214edec5cadf9e9bc318e77ca002479cb59c2f3aad88988
@@ -4168,7 +4168,7 @@ values ('time-entries', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_089_time_entries.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
 -- @bsb-hash sha256:8913d131db3b77747dd908b308d1fedcc0bc19adfad6a495e20c96aaf20a45ee
@@ -5701,7 +5701,7 @@ as $$ select "better_supabase"."list_timesheets"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."list_timesheets"(uuid, uuid, text, integer, date) from public, anon;
 grant execute on function "api"."list_timesheets"(uuid, uuid, text, integer, date) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_089_time_entries.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block-data time-entries
 -- @bsb-hash sha256:b1197322254cf1401214edec5cadf9e9bc318e77ca002479cb59c2f3aad88988
@@ -5717,7 +5717,7 @@ values ('time-entries', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_089_time_entries.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
 -- @bsb-hash sha256:1ceeeca74c3a04e37fcd4b4fc35c464a5f12376ff014251c936a22da010ffeeb
@@ -7058,7 +7058,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."timesheets" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_089_time_entries.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block-data time-entries
 -- @bsb-hash sha256:b1197322254cf1401214edec5cadf9e9bc318e77ca002479cb59c2f3aad88988
@@ -7074,7 +7074,7 @@ values ('time-entries', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_089_time_entries.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
 -- @bsb-hash sha256:2fad04b6808f1de6d7273b7538c6703f9ffee27921dfd0db5c3ab7b461892fac
@@ -8433,7 +8433,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."timesheets" as restr
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_089_time_entries.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block-data time-entries
 -- @bsb-hash sha256:b1197322254cf1401214edec5cadf9e9bc318e77ca002479cb59c2f3aad88988

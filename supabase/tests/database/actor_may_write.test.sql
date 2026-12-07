@@ -1,8 +1,9 @@
 -- actor_may_write() decides by act.kind first: support writes only with
--- read_only false, an agent unless read_only is true, and impersonation or
--- an unknown kind never. read_only is compared as JSON, so a string fails closed.
+-- read_only false and an open session row, an agent unless read_only is true,
+-- and impersonation or an unknown kind never. read_only is compared as JSON,
+-- so a string fails closed. A session id that is not a uuid is not live.
 begin;
-select plan(15);
+select plan(16);
 
 select is(better_supabase.actor_may_write(), true, 'no token may write');
 
@@ -19,7 +20,20 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000
 select is(better_supabase.actor_may_write(), false, 'support with read_only true may not write');
 
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","act":{"kind":"support","sub":"admin-1","session_id":"s1","read_only":false}}', true);
-select is(better_supabase.actor_may_write(), true, 'support with read_only false may write');
+select is(better_supabase.actor_may_write(), false, 'support with read_only false and no open session may not write');
+
+insert into better_supabase.support_sessions (
+  id, admin_id, target_id, reason, read_only, expires_at
+) values (
+  '00000000-0000-4000-8000-0000000005e2',
+  '00000000-0000-4000-8000-0000000000a2',
+  '00000000-0000-4000-8000-0000000000a1',
+  'ticket',
+  false,
+  now() + interval '1 hour'
+);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","act":{"kind":"support","sub":"00000000-0000-4000-8000-0000000000a2","session_id":"00000000-0000-4000-8000-0000000005e2","read_only":false}}', true);
+select is(better_supabase.actor_may_write(), true, 'an open support session with read_only false may write');
 
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","act":{"kind":"support","sub":"admin-1","session_id":"s1","read_only":"false"}}', true);
 select is(better_supabase.actor_may_write(), false, 'support with read_only as a string may not write');

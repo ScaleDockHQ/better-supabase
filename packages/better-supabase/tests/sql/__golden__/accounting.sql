@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_147_accounting.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
 -- @bsb-hash sha256:bd5f473eda330fd5b20273f0547bb98a719d6120abc17dce06fb038e5fbaafb5
@@ -4013,7 +4013,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budget_li
 create index "accounting_dimension_values_tenant_idx" on "better_supabase"."accounting_dimension_values" ("tenant_id");
 create index "accounting_budget_lines_tenant_idx" on "better_supabase"."accounting_budget_lines" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_147_accounting.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
 -- @bsb-hash sha256:51851417a9dc349b1d7c5a2e3bd03d12ebf0417519b093f85ae57b6e24866f4a
@@ -4043,7 +4043,7 @@ values ('accounting', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_147_accounting.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
 -- @bsb-hash sha256:f118c90becaee9e17718858fe7732b7cd039abaa09b2dae25160e1c4049fec24
@@ -8263,7 +8263,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.accounting_dimensions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"accounting_dimension","event_prefix":"accounting_dimension"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.accounting_budgets deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"accounting_budget","event_prefix":"accounting_budget"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_147_accounting.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
 -- @bsb-hash sha256:51851417a9dc349b1d7c5a2e3bd03d12ebf0417519b093f85ae57b6e24866f4a
@@ -8293,7 +8293,7 @@ values ('accounting', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_147_accounting.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
 -- @bsb-hash sha256:ab39c4e9d1d0b5e24fcd6b969b7a05d37cf33a3e33d7d30195f69a40a9efd774
@@ -12313,7 +12313,7 @@ create policy bsb_tenant_scope_delete on "app_private"."accounting_budget_lines"
 create index "accounting_dimension_values_tenant_idx" on "app_private"."accounting_dimension_values" ("tenant_id");
 create index "accounting_budget_lines_tenant_idx" on "app_private"."accounting_budget_lines" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_147_accounting.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
 -- @bsb-hash sha256:2d89b36f94fe23b3ce3d73549640623580e89f96915313f0c025cdfeab632ea4
@@ -12343,7 +12343,7 @@ values ('accounting', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_147_accounting.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
 -- @bsb-hash sha256:f1cfefba478ae0335f1136c4ef383fea4695d60d03cbba9c69ab71355daa44f5
@@ -16865,7 +16865,7 @@ as $$ select "better_supabase"."seed_accounting_defaults"($1, $2, $3) $$;
 revoke execute on function "api"."seed_accounting_defaults"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."seed_accounting_defaults"(uuid, text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_147_accounting.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
 -- @bsb-hash sha256:51851417a9dc349b1d7c5a2e3bd03d12ebf0417519b093f85ae57b6e24866f4a
@@ -16895,7 +16895,7 @@ values ('accounting', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_147_accounting.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
 -- @bsb-hash sha256:2a58b2b97c8d435c0a9af25d83161e7d2c3fda00f74cc67f9545617dd411be90
@@ -20848,7 +20848,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budget_li
 create index if not exists "accounting_dimension_values_tenant_idx" on "better_supabase"."accounting_dimension_values" ("tenant_id");
 create index if not exists "accounting_budget_lines_tenant_idx" on "better_supabase"."accounting_budget_lines" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_147_accounting.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
 -- @bsb-hash sha256:51851417a9dc349b1d7c5a2e3bd03d12ebf0417519b093f85ae57b6e24866f4a
@@ -20878,7 +20878,7 @@ values ('accounting', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_147_accounting.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
 -- @bsb-hash sha256:263c160d0969cd89becb0c3de7b686cd13a8ec68bd9df7c03e3afdf2795f6fed
@@ -24893,7 +24893,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budget_li
 create index "accounting_dimension_values_tenant_idx" on "better_supabase"."accounting_dimension_values" ("org_id");
 create index "accounting_budget_lines_tenant_idx" on "better_supabase"."accounting_budget_lines" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_147_accounting.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
 -- @bsb-hash sha256:7659325225fb8d2249b4c0fa3c33d3bce20a4a1b8b1efe4970177a999f2b8e56

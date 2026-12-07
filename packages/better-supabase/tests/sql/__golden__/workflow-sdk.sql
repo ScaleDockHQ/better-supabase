@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_044_workflow_sdk.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block workflow-sdk@10 managed
 -- @bsb-hash sha256:8bf2a0fd730c2e873939cb17821e2dde229b3638cd05cfbd720b25e816ea08d7
@@ -936,7 +936,7 @@ grant execute on function "better_supabase"."eve_open_sessions"(text, text, inte
 revoke execute on function "better_supabase"."eve_session_mark"(text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."eve_session_mark"(text, text) to service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_044_workflow_sdk.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block-data workflow-sdk
 -- @bsb-hash sha256:03d035c6cdd294e29651450c06bd849b42260fb91e90c111f01dfc427c4eff9c
@@ -962,7 +962,7 @@ values ('workflow-sdk', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_044_workflow_sdk.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block workflow-sdk@10 managed
 -- @bsb-hash sha256:8bf2a0fd730c2e873939cb17821e2dde229b3638cd05cfbd720b25e816ea08d7
@@ -1900,7 +1900,7 @@ grant execute on function "better_supabase"."eve_open_sessions"(text, text, inte
 revoke execute on function "better_supabase"."eve_session_mark"(text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."eve_session_mark"(text, text) to service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_044_workflow_sdk.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block-data workflow-sdk
 -- @bsb-hash sha256:03d035c6cdd294e29651450c06bd849b42260fb91e90c111f01dfc427c4eff9c
@@ -1926,7 +1926,7 @@ values ('workflow-sdk', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_044_workflow_sdk.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block workflow-sdk@10 managed
 -- @bsb-hash sha256:77ac4d0d3298dfbeca35b9ad27c072f12bdf21df50082b01c9696220fcda72b4
@@ -2869,7 +2869,7 @@ grant execute on function "app_private"."eve_open_sessions"(text, text, integer)
 revoke execute on function "app_private"."eve_session_mark"(text, text) from public, anon, authenticated;
 grant execute on function "app_private"."eve_session_mark"(text, text) to service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_044_workflow_sdk.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block-data workflow-sdk
 -- @bsb-hash sha256:03d035c6cdd294e29651450c06bd849b42260fb91e90c111f01dfc427c4eff9c
@@ -2895,7 +2895,7 @@ values ('workflow-sdk', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_044_workflow_sdk.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block workflow-sdk@10 managed
 -- @bsb-hash sha256:d5bcf27a72b2c5bcb3b324b3b842e20751668a91a4369b0c3b1e75c81c736964
@@ -3996,7 +3996,7 @@ as $$ select "better_supabase"."eve_session_mark"($1, $2) $$;
 revoke execute on function "api"."eve_session_mark"(text, text) from public, anon, authenticated;
 grant execute on function "api"."eve_session_mark"(text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_044_workflow_sdk.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block-data workflow-sdk
 -- @bsb-hash sha256:03d035c6cdd294e29651450c06bd849b42260fb91e90c111f01dfc427c4eff9c

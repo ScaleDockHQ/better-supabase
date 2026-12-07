@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_092_cases.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
 -- @bsb-hash sha256:9320331d4a292d04ccf83432b2d85873285a9ae836d08ab2253a948e1e2a4613
@@ -1603,7 +1603,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."case_actions" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_092_cases.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block-data cases
 -- @bsb-hash sha256:7afd439d1b21eec44b1f4de82df17f086b4ae6d4cad1aa229d975cec46001b05
@@ -1617,7 +1617,7 @@ values ('cases', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_092_cases.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
 -- @bsb-hash sha256:1a7ba63f37921d83e83ba0c720f22995cdd56a61106a87a637556980289275bd
@@ -3603,7 +3603,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.case_kinds deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"case_kind","event_prefix":"case_kind","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.case_actions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"case_action","event_prefix":"case_action"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_092_cases.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block-data cases
 -- @bsb-hash sha256:7afd439d1b21eec44b1f4de82df17f086b4ae6d4cad1aa229d975cec46001b05
@@ -3617,7 +3617,7 @@ values ('cases', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_092_cases.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
 -- @bsb-hash sha256:aafb23e5d186cf16bf9cf7417998da06aa7b5ea01a505bfa7726faec9e9dbed6
@@ -5227,7 +5227,7 @@ create policy bsb_tenant_scope_delete on "app_private"."case_actions" as restric
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_092_cases.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block-data cases
 -- @bsb-hash sha256:7afd439d1b21eec44b1f4de82df17f086b4ae6d4cad1aa229d975cec46001b05
@@ -5241,7 +5241,7 @@ values ('cases', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_092_cases.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
 -- @bsb-hash sha256:9faf35ea721dc6b5afc855e1793c3c54796044d456c1cbb9a90a666a369b19d8
@@ -7090,7 +7090,7 @@ as $$ select "better_supabase"."seed_cases_defaults"($1, $2, $3) $$;
 revoke execute on function "api"."seed_cases_defaults"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."seed_cases_defaults"(uuid, text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_092_cases.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block-data cases
 -- @bsb-hash sha256:7afd439d1b21eec44b1f4de82df17f086b4ae6d4cad1aa229d975cec46001b05
@@ -7104,7 +7104,7 @@ values ('cases', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_092_cases.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
 -- @bsb-hash sha256:19c86d8b9bfebc566eac9d1632be8129c4cab4fd43dd606df5ad9c1586516273
@@ -8693,7 +8693,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."case_actions" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_092_cases.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block-data cases
 -- @bsb-hash sha256:7afd439d1b21eec44b1f4de82df17f086b4ae6d4cad1aa229d975cec46001b05
@@ -8707,7 +8707,7 @@ values ('cases', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_092_cases.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
 -- @bsb-hash sha256:66138a1784855a53c3d3203fc158b799b0b02efc166254a8ab380177f5b21dab
@@ -10312,7 +10312,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."case_actions" as res
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_092_cases.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block-data cases
 -- @bsb-hash sha256:7afd439d1b21eec44b1f4de82df17f086b4ae6d4cad1aa229d975cec46001b05

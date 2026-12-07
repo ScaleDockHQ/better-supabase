@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_055_push.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_054_push.sql
 -- better-supabase module: push
 -- @bsb-block push@3 managed
 -- @bsb-hash sha256:a9e0fad0ba46cfb3b07e3ac04332a9ce6ccf70450ede61364d1a33a9344097e8
@@ -183,7 +183,7 @@ grant execute on function "better_supabase"."unregister_push_device"(text) to au
 grant execute on function "better_supabase"."push_tokens_for"(uuid[]) to service_role;
 grant execute on function "better_supabase"."prune_push_tokens"(text[]) to service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_055_push.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_054_push.sql
 -- better-supabase module: push
 -- @bsb-block-data push
 -- @bsb-hash sha256:e141b953e8ced89dc002e0611cccf4b33b61b5e39d0578eae82e89493358840c
@@ -197,7 +197,7 @@ values ('push', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_055_push.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_054_push.sql
 -- better-supabase module: push
 -- @bsb-block push@3 managed
 -- @bsb-hash sha256:52e3ac902fa249cb1cedd44eb5e9a794989f4fe371e38b31d8959d0b01ac0b05
@@ -573,7 +573,7 @@ grant execute on function "better_supabase"."unchecked_push_tickets"(integer, in
 revoke execute on function "better_supabase"."complete_push_receipts"(jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."complete_push_receipts"(jsonb) to service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_055_push.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_054_push.sql
 -- better-supabase module: push
 -- @bsb-block-data push
 -- @bsb-hash sha256:e141b953e8ced89dc002e0611cccf4b33b61b5e39d0578eae82e89493358840c
@@ -587,7 +587,7 @@ values ('push', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_055_push.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_054_push.sql
 -- better-supabase module: push
 -- @bsb-block push@3 managed
 -- @bsb-hash sha256:250c1af846354a8801aed2b1289b69b4268394493da7bd8a26fd3d5c18c13a13
@@ -777,7 +777,7 @@ grant execute on function "app_private"."unregister_push_device"(text) to authen
 grant execute on function "app_private"."push_tokens_for"(uuid[]) to service_role;
 grant execute on function "app_private"."prune_push_tokens"(text[]) to service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_055_push.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_054_push.sql
 -- better-supabase module: push
 -- @bsb-block-data push
 -- @bsb-hash sha256:e141b953e8ced89dc002e0611cccf4b33b61b5e39d0578eae82e89493358840c
@@ -791,7 +791,7 @@ values ('push', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_055_push.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_054_push.sql
 -- better-supabase module: push
 -- @bsb-block push@3 managed
 -- @bsb-hash sha256:c46314d80c77d1d2d7946c2d634f4896c56106baa830b306213239bcf5342ccd
@@ -1017,7 +1017,7 @@ as $$ select "better_supabase"."prune_push_tokens"($1) $$;
 revoke execute on function "api"."prune_push_tokens"(text[]) from public, anon, authenticated;
 grant execute on function "api"."prune_push_tokens"(text[]) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_055_push.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_054_push.sql
 -- better-supabase module: push
 -- @bsb-block-data push
 -- @bsb-hash sha256:e141b953e8ced89dc002e0611cccf4b33b61b5e39d0578eae82e89493358840c
@@ -1031,7 +1031,7 @@ values ('push', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_055_push.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_054_push.sql
 -- better-supabase module: push
 -- @bsb-block push@3 managed
 -- @bsb-hash sha256:2c73e4dc65e8107797087df7b529ed98803ee947c88fbcecddb443dba608f28d
@@ -1215,7 +1215,7 @@ grant execute on function "better_supabase"."unregister_push_device"(text) to au
 grant execute on function "better_supabase"."push_tokens_for"(uuid[]) to service_role;
 grant execute on function "better_supabase"."prune_push_tokens"(text[]) to service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_055_push.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_054_push.sql
 -- better-supabase module: push
 -- @bsb-block-data push
 -- @bsb-hash sha256:e141b953e8ced89dc002e0611cccf4b33b61b5e39d0578eae82e89493358840c

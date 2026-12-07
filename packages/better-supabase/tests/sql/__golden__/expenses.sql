@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_122_expenses.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
 -- @bsb-hash sha256:1eaef068ceb40a86708edb2f0cff84cd483b19c00160f1084d1e7761b290295e
@@ -1350,7 +1350,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."expense_lines" as re
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_122_expenses.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block-data expenses
 -- @bsb-hash sha256:ae6a125f9a785b00eb4c30cad610f60e21a9e43c0cb59a8fda9e695849b3e7fd
@@ -1364,7 +1364,7 @@ values ('expenses', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_122_expenses.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
 -- @bsb-hash sha256:f00d6c3609f28c767071d2b08a68004600a186174c512e3e1a8547663a13c2f0
@@ -2839,7 +2839,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.expense_lines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"expense_line","event_prefix":"expense_line"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.expense_categories deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"expense_category","event_prefix":"expense_category","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_122_expenses.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block-data expenses
 -- @bsb-hash sha256:ae6a125f9a785b00eb4c30cad610f60e21a9e43c0cb59a8fda9e695849b3e7fd
@@ -2853,7 +2853,7 @@ values ('expenses', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_122_expenses.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
 -- @bsb-hash sha256:cb52ba146c7519b6768d3d926c4270be1abafaa81ca0a1c68635971f197f5bfc
@@ -4210,7 +4210,7 @@ create policy bsb_tenant_scope_delete on "app_private"."expense_lines" as restri
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_122_expenses.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block-data expenses
 -- @bsb-hash sha256:ae6a125f9a785b00eb4c30cad610f60e21a9e43c0cb59a8fda9e695849b3e7fd
@@ -4224,7 +4224,7 @@ values ('expenses', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_122_expenses.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
 -- @bsb-hash sha256:16f61bbcbd2861fa796a1bba59fbc37e282a270632c3c730021cd373b8d7b031
@@ -5733,7 +5733,7 @@ as $$ select "better_supabase"."page_expense_reports"($1, $2) $$;
 revoke execute on function "api"."page_expense_reports"(uuid, jsonb) from public, anon;
 grant execute on function "api"."page_expense_reports"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_122_expenses.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block-data expenses
 -- @bsb-hash sha256:ae6a125f9a785b00eb4c30cad610f60e21a9e43c0cb59a8fda9e695849b3e7fd
@@ -5747,7 +5747,7 @@ values ('expenses', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_122_expenses.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
 -- @bsb-hash sha256:f2ec98c47b035ed14a98d61a52d4a75edf2506b7490dea69f4f15d90371914b9
@@ -7091,7 +7091,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."expense_lines" as re
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_122_expenses.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block-data expenses
 -- @bsb-hash sha256:ae6a125f9a785b00eb4c30cad610f60e21a9e43c0cb59a8fda9e695849b3e7fd
@@ -7105,7 +7105,7 @@ values ('expenses', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_122_expenses.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
 -- @bsb-hash sha256:489d6c9c90c8611500a7169f727784176efa9fe5fe6db2d52b7e7cd0c3d83b90
@@ -8457,7 +8457,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."expense_lines" as re
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_122_expenses.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block-data expenses
 -- @bsb-hash sha256:ae6a125f9a785b00eb4c30cad610f60e21a9e43c0cb59a8fda9e695849b3e7fd

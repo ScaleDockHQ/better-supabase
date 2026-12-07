@@ -9,16 +9,11 @@ import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 import { fillTemplate } from "../../core/access-sql.ts";
 import { isRecord } from "../../core/guards.ts";
 import { sqlString } from "../../core/template.ts";
-import {
-  columnRef,
-  fail,
-  SERVICE_CALLER,
-  serviceGrant,
-  userGrant,
-} from "../shared.ts";
+import { fail, SERVICE_CALLER, serviceGrant, userGrant } from "../shared.ts";
 import {
   partnerChangedSql,
   partnerManagementSql,
+  partnerTenantRef,
   resellerPermission,
 } from "./partners-manage.ts";
 import { OPERATIONS } from "./permissions-model.ts";
@@ -55,6 +50,7 @@ const NAMES: BlockSqlNames = {
   tables: {
     partners: {
       name: "partners",
+      app: {},
       columns: {
         id: "id",
         name: "name",
@@ -64,6 +60,7 @@ const NAMES: BlockSqlNames = {
     },
     members: {
       name: "partner_members",
+      app: {},
       columns: {
         partner: "partner_id",
         user: "user_id",
@@ -73,6 +70,7 @@ const NAMES: BlockSqlNames = {
     },
     scopes: {
       name: "partner_scopes",
+      app: {},
       columns: { partner: "partner_id", scope: "scope", value: "value" },
     },
   },
@@ -95,12 +93,7 @@ function tenantColumn(ctx: BlockSqlContext): {
   readonly table: string;
   readonly column: string;
 } {
-  const configured = ctx.option("tenantKey");
-
-  const value =
-    typeof configured === "string" ? configured : "public.organizations.id";
-
-  return columnRef("blocks.partners.options.tenantKey", value);
+  return partnerTenantRef(ctx);
 }
 
 function partnerRoles(ctx: BlockSqlContext): PartnerRoles {

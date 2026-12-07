@@ -2,14 +2,8 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { isRecord } from "../../core/guards.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
-import {
-  columnRef,
-  fail,
-  SERVICE_CALLER,
-  serviceGrant,
-  userGrant,
-} from "../shared.ts";
-import { partnerPermission } from "./partners-manage.ts";
+import { fail, SERVICE_CALLER, serviceGrant, userGrant } from "../shared.ts";
+import { partnerPermission, partnerTenantRef } from "./partners-manage.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 interface DiscountCaps {
@@ -25,12 +19,7 @@ interface ContractsConfig {
 }
 
 function offerAsPartner(ctx: BlockSqlContext): string {
-  const tenantKey = ctx.of("partners").option("tenantKey");
-
-  const tenant = columnRef(
-    "blocks.partners.options.tenantKey",
-    typeof tenantKey === "string" ? tenantKey : "public.organizations.id",
-  );
+  const tenant = partnerTenantRef(ctx);
 
   return `exists (
     select 1 from ${tenant.table} t

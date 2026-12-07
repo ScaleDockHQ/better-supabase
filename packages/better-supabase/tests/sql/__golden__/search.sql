@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_071_search.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@6 managed
 -- @bsb-hash sha256:a27a0b9b1276f5a4da566ba5600b865a37a0ecf7a77e0338841a7b1e2b7eb9cf
@@ -705,7 +705,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."search_documents" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_071_search.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block-data search
 -- @bsb-hash sha256:604ac6efd907bb68247f79f296654227dbecf5bf08c5966e1c5b64156e0837ac
@@ -722,7 +722,7 @@ values ('search', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_071_search.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@6 managed
 -- @bsb-hash sha256:376003494219bd222d8fda35450a1782c8af09fddd9a82d85f4be978546281a3
@@ -1441,7 +1441,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."search_documents" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_071_search.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block-data search
 -- @bsb-hash sha256:604ac6efd907bb68247f79f296654227dbecf5bf08c5966e1c5b64156e0837ac
@@ -1458,7 +1458,7 @@ values ('search', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_071_search.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@6 managed
 -- @bsb-hash sha256:d635b89df75e5f03c431ef6d49144ed09832005204f5d83204f40d8f1f28cd2c
@@ -2170,7 +2170,7 @@ create policy bsb_tenant_scope_delete on "app_private"."search_documents" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_071_search.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block-data search
 -- @bsb-hash sha256:604ac6efd907bb68247f79f296654227dbecf5bf08c5966e1c5b64156e0837ac
@@ -2187,7 +2187,7 @@ values ('search', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_071_search.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@6 managed
 -- @bsb-hash sha256:a2ea894a179f05a02433b0185ef0e815764fa01cbebd7a8177782df7de891848
@@ -2986,7 +2986,7 @@ as $$ select "better_supabase"."search_star"($1, $2, $3) $$;
 revoke execute on function "api"."search_star"(text, text, boolean) from public, anon;
 grant execute on function "api"."search_star"(text, text, boolean) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_071_search.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block-data search
 -- @bsb-hash sha256:604ac6efd907bb68247f79f296654227dbecf5bf08c5966e1c5b64156e0837ac
@@ -3003,7 +3003,7 @@ values ('search', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_071_search.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@6 managed
 -- @bsb-hash sha256:056a536ac0fbf9f136f67bbc740d1ef4fd4452fa11f34065c0396a583ef64685
@@ -3708,7 +3708,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."search_documents" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_071_search.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block-data search
 -- @bsb-hash sha256:604ac6efd907bb68247f79f296654227dbecf5bf08c5966e1c5b64156e0837ac
@@ -3725,7 +3725,7 @@ values ('search', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_071_search.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@6 managed
 -- @bsb-hash sha256:30b839dff0960865a171f72e5bc8ae86f3231aea160c279adfee636967b6da07
@@ -4432,7 +4432,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."search_documents" as
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_071_search.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block-data search
 -- @bsb-hash sha256:604ac6efd907bb68247f79f296654227dbecf5bf08c5966e1c5b64156e0837ac
@@ -4449,7 +4449,7 @@ values ('search', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== searched subject: schema supabase/schemas/900_better_supabase_071_search.sql
+-- ==== searched subject: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@6 managed
 -- @bsb-hash sha256:91b7d5ac2b09dcd638f9595560736ba379212fe6fba98fdf0e36558935fdd777
@@ -5203,7 +5203,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."search_documents" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== searched subject: data supabase/better-supabase-data/900_better_supabase_071_search.sql
+-- ==== searched subject: data supabase/better-supabase-data/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block-data search
 -- @bsb-hash sha256:6f62d4518d3b53db3e3cb27d801b0ebfed3ab401d890357d9d6b7453850e97c8

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_146_shifts.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
 -- @bsb-hash sha256:e4a2e9e8be2bca6d8f72c28c40c315e8a19f51ed953e21674e858168b2712033
@@ -1227,7 +1227,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."shift_availability" 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_146_shifts.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block-data shifts
 -- @bsb-hash sha256:1885529dd31ecefd0b84d5f3f56b949fcd6011a51a38cbeec6dd8c7bf0fc1545
@@ -1243,7 +1243,7 @@ values ('shifts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_146_shifts.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
 -- @bsb-hash sha256:9c6ce32dea940ad5981fad67cd21786b8292978698fd932eb1795df2008fabac
@@ -2822,7 +2822,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.shift_swaps deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shift_swap","event_prefix":"shift_swap"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.shift_availability deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"shift_availability","event_prefix":"shift_availability"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_146_shifts.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block-data shifts
 -- @bsb-hash sha256:1885529dd31ecefd0b84d5f3f56b949fcd6011a51a38cbeec6dd8c7bf0fc1545
@@ -2838,7 +2838,7 @@ values ('shifts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_shifts.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
 -- @bsb-hash sha256:534749acdb90599b597b28db71e3308c4d7d21d9c2764453206f55c253b40397
@@ -4072,7 +4072,7 @@ create policy bsb_tenant_scope_delete on "app_private"."shift_availability" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_146_shifts.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block-data shifts
 -- @bsb-hash sha256:1885529dd31ecefd0b84d5f3f56b949fcd6011a51a38cbeec6dd8c7bf0fc1545
@@ -4088,7 +4088,7 @@ values ('shifts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_146_shifts.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
 -- @bsb-hash sha256:daff17821e9136152aa1a136e445839941f6cf92cc0cf3934f7771dc36842a7b
@@ -5497,7 +5497,7 @@ as $$ select "better_supabase"."shift_hours"($1, $2) $$;
 revoke execute on function "api"."shift_hours"(uuid, date) from public, anon;
 grant execute on function "api"."shift_hours"(uuid, date) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_146_shifts.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block-data shifts
 -- @bsb-hash sha256:1885529dd31ecefd0b84d5f3f56b949fcd6011a51a38cbeec6dd8c7bf0fc1545
@@ -5513,7 +5513,7 @@ values ('shifts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_shifts.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
 -- @bsb-hash sha256:aabd7aff3b0a1bf9705afdca93b6582e4979ad2218c4980c072148ebeec73dee
@@ -6712,7 +6712,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."shift_availability" 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_146_shifts.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block-data shifts
 -- @bsb-hash sha256:1885529dd31ecefd0b84d5f3f56b949fcd6011a51a38cbeec6dd8c7bf0fc1545
@@ -6728,7 +6728,7 @@ values ('shifts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_shifts.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
 -- @bsb-hash sha256:dc4fabe40a2d804a788b7f48883ad280e68651aaa683ea00f71b2d31d2f615ce
@@ -7957,7 +7957,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."shift_availability" 
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_146_shifts.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_145_shifts.sql
 -- better-supabase module: shifts
 -- @bsb-block-data shifts
 -- @bsb-hash sha256:1885529dd31ecefd0b84d5f3f56b949fcd6011a51a38cbeec6dd8c7bf0fc1545

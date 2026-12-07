@@ -15,7 +15,7 @@ better-supabase add partners
 import { createPartners } from "better-supabase/blocks/partners";
 
 const partners = createPartners({ transport });
-await partners.assign(tenantId, partnerId).orThrow();
+await partners.assign({ tenant: tenantId, partner: partnerId }).orThrow();
 ```
 
 ## Permissions

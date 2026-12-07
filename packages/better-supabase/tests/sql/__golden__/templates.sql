@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_092_templates.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
 -- @bsb-hash sha256:df3d5238801ade6b18de6854f2fe0dc91f21fdb3135c286db998bc6fce37b339
@@ -1354,7 +1354,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."template_application
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_092_templates.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block-data templates
 -- @bsb-hash sha256:b8f109c9be802b16766dc2421c68f34cacf2322c02b9c507938fd08f01f94689
@@ -1370,7 +1370,7 @@ values ('templates', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_092_templates.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
 -- @bsb-hash sha256:6405a0d77dc345e193a49990aaa4dd87445b54229191cd80a97bcbd47a6daee7
@@ -3304,7 +3304,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."template_schedule_ru
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.templates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"template","event_prefix":"template"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_092_templates.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block-data templates
 -- @bsb-hash sha256:b8f109c9be802b16766dc2421c68f34cacf2322c02b9c507938fd08f01f94689
@@ -3320,7 +3320,7 @@ values ('templates', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_092_templates.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
 -- @bsb-hash sha256:5e4b0c84f7644988fc93377b3336b359f6dce7e94cf99c74bec3ef881470930a
@@ -4681,7 +4681,7 @@ create policy bsb_tenant_scope_delete on "app_private"."template_applications" a
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_092_templates.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block-data templates
 -- @bsb-hash sha256:b8f109c9be802b16766dc2421c68f34cacf2322c02b9c507938fd08f01f94689
@@ -4697,7 +4697,7 @@ values ('templates', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_092_templates.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
 -- @bsb-hash sha256:919bc7e7af32498368a3217fd9dd8e10883eb7367e2022fa1229ec1312423d64
@@ -6217,7 +6217,7 @@ as $$ select "better_supabase"."template_table"($1) $$;
 revoke execute on function "api"."template_table"(regclass) from public, anon, authenticated;
 grant execute on function "api"."template_table"(regclass) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_092_templates.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block-data templates
 -- @bsb-hash sha256:b8f109c9be802b16766dc2421c68f34cacf2322c02b9c507938fd08f01f94689
@@ -6233,7 +6233,7 @@ values ('templates', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_092_templates.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
 -- @bsb-hash sha256:6a4f844bba26a7abb92958013adaf4046a88de54abd06ba8d1de265cbb3bae8b
@@ -7581,7 +7581,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."template_application
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_092_templates.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block-data templates
 -- @bsb-hash sha256:b8f109c9be802b16766dc2421c68f34cacf2322c02b9c507938fd08f01f94689
@@ -7597,7 +7597,7 @@ values ('templates', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_092_templates.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
 -- @bsb-hash sha256:688f83666c9d9544fd52f9ba3937dd79c5cc55ed1fc04d6d72f6fa7c9c6896af
@@ -8953,7 +8953,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."template_application
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_092_templates.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_091_templates.sql
 -- better-supabase module: templates
 -- @bsb-block-data templates
 -- @bsb-hash sha256:b8f109c9be802b16766dc2421c68f34cacf2322c02b9c507938fd08f01f94689

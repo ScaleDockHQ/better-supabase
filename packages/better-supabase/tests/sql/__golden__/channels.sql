@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_131_channels.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
 -- @bsb-hash sha256:be6d6d4ae5252c46437b80ee12093c2c7a2853c94eec62bce47c7b33ee41fbdc
@@ -674,7 +674,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."channels" as restric
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_131_channels.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block-data channels
 -- @bsb-hash sha256:235ba24a4cb73e5c97210335a1509205dbcc924ac9a205f879979dbcb86375c2
@@ -688,7 +688,7 @@ values ('channels', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_131_channels.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
 -- @bsb-hash sha256:dcfffd9f8ee2a13e7bdb113ae7429aadde1e9bf643a26dc76f7bd7ba205dd49a
@@ -1385,7 +1385,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."channels" as restric
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.channels deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"channel","event_prefix":"channel"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_131_channels.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block-data channels
 -- @bsb-hash sha256:235ba24a4cb73e5c97210335a1509205dbcc924ac9a205f879979dbcb86375c2
@@ -1399,7 +1399,7 @@ values ('channels', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_131_channels.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
 -- @bsb-hash sha256:637aceb85be75121fdf4d6cd4514b66c5648f222b91b8c0da66b5e76800c8c51
@@ -2080,7 +2080,7 @@ create policy bsb_tenant_scope_delete on "app_private"."channels" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_131_channels.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block-data channels
 -- @bsb-hash sha256:235ba24a4cb73e5c97210335a1509205dbcc924ac9a205f879979dbcb86375c2
@@ -2094,7 +2094,7 @@ values ('channels', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_131_channels.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
 -- @bsb-hash sha256:9d3bbb949af448a62f028b184293c4d2dd5a60e74cd2b7ee7c4f7bd2d3650fb6
@@ -2878,7 +2878,7 @@ as $$ select "better_supabase"."channels_for_record"($1, $2) $$;
 revoke execute on function "api"."channels_for_record"(text, text) from public, anon;
 grant execute on function "api"."channels_for_record"(text, text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_131_channels.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block-data channels
 -- @bsb-hash sha256:235ba24a4cb73e5c97210335a1509205dbcc924ac9a205f879979dbcb86375c2
@@ -2892,7 +2892,7 @@ values ('channels', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_131_channels.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
 -- @bsb-hash sha256:1562456cbe41396b8a1b42027457f9fe3583d00a9dd0e7544eda1bc60ef70765
@@ -3565,7 +3565,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."channels" as restric
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_131_channels.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block-data channels
 -- @bsb-hash sha256:235ba24a4cb73e5c97210335a1509205dbcc924ac9a205f879979dbcb86375c2
@@ -3579,7 +3579,7 @@ values ('channels', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_131_channels.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block channels@1 managed
 -- @bsb-hash sha256:b12134600ca0f5493e67767c1724ede12af5586bc5aa74f957dfbdd70c9c9ddd
@@ -4255,7 +4255,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."channels" as restric
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_131_channels.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_130_channels.sql
 -- better-supabase module: channels
 -- @bsb-block-data channels
 -- @bsb-hash sha256:235ba24a4cb73e5c97210335a1509205dbcc924ac9a205f879979dbcb86375c2

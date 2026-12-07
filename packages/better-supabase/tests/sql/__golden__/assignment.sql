@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_135_assignment.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
 -- @bsb-hash sha256:8563c84e3dec2f8666ede5394eefe101dfdcd47cb400a6a01ff3ac8fa5d3ed0e
@@ -406,7 +406,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."assignments" as rest
 -- don't start with it.
 create index "assignment_queue_members_tenant_idx" on "better_supabase"."assignment_queue_members" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_135_assignment.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block-data assignment
 -- @bsb-hash sha256:336c65d0cac5c9c18ec22385c79dea4ed6a56ebaee602d9ffd157ca812e472aa
@@ -420,7 +420,7 @@ values ('assignment', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_135_assignment.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
 -- @bsb-hash sha256:cdee793d1059119447238e586131daf1d1e85bc5f035bea044a74becbb9059a1
@@ -831,7 +831,7 @@ create index "assignment_queue_members_tenant_idx" on "better_supabase"."assignm
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.assignment_queues deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"assignment_queue","event_prefix":"assignment_queue"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_135_assignment.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block-data assignment
 -- @bsb-hash sha256:336c65d0cac5c9c18ec22385c79dea4ed6a56ebaee602d9ffd157ca812e472aa
@@ -845,7 +845,7 @@ values ('assignment', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_135_assignment.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
 -- @bsb-hash sha256:91f8116e9032301a0f294267290112991bc41242a56e74d31cff0077111e792b
@@ -1258,7 +1258,7 @@ create policy bsb_tenant_scope_delete on "app_private"."assignments" as restrict
 -- don't start with it.
 create index "assignment_queue_members_tenant_idx" on "app_private"."assignment_queue_members" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_135_assignment.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block-data assignment
 -- @bsb-hash sha256:336c65d0cac5c9c18ec22385c79dea4ed6a56ebaee602d9ffd157ca812e472aa
@@ -1272,7 +1272,7 @@ values ('assignment', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_135_assignment.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
 -- @bsb-hash sha256:89c622dd8693e4fadd3ca364f2b6a20d0c7a47eb72dfc923fbc0c5f8d00fe412
@@ -1740,7 +1740,7 @@ as $$ select "better_supabase"."assignment_history"($1, $2, $3, $4) $$;
 revoke execute on function "api"."assignment_history"(uuid, text, text, integer) from public, anon;
 grant execute on function "api"."assignment_history"(uuid, text, text, integer) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_135_assignment.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block-data assignment
 -- @bsb-hash sha256:336c65d0cac5c9c18ec22385c79dea4ed6a56ebaee602d9ffd157ca812e472aa
@@ -1754,7 +1754,7 @@ values ('assignment', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_135_assignment.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
 -- @bsb-hash sha256:eac807a7fa603123d441cc2a30d0a26f653a1f06bc752ac2c258c976ca222da6
@@ -2155,7 +2155,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."assignments" as rest
 -- don't start with it.
 create index if not exists "assignment_queue_members_tenant_idx" on "better_supabase"."assignment_queue_members" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_135_assignment.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block-data assignment
 -- @bsb-hash sha256:336c65d0cac5c9c18ec22385c79dea4ed6a56ebaee602d9ffd157ca812e472aa
@@ -2169,7 +2169,7 @@ values ('assignment', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_135_assignment.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
 -- @bsb-hash sha256:d1422c38c27341ca43b9a39c70f3b616cf149048d3cefb08f4c9793ee3d65a9d
@@ -2577,7 +2577,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."assignments" as rest
 -- don't start with it.
 create index "assignment_queue_members_tenant_idx" on "better_supabase"."assignment_queue_members" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_135_assignment.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block-data assignment
 -- @bsb-hash sha256:336c65d0cac5c9c18ec22385c79dea4ed6a56ebaee602d9ffd157ca812e472aa

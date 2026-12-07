@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_129_courses.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
 -- @bsb-hash sha256:3316f75649d37ec72259e5eaf92e38ababc4851a108f0d360df4ed8175b25b60
@@ -1387,7 +1387,7 @@ create index "course_lessons_tenant_idx" on "better_supabase"."course_lessons" (
 create index "course_lesson_progress_tenant_idx" on "better_supabase"."course_lesson_progress" ("tenant_id");
 create index "course_certificates_tenant_idx" on "better_supabase"."course_certificates" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_129_courses.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
 -- @bsb-hash sha256:be2ff5b96a994fd2b818c43f00e4213d79617735d6840d20eaac3479c0b564b5
@@ -1401,7 +1401,7 @@ values ('courses', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_129_courses.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
 -- @bsb-hash sha256:674ee59fa7e0d2f313a43b8ae674a11767ab323792ad7a20a0e495ad1d708cb6
@@ -2949,7 +2949,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.course_lessons deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"course_lesson","event_prefix":"course_lesson"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.course_certificates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"course_certificate","event_prefix":"course_certificate"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_129_courses.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
 -- @bsb-hash sha256:be2ff5b96a994fd2b818c43f00e4213d79617735d6840d20eaac3479c0b564b5
@@ -2963,7 +2963,7 @@ values ('courses', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_129_courses.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
 -- @bsb-hash sha256:fa6907ac2b43a45d1ff41213e271fff963ce8068379fe1e6b19b84ad18466e2b
@@ -4357,7 +4357,7 @@ create index "course_lessons_tenant_idx" on "app_private"."course_lessons" ("ten
 create index "course_lesson_progress_tenant_idx" on "app_private"."course_lesson_progress" ("tenant_id");
 create index "course_certificates_tenant_idx" on "app_private"."course_certificates" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_129_courses.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
 -- @bsb-hash sha256:be2ff5b96a994fd2b818c43f00e4213d79617735d6840d20eaac3479c0b564b5
@@ -4371,7 +4371,7 @@ values ('courses', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_129_courses.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
 -- @bsb-hash sha256:b8f6d616bf8163512c811ab4c5de3bcc4645ab4730e79b6f65989df5999c7dd4
@@ -5941,7 +5941,7 @@ as $$ select "better_supabase"."verify_course_certificate"($1) $$;
 revoke execute on function "api"."verify_course_certificate"(text) from public;
 grant execute on function "api"."verify_course_certificate"(text) to anon, authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_129_courses.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
 -- @bsb-hash sha256:be2ff5b96a994fd2b818c43f00e4213d79617735d6840d20eaac3479c0b564b5
@@ -5955,7 +5955,7 @@ values ('courses', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_129_courses.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
 -- @bsb-hash sha256:0decb627f8f672c63fd5c406ba837c527d120b9ad0997302e5ffc7277ec46b2e
@@ -7330,7 +7330,7 @@ create index if not exists "course_lessons_tenant_idx" on "better_supabase"."cou
 create index if not exists "course_lesson_progress_tenant_idx" on "better_supabase"."course_lesson_progress" ("tenant_id");
 create index if not exists "course_certificates_tenant_idx" on "better_supabase"."course_certificates" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_129_courses.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
 -- @bsb-hash sha256:be2ff5b96a994fd2b818c43f00e4213d79617735d6840d20eaac3479c0b564b5
@@ -7344,7 +7344,7 @@ values ('courses', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_129_courses.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
 -- @bsb-hash sha256:4e2cb2db56d008caf32a2e90100f101fa3d8164387ababca8317e1598d7e599f
@@ -8733,7 +8733,7 @@ create index "course_lessons_tenant_idx" on "better_supabase"."course_lessons" (
 create index "course_lesson_progress_tenant_idx" on "better_supabase"."course_lesson_progress" ("org_id");
 create index "course_certificates_tenant_idx" on "better_supabase"."course_certificates" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_129_courses.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
 -- @bsb-hash sha256:be2ff5b96a994fd2b818c43f00e4213d79617735d6840d20eaac3479c0b564b5

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_146_tax.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
 -- @bsb-hash sha256:17d55328d2593746da0b1cc4ccb08332e66c6fe6c7ae2af2abdffb085c41e9ac
@@ -977,7 +977,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."eu_sales_list_lines"
 create index "tax_rates_tenant_idx" on "better_supabase"."tax_rates" ("tenant_id");
 create index "eu_sales_list_lines_tenant_idx" on "better_supabase"."eu_sales_list_lines" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_146_tax.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block-data tax
 -- @bsb-hash sha256:964dc91ff9b4cb3a44a02cfdcc621a89538513543ee37d90397bed998e8d6ae2
@@ -991,7 +991,7 @@ values ('tax', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_146_tax.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
 -- @bsb-hash sha256:c7c801ac311e83512eeaa6bd28686e1b26aa3621db882e8dd2e92aabe04aac86
@@ -2074,7 +2074,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.tax_rates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"tax_rate","event_prefix":"tax_rate"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.tax_returns deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"tax_return","event_prefix":"tax_return"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_146_tax.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block-data tax
 -- @bsb-hash sha256:964dc91ff9b4cb3a44a02cfdcc621a89538513543ee37d90397bed998e8d6ae2
@@ -2088,7 +2088,7 @@ values ('tax', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_tax.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
 -- @bsb-hash sha256:7fac48d75a86c57cadb9ca4a34df84c98d97401234a93f9323169416f6ae42af
@@ -3072,7 +3072,7 @@ create policy bsb_tenant_scope_delete on "app_private"."eu_sales_list_lines" as 
 create index "tax_rates_tenant_idx" on "app_private"."tax_rates" ("tenant_id");
 create index "eu_sales_list_lines_tenant_idx" on "app_private"."eu_sales_list_lines" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_146_tax.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block-data tax
 -- @bsb-hash sha256:964dc91ff9b4cb3a44a02cfdcc621a89538513543ee37d90397bed998e8d6ae2
@@ -3086,7 +3086,7 @@ values ('tax', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_146_tax.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
 -- @bsb-hash sha256:ad093a7f43463e2b0ea2faf7cc6b78ba55cf96161203786ceead2f42ee3745cb
@@ -4212,7 +4212,7 @@ as $$ select "better_supabase"."seed_tax_defaults"($1, $2, $3) $$;
 revoke execute on function "api"."seed_tax_defaults"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."seed_tax_defaults"(uuid, text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_146_tax.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block-data tax
 -- @bsb-hash sha256:964dc91ff9b4cb3a44a02cfdcc621a89538513543ee37d90397bed998e8d6ae2
@@ -4226,7 +4226,7 @@ values ('tax', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_tax.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
 -- @bsb-hash sha256:4c3d0538250619138f06075456bbfca4dc78d1d5ddbdda70b18ca7120c0b6cae
@@ -5189,7 +5189,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."eu_sales_list_lines"
 create index if not exists "tax_rates_tenant_idx" on "better_supabase"."tax_rates" ("tenant_id");
 create index if not exists "eu_sales_list_lines_tenant_idx" on "better_supabase"."eu_sales_list_lines" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_146_tax.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block-data tax
 -- @bsb-hash sha256:964dc91ff9b4cb3a44a02cfdcc621a89538513543ee37d90397bed998e8d6ae2
@@ -5203,7 +5203,7 @@ values ('tax', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_tax.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
 -- @bsb-hash sha256:9c4716498efe349fd8c904b46111d880b464d62dd78fe645c4c02b09ed04da28
@@ -6182,7 +6182,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."eu_sales_list_lines"
 create index "tax_rates_tenant_idx" on "better_supabase"."tax_rates" ("org_id");
 create index "eu_sales_list_lines_tenant_idx" on "better_supabase"."eu_sales_list_lines" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_146_tax.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_145_tax.sql
 -- better-supabase module: tax
 -- @bsb-block-data tax
 -- @bsb-hash sha256:964dc91ff9b4cb3a44a02cfdcc621a89538513543ee37d90397bed998e8d6ae2

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_111_leave.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
 -- @bsb-hash sha256:cf0b19d2e8ad5636df6fd3f084a9391a20a9887fc4570585a428390cdc534417
@@ -1421,7 +1421,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."leave_requests" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_111_leave.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block-data leave
 -- @bsb-hash sha256:469ff4c4bc15d1e8ee80aa4c07064294ad84d3ad846f25e7bfca61c713c861e9
@@ -1435,7 +1435,7 @@ values ('leave', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_111_leave.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
 -- @bsb-hash sha256:e404376f7a13c31adc98bf95b005e8b8560d60222d216c0e7bd3b9ac49fb9a54
@@ -3243,7 +3243,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."leave_requests" as r
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.leave_requests deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"leave_request","event_prefix":"leave_request"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.leave_types deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"leave_type","event_prefix":"leave_type","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_111_leave.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block-data leave
 -- @bsb-hash sha256:469ff4c4bc15d1e8ee80aa4c07064294ad84d3ad846f25e7bfca61c713c861e9
@@ -3257,7 +3257,7 @@ values ('leave', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_111_leave.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
 -- @bsb-hash sha256:b39135e2d7c46120edb6e16f5ae2c6e0f504a7d28c172ee7194a5fda318bbf35
@@ -4685,7 +4685,7 @@ create policy bsb_tenant_scope_delete on "app_private"."leave_requests" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_111_leave.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block-data leave
 -- @bsb-hash sha256:469ff4c4bc15d1e8ee80aa4c07064294ad84d3ad846f25e7bfca61c713c861e9
@@ -4699,7 +4699,7 @@ values ('leave', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_111_leave.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
 -- @bsb-hash sha256:ba0db026e28ea8eed355d17c00712ccab894da454192a6dfb671b97796737d05
@@ -6298,7 +6298,7 @@ as $$ select "better_supabase"."seed_leave_defaults"($1, $2, $3) $$;
 revoke execute on function "api"."seed_leave_defaults"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."seed_leave_defaults"(uuid, text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_111_leave.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block-data leave
 -- @bsb-hash sha256:469ff4c4bc15d1e8ee80aa4c07064294ad84d3ad846f25e7bfca61c713c861e9
@@ -6312,7 +6312,7 @@ values ('leave', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_111_leave.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
 -- @bsb-hash sha256:cff2a7f8ed77bf08b00a9cc9ec86984c8964c2d16658e18797d671186d5ed8f5
@@ -7711,7 +7711,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."leave_requests" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_111_leave.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block-data leave
 -- @bsb-hash sha256:469ff4c4bc15d1e8ee80aa4c07064294ad84d3ad846f25e7bfca61c713c861e9
@@ -7725,7 +7725,7 @@ values ('leave', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_111_leave.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
 -- @bsb-hash sha256:c96fa7b8c46194dc2e951a80453549ac469a5f4713254db295807bb008ec0a4b
@@ -9148,7 +9148,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."leave_requests" as r
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_111_leave.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block-data leave
 -- @bsb-hash sha256:469ff4c4bc15d1e8ee80aa4c07064294ad84d3ad846f25e7bfca61c713c861e9

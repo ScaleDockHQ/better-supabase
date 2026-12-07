@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_046_chat_sdk_state.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_045_chat_sdk_state.sql
 -- better-supabase module: chat-sdk-state
 -- @bsb-block chat-sdk-state@2 managed
 -- @bsb-hash sha256:e2b09479817ed6d312b4b230324c9ce66b97a22cbe6317debf9cb50c902d2210
@@ -511,7 +511,7 @@ $$;
 revoke execute on function "better_supabase"."chat_uninstall"(text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."chat_uninstall"(text, text) to service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_046_chat_sdk_state.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_045_chat_sdk_state.sql
 -- better-supabase module: chat-sdk-state
 -- @bsb-block-data chat-sdk-state
 -- @bsb-hash sha256:13fb7d7c3b92ac1b9fc68ed93315e9adf0991da9eee6a209717b279ead6e6996
@@ -525,7 +525,7 @@ values ('chat-sdk-state', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_046_chat_sdk_state.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_045_chat_sdk_state.sql
 -- better-supabase module: chat-sdk-state
 -- @bsb-block chat-sdk-state@2 managed
 -- @bsb-hash sha256:e2b09479817ed6d312b4b230324c9ce66b97a22cbe6317debf9cb50c902d2210
@@ -1038,7 +1038,7 @@ $$;
 revoke execute on function "better_supabase"."chat_uninstall"(text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."chat_uninstall"(text, text) to service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_046_chat_sdk_state.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_045_chat_sdk_state.sql
 -- better-supabase module: chat-sdk-state
 -- @bsb-block-data chat-sdk-state
 -- @bsb-hash sha256:13fb7d7c3b92ac1b9fc68ed93315e9adf0991da9eee6a209717b279ead6e6996
@@ -1052,7 +1052,7 @@ values ('chat-sdk-state', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_046_chat_sdk_state.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_045_chat_sdk_state.sql
 -- better-supabase module: chat-sdk-state
 -- @bsb-block chat-sdk-state@2 managed
 -- @bsb-hash sha256:5a3a1a443be6275833df29066c42804d8ff4182623f57b2c6c8121c4d9db8f60
@@ -1570,7 +1570,7 @@ $$;
 revoke execute on function "app_private"."chat_uninstall"(text, text) from public, anon, authenticated;
 grant execute on function "app_private"."chat_uninstall"(text, text) to service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_046_chat_sdk_state.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_045_chat_sdk_state.sql
 -- better-supabase module: chat-sdk-state
 -- @bsb-block-data chat-sdk-state
 -- @bsb-hash sha256:13fb7d7c3b92ac1b9fc68ed93315e9adf0991da9eee6a209717b279ead6e6996
@@ -1584,7 +1584,7 @@ values ('chat-sdk-state', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_046_chat_sdk_state.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_045_chat_sdk_state.sql
 -- better-supabase module: chat-sdk-state
 -- @bsb-block chat-sdk-state@2 managed
 -- @bsb-hash sha256:da35c71e5e4b85257b0137248f5c231a161b828df78d24af8dfac3cd4852a78f
@@ -2293,7 +2293,7 @@ as $$ select "better_supabase"."chat_uninstall"($1, $2) $$;
 revoke execute on function "api"."chat_uninstall"(text, text) from public, anon, authenticated;
 grant execute on function "api"."chat_uninstall"(text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_046_chat_sdk_state.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_045_chat_sdk_state.sql
 -- better-supabase module: chat-sdk-state
 -- @bsb-block-data chat-sdk-state
 -- @bsb-hash sha256:13fb7d7c3b92ac1b9fc68ed93315e9adf0991da9eee6a209717b279ead6e6996
@@ -2307,7 +2307,7 @@ values ('chat-sdk-state', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_046_chat_sdk_state.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_045_chat_sdk_state.sql
 -- better-supabase module: chat-sdk-state
 -- @bsb-block chat-sdk-state@2 managed
 -- @bsb-hash sha256:8111785dc19035a7fbd764b10caf9a812bddd05996216353003647317f3724c1
@@ -2808,7 +2808,7 @@ $$;
 revoke execute on function "better_supabase"."chat_uninstall"(text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."chat_uninstall"(text, text) to service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_046_chat_sdk_state.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_045_chat_sdk_state.sql
 -- better-supabase module: chat-sdk-state
 -- @bsb-block-data chat-sdk-state
 -- @bsb-hash sha256:13fb7d7c3b92ac1b9fc68ed93315e9adf0991da9eee6a209717b279ead6e6996
@@ -2822,7 +2822,7 @@ values ('chat-sdk-state', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_046_chat_sdk_state.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_045_chat_sdk_state.sql
 -- better-supabase module: chat-sdk-state
 -- @bsb-block chat-sdk-state@2 managed
 -- @bsb-hash sha256:1899db70fb28469bcb4b461bb061b2a29790c3cbf92a547782253bbe5f57d093
@@ -3335,7 +3335,7 @@ $$;
 revoke execute on function "better_supabase"."chat_uninstall"(text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."chat_uninstall"(text, text) to service_role;
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_046_chat_sdk_state.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_045_chat_sdk_state.sql
 -- better-supabase module: chat-sdk-state
 -- @bsb-block-data chat-sdk-state
 -- @bsb-hash sha256:13fb7d7c3b92ac1b9fc68ed93315e9adf0991da9eee6a209717b279ead6e6996

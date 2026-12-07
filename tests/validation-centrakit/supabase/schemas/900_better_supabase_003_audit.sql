@@ -1,5 +1,5 @@
 -- better-supabase module: audit
--- @bsb-block audit@16 managed
+-- @bsb-block audit@17 managed
 -- @bsb-hash sha256:d81fdfe11d5e1206f69480f7da3acc83668bbc1065f60d68357b64edfc520780
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.

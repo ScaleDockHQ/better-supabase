@@ -1,6 +1,6 @@
 -- better-supabase module: prelude
 -- @bsb-block prelude@1 managed
--- @bsb-hash sha256:cb3529f4c8f55b0b16351d74dc5d077a5d3a97801b9953ea3082ec1ee220af23
+-- @bsb-hash sha256:5000af80a825ec546f4b557aea373bf1f114fc9a159ad156e0b794787981bf00
 -- The schema, the blocks table and the helper functions every block calls, each defined once.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -86,7 +86,7 @@ as $$
     else coalesce((
       select s."ended_at" is null and s."expires_at" > now()
       from "better_supabase"."support_sessions" s
-      where s."id" = nullif(auth.jwt() -> 'act' ->> 'session_id', '')::uuid
+      where s."id"::text = nullif(auth.jwt() -> 'act' ->> 'session_id', '')
     ), false)
   end
 $$;

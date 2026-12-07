@@ -154,6 +154,7 @@ import { ssoBlock } from "better-supabase/blocks/sso";
 import { stateMachineBlock } from "better-supabase/blocks/state-machine";
 import { subjectsBlock } from "better-supabase/blocks/subjects";
 import { impersonationBlock } from "better-supabase/blocks/impersonation";
+import { partnersBlock } from "better-supabase/blocks/partners";
 import { tagsBlock } from "better-supabase/blocks/tags";
 import { goalsBlock } from "better-supabase/blocks/goals";
 import { teamsBlock } from "better-supabase/blocks/teams";
@@ -324,6 +325,7 @@ export const blockSet = defineBlocks(blockConfig, {
   stateMachine: stateMachineBlock,
   subjects: subjectsBlock,
   impersonation: impersonationBlock,
+  partners: partnersBlock,
   tags: tagsBlock,
   goals: goalsBlock,
   teams: teamsBlock,

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_032_billing.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
 -- @bsb-hash sha256:a238b8d1a4a1136d3175ffd5bbe0f2af8f0805a39ccf3e2dec7b8babed3f1502
@@ -803,7 +803,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."billing_customers" a
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_032_billing.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block-data billing
 -- @bsb-hash sha256:2e11b16521058d93f60fc79f4a10a124b3b7bee51af685860db84e146f43fd8c
@@ -817,7 +817,7 @@ values ('billing', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_032_billing.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
 -- @bsb-hash sha256:58d8a9cca56237e14f49671d44c2b3a66bbdd1013937ae0599e64ac4300f557e
@@ -1654,7 +1654,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."billing_customers" a
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_032_billing.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block-data billing
 -- @bsb-hash sha256:2e11b16521058d93f60fc79f4a10a124b3b7bee51af685860db84e146f43fd8c
@@ -1668,7 +1668,7 @@ values ('billing', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_032_billing.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
 -- @bsb-hash sha256:5c99b3a6f2dba8cc98dae6c2a4e3769b6aba85531f7f97fd4bd330b7663149aa
@@ -2478,7 +2478,7 @@ create policy bsb_tenant_scope_delete on "app_private"."billing_customers" as re
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_032_billing.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block-data billing
 -- @bsb-hash sha256:2e11b16521058d93f60fc79f4a10a124b3b7bee51af685860db84e146f43fd8c
@@ -2492,7 +2492,7 @@ values ('billing', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_032_billing.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
 -- @bsb-hash sha256:fd73dff3c6cf3d4886977563e4df0b07e3f846fe3fb23ac21e7da80d04f362bb
@@ -3591,7 +3591,7 @@ as $$ select "better_supabase"."cancel_native_subscription"($1) $$;
 revoke execute on function "api"."cancel_native_subscription"(uuid) from public, anon, authenticated;
 grant execute on function "api"."cancel_native_subscription"(uuid) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_032_billing.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block-data billing
 -- @bsb-hash sha256:2e11b16521058d93f60fc79f4a10a124b3b7bee51af685860db84e146f43fd8c
@@ -3605,7 +3605,7 @@ values ('billing', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_032_billing.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
 -- @bsb-hash sha256:0a71fb83e84e4040b38fa9776f284aac4a99532802b793a4bedeb982210f4e82
@@ -4403,7 +4403,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."billing_customers" a
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_032_billing.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block-data billing
 -- @bsb-hash sha256:2e11b16521058d93f60fc79f4a10a124b3b7bee51af685860db84e146f43fd8c
@@ -4417,7 +4417,7 @@ values ('billing', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_032_billing.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
 -- @bsb-hash sha256:f524d88e16e0a26d81325e75f5bf5562abd0efd9cd7a3361283575755183c965
@@ -5222,7 +5222,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."billing_customers" a
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_032_billing.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block-data billing
 -- @bsb-hash sha256:2e11b16521058d93f60fc79f4a10a124b3b7bee51af685860db84e146f43fd8c

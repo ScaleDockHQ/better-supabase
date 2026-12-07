@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_124_dispatch.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
 -- @bsb-hash sha256:eef451a24af4c5082c30840ded9ef5ff6d79496eb1204cc2fba7729909b4c7e3
@@ -1132,7 +1132,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as
 create index "dispatch_route_stops_tenant_idx" on "better_supabase"."dispatch_route_stops" ("tenant_id");
 create index "work_order_parts_tenant_idx" on "better_supabase"."work_order_parts" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_124_dispatch.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
 -- @bsb-hash sha256:06cac982f9d10a52b300a2913d8d96298562a0dc0c2043a5479ae1d6728664ef
@@ -1146,7 +1146,7 @@ values ('dispatch', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_124_dispatch.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
 -- @bsb-hash sha256:042b8ea269f44153d8aabb9779b4ba7fba6b48608e3991a5282c7188398f15bc
@@ -2393,7 +2393,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.dispatch_routes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"dispatch_route","event_prefix":"dispatch_route"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.work_order_parts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"work_order_part","event_prefix":"work_order_part"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_124_dispatch.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
 -- @bsb-hash sha256:06cac982f9d10a52b300a2913d8d96298562a0dc0c2043a5479ae1d6728664ef
@@ -2407,7 +2407,7 @@ values ('dispatch', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_124_dispatch.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
 -- @bsb-hash sha256:a27901751e05d6d889511577d0e624c6105754687cfc967fe50cc8396c37b117
@@ -3546,7 +3546,7 @@ create policy bsb_tenant_scope_delete on "app_private"."work_order_parts" as res
 create index "dispatch_route_stops_tenant_idx" on "app_private"."dispatch_route_stops" ("tenant_id");
 create index "work_order_parts_tenant_idx" on "app_private"."work_order_parts" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_124_dispatch.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
 -- @bsb-hash sha256:06cac982f9d10a52b300a2913d8d96298562a0dc0c2043a5479ae1d6728664ef
@@ -3560,7 +3560,7 @@ values ('dispatch', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_124_dispatch.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
 -- @bsb-hash sha256:37f54e4158a6000d595f1432cb046a278375f9d466f139a232ea7136a39dd783
@@ -4830,7 +4830,7 @@ as $$ select "better_supabase"."delete_work_order_part"($1) $$;
 revoke execute on function "api"."delete_work_order_part"(uuid) from public, anon;
 grant execute on function "api"."delete_work_order_part"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_124_dispatch.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
 -- @bsb-hash sha256:06cac982f9d10a52b300a2913d8d96298562a0dc0c2043a5479ae1d6728664ef
@@ -4844,7 +4844,7 @@ values ('dispatch', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_124_dispatch.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
 -- @bsb-hash sha256:aaa0cb836a33921b5eab015303950834230cf0131bd3abf764bda21bccb62867
@@ -5964,7 +5964,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as
 create index if not exists "dispatch_route_stops_tenant_idx" on "better_supabase"."dispatch_route_stops" ("tenant_id");
 create index if not exists "work_order_parts_tenant_idx" on "better_supabase"."work_order_parts" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_124_dispatch.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
 -- @bsb-hash sha256:06cac982f9d10a52b300a2913d8d96298562a0dc0c2043a5479ae1d6728664ef
@@ -5978,7 +5978,7 @@ values ('dispatch', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_124_dispatch.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
 -- @bsb-hash sha256:1fb36373704f7b6bc83bb9c5c1624070cb9e7f9f4b74402e82fd496afd17d2ed
@@ -7112,7 +7112,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as
 create index "dispatch_route_stops_tenant_idx" on "better_supabase"."dispatch_route_stops" ("org_id");
 create index "work_order_parts_tenant_idx" on "better_supabase"."work_order_parts" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_124_dispatch.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
 -- @bsb-hash sha256:06cac982f9d10a52b300a2913d8d96298562a0dc0c2043a5479ae1d6728664ef

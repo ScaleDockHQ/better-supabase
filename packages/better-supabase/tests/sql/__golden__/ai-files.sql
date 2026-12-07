@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_049_ai_files.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@3 managed
 -- @bsb-hash sha256:5278334fc9a82891b24fa6722e39633708b5b6a45abdf95263724c82b28a547c
@@ -992,7 +992,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_documents" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_049_ai_files.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block-data ai-files
 -- @bsb-hash sha256:7aee02a49251d74c98f55d2beb27d7cc09ab284a126a717637efdd0dd61832f8
@@ -1010,7 +1010,7 @@ values ('ai-files', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_049_ai_files.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@3 managed
 -- @bsb-hash sha256:6c1560b30103c81c5dba56cc8512f673a5e8a410bfd4d25b6714e83a900347fe
@@ -2008,7 +2008,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_documents" as res
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.ai_documents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ai_document","event_prefix":"ai_document"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_049_ai_files.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block-data ai-files
 -- @bsb-hash sha256:7aee02a49251d74c98f55d2beb27d7cc09ab284a126a717637efdd0dd61832f8
@@ -2026,7 +2026,7 @@ values ('ai-files', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_049_ai_files.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@3 managed
 -- @bsb-hash sha256:45f37095ef44cc1debef3f90669a85044031bc59a555b6c711b5de5ca05e2d49
@@ -3025,7 +3025,7 @@ create policy bsb_tenant_scope_delete on "app_private"."ai_documents" as restric
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_049_ai_files.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block-data ai-files
 -- @bsb-hash sha256:7aee02a49251d74c98f55d2beb27d7cc09ab284a126a717637efdd0dd61832f8
@@ -3043,7 +3043,7 @@ values ('ai-files', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_049_ai_files.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@3 managed
 -- @bsb-hash sha256:027f3a2c3c13b271fd730d36fde0358a7e9bfb1b38e1c3e472c41326628f1b32
@@ -4242,7 +4242,7 @@ as $$ select "better_supabase"."delete_ai_document"($1) $$;
 revoke execute on function "api"."delete_ai_document"(uuid) from public, anon;
 grant execute on function "api"."delete_ai_document"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_049_ai_files.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block-data ai-files
 -- @bsb-hash sha256:7aee02a49251d74c98f55d2beb27d7cc09ab284a126a717637efdd0dd61832f8
@@ -4260,7 +4260,7 @@ values ('ai-files', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_049_ai_files.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@3 managed
 -- @bsb-hash sha256:ec14022ac8643a7ee1a0a316adcbfa61e4087e3b197ba11ab5b1189d57e04d2c
@@ -5246,7 +5246,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_documents" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_049_ai_files.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block-data ai-files
 -- @bsb-hash sha256:7aee02a49251d74c98f55d2beb27d7cc09ab284a126a717637efdd0dd61832f8
@@ -5264,7 +5264,7 @@ values ('ai-files', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_049_ai_files.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block ai-files@3 managed
 -- @bsb-hash sha256:d8fde7308242a5dc044bdb8a6898bca0bb6c7b478ad30080a34a35383e39a9e2
@@ -6258,7 +6258,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_documents" as res
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_049_ai_files.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_048_ai_files.sql
 -- better-supabase module: ai-files
 -- @bsb-block-data ai-files
 -- @bsb-hash sha256:7aee02a49251d74c98f55d2beb27d7cc09ab284a126a717637efdd0dd61832f8

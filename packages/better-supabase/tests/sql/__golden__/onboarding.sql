@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_038_onboarding.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_037_onboarding.sql
 -- better-supabase module: onboarding
 -- @bsb-block onboarding@2 managed
 -- @bsb-hash sha256:911ae502aa004f7ba3d4d7c28a61d2cdbbd8fa6b995065f299bbc5f91ecc9b58
@@ -129,7 +129,7 @@ grant execute on function "better_supabase"."onboarding_progress"(text, uuid) to
 grant execute on function "better_supabase"."complete_onboarding_step"(text, text, uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."reset_onboarding_step"(text, text, uuid) to authenticated, service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_038_onboarding.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_037_onboarding.sql
 -- better-supabase module: onboarding
 -- @bsb-block-data onboarding
 -- @bsb-hash sha256:a7fd47a7b0d152603b5cd802ba44eec18eae8862cdfb4e38e2e7a28f6d5038c2
@@ -143,7 +143,7 @@ values ('onboarding', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_038_onboarding.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_037_onboarding.sql
 -- better-supabase module: onboarding
 -- @bsb-block onboarding@2 managed
 -- @bsb-hash sha256:911ae502aa004f7ba3d4d7c28a61d2cdbbd8fa6b995065f299bbc5f91ecc9b58
@@ -274,7 +274,7 @@ grant execute on function "better_supabase"."onboarding_progress"(text, uuid) to
 grant execute on function "better_supabase"."complete_onboarding_step"(text, text, uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."reset_onboarding_step"(text, text, uuid) to authenticated, service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_038_onboarding.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_037_onboarding.sql
 -- better-supabase module: onboarding
 -- @bsb-block-data onboarding
 -- @bsb-hash sha256:a7fd47a7b0d152603b5cd802ba44eec18eae8862cdfb4e38e2e7a28f6d5038c2
@@ -288,7 +288,7 @@ values ('onboarding', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_038_onboarding.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_037_onboarding.sql
 -- better-supabase module: onboarding
 -- @bsb-block onboarding@2 managed
 -- @bsb-hash sha256:708726f0290432e621f50c65d7e36cb9b9cb34c8f87c758f2beda915da7410bf
@@ -424,7 +424,7 @@ grant execute on function "app_private"."onboarding_progress"(text, uuid) to aut
 grant execute on function "app_private"."complete_onboarding_step"(text, text, uuid) to authenticated, service_role;
 grant execute on function "app_private"."reset_onboarding_step"(text, text, uuid) to authenticated, service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_038_onboarding.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_037_onboarding.sql
 -- better-supabase module: onboarding
 -- @bsb-block-data onboarding
 -- @bsb-hash sha256:a7fd47a7b0d152603b5cd802ba44eec18eae8862cdfb4e38e2e7a28f6d5038c2
@@ -438,7 +438,7 @@ values ('onboarding', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_038_onboarding.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_037_onboarding.sql
 -- better-supabase module: onboarding
 -- @bsb-block onboarding@2 managed
 -- @bsb-hash sha256:21f4adcb8878418f55405266bf0626fbd82d5c31fd372a90910e8e75f7c1d637
@@ -601,7 +601,7 @@ as $$ select "better_supabase"."reset_onboarding_step"($1, $2, $3) $$;
 revoke execute on function "api"."reset_onboarding_step"(text, text, uuid) from public, anon;
 grant execute on function "api"."reset_onboarding_step"(text, text, uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_038_onboarding.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_037_onboarding.sql
 -- better-supabase module: onboarding
 -- @bsb-block-data onboarding
 -- @bsb-hash sha256:a7fd47a7b0d152603b5cd802ba44eec18eae8862cdfb4e38e2e7a28f6d5038c2

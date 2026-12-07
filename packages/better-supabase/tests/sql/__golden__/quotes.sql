@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_098_quotes.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
 -- @bsb-hash sha256:7ea51bec9c99d8c53d3df83a09785bd31f6e448b6cd42f31cfe2ef9e5cf8bedd
@@ -2034,7 +2034,7 @@ create index "quote_lines_tenant_idx" on "better_supabase"."quote_lines" ("tenan
 create index "quote_versions_tenant_idx" on "better_supabase"."quote_versions" ("tenant_id");
 create index "quote_tax_lines_tenant_idx" on "better_supabase"."quote_tax_lines" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_098_quotes.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block-data quotes
 -- @bsb-hash sha256:fe87f8a5895a1bef6d16712af52cf95116d938edc0a677538bebf4ee466198f0
@@ -2048,7 +2048,7 @@ values ('quotes', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_098_quotes.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
 -- @bsb-hash sha256:9f9abdfbf32e26dbd5d52d1eb65abd35261bf631aed205a1b6dba2a51c55a495
@@ -4195,7 +4195,7 @@ create index "quote_tax_lines_tenant_idx" on "better_supabase"."quote_tax_lines"
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.quotes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"quote","event_prefix":"quote"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_098_quotes.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block-data quotes
 -- @bsb-hash sha256:00b497b8917469395221371c4ecc8b46ed41520e1b677c52de1dcfa09fecdab4
@@ -4213,7 +4213,7 @@ values ('quotes', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_098_quotes.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
 -- @bsb-hash sha256:32a9161a0d2b2368fef98e859a0f1de58fde76c7c834e1d04f7e5874b6960e00
@@ -6254,7 +6254,7 @@ create index "quote_lines_tenant_idx" on "app_private"."quote_lines" ("tenant_id
 create index "quote_versions_tenant_idx" on "app_private"."quote_versions" ("tenant_id");
 create index "quote_tax_lines_tenant_idx" on "app_private"."quote_tax_lines" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_098_quotes.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block-data quotes
 -- @bsb-hash sha256:fe87f8a5895a1bef6d16712af52cf95116d938edc0a677538bebf4ee466198f0
@@ -6268,7 +6268,7 @@ values ('quotes', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_098_quotes.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
 -- @bsb-hash sha256:639220871737c266ec4ca6fdb238a1eece40f090c465460539c99fdf34af9e1b
@@ -8530,7 +8530,7 @@ as $$ select "better_supabase"."quote_totals_by_billing_party"($1) $$;
 revoke execute on function "api"."quote_totals_by_billing_party"(uuid) from public, anon;
 grant execute on function "api"."quote_totals_by_billing_party"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_098_quotes.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block-data quotes
 -- @bsb-hash sha256:fe87f8a5895a1bef6d16712af52cf95116d938edc0a677538bebf4ee466198f0
@@ -8544,7 +8544,7 @@ values ('quotes', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_quotes.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
 -- @bsb-hash sha256:31921b66726f98b1010754f0aeb07dff7146ac189d8f8b6f219f5e4fcb39ff71
@@ -10578,7 +10578,7 @@ create index if not exists "quote_lines_tenant_idx" on "better_supabase"."quote_
 create index if not exists "quote_versions_tenant_idx" on "better_supabase"."quote_versions" ("tenant_id");
 create index if not exists "quote_tax_lines_tenant_idx" on "better_supabase"."quote_tax_lines" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_098_quotes.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block-data quotes
 -- @bsb-hash sha256:fe87f8a5895a1bef6d16712af52cf95116d938edc0a677538bebf4ee466198f0
@@ -10592,7 +10592,7 @@ values ('quotes', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_098_quotes.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block quotes@3 managed
 -- @bsb-hash sha256:5126b401f5291ef3f348e928a4c248a27bb4eb85807b155462aa6be793797bde
@@ -12628,7 +12628,7 @@ create index "quote_lines_tenant_idx" on "better_supabase"."quote_lines" ("org_i
 create index "quote_versions_tenant_idx" on "better_supabase"."quote_versions" ("org_id");
 create index "quote_tax_lines_tenant_idx" on "better_supabase"."quote_tax_lines" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_098_quotes.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_097_quotes.sql
 -- better-supabase module: quotes
 -- @bsb-block-data quotes
 -- @bsb-hash sha256:fe87f8a5895a1bef6d16712af52cf95116d938edc0a677538bebf4ee466198f0

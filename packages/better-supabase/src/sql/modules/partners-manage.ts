@@ -4,8 +4,27 @@ import type { BlockSqlLayout } from "../module-types.ts";
 import { fillTemplate } from "../../core/access-sql.ts";
 import { isRecord } from "../../core/guards.ts";
 import { sqlString } from "../../core/template.ts";
-import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
+import { columnRef, fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { roleValue } from "./organizations-roles.ts";
+
+/** The tenant id column: `tenantKey`, or the organizations module's id. */
+export function partnerTenantRef(ctx: BlockSqlContext): {
+  readonly table: string;
+  readonly column: string;
+} {
+  const configured = ctx.of("partners").option("tenantKey");
+
+  if (typeof configured === "string") {
+    return columnRef("blocks.partners.options.tenantKey", configured);
+  }
+
+  const orgs = ctx.of("organizations");
+
+  return {
+    table: orgs.table("organizations"),
+    column: orgs.col("organizations", "id"),
+  };
+}
 
 const PERMISSION_KEY = /^[a-z][a-zA-Z0-9_.]*$/;
 
@@ -196,12 +215,17 @@ export function partnerManagementSql(
         }`,
     );
 
+    const allowed =
+      arms.length === 0
+        ? "'{}'::text[]"
+        : `case ${roleSql} ${arms.join(" ")} else '{}'::text[] end`;
+
     return `if not (${SERVICE_CALLER}) and not exists (
     select 1 from ${members} m
     where m.${mc("partner")} = ${partnerSql}
       and m.${mc("user")} = auth.uid()
       and m.${mc("disabledAt")} is null
-      and m.${mc("role")} = any (case ${roleSql} ${arms.join(" ")} else '{}'::text[] end)
+      and m.${mc("role")} = any (${allowed})
   ) then
     ${fail("PARTNERS_ASSIGN", "Not allowed to assign that partner role")}
   end if;`;

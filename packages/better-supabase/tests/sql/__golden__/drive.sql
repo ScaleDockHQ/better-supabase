@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_033_drive.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block drive@2 managed
 -- @bsb-hash sha256:17c834b3201fd07bdba85adc899b9da46cd0d4fce10ea2123d972645bb347a21
@@ -1495,7 +1495,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."drive_node_texts" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_033_drive.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block-data drive
 -- @bsb-hash sha256:456861a8de132fa0ec1a416d10fa30a61c07cbd9e9db22f20aecfdab2ba94bab
@@ -1509,7 +1509,7 @@ values ('drive', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_033_drive.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block drive@2 managed
 -- @bsb-hash sha256:b7a264312ab82e9e65efdb31c7cea25a73a407e264c8f85047f9ce59b9c1bfc0
@@ -3155,7 +3155,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."drive_node_texts" as
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.drive_nodes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"drive_node","event_prefix":"drive_node"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_033_drive.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block-data drive
 -- @bsb-hash sha256:456861a8de132fa0ec1a416d10fa30a61c07cbd9e9db22f20aecfdab2ba94bab
@@ -3169,7 +3169,7 @@ values ('drive', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_033_drive.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block drive@2 managed
 -- @bsb-hash sha256:b794117ca8b1e883543fbe697b1edef623f2884c75e3fc1578c728b09d83c0ad
@@ -4671,7 +4671,7 @@ create policy bsb_tenant_scope_delete on "app_private"."drive_node_texts" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_033_drive.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block-data drive
 -- @bsb-hash sha256:456861a8de132fa0ec1a416d10fa30a61c07cbd9e9db22f20aecfdab2ba94bab
@@ -4685,7 +4685,7 @@ values ('drive', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_033_drive.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block drive@2 managed
 -- @bsb-hash sha256:2c9c9bee09e1f5b232565c08eff2f4020f2d5f0747a1c71d6596b51c5b56f086
@@ -6474,7 +6474,7 @@ as $$ select "better_supabase"."drive_transfer_ownership"($1, $2, $3) $$;
 revoke execute on function "api"."drive_transfer_ownership"(uuid, uuid, uuid) from public, anon;
 grant execute on function "api"."drive_transfer_ownership"(uuid, uuid, uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_033_drive.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block-data drive
 -- @bsb-hash sha256:456861a8de132fa0ec1a416d10fa30a61c07cbd9e9db22f20aecfdab2ba94bab
@@ -6488,7 +6488,7 @@ values ('drive', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_033_drive.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block drive@2 managed
 -- @bsb-hash sha256:67e3099fbfacde96a10576ba55df21a2a7e19d2818171c397b8858c63f6626f9
@@ -7900,7 +7900,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."drive_nodes" as rest
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_033_drive.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block-data drive
 -- @bsb-hash sha256:456861a8de132fa0ec1a416d10fa30a61c07cbd9e9db22f20aecfdab2ba94bab
@@ -7914,7 +7914,7 @@ values ('drive', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_033_drive.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block drive@2 managed
 -- @bsb-hash sha256:e4adab83ecc379d27692be726405b64e187680959d7c9a614518380e036a180d
@@ -9411,7 +9411,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."drive_node_texts" as
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_033_drive.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block-data drive
 -- @bsb-hash sha256:456861a8de132fa0ec1a416d10fa30a61c07cbd9e9db22f20aecfdab2ba94bab

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_101_goals.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
 -- @bsb-block goals@2 managed
 -- @bsb-hash sha256:fbfab8d4b91115f8654dd0816eca2983e0729883825ad603e4a444ef253e3731
@@ -124,7 +124,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."goals" as restrictiv
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_101_goals.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
 -- @bsb-block-data goals
 -- @bsb-hash sha256:6ccbb19a784390c80a73f1c3058be7d0e9d5e8f5641194f8c64fcbae29905639
@@ -138,7 +138,7 @@ values ('goals', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_101_goals.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
 -- @bsb-block goals@2 managed
 -- @bsb-hash sha256:e779ef77e69d2d6da6ec1c66681bbb514a9a4359ac42e1ee85484c8bef23845f
@@ -281,7 +281,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."goals" as restrictiv
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.goals deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"goal","event_prefix":"goal","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_101_goals.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
 -- @bsb-block-data goals
 -- @bsb-hash sha256:6ccbb19a784390c80a73f1c3058be7d0e9d5e8f5641194f8c64fcbae29905639
@@ -295,7 +295,7 @@ values ('goals', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_101_goals.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
 -- @bsb-block goals@2 managed
 -- @bsb-hash sha256:b80e41345c023081d47cdebf8acc2c6f409c417af6a023c02e5026746f5f4ea8
@@ -426,7 +426,7 @@ create policy bsb_tenant_scope_delete on "app_private"."goals" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_101_goals.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
 -- @bsb-block-data goals
 -- @bsb-hash sha256:6ccbb19a784390c80a73f1c3058be7d0e9d5e8f5641194f8c64fcbae29905639
@@ -440,7 +440,7 @@ values ('goals', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_101_goals.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
 -- @bsb-block goals@2 managed
 -- @bsb-hash sha256:ff0b14fe4c7fe1aa577a73ede61da5aac54d3b8d2a1da4f73b00813ee28520e1
@@ -589,7 +589,7 @@ as $$ select "better_supabase"."goal_progress"($1, $2, $3) $$;
 revoke execute on function "api"."goal_progress"(uuid, date, uuid) from public, anon;
 grant execute on function "api"."goal_progress"(uuid, date, uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_101_goals.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
 -- @bsb-block-data goals
 -- @bsb-hash sha256:6ccbb19a784390c80a73f1c3058be7d0e9d5e8f5641194f8c64fcbae29905639
@@ -603,7 +603,7 @@ values ('goals', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_101_goals.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
 -- @bsb-block goals@2 managed
 -- @bsb-hash sha256:4699f899e522559d06bd345cab9fdbc0ddf563041cf4a2200123d8a11e6b5cef
@@ -726,7 +726,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."goals" as restrictiv
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_101_goals.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
 -- @bsb-block-data goals
 -- @bsb-hash sha256:6ccbb19a784390c80a73f1c3058be7d0e9d5e8f5641194f8c64fcbae29905639
@@ -740,7 +740,7 @@ values ('goals', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_101_goals.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
 -- @bsb-block goals@2 managed
 -- @bsb-hash sha256:35954065cf0283d9ccc5e382ea89c14b9f7ff4e36bd8393e607bfe030e33363d
@@ -866,7 +866,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."goals" as restrictiv
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_101_goals.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
 -- @bsb-block-data goals
 -- @bsb-hash sha256:6ccbb19a784390c80a73f1c3058be7d0e9d5e8f5641194f8c64fcbae29905639

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_045_workflow_editor.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
 -- @bsb-hash sha256:9d9c0340ab14936ec13b270af9f6b7779ae428c7f55264b9b14d8b67b440ea04
@@ -2591,7 +2591,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."workflow_credentials
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_045_workflow_editor.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block-data workflow-editor
 -- @bsb-hash sha256:09d9c614c5c08b616fc80df99dd8fdf2508fa5ee576a21a3811fb7217f44e6b2
@@ -2607,7 +2607,7 @@ values ('workflow-editor', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_045_workflow_editor.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
 -- @bsb-hash sha256:9bf6e3871d4c119143b21309b302ceedf6b89a572e7f787d5dd47f91abb1b56d
@@ -5241,7 +5241,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."workflow_credentials
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.workflow_definitions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"workflow_definition","event_prefix":"workflow_definition"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_045_workflow_editor.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block-data workflow-editor
 -- @bsb-hash sha256:09d9c614c5c08b616fc80df99dd8fdf2508fa5ee576a21a3811fb7217f44e6b2
@@ -5257,7 +5257,7 @@ values ('workflow-editor', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_045_workflow_editor.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
 -- @bsb-hash sha256:3d732910d79ff25d5ff4a8f92b23fd2506e04c4bb9a1c41a52d4942b1c8b121c
@@ -7855,7 +7855,7 @@ create policy bsb_tenant_scope_delete on "app_private"."workflow_credentials" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_045_workflow_editor.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block-data workflow-editor
 -- @bsb-hash sha256:09d9c614c5c08b616fc80df99dd8fdf2508fa5ee576a21a3811fb7217f44e6b2
@@ -7871,7 +7871,7 @@ values ('workflow-editor', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_045_workflow_editor.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
 -- @bsb-hash sha256:88b3fc7702f6fdd35792e72d958a82dfbeeeac4d22be25339a9907392c899a5c
@@ -10859,7 +10859,7 @@ as $$ select "better_supabase"."check_workflow_alerts"($1) $$;
 revoke execute on function "api"."check_workflow_alerts"(integer) from public, anon, authenticated;
 grant execute on function "api"."check_workflow_alerts"(integer) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_045_workflow_editor.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block-data workflow-editor
 -- @bsb-hash sha256:09d9c614c5c08b616fc80df99dd8fdf2508fa5ee576a21a3811fb7217f44e6b2
@@ -10875,7 +10875,7 @@ values ('workflow-editor', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_045_workflow_editor.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
 -- @bsb-hash sha256:c31922a5d662004a5ca56915113c4f5743453eedb37946b20114759b04af0783
@@ -13437,7 +13437,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."workflow_credentials
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_045_workflow_editor.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block-data workflow-editor
 -- @bsb-hash sha256:09d9c614c5c08b616fc80df99dd8fdf2508fa5ee576a21a3811fb7217f44e6b2
@@ -13453,7 +13453,7 @@ values ('workflow-editor', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_045_workflow_editor.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
 -- @bsb-hash sha256:6a5accc5dd96ec980919fdbb61b5adcf829ffa798d947372bdd28a614cc0d976
@@ -16046,7 +16046,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."workflow_credentials
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_045_workflow_editor.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_044_workflow_editor.sql
 -- better-supabase module: workflow-editor
 -- @bsb-block-data workflow-editor
 -- @bsb-hash sha256:09d9c614c5c08b616fc80df99dd8fdf2508fa5ee576a21a3811fb7217f44e6b2

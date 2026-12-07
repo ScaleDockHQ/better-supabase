@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_035_attachments.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_034_attachments.sql
 -- better-supabase module: attachments
 -- @bsb-block attachments@10 managed
 -- @bsb-hash sha256:056ef4c6b4fb89126b581ff663b31be85b0048a50ed4d7752f20b7feb257cc96
@@ -1419,7 +1419,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."attachment_versions"
 -- don't start with it.
 create index "attachment_versions_tenant_idx" on "better_supabase"."attachment_versions" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_035_attachments.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_034_attachments.sql
 -- better-supabase module: attachments
 -- @bsb-block-data attachments
 -- @bsb-hash sha256:c5b0fcf7c2111cd36ede57e5add11f5b4266235f663dcd8258b3e9417857ff53
@@ -1443,7 +1443,7 @@ values ('attachments', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_035_attachments.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_034_attachments.sql
 -- better-supabase module: attachments
 -- @bsb-block attachments@10 managed
 -- @bsb-hash sha256:01def357d2b0f9f2faae19196e7b1de1b452ebfafd0e28de0899f30fcaca1d42
@@ -3009,7 +3009,7 @@ create index "attachment_versions_tenant_idx" on "better_supabase"."attachment_v
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.attachments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"attachment","event_prefix":"attachment"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_035_attachments.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_034_attachments.sql
 -- better-supabase module: attachments
 -- @bsb-block-data attachments
 -- @bsb-hash sha256:c5b0fcf7c2111cd36ede57e5add11f5b4266235f663dcd8258b3e9417857ff53
@@ -3033,7 +3033,7 @@ values ('attachments', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_035_attachments.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_034_attachments.sql
 -- better-supabase module: attachments
 -- @bsb-block attachments@10 managed
 -- @bsb-hash sha256:1d5bd04fa6cc36379ce9da119e3aa548c3f80c6121eff10e356953d53ffc83c0
@@ -4459,7 +4459,7 @@ create policy bsb_tenant_scope_delete on "app_private"."attachment_versions" as 
 -- don't start with it.
 create index "attachment_versions_tenant_idx" on "app_private"."attachment_versions" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_035_attachments.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_034_attachments.sql
 -- better-supabase module: attachments
 -- @bsb-block-data attachments
 -- @bsb-hash sha256:56f0fc68ddf7293cc275ad06cb4a019c477c8ea8d178ecdf5a30323c88c79922
@@ -4483,7 +4483,7 @@ values ('attachments', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_035_attachments.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_034_attachments.sql
 -- better-supabase module: attachments
 -- @bsb-block attachments@10 managed
 -- @bsb-hash sha256:9b50d68ab08cf404048ab633bf31238ccfce5771afba7d28f431356f72de47c5
@@ -6109,7 +6109,7 @@ as $$ select "better_supabase"."seed_attachments_defaults"($1, $2, $3) $$;
 revoke execute on function "api"."seed_attachments_defaults"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."seed_attachments_defaults"(uuid, text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_035_attachments.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_034_attachments.sql
 -- better-supabase module: attachments
 -- @bsb-block-data attachments
 -- @bsb-hash sha256:c5b0fcf7c2111cd36ede57e5add11f5b4266235f663dcd8258b3e9417857ff53
@@ -6133,7 +6133,7 @@ values ('attachments', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_035_attachments.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_034_attachments.sql
 -- better-supabase module: attachments
 -- @bsb-block attachments@10 managed
 -- @bsb-hash sha256:5d83823a7d1e51705eb902ae957bfb0655eb423e92d020612945f085cdd2b31a
@@ -7373,7 +7373,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."attachment_versions"
 -- don't start with it.
 create index if not exists "attachment_versions_tenant_idx" on "better_supabase"."attachment_versions" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_035_attachments.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_034_attachments.sql
 -- better-supabase module: attachments
 -- @bsb-block-data attachments
 -- @bsb-hash sha256:d7e0991f472e1b9f2b6bc222566f7c37d80331e608c11c8bdaf5f420cf7b265b
@@ -7391,7 +7391,7 @@ values ('attachments', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_035_attachments.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_034_attachments.sql
 -- better-supabase module: attachments
 -- @bsb-block attachments@10 managed
 -- @bsb-hash sha256:e5c37c03d9e2cbcddcaf4db080f0aad18a709b1e45d1164bee13a950de4558b1
@@ -8812,7 +8812,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."attachment_versions"
 -- don't start with it.
 create index "attachment_versions_tenant_idx" on "better_supabase"."attachment_versions" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_035_attachments.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_034_attachments.sql
 -- better-supabase module: attachments
 -- @bsb-block-data attachments
 -- @bsb-hash sha256:8452de827438133875b4ef2598721c704daab64015d7149c198aa77469101420

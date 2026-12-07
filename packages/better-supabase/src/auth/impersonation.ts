@@ -12,6 +12,15 @@ export interface Impersonator {
   readonly sessionId?: string;
   /** Whether the support session blocks writes (`act.read_only`). */
   readonly readOnly?: boolean;
+  /** `act.session_kind`. Absent on a session minted before kinds existed. */
+  readonly sessionKind?: string;
+  /** `act.tenant_id`, set when the session kind is scoped to one tenant. */
+  readonly tenantId?: string;
+  /**
+   * `act.grant_ref`, for example `partners/<id>`, so a provider can check the
+   * grant without reading the row.
+   */
+  readonly grantRef?: string;
 }
 
 /**

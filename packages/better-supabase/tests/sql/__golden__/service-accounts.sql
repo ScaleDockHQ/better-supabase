@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_091_service_accounts.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block service-accounts@1 managed
 -- @bsb-hash sha256:d6ba8e931b0d8033d8f6353d30de883552537bbd2075c43645b94c4743249b20
@@ -458,7 +458,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."service_principals" 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_091_service_accounts.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block-data service-accounts
 -- @bsb-hash sha256:2d9091abeb693d8556dc11a1b6b34bbc1e216cb6c5198c9d7c58f6dad7b37ec1
@@ -472,7 +472,7 @@ values ('service-accounts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_091_service_accounts.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block service-accounts@1 managed
 -- @bsb-hash sha256:eb520f0b90eb84b347e29f55a4d1841a5d5fa8fc86e9581f0e0a3d229516180a
@@ -962,7 +962,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."service_principals" 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_091_service_accounts.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block-data service-accounts
 -- @bsb-hash sha256:2d9091abeb693d8556dc11a1b6b34bbc1e216cb6c5198c9d7c58f6dad7b37ec1
@@ -976,7 +976,7 @@ values ('service-accounts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_service_accounts.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block service-accounts@1 managed
 -- @bsb-hash sha256:3a8122d581932d6fba68d11179748621a4801f308a325130d8cda92787dede62
@@ -1441,7 +1441,7 @@ create policy bsb_tenant_scope_delete on "app_private"."service_principals" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_091_service_accounts.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block-data service-accounts
 -- @bsb-hash sha256:2d9091abeb693d8556dc11a1b6b34bbc1e216cb6c5198c9d7c58f6dad7b37ec1
@@ -1455,7 +1455,7 @@ values ('service-accounts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_091_service_accounts.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block service-accounts@1 managed
 -- @bsb-hash sha256:56d9cfb7cd9121cffb87ad9840072c3f5cb2abbf097cea5acc1c5d56b80428f2
@@ -1976,7 +1976,7 @@ as $$ select "better_supabase"."page_service_principals"($1, $2) $$;
 revoke execute on function "api"."page_service_principals"(uuid, jsonb) from public, anon;
 grant execute on function "api"."page_service_principals"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_091_service_accounts.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block-data service-accounts
 -- @bsb-hash sha256:2d9091abeb693d8556dc11a1b6b34bbc1e216cb6c5198c9d7c58f6dad7b37ec1
@@ -1990,7 +1990,7 @@ values ('service-accounts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_service_accounts.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block service-accounts@1 managed
 -- @bsb-hash sha256:0e5c3a859e84324fed5659df833aaf867725f8001efd01f62408d962b079b5ea
@@ -2447,7 +2447,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."service_principals" 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_091_service_accounts.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block-data service-accounts
 -- @bsb-hash sha256:2d9091abeb693d8556dc11a1b6b34bbc1e216cb6c5198c9d7c58f6dad7b37ec1
@@ -2461,7 +2461,7 @@ values ('service-accounts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_service_accounts.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block service-accounts@1 managed
 -- @bsb-hash sha256:d2229d70f4ac50adedc8c3dde0c178d606d4b58f09c25d1d56f764f87b932d4c
@@ -2921,7 +2921,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."service_principals" 
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_091_service_accounts.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_090_service_accounts.sql
 -- better-supabase module: service-accounts
 -- @bsb-block-data service-accounts
 -- @bsb-hash sha256:2d9091abeb693d8556dc11a1b6b34bbc1e216cb6c5198c9d7c58f6dad7b37ec1

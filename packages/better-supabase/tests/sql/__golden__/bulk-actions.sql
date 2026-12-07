@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_070_bulk_actions.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block bulk-actions@1 managed
 -- @bsb-hash sha256:0057b105d99b5ac7e6d0de61151c505e495ff4d9f9c44f12a236aee6ffb49c59
@@ -237,7 +237,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bulk_runs" as restri
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_070_bulk_actions.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block-data bulk-actions
 -- @bsb-hash sha256:f6f12b0c55c4dcc82ff19c67a5ffd411e97dfdea8218965c0ef89b4d8af3dc52
@@ -251,7 +251,7 @@ values ('bulk-actions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_070_bulk_actions.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block bulk-actions@1 managed
 -- @bsb-hash sha256:fce6780ba7e367cc7b037a383288b01660a2e31b808c20d67d58f94d40470c03
@@ -510,7 +510,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bulk_runs" as restri
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_070_bulk_actions.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block-data bulk-actions
 -- @bsb-hash sha256:f6f12b0c55c4dcc82ff19c67a5ffd411e97dfdea8218965c0ef89b4d8af3dc52
@@ -524,7 +524,7 @@ values ('bulk-actions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_070_bulk_actions.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block bulk-actions@1 managed
 -- @bsb-hash sha256:22780936548774385cd2700c2f0dae2b80241bb233860e6a13e7fe0385c65b39
@@ -768,7 +768,7 @@ create policy bsb_tenant_scope_delete on "app_private"."bulk_runs" as restrictiv
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_070_bulk_actions.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block-data bulk-actions
 -- @bsb-hash sha256:f6f12b0c55c4dcc82ff19c67a5ffd411e97dfdea8218965c0ef89b4d8af3dc52
@@ -782,7 +782,7 @@ values ('bulk-actions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_070_bulk_actions.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block bulk-actions@1 managed
 -- @bsb-hash sha256:59c98d78da0f525413616cea08c727c950fe014a336accb1d4e6cba6879b12a8
@@ -1071,7 +1071,7 @@ as $$ select "better_supabase"."bulk_step"($1, $2) $$;
 revoke execute on function "api"."bulk_step"(uuid, integer) from public, anon, authenticated;
 grant execute on function "api"."bulk_step"(uuid, integer) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_070_bulk_actions.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block-data bulk-actions
 -- @bsb-hash sha256:f6f12b0c55c4dcc82ff19c67a5ffd411e97dfdea8218965c0ef89b4d8af3dc52
@@ -1085,7 +1085,7 @@ values ('bulk-actions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_070_bulk_actions.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block bulk-actions@1 managed
 -- @bsb-hash sha256:5b0826ed47048b6b3ab926501dfeac7c97f023fd432795bdb6ecd6bb32c558cc
@@ -1322,7 +1322,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bulk_runs" as restri
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_070_bulk_actions.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block-data bulk-actions
 -- @bsb-hash sha256:f6f12b0c55c4dcc82ff19c67a5ffd411e97dfdea8218965c0ef89b4d8af3dc52
@@ -1336,7 +1336,7 @@ values ('bulk-actions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_070_bulk_actions.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block bulk-actions@1 managed
 -- @bsb-hash sha256:b4715dab747774ec22d4a530022e1399b87b963d5a6d52abad21bc0ffef5988d
@@ -1575,7 +1575,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bulk_runs" as restri
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_070_bulk_actions.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_069_bulk_actions.sql
 -- better-supabase module: bulk-actions
 -- @bsb-block-data bulk-actions
 -- @bsb-hash sha256:f6f12b0c55c4dcc82ff19c67a5ffd411e97dfdea8218965c0ef89b4d8af3dc52

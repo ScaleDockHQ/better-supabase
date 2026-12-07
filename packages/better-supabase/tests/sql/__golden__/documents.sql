@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_080_documents.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
 -- @bsb-hash sha256:9e24b50b6ba47671554d9998b58799753da5d098afa6917994f5dc236abf9c65
@@ -521,7 +521,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."documents" as restri
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_080_documents.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block-data documents
 -- @bsb-hash sha256:a3907dcc75373f668c797d067d33e3661c05843c1b0474a550c3b0e322cbe981
@@ -535,7 +535,7 @@ values ('documents', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_080_documents.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
 -- @bsb-hash sha256:897430eddafefd6961f47c878a12d1e1894340875dd5332dc6fdef13592612a6
@@ -1207,7 +1207,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."documents" as restri
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.documents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document","event_prefix":"document"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.document_suggestions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_suggestion","event_prefix":"document_suggestion"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_080_documents.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block-data documents
 -- @bsb-hash sha256:a3907dcc75373f668c797d067d33e3661c05843c1b0474a550c3b0e322cbe981
@@ -1221,7 +1221,7 @@ values ('documents', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_080_documents.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
 -- @bsb-hash sha256:1f7dfbc945cc9e15c1d6c493456ab8f662f1196a2b6f92d3298e1f881ea24802
@@ -1749,7 +1749,7 @@ create policy bsb_tenant_scope_delete on "app_private"."documents" as restrictiv
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_080_documents.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block-data documents
 -- @bsb-hash sha256:a3907dcc75373f668c797d067d33e3661c05843c1b0474a550c3b0e322cbe981
@@ -1763,7 +1763,7 @@ values ('documents', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_080_documents.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
 -- @bsb-hash sha256:9dee786cd9798e667836a6fbe872065c59e39fc39344324560195c87df77f4b7
@@ -2385,7 +2385,7 @@ as $$ select "better_supabase"."documents_to_compact"($1, $2) $$;
 revoke execute on function "api"."documents_to_compact"(integer, integer) from public, anon, authenticated;
 grant execute on function "api"."documents_to_compact"(integer, integer) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_080_documents.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block-data documents
 -- @bsb-hash sha256:a3907dcc75373f668c797d067d33e3661c05843c1b0474a550c3b0e322cbe981
@@ -2399,7 +2399,7 @@ values ('documents', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_080_documents.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
 -- @bsb-hash sha256:0b81696f2ac9f40b854fc5df87387a80f15b2cf394d181b8f92f8028ea2f04bb
@@ -2915,7 +2915,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."documents" as restri
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_080_documents.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block-data documents
 -- @bsb-hash sha256:a3907dcc75373f668c797d067d33e3661c05843c1b0474a550c3b0e322cbe981
@@ -2929,7 +2929,7 @@ values ('documents', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_080_documents.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
 -- @bsb-hash sha256:19dd9287fb18e4f476940551665c62fa86f97b3e05dffb006ff36feefe3a78f5
@@ -3452,7 +3452,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."documents" as restri
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_080_documents.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_079_documents.sql
 -- better-supabase module: documents
 -- @bsb-block-data documents
 -- @bsb-hash sha256:a3907dcc75373f668c797d067d33e3661c05843c1b0474a550c3b0e322cbe981

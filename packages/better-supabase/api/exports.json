@@ -7900,6 +7900,19 @@
       "SupportSessionEndedBy"
     ]
   },
+  "./blocks/partners": {
+    "values": [
+      "createPartners",
+      "partnersBlock",
+      "partnersEvents"
+    ],
+    "types": [
+      "PartnerEventData",
+      "Partners",
+      "PartnersEvents",
+      "PartnersOptions"
+    ]
+  },
   "./blocks/vercel-marketplace": {
     "values": [
       "createVercelMarketplace",

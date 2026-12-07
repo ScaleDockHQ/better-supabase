@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_113_vercel_marketplace.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
 -- @bsb-block vercel-marketplace@3 managed
 -- @bsb-hash sha256:46fc88ac5423a097f067c3036724288663713c2e0fbc80e2ee0bfb3cbc776f58
@@ -637,7 +637,7 @@ grant execute on function "better_supabase"."marketplace_installation_for"(text)
 revoke execute on function "better_supabase"."marketplace_resources_for"(text) from public, anon;
 grant execute on function "better_supabase"."marketplace_resources_for"(text) to authenticated, service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_113_vercel_marketplace.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
 -- @bsb-block-data vercel-marketplace
 -- @bsb-hash sha256:300b06c65c9cb7f99ea870834a3ba48d6c8001d1762ae712fe409b9951ecd1d9
@@ -651,7 +651,7 @@ values ('vercel-marketplace', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_113_vercel_marketplace.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
 -- @bsb-block vercel-marketplace@3 managed
 -- @bsb-hash sha256:eff1060b57465bddcc436d6f0266f782354cc7f239da27f4d511b333f42e4b7f
@@ -1318,7 +1318,7 @@ grant execute on function "better_supabase"."marketplace_installation_for"(text)
 revoke execute on function "better_supabase"."marketplace_resources_for"(text) from public, anon;
 grant execute on function "better_supabase"."marketplace_resources_for"(text) to authenticated, service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_113_vercel_marketplace.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
 -- @bsb-block-data vercel-marketplace
 -- @bsb-hash sha256:300b06c65c9cb7f99ea870834a3ba48d6c8001d1762ae712fe409b9951ecd1d9
@@ -1332,7 +1332,7 @@ values ('vercel-marketplace', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_113_vercel_marketplace.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
 -- @bsb-block vercel-marketplace@3 managed
 -- @bsb-hash sha256:2789f1da2a32d8bf843d9d9101675ee0be0498ba57e3d6f6c5a66083f9441e2e
@@ -1976,7 +1976,7 @@ grant execute on function "app_private"."marketplace_installation_for"(text) to 
 revoke execute on function "app_private"."marketplace_resources_for"(text) from public, anon;
 grant execute on function "app_private"."marketplace_resources_for"(text) to authenticated, service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_113_vercel_marketplace.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
 -- @bsb-block-data vercel-marketplace
 -- @bsb-hash sha256:300b06c65c9cb7f99ea870834a3ba48d6c8001d1762ae712fe409b9951ecd1d9
@@ -1990,7 +1990,7 @@ values ('vercel-marketplace', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_113_vercel_marketplace.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
 -- @bsb-block vercel-marketplace@3 managed
 -- @bsb-hash sha256:9b7776cac98a8ce7d65da467fb419a058a46bffa6f70e2134561a7677cbf69f0
@@ -2811,7 +2811,7 @@ as $$ select "better_supabase"."marketplace_resources_for"($1) $$;
 revoke execute on function "api"."marketplace_resources_for"(text) from public, anon;
 grant execute on function "api"."marketplace_resources_for"(text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_113_vercel_marketplace.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
 -- @bsb-block-data vercel-marketplace
 -- @bsb-hash sha256:300b06c65c9cb7f99ea870834a3ba48d6c8001d1762ae712fe409b9951ecd1d9
@@ -2825,7 +2825,7 @@ values ('vercel-marketplace', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_113_vercel_marketplace.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
 -- @bsb-block vercel-marketplace@3 managed
 -- @bsb-hash sha256:efca7ebcbca3262666748161ead3cd44866ebb3a646df059ebbbb60a1cc095f2
@@ -3456,7 +3456,7 @@ grant execute on function "better_supabase"."marketplace_installation_for"(text)
 revoke execute on function "better_supabase"."marketplace_resources_for"(text) from public, anon;
 grant execute on function "better_supabase"."marketplace_resources_for"(text) to authenticated, service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_113_vercel_marketplace.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
 -- @bsb-block-data vercel-marketplace
 -- @bsb-hash sha256:300b06c65c9cb7f99ea870834a3ba48d6c8001d1762ae712fe409b9951ecd1d9
@@ -3470,7 +3470,7 @@ values ('vercel-marketplace', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_113_vercel_marketplace.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
 -- @bsb-block vercel-marketplace@3 managed
 -- @bsb-hash sha256:a468496f4b44ca20767da97d97e80f6ae42b7c08c47878301591386d060277d4
@@ -4109,7 +4109,7 @@ grant execute on function "better_supabase"."marketplace_installation_for"(text)
 revoke execute on function "better_supabase"."marketplace_resources_for"(text) from public, anon;
 grant execute on function "better_supabase"."marketplace_resources_for"(text) to authenticated, service_role;
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_113_vercel_marketplace.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
 -- @bsb-block-data vercel-marketplace
 -- @bsb-hash sha256:300b06c65c9cb7f99ea870834a3ba48d6c8001d1762ae712fe409b9951ecd1d9

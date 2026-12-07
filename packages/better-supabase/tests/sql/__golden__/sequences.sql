@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_139_sequences.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@2 managed
 -- @bsb-hash sha256:4e363770cb6effe89a2d2661f9800e8c883aadd45a4578102628f57285096da0
@@ -1297,7 +1297,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sequences" as restri
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_139_sequences.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block-data sequences
 -- @bsb-hash sha256:882f94cc0c9f6809311120cc5646344d881689fd649d666011977bb8ccc9624a
@@ -1311,7 +1311,7 @@ values ('sequences', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_139_sequences.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@2 managed
 -- @bsb-hash sha256:9e45913b05c9ee040713c12291c4c5d200fce0bb803f589a33ad6814955f7251
@@ -2720,7 +2720,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sequences" as restri
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.sequences deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sequence","event_prefix":"sequence"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_139_sequences.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block-data sequences
 -- @bsb-hash sha256:882f94cc0c9f6809311120cc5646344d881689fd649d666011977bb8ccc9624a
@@ -2734,7 +2734,7 @@ values ('sequences', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_139_sequences.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@2 managed
 -- @bsb-hash sha256:1175327b53a284ff8d091a5d9ed0e918c1b8fd2c00703e647604aac1a127a08e
@@ -4038,7 +4038,7 @@ create policy bsb_tenant_scope_delete on "app_private"."sequences" as restrictiv
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_139_sequences.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block-data sequences
 -- @bsb-hash sha256:882f94cc0c9f6809311120cc5646344d881689fd649d666011977bb8ccc9624a
@@ -4052,7 +4052,7 @@ values ('sequences', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_139_sequences.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@2 managed
 -- @bsb-hash sha256:f1df264a36e7b6863bd14a7cfdcf9f9a820d4927a1b97c9cd06604c66f9f389b
@@ -5478,7 +5478,7 @@ as $$ select "better_supabase"."sequence_step_failed"($1, $2, $3) $$;
 revoke execute on function "api"."sequence_step_failed"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."sequence_step_failed"(uuid, text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_139_sequences.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block-data sequences
 -- @bsb-hash sha256:882f94cc0c9f6809311120cc5646344d881689fd649d666011977bb8ccc9624a
@@ -5492,7 +5492,7 @@ values ('sequences', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_139_sequences.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@2 managed
 -- @bsb-hash sha256:abf092f1c095abe30ca8d37213a122ecef7d15b52110043c8e92c1305951bb3a
@@ -6783,7 +6783,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sequences" as restri
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_139_sequences.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block-data sequences
 -- @bsb-hash sha256:882f94cc0c9f6809311120cc5646344d881689fd649d666011977bb8ccc9624a
@@ -6797,7 +6797,7 @@ values ('sequences', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_139_sequences.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block sequences@2 managed
 -- @bsb-hash sha256:3c8d13998c8fe50383cb7f05ba3122a3e262c59d746142e9ebd3c565c72b446f
@@ -8096,7 +8096,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sequences" as restri
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_139_sequences.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block-data sequences
 -- @bsb-hash sha256:882f94cc0c9f6809311120cc5646344d881689fd649d666011977bb8ccc9624a

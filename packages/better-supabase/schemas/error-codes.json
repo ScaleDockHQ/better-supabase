@@ -715,8 +715,32 @@
     "message": "some time entries were billed in the meantime"
   },
   {
+    "code": "BILLING_COMMISSION_APPEND_ONLY",
+    "message": "Commission entries are append-only"
+  },
+  {
+    "code": "BILLING_COMMISSION_KIND",
+    "message": "kind must be invoice or credit_note"
+  },
+  {
+    "code": "BILLING_COMMISSION_MISSING",
+    "message": "No such commission entry"
+  },
+  {
+    "code": "BILLING_COMMISSION_STATUS",
+    "message": "Commission status only moves forward"
+  },
+  {
+    "code": "BILLING_CONTRACT_STATE",
+    "message": "Only an offered contract can be accepted"
+  },
+  {
+    "code": "BILLING_DISCOUNT_CAP",
+    "message": "The discount is above the cap for the offering party"
+  },
+  {
     "code": "BILLING_FORBIDDEN",
-    "message": "Not allowed to read every tenant"
+    "message": "Not allowed to offer a contract"
   },
   {
     "code": "BOOKING_ACTIVE",
@@ -2556,7 +2580,11 @@
   },
   {
     "code": "IMPERSONATION_FORBIDDEN",
-    "message": "admin_id is required for the service role"
+    "message": "Not allowed to start a support session"
+  },
+  {
+    "code": "IMPERSONATION_KIND",
+    "message": "This support session kind is not configured"
   },
   {
     "code": "IMPERSONATION_REASON_REQUIRED",
@@ -2575,8 +2603,20 @@
     "message": "support session not found"
   },
   {
+    "code": "IMPERSONATION_TARGET_EXCLUDED",
+    "message": "This user cannot be the target of a support session"
+  },
+  {
+    "code": "IMPERSONATION_TARGET_NOT_MEMBER",
+    "message": "The target is not an active member of that organization"
+  },
+  {
     "code": "IMPERSONATION_TARGET_PLATFORM",
     "message": "A support session cannot target platform staff"
+  },
+  {
+    "code": "IMPERSONATION_TENANT_REQUIRED",
+    "message": "This support session kind requires organization_id"
   },
   {
     "code": "IMPERSONATION_WRITES_DISABLED",
@@ -4312,6 +4352,38 @@
   {
     "code": "OUTBOX_TYPE_REQUIRED",
     "message": "An event needs a type"
+  },
+  {
+    "code": "PARTNERS_ASSIGN",
+    "message": "Not allowed to assign that partner role"
+  },
+  {
+    "code": "PARTNERS_FORBIDDEN",
+    "message": "Not allowed to manage partner members"
+  },
+  {
+    "code": "PARTNERS_LAST_OWNER",
+    "message": "A partner keeps at least one owner"
+  },
+  {
+    "code": "PARTNERS_MEMBER_MISSING",
+    "message": "That user is not an active member of the partner"
+  },
+  {
+    "code": "PARTNERS_MISSING",
+    "message": "No such partner"
+  },
+  {
+    "code": "PARTNERS_OWNER",
+    "message": "Only a platform permission assigns or removes the owner role"
+  },
+  {
+    "code": "PARTNERS_OWNER_MISSING",
+    "message": "No user has that email"
+  },
+  {
+    "code": "PARTNERS_TENANT_MISSING",
+    "message": "No such tenant"
   },
   {
     "code": "PARTY_ATTRS_INVALID",

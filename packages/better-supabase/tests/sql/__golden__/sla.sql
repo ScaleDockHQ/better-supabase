@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_100_sla.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
 -- @bsb-hash sha256:855f20a668d2c2fb84f308d761a212da32bda821c5fc55be2aeb2d06b6c1116c
@@ -464,7 +464,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sla_clocks" as restr
 create index "sla_escalations_tenant_idx" on "better_supabase"."sla_escalations" ("tenant_id");
 create index "sla_clocks_tenant_idx" on "better_supabase"."sla_clocks" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_100_sla.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block-data sla
 -- @bsb-hash sha256:3a470193710382c34f047abbf9d2b499106a119c4e117a44c502d2ac46999a8a
@@ -478,7 +478,7 @@ values ('sla', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_100_sla.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
 -- @bsb-hash sha256:b6dc27838e1f1eb51e569e97a0d58cdbf00eac6eb82563ff40267be59a4eb80e
@@ -989,7 +989,7 @@ create index "sla_clocks_tenant_idx" on "better_supabase"."sla_clocks" ("tenant_
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.sla_policies deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sla_policy","event_prefix":"sla_policy","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_100_sla.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block-data sla
 -- @bsb-hash sha256:3a470193710382c34f047abbf9d2b499106a119c4e117a44c502d2ac46999a8a
@@ -1003,7 +1003,7 @@ values ('sla', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_100_sla.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
 -- @bsb-hash sha256:a9cf51f041f53ece53921eed247718cf3f186c94ab1d13d03c349c5791b771c3
@@ -1474,7 +1474,7 @@ create policy bsb_tenant_scope_delete on "app_private"."sla_clocks" as restricti
 create index "sla_escalations_tenant_idx" on "app_private"."sla_escalations" ("tenant_id");
 create index "sla_clocks_tenant_idx" on "app_private"."sla_clocks" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_100_sla.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block-data sla
 -- @bsb-hash sha256:3a470193710382c34f047abbf9d2b499106a119c4e117a44c502d2ac46999a8a
@@ -1488,7 +1488,7 @@ values ('sla', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_100_sla.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
 -- @bsb-hash sha256:5ee4661102b6e387836af613e499a5b77ed20b809a95118133b067263d6a3ae5
@@ -2014,7 +2014,7 @@ as $$ select "better_supabase"."check_sla_clocks"() $$;
 revoke execute on function "api"."check_sla_clocks"() from public, anon, authenticated;
 grant execute on function "api"."check_sla_clocks"() to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_100_sla.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block-data sla
 -- @bsb-hash sha256:3a470193710382c34f047abbf9d2b499106a119c4e117a44c502d2ac46999a8a
@@ -2028,7 +2028,7 @@ values ('sla', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_100_sla.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
 -- @bsb-hash sha256:09a4cf3d29f5cfb4baa95cb7251be07739e848521f28614e0e3d51be9bd28d96
@@ -2487,7 +2487,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sla_clocks" as restr
 create index if not exists "sla_escalations_tenant_idx" on "better_supabase"."sla_escalations" ("tenant_id");
 create index if not exists "sla_clocks_tenant_idx" on "better_supabase"."sla_clocks" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_100_sla.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block-data sla
 -- @bsb-hash sha256:3a470193710382c34f047abbf9d2b499106a119c4e117a44c502d2ac46999a8a
@@ -2501,7 +2501,7 @@ values ('sla', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_100_sla.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
 -- @bsb-hash sha256:7bdf59c4bd89ba9240ba6c8197895722cc01f4ef247550155d80f21d0353b48b
@@ -2967,7 +2967,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sla_clocks" as restr
 create index "sla_escalations_tenant_idx" on "better_supabase"."sla_escalations" ("org_id");
 create index "sla_clocks_tenant_idx" on "better_supabase"."sla_clocks" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_100_sla.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block-data sla
 -- @bsb-hash sha256:3a470193710382c34f047abbf9d2b499106a119c4e117a44c502d2ac46999a8a

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_029_api_keys.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@5 managed
 -- @bsb-hash sha256:555949f412308bc66256c084f03915c227ea07a90c56d1e93c393a0ffc7415a1
@@ -1040,7 +1040,7 @@ grant execute on function "better_supabase"."verify_api_key"(text, text) to serv
 grant execute on function "better_supabase"."has_scope"(text) to anon, authenticated, service_role;
 grant execute on function "better_supabase"."api_key_tenant"() to anon, authenticated, service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_029_api_keys.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
 -- @bsb-hash sha256:e1bbb6ef076b5bf27b8cc588382bb563e20530ba9bb26562b6d286ee18aca31e
@@ -1054,7 +1054,7 @@ values ('api-keys', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_029_api_keys.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@5 managed
 -- @bsb-hash sha256:5d11d10f5b982ae0475cbb2f078c3a1ea9107df883fb4049c678314fafefed67
@@ -2129,7 +2129,7 @@ grant execute on function "better_supabase"."api_key_tenant"() to anon, authenti
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.api_keys deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"api_key","event_prefix":"api_key"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_029_api_keys.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
 -- @bsb-hash sha256:e1bbb6ef076b5bf27b8cc588382bb563e20530ba9bb26562b6d286ee18aca31e
@@ -2143,7 +2143,7 @@ values ('api-keys', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_029_api_keys.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@5 managed
 -- @bsb-hash sha256:45ccfc2d77449f53369b88d5edd10ebb8f1f961f6090e3261ef8082bf47cd2ac
@@ -3190,7 +3190,7 @@ grant execute on function "app_private"."verify_api_key"(text, text) to service_
 grant execute on function "app_private"."has_scope"(text) to anon, authenticated, service_role;
 grant execute on function "app_private"."api_key_tenant"() to anon, authenticated, service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_029_api_keys.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
 -- @bsb-hash sha256:e1bbb6ef076b5bf27b8cc588382bb563e20530ba9bb26562b6d286ee18aca31e
@@ -3204,7 +3204,7 @@ values ('api-keys', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_029_api_keys.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@5 managed
 -- @bsb-hash sha256:7aa0bc1c77df8552e08a75da674c5e044768c2f39d81bc3f4884db7af9731cce
@@ -4326,7 +4326,7 @@ as $$ select "better_supabase"."api_key_tenant"() $$;
 revoke execute on function "api"."api_key_tenant"() from public;
 grant execute on function "api"."api_key_tenant"() to anon, authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_029_api_keys.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
 -- @bsb-hash sha256:e1bbb6ef076b5bf27b8cc588382bb563e20530ba9bb26562b6d286ee18aca31e
@@ -4340,7 +4340,7 @@ values ('api-keys', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_029_api_keys.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@5 managed
 -- @bsb-hash sha256:84a8c0de31915e3f917ebee04962582637cd5ecaa13ade7fcec1569fa5962591
@@ -5376,7 +5376,7 @@ grant execute on function "better_supabase"."verify_api_key"(text, text) to serv
 grant execute on function "better_supabase"."has_scope"(text) to anon, authenticated, service_role;
 grant execute on function "better_supabase"."api_key_tenant"() to anon, authenticated, service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_029_api_keys.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
 -- @bsb-hash sha256:e1bbb6ef076b5bf27b8cc588382bb563e20530ba9bb26562b6d286ee18aca31e
@@ -5390,7 +5390,7 @@ values ('api-keys', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_029_api_keys.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@5 managed
 -- @bsb-hash sha256:7bf76ced6d95d242733cc04d4f9dd81379d649907410f2877807c76fcb46dca2
@@ -6432,7 +6432,7 @@ grant execute on function "better_supabase"."verify_api_key"(text, text) to serv
 grant execute on function "better_supabase"."has_scope"(text) to anon, authenticated, service_role;
 grant execute on function "better_supabase"."api_key_tenant"() to anon, authenticated, service_role;
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_029_api_keys.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_028_api_keys.sql
 -- better-supabase module: api-keys
 -- @bsb-block-data api-keys
 -- @bsb-hash sha256:e1bbb6ef076b5bf27b8cc588382bb563e20530ba9bb26562b6d286ee18aca31e

@@ -608,13 +608,13 @@ actor claim, which OAuth clients and agent chains carry too. Its `kind`
 says which of them a token is, and `session.actor` and `session.impersonator`
 always agree:
 
-| `act`                                                                             | `session.actor.kind`                       | `session.impersonator` | `session.delegation`            |
-| --------------------------------------------------------------------------------- | ------------------------------------------ | ---------------------- | ------------------------------- |
-| `{ kind: "support", sub, reason, session_id, read_only }`, from a support session | `support`, with `sessionId` and `readOnly` | set                    | never                           |
-| `{ kind: "impersonation", sub, reason }`, from `actingAs`                         | `impersonation`                            | set                    | never                           |
-| `{ kind: "agent", sub, tools, read_only }`, from `agentClaims`                    | `agent`, with `tools`, `readOnly`, `chain` | not set                | the `scope` claim, when set     |
-| no `kind`, from an OAuth client or an agent chain                                 | `oauth-client`, with the `chain`           | not set                | the `scope` claim and the chain |
-| none, with a `client_id` (Supabase's OAuth server)                                | `oauth-client`                             | not set                | the `scope` claim               |
+| `act`                                                                                           | `session.actor.kind`                                      | `session.impersonator` | `session.delegation`            |
+| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ---------------------- | ------------------------------- |
+| `{ kind: "support", sub, reason, session_id, session_kind, read_only }`, from a support session | `support`, with `sessionId`, `sessionKind` and `readOnly` | set                    | never                           |
+| `{ kind: "impersonation", sub, reason }`, from `actingAs`                                       | `impersonation`                                           | set                    | never                           |
+| `{ kind: "agent", sub, tools, read_only }`, from `agentClaims`                                  | `agent`, with `tools`, `readOnly`, `chain`                | not set                | the `scope` claim, when set     |
+| no `kind`, from an OAuth client or an agent chain                                               | `oauth-client`, with the `chain`                          | not set                | the `scope` claim and the chain |
+| none, with a `client_id` (Supabase's OAuth server)                                              | `oauth-client`                                            | not set                | the `scope` claim               |
 
 An `oauth-client` actor is limited to the scopes the user delegated, and so
 is an `agent` on a token that carries a `scope`: the `scopes` guard option
@@ -689,7 +689,7 @@ import {
 } from "better-supabase/testing";
 
 const { claims, expect: read } = supabaseClaimFixtures.supportSessionReadOnly;
-// read.actor: { kind: "support", id, sessionId, readOnly: true, reason }
+// read.actor: { kind: "support", id, sessionId, sessionKind: "support", readOnly: true, reason }
 
 const legacy = supabaseInvalidClaimFixtures.legacySupportSession;
 // legacy.expect: { kind: "invalid", reason: "actor", code: "ACTOR_INVALID" }

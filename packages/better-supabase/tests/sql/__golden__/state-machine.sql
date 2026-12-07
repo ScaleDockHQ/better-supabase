@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_061_state_machine.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@3 managed
 -- @bsb-hash sha256:8d60ec6a264279d315955fd00e649f28ef32bbfb45d466b214831f23227f7714
@@ -321,7 +321,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_lifecycles" 
 create index "status_history_tenant_idx" on "better_supabase"."status_history" ("tenant_id");
 create index "status_stages_tenant_idx" on "better_supabase"."status_stages" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_061_state_machine.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block-data state-machine
 -- @bsb-hash sha256:eed0cde016d3acd0ea24fb6d8c5faf9cfd3417857dd07b02e0b4266dfa97fe1c
@@ -335,7 +335,7 @@ values ('state-machine', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_061_state_machine.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@3 managed
 -- @bsb-hash sha256:5398ce94baaf3625df2cde7bd3e9266bb9fad4b5d68736dc7e26870828f5a817
@@ -815,7 +815,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_lifecycles" 
 create index "status_history_tenant_idx" on "better_supabase"."status_history" ("tenant_id");
 create index "status_stages_tenant_idx" on "better_supabase"."status_stages" ("tenant_id");
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_061_state_machine.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block-data state-machine
 -- @bsb-hash sha256:eed0cde016d3acd0ea24fb6d8c5faf9cfd3417857dd07b02e0b4266dfa97fe1c
@@ -829,7 +829,7 @@ values ('state-machine', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_061_state_machine.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@3 managed
 -- @bsb-hash sha256:1741a70e5ad2aeeaff4112f15277c521bd6d4c902f5d35fee0f3c66fd10d520a
@@ -1157,7 +1157,7 @@ create policy bsb_tenant_scope_delete on "app_private"."subject_lifecycles" as r
 create index "status_history_tenant_idx" on "app_private"."status_history" ("tenant_id");
 create index "status_stages_tenant_idx" on "app_private"."status_stages" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_061_state_machine.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block-data state-machine
 -- @bsb-hash sha256:eed0cde016d3acd0ea24fb6d8c5faf9cfd3417857dd07b02e0b4266dfa97fe1c
@@ -1171,7 +1171,7 @@ values ('state-machine', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_061_state_machine.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@3 managed
 -- @bsb-hash sha256:f538273d242803a72d5c8097102aa4af90e7e96ea823401d59ecfd51efb1b32c
@@ -1564,7 +1564,7 @@ as $$ select "better_supabase"."list_status_stages"($1, $2) $$;
 revoke execute on function "api"."list_status_stages"(text, text) from public, anon;
 grant execute on function "api"."list_status_stages"(text, text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_061_state_machine.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block-data state-machine
 -- @bsb-hash sha256:eed0cde016d3acd0ea24fb6d8c5faf9cfd3417857dd07b02e0b4266dfa97fe1c
@@ -1578,7 +1578,7 @@ values ('state-machine', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_061_state_machine.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@3 managed
 -- @bsb-hash sha256:caad758bdead85069cf570c355fc99747e4f1d0c4b98d3f20de2abfe33f366fa
@@ -1894,7 +1894,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_lifecycles" 
 create index if not exists "status_history_tenant_idx" on "better_supabase"."status_history" ("tenant_id");
 create index if not exists "status_stages_tenant_idx" on "better_supabase"."status_stages" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_061_state_machine.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block-data state-machine
 -- @bsb-hash sha256:eed0cde016d3acd0ea24fb6d8c5faf9cfd3417857dd07b02e0b4266dfa97fe1c
@@ -1908,7 +1908,7 @@ values ('state-machine', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_061_state_machine.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block state-machine@3 managed
 -- @bsb-hash sha256:d972ec3fe0cd79c9907dc9abf0aeef113fb76033bf1b42ef5d9ed2bc8309f0ab
@@ -2231,7 +2231,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_lifecycles" 
 create index "status_history_tenant_idx" on "better_supabase"."status_history" ("org_id");
 create index "status_stages_tenant_idx" on "better_supabase"."status_stages" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_061_state_machine.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block-data state-machine
 -- @bsb-hash sha256:eed0cde016d3acd0ea24fb6d8c5faf9cfd3417857dd07b02e0b4266dfa97fe1c

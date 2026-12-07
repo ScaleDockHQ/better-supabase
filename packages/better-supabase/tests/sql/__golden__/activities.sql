@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_095_activities.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block activities@4 managed
 -- @bsb-hash sha256:6421f143ef23e6cccaa73e09288a958fd07a140529c9a4479b522f3f2ef02cd0
@@ -631,7 +631,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."activity_subjects" a
 -- don't start with it.
 create index "activity_subjects_tenant_idx" on "better_supabase"."activity_subjects" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_095_activities.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block-data activities
 -- @bsb-hash sha256:54603535a3ea5c52d46bd8813285bc20005672ef10d2ca005ee49b694b639d5e
@@ -645,7 +645,7 @@ values ('activities', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_095_activities.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block activities@4 managed
 -- @bsb-hash sha256:f71409cf12ae84aef5d7d2ec1c07e1604a8f5af2738e478ef2d496cf3cb3ae96
@@ -1338,7 +1338,7 @@ create index "activity_subjects_tenant_idx" on "better_supabase"."activity_subje
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.activities deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"activity","event_prefix":"activity","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_095_activities.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block-data activities
 -- @bsb-hash sha256:54603535a3ea5c52d46bd8813285bc20005672ef10d2ca005ee49b694b639d5e
@@ -1352,7 +1352,7 @@ values ('activities', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_095_activities.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block activities@4 managed
 -- @bsb-hash sha256:89daa179b351cfa08b45f956bc3e18d18f33b1c6a11d18c57725b489e09e9f62
@@ -1990,7 +1990,7 @@ create policy bsb_tenant_scope_delete on "app_private"."activity_subjects" as re
 -- don't start with it.
 create index "activity_subjects_tenant_idx" on "app_private"."activity_subjects" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_095_activities.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block-data activities
 -- @bsb-hash sha256:54603535a3ea5c52d46bd8813285bc20005672ef10d2ca005ee49b694b639d5e
@@ -2004,7 +2004,7 @@ values ('activities', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_095_activities.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block activities@4 managed
 -- @bsb-hash sha256:7b4ca468ed15482952cde8a259e2b6dae726626968230ba409e6c979289d5606
@@ -2743,7 +2743,7 @@ as $$ select "better_supabase"."mark_activity_error"($1, $2) $$;
 revoke execute on function "api"."mark_activity_error"(uuid, text) from public, anon;
 grant execute on function "api"."mark_activity_error"(uuid, text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_095_activities.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block-data activities
 -- @bsb-hash sha256:54603535a3ea5c52d46bd8813285bc20005672ef10d2ca005ee49b694b639d5e
@@ -2757,7 +2757,7 @@ values ('activities', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_095_activities.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block activities@4 managed
 -- @bsb-hash sha256:f629afc3caaa872c0eca6f5b5620200cb8d51d2f6043a1c8cf1025058e935a73
@@ -3386,7 +3386,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."activity_subjects" a
 -- don't start with it.
 create index if not exists "activity_subjects_tenant_idx" on "better_supabase"."activity_subjects" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_095_activities.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block-data activities
 -- @bsb-hash sha256:54603535a3ea5c52d46bd8813285bc20005672ef10d2ca005ee49b694b639d5e
@@ -3400,7 +3400,7 @@ values ('activities', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_095_activities.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block activities@4 managed
 -- @bsb-hash sha256:0751e03acfcf877d2ddae62bf5b6dc2f35cda6c404482aa4660f85f5c2e96e96
@@ -4033,7 +4033,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."activity_subjects" a
 -- don't start with it.
 create index "activity_subjects_tenant_idx" on "better_supabase"."activity_subjects" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_095_activities.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block-data activities
 -- @bsb-hash sha256:54603535a3ea5c52d46bd8813285bc20005672ef10d2ca005ee49b694b639d5e

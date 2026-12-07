@@ -1,6 +1,6 @@
 -- better-supabase module: memberships
 -- @bsb-block memberships@3 managed
--- @bsb-hash sha256:a126d099f3056fac91cc62c5ea29de270580507c30832a4ef62387a1ce3e9103
+-- @bsb-hash sha256:eba93367c94abceb7bbfc9dfa96b854fd7d65375a1d0f9ab324e006eb99dd03e
 -- Memberships with roles, member_organization_ids() and has_organization_role() for RLS policies, and membership_claims() for the access token hook. Adopt an existing memberships table through blocks.memberships.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -165,6 +165,10 @@ as $$
   where member_organization_ids.roles is null
     and not better_supabase.user_disabled((select auth.uid()))
     and not better_supabase.tenant_disabled(p.id)
+    and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and p.id::text = coalesce((select better_supabase.support_tenant_id()), p.id::text)
   union
   select m."organization_id"
   from "centrakit"."organization_users" m
@@ -173,6 +177,10 @@ as $$
     and (select r."key"::text from "centrakit"."roles" r where r."id"::text = (m."role_id")::text) = any (member_organization_ids.roles)
     and not better_supabase.user_disabled(m."user_id")
     and not better_supabase.tenant_disabled(m."organization_id")
+    and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and m."organization_id"::text = coalesce((select better_supabase.support_tenant_id()), m."organization_id"::text)
     and m."organization_id" in (select p.id from centrakit.authz_organization_member_ids() as p(id))
 $$;
 

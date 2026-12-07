@@ -1,6 +1,6 @@
 -- better-supabase module: memberships
 -- @bsb-block memberships@3 managed
--- @bsb-hash sha256:68fd8014f616c1b090f537130fa0f0a3a3399923033fe4b32686d9f26481b1b9
+-- @bsb-hash sha256:c59e649f8f69959e7112419778fe78c79cb1cf3d8928c09c0b6c00914e1a4c4b
 -- Memberships with roles, member_organization_ids() and has_organization_role() for RLS policies, and membership_claims() for the access token hook. Adopt an existing memberships table through blocks.memberships.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -67,7 +67,11 @@ as $$
   where m."user_id" = (select auth.uid())
     and (member_organization_ids.roles is null or m."role" = any (member_organization_ids.roles))
     and not better_supabase.user_disabled(m."user_id")
-    and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+    and not better_supabase.tenant_disabled(m."organization_id")
+    and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and m."organization_id"::text = coalesce((select better_supabase.support_tenant_id()), m."organization_id"::text) and m."disabled_at" is null
 $$;
 
 create or replace function better_supabase.has_organization_role(organization uuid, roles text[] default null)
@@ -84,7 +88,11 @@ as $$
       and m."user_id" = auth.uid()
       and (has_organization_role.roles is null or m."role" = any (has_organization_role.roles))
       and not better_supabase.user_disabled(m."user_id")
-      and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+      and not better_supabase.tenant_disabled(m."organization_id")
+      and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and has_organization_role.organization::text = coalesce((select better_supabase.support_tenant_id()), has_organization_role.organization::text) and m."disabled_at" is null
   )
 $$;
 

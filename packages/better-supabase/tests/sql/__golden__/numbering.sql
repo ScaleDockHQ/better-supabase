@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_058_numbering.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
 -- @bsb-hash sha256:52f78d157a6886b7982b728c6fed4099f9dfcdab4e44ef54dac2df41fff756f1
@@ -357,7 +357,7 @@ $$;
 revoke execute on function "better_supabase"."sync_number_sequences"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."sync_number_sequences"(uuid, text, text) to service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_058_numbering.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block-data numbering
 -- @bsb-hash sha256:a66767a6e66d7ecf17d8a2fc5db1a3382c51337c245be2005a35a304ae3d1155
@@ -371,7 +371,7 @@ values ('numbering', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_058_numbering.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
 -- @bsb-hash sha256:19e304129397f1f15dd3987025869ed5ce87331e45c5d9b39c07659b52f5d2e3
@@ -783,7 +783,7 @@ $$;
 revoke execute on function "better_supabase"."sync_number_sequences"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."sync_number_sequences"(uuid, text, text) to service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_058_numbering.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block-data numbering
 -- @bsb-hash sha256:a66767a6e66d7ecf17d8a2fc5db1a3382c51337c245be2005a35a304ae3d1155
@@ -797,7 +797,7 @@ values ('numbering', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_058_numbering.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
 -- @bsb-hash sha256:6b676b3d38ddcfa2a0efa3f25bbae39d162d65ed76e15c4bf86a95a62d76537a
@@ -1161,7 +1161,7 @@ $$;
 revoke execute on function "app_private"."sync_number_sequences"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "app_private"."sync_number_sequences"(uuid, text, text) to service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_058_numbering.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block-data numbering
 -- @bsb-hash sha256:a66767a6e66d7ecf17d8a2fc5db1a3382c51337c245be2005a35a304ae3d1155
@@ -1175,7 +1175,7 @@ values ('numbering', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_058_numbering.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
 -- @bsb-hash sha256:18b95f3c9c04639d6d36799f8a47fc838a9abcff172f4cf35fd6d70cb35787c1
@@ -1684,7 +1684,7 @@ as $$ select "better_supabase"."sync_number_sequences"($1, $2, $3) $$;
 revoke execute on function "api"."sync_number_sequences"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."sync_number_sequences"(uuid, text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_058_numbering.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block-data numbering
 -- @bsb-hash sha256:a66767a6e66d7ecf17d8a2fc5db1a3382c51337c245be2005a35a304ae3d1155
@@ -1698,7 +1698,7 @@ values ('numbering', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_058_numbering.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
 -- @bsb-hash sha256:b88c06c636f39e01e21bf7125372ba49580f9119cc96765c017ac4c856486ade
@@ -2054,7 +2054,7 @@ $$;
 revoke execute on function "better_supabase"."sync_number_sequences"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."sync_number_sequences"(uuid, text, text) to service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_058_numbering.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block-data numbering
 -- @bsb-hash sha256:a66767a6e66d7ecf17d8a2fc5db1a3382c51337c245be2005a35a304ae3d1155
@@ -2068,7 +2068,7 @@ values ('numbering', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_058_numbering.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
 -- @bsb-hash sha256:06b13bc5e8fb0ab72faaceab83aa20a7be8693f707a1bf2728e8d8106e948765
@@ -2427,7 +2427,7 @@ $$;
 revoke execute on function "better_supabase"."sync_number_sequences"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."sync_number_sequences"(uuid, text, text) to service_role;
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_058_numbering.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_057_numbering.sql
 -- better-supabase module: numbering
 -- @bsb-block-data numbering
 -- @bsb-hash sha256:a66767a6e66d7ecf17d8a2fc5db1a3382c51337c245be2005a35a304ae3d1155

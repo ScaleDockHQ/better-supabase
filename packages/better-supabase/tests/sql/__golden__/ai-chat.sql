@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_048_ai_chat.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@6 managed
 -- @bsb-hash sha256:4af055a92bc8583d90440de5a90b9bca39197f53d749a30a20cc35d2996c4f9f
@@ -3412,7 +3412,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_sandboxes" as res
 -- don't start with it.
 create index "ai_projects_tenant_idx" on "better_supabase"."ai_projects" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_048_ai_chat.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
 -- @bsb-hash sha256:3327d9f734c036dbbceb467ff8215e8ecf97e75a84d82950791d5d0fd5246cb5
@@ -3426,7 +3426,7 @@ values ('ai-chat', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_048_ai_chat.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@6 managed
 -- @bsb-hash sha256:1ba5189524e929fe7cf411b6c4af9b24957b56fec4916f7e109cbbc66313edc8
@@ -6774,7 +6774,7 @@ create index "ai_projects_tenant_idx" on "better_supabase"."ai_projects" ("tenan
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.ai_chats deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ai_chat","event_prefix":"ai_chat","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.ai_projects deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ai_project","event_prefix":"ai_project","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_048_ai_chat.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
 -- @bsb-hash sha256:3327d9f734c036dbbceb467ff8215e8ecf97e75a84d82950791d5d0fd5246cb5
@@ -6788,7 +6788,7 @@ values ('ai-chat', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_048_ai_chat.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@6 managed
 -- @bsb-hash sha256:abf3cdd626eb074d53f760c35f29f59f28357d8fe46184346a9e145a2dd3ff2c
@@ -10207,7 +10207,7 @@ create policy bsb_tenant_scope_delete on "app_private"."ai_sandboxes" as restric
 -- don't start with it.
 create index "ai_projects_tenant_idx" on "app_private"."ai_projects" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_048_ai_chat.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
 -- @bsb-hash sha256:3327d9f734c036dbbceb467ff8215e8ecf97e75a84d82950791d5d0fd5246cb5
@@ -10221,7 +10221,7 @@ values ('ai-chat', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_048_ai_chat.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@6 managed
 -- @bsb-hash sha256:c82aad13d707a2f95ae83f1bc66f56a073b3f74854123762e570fe52c163398e
@@ -14260,7 +14260,7 @@ as $$ select "better_supabase"."unlock_ai_harness_session"($1, $2, $3) $$;
 revoke execute on function "api"."unlock_ai_harness_session"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."unlock_ai_harness_session"(uuid, text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_048_ai_chat.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
 -- @bsb-hash sha256:3327d9f734c036dbbceb467ff8215e8ecf97e75a84d82950791d5d0fd5246cb5
@@ -14274,7 +14274,7 @@ values ('ai-chat', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_048_ai_chat.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@6 managed
 -- @bsb-hash sha256:8248e9588fcd81ef007059c110ed241a4419ca188df5e3c1d78053c43e32d58e
@@ -17643,7 +17643,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_sandboxes" as res
 -- don't start with it.
 create index if not exists "ai_projects_tenant_idx" on "better_supabase"."ai_projects" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_048_ai_chat.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
 -- @bsb-hash sha256:3327d9f734c036dbbceb467ff8215e8ecf97e75a84d82950791d5d0fd5246cb5
@@ -17657,7 +17657,7 @@ values ('ai-chat', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_048_ai_chat.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@6 managed
 -- @bsb-hash sha256:a8f40ac416c43c82676523427e41c649a706fcb975c5810fc7ab5689ab785e1f
@@ -21071,7 +21071,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_sandboxes" as res
 -- don't start with it.
 create index "ai_projects_tenant_idx" on "better_supabase"."ai_projects" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_048_ai_chat.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
 -- @bsb-hash sha256:3327d9f734c036dbbceb467ff8215e8ecf97e75a84d82950791d5d0fd5246cb5

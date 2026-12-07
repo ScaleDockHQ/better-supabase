@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_115_assets.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
 -- @bsb-hash sha256:3a3b16ca6ac47be9c0a05eda712772f9bb2ab512b201248bfbc5f88b0ed91eb2
@@ -1708,7 +1708,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."asset_depreciations"
 -- don't start with it.
 create index "asset_assignments_tenant_idx" on "better_supabase"."asset_assignments" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_115_assets.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
 -- @bsb-hash sha256:cdfee733cdb1ab16291963d28940f13d8d33a1ba53dbbfb6af72eed615bd1cdf
@@ -1722,7 +1722,7 @@ values ('assets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_115_assets.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
 -- @bsb-hash sha256:fbfb0d2bbb5fd2e032cf616f91cab3159d6ca4c2b139e64eadc91076f3390a94
@@ -3622,7 +3622,7 @@ create index "asset_assignments_tenant_idx" on "better_supabase"."asset_assignme
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.assets deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"asset","event_prefix":"asset"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.asset_locations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"asset_location","event_prefix":"asset_location","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_115_assets.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
 -- @bsb-hash sha256:cdfee733cdb1ab16291963d28940f13d8d33a1ba53dbbfb6af72eed615bd1cdf
@@ -3636,7 +3636,7 @@ values ('assets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_115_assets.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
 -- @bsb-hash sha256:7ca46f34989af29624c75f0d2e83fde62198fdf7880ae8ee8bdfdbf68a5c7c7b
@@ -5351,7 +5351,7 @@ create policy bsb_tenant_scope_delete on "app_private"."asset_depreciations" as 
 -- don't start with it.
 create index "asset_assignments_tenant_idx" on "app_private"."asset_assignments" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_115_assets.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
 -- @bsb-hash sha256:cdfee733cdb1ab16291963d28940f13d8d33a1ba53dbbfb6af72eed615bd1cdf
@@ -5365,7 +5365,7 @@ values ('assets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_115_assets.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
 -- @bsb-hash sha256:8e13b29c343eef1e4daaeed66315379821d333c2a3533547002f11a9ccb4c5d3
@@ -7334,7 +7334,7 @@ as $$ select "better_supabase"."asset_identifier_updated_at"($1) $$;
 revoke execute on function "api"."asset_identifier_updated_at"(text) from public, anon, authenticated;
 grant execute on function "api"."asset_identifier_updated_at"(text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_115_assets.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
 -- @bsb-hash sha256:cdfee733cdb1ab16291963d28940f13d8d33a1ba53dbbfb6af72eed615bd1cdf
@@ -7348,7 +7348,7 @@ values ('assets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_115_assets.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
 -- @bsb-hash sha256:695c91c6cb17e58d8f0c78526470f77e46f9d8cd4c77c2f003aad2183f2866ac
@@ -9034,7 +9034,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."asset_depreciations"
 -- don't start with it.
 create index if not exists "asset_assignments_tenant_idx" on "better_supabase"."asset_assignments" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_115_assets.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
 -- @bsb-hash sha256:cdfee733cdb1ab16291963d28940f13d8d33a1ba53dbbfb6af72eed615bd1cdf
@@ -9048,7 +9048,7 @@ values ('assets', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_115_assets.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
 -- @bsb-hash sha256:47cd2e3d274cc9ba3617af5d01ca6b2aee3bc6c63c68bb18bbe2a9e5e61c46af
@@ -10758,7 +10758,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."asset_depreciations"
 -- don't start with it.
 create index "asset_assignments_tenant_idx" on "better_supabase"."asset_assignments" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_115_assets.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_114_assets.sql
 -- better-supabase module: assets
 -- @bsb-block-data assets
 -- @bsb-hash sha256:cdfee733cdb1ab16291963d28940f13d8d33a1ba53dbbfb6af72eed615bd1cdf

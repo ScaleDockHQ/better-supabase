@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_056_ai_cache.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_055_ai_cache.sql
 -- better-supabase module: ai-cache
 -- @bsb-block ai-cache@1 managed
 -- @bsb-hash sha256:5ea9515c661d04884ffbaf558d42f2a494c63a0e549540e9926b43564a1643f5
@@ -130,7 +130,7 @@ $$;
 revoke execute on function "better_supabase"."purge_ai_cache"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."purge_ai_cache"(integer) to service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_056_ai_cache.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_055_ai_cache.sql
 -- better-supabase module: ai-cache
 -- @bsb-block-data ai-cache
 -- @bsb-hash sha256:24b9c0173f55096a24f3173dc48fc3c2dcbdb9d5e6b1816f0223ef9834dcab18
@@ -144,7 +144,7 @@ values ('ai-cache', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_056_ai_cache.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_055_ai_cache.sql
 -- better-supabase module: ai-cache
 -- @bsb-block ai-cache@1 managed
 -- @bsb-hash sha256:5ea9515c661d04884ffbaf558d42f2a494c63a0e549540e9926b43564a1643f5
@@ -276,7 +276,7 @@ $$;
 revoke execute on function "better_supabase"."purge_ai_cache"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."purge_ai_cache"(integer) to service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_056_ai_cache.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_055_ai_cache.sql
 -- better-supabase module: ai-cache
 -- @bsb-block-data ai-cache
 -- @bsb-hash sha256:24b9c0173f55096a24f3173dc48fc3c2dcbdb9d5e6b1816f0223ef9834dcab18
@@ -290,7 +290,7 @@ values ('ai-cache', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_056_ai_cache.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_055_ai_cache.sql
 -- better-supabase module: ai-cache
 -- @bsb-block ai-cache@1 managed
 -- @bsb-hash sha256:13e2ce52b08831840ba9a47a6859769493096c3f8327ace2cdc3a2b2ed9382ab
@@ -427,7 +427,7 @@ $$;
 revoke execute on function "app_private"."purge_ai_cache"(integer) from public, anon, authenticated;
 grant execute on function "app_private"."purge_ai_cache"(integer) to service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_056_ai_cache.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_055_ai_cache.sql
 -- better-supabase module: ai-cache
 -- @bsb-block-data ai-cache
 -- @bsb-hash sha256:24b9c0173f55096a24f3173dc48fc3c2dcbdb9d5e6b1816f0223ef9834dcab18
@@ -441,7 +441,7 @@ values ('ai-cache', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_056_ai_cache.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_055_ai_cache.sql
 -- better-supabase module: ai-cache
 -- @bsb-block ai-cache@1 managed
 -- @bsb-hash sha256:e4b82088f0f549dcb350c4f25ee5c1e9e5407486d8954b17ff6a0c59fdd75539
@@ -613,7 +613,7 @@ as $$ select "better_supabase"."purge_ai_cache"($1) $$;
 revoke execute on function "api"."purge_ai_cache"(integer) from public, anon, authenticated;
 grant execute on function "api"."purge_ai_cache"(integer) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_056_ai_cache.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_055_ai_cache.sql
 -- better-supabase module: ai-cache
 -- @bsb-block-data ai-cache
 -- @bsb-hash sha256:24b9c0173f55096a24f3173dc48fc3c2dcbdb9d5e6b1816f0223ef9834dcab18
@@ -627,7 +627,7 @@ values ('ai-cache', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_056_ai_cache.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_055_ai_cache.sql
 -- better-supabase module: ai-cache
 -- @bsb-block ai-cache@1 managed
 -- @bsb-hash sha256:981b457079e30f85154016ac65068e377ff7c17656bf53a00b61defa37aadc86
@@ -758,7 +758,7 @@ $$;
 revoke execute on function "better_supabase"."purge_ai_cache"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."purge_ai_cache"(integer) to service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_056_ai_cache.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_055_ai_cache.sql
 -- better-supabase module: ai-cache
 -- @bsb-block-data ai-cache
 -- @bsb-hash sha256:24b9c0173f55096a24f3173dc48fc3c2dcbdb9d5e6b1816f0223ef9834dcab18
@@ -772,7 +772,7 @@ values ('ai-cache', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_056_ai_cache.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_055_ai_cache.sql
 -- better-supabase module: ai-cache
 -- @bsb-block ai-cache@1 managed
 -- @bsb-hash sha256:bfcf7cb0e7eaee27589e027a4f513056cc6ab8018c6c7164cf8451921130a6ff
@@ -904,7 +904,7 @@ $$;
 revoke execute on function "better_supabase"."purge_ai_cache"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."purge_ai_cache"(integer) to service_role;
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_056_ai_cache.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_055_ai_cache.sql
 -- better-supabase module: ai-cache
 -- @bsb-block-data ai-cache
 -- @bsb-hash sha256:24b9c0173f55096a24f3173dc48fc3c2dcbdb9d5e6b1816f0223ef9834dcab18

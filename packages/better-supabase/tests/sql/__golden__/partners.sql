@@ -1,7 +1,7 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_022_partners.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:295f6882a445aa7e69a9c852866047e6969940f7d4d828eb348b3d02582774c5
+-- @bsb-hash sha256:29f06257917b44f146be06045b48065d36f35bd5ba17ebfa5ad11ba6af38ff71
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -29,7 +29,7 @@ create table "better_supabase"."partner_scopes" (
   primary key ("partner_id", "scope", "value")
 );
 
-alter table "public"."organizations"
+alter table "better_supabase"."organizations"
   add column partner_id uuid references "better_supabase"."partners" ("id");
 
 create or replace function "better_supabase"."partner_can"(partner uuid, permission text)
@@ -86,7 +86,7 @@ begin
   end if;
   select coalesce(jsonb_agg(q.id), '[]'::jsonb) into found
   from (select t."id"
-  from "public"."organizations" t
+  from "better_supabase"."organizations" t
   join "better_supabase"."partner_members" m on m."partner_id" = t.partner_id
   join "better_supabase"."partners" p on p."id" = t.partner_id
   where m."user_id" = auth.uid()
@@ -139,14 +139,14 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."is_platform"('partners.assign')) then
     raise exception 'Not allowed to assign a partner' using errcode = '42501', hint = 'PARTNERS_FORBIDDEN';
   end if;
-  select t.partner_id into previous from "public"."organizations" t where t."id" = assign_tenant_partner.tenant for update;
+  select t.partner_id into previous from "better_supabase"."organizations" t where t."id" = assign_tenant_partner.tenant for update;
   if not found then
     raise exception 'No such tenant' using errcode = '42501', hint = 'PARTNERS_TENANT_MISSING';
   end if;
   if not exists (select 1 from "better_supabase"."partners" p where p."id" = assign_tenant_partner.partner and p."disabled_at" is null) then
     raise exception 'No such partner' using errcode = '42501', hint = 'PARTNERS_MISSING';
   end if;
-  update "public"."organizations" set partner_id = assign_tenant_partner.partner where "id" = assign_tenant_partner.tenant;
+  update "better_supabase"."organizations" set partner_id = assign_tenant_partner.partner where "id" = assign_tenant_partner.tenant;
   if previous is not null and previous is distinct from assign_tenant_partner.partner then
     
   end if;
@@ -177,11 +177,11 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."is_platform"('partners.assign')) then
     raise exception 'Not allowed to detach a partner' using errcode = '42501', hint = 'PARTNERS_FORBIDDEN';
   end if;
-  select t.partner_id into previous from "public"."organizations" t where t."id" = detach_tenant_partner.tenant for update;
+  select t.partner_id into previous from "better_supabase"."organizations" t where t."id" = detach_tenant_partner.tenant for update;
   if previous is null then
     return;
   end if;
-  update "public"."organizations" set partner_id = null where "id" = detach_tenant_partner.tenant;
+  update "better_supabase"."organizations" set partner_id = null where "id" = detach_tenant_partner.tenant;
   
   null;
   perform better_supabase.memo_set(
@@ -285,7 +285,7 @@ begin
     where m."partner_id" = add_partner_member.partner
       and m."user_id" = auth.uid()
       and m."disabled_at" is null
-      and m."role" = any (case role  else '{}'::text[] end)
+      and m."role" = any ('{}'::text[])
   ) then
     raise exception 'Not allowed to assign that partner role' using errcode = '42501', hint = 'PARTNERS_ASSIGN';
   end if;
@@ -339,7 +339,7 @@ begin
     where m."partner_id" = set_partner_member_role.partner
       and m."user_id" = auth.uid()
       and m."disabled_at" is null
-      and m."role" = any (case role  else '{}'::text[] end)
+      and m."role" = any ('{}'::text[])
   ) then
     raise exception 'Not allowed to assign that partner role' using errcode = '42501', hint = 'PARTNERS_ASSIGN';
   end if;
@@ -418,7 +418,7 @@ begin
     where m."partner_id" = remove_partner_member.partner
       and m."user_id" = auth.uid()
       and m."disabled_at" is null
-      and m."role" = any (case previous  else '{}'::text[] end)
+      and m."role" = any ('{}'::text[])
   ) then
     raise exception 'Not allowed to assign that partner role' using errcode = '42501', hint = 'PARTNERS_ASSIGN';
   end if;
@@ -528,7 +528,7 @@ $$;
 revoke execute on function "better_supabase"."partner_tenants"(text) from public, anon;
 grant execute on function "better_supabase"."partner_tenants"(text) to authenticated, service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_022_partners.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block-data partners
 -- @bsb-hash sha256:b0156560e9e84b2f8ab89d34e28cbb82d420a4e9dc9e474e68228e6d131a579c
@@ -542,10 +542,10 @@ values ('partners', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_022_partners.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:e19af483c8c20ab4a52ccb016cebdab8a2690a692134cd3cac74d49fd64897e4
+-- @bsb-hash sha256:2a8ee053ecfd0de4150e59d3eb4fa6f475e6af075bf3e1b795e7154218d5a3d8
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -573,7 +573,7 @@ create table "better_supabase"."partner_scopes" (
   primary key ("partner_id", "scope", "value")
 );
 
-alter table "public"."organizations"
+alter table "better_supabase"."organizations"
   add column partner_id uuid references "better_supabase"."partners" ("id");
 
 create or replace function "better_supabase"."partner_can"(partner uuid, permission text)
@@ -630,7 +630,7 @@ begin
   end if;
   select coalesce(jsonb_agg(q.id), '[]'::jsonb) into found
   from (select t."id"
-  from "public"."organizations" t
+  from "better_supabase"."organizations" t
   join "better_supabase"."partner_members" m on m."partner_id" = t.partner_id
   join "better_supabase"."partners" p on p."id" = t.partner_id
   where m."user_id" = auth.uid()
@@ -683,14 +683,14 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."is_platform"('partners.assign')) then
     raise exception 'Not allowed to assign a partner' using errcode = '42501', hint = 'PARTNERS_FORBIDDEN';
   end if;
-  select t.partner_id into previous from "public"."organizations" t where t."id" = assign_tenant_partner.tenant for update;
+  select t.partner_id into previous from "better_supabase"."organizations" t where t."id" = assign_tenant_partner.tenant for update;
   if not found then
     raise exception 'No such tenant' using errcode = '42501', hint = 'PARTNERS_TENANT_MISSING';
   end if;
   if not exists (select 1 from "better_supabase"."partners" p where p."id" = assign_tenant_partner.partner and p."disabled_at" is null) then
     raise exception 'No such partner' using errcode = '42501', hint = 'PARTNERS_MISSING';
   end if;
-  update "public"."organizations" set partner_id = assign_tenant_partner.partner where "id" = assign_tenant_partner.tenant;
+  update "better_supabase"."organizations" set partner_id = assign_tenant_partner.partner where "id" = assign_tenant_partner.tenant;
   if previous is not null and previous is distinct from assign_tenant_partner.partner then
     perform "better_supabase"."apply_support_grant_end"('partners/' || previous::text);
   end if;
@@ -729,11 +729,11 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."is_platform"('partners.assign')) then
     raise exception 'Not allowed to detach a partner' using errcode = '42501', hint = 'PARTNERS_FORBIDDEN';
   end if;
-  select t.partner_id into previous from "public"."organizations" t where t."id" = detach_tenant_partner.tenant for update;
+  select t.partner_id into previous from "better_supabase"."organizations" t where t."id" = detach_tenant_partner.tenant for update;
   if previous is null then
     return;
   end if;
-  update "public"."organizations" set partner_id = null where "id" = detach_tenant_partner.tenant;
+  update "better_supabase"."organizations" set partner_id = null where "id" = detach_tenant_partner.tenant;
   perform "better_supabase"."apply_support_grant_end"('partners/' || previous::text);
   perform "better_supabase".emit_event('partner.detached', jsonb_build_object('partnerId', previous, 'organizationId', detach_tenant_partner.tenant), 'partners/' || previous::text, (detach_tenant_partner.tenant)::text, null, 'better-supabase/partners');
   perform better_supabase.audit_event(
@@ -852,7 +852,7 @@ begin
     where m."partner_id" = add_partner_member.partner
       and m."user_id" = auth.uid()
       and m."disabled_at" is null
-      and m."role" = any (case role  else '{}'::text[] end)
+      and m."role" = any ('{}'::text[])
   ) then
     raise exception 'Not allowed to assign that partner role' using errcode = '42501', hint = 'PARTNERS_ASSIGN';
   end if;
@@ -913,7 +913,7 @@ begin
     where m."partner_id" = set_partner_member_role.partner
       and m."user_id" = auth.uid()
       and m."disabled_at" is null
-      and m."role" = any (case role  else '{}'::text[] end)
+      and m."role" = any ('{}'::text[])
   ) then
     raise exception 'Not allowed to assign that partner role' using errcode = '42501', hint = 'PARTNERS_ASSIGN';
   end if;
@@ -999,7 +999,7 @@ begin
     where m."partner_id" = remove_partner_member.partner
       and m."user_id" = auth.uid()
       and m."disabled_at" is null
-      and m."role" = any (case previous  else '{}'::text[] end)
+      and m."role" = any ('{}'::text[])
   ) then
     raise exception 'Not allowed to assign that partner role' using errcode = '42501', hint = 'PARTNERS_ASSIGN';
   end if;
@@ -1177,7 +1177,7 @@ $$;
 revoke execute on function "better_supabase"."partner_audit"(uuid, timestamptz, integer) from public, anon;
 grant execute on function "better_supabase"."partner_audit"(uuid, timestamptz, integer) to authenticated, service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_022_partners.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block-data partners
 -- @bsb-hash sha256:b0156560e9e84b2f8ab89d34e28cbb82d420a4e9dc9e474e68228e6d131a579c
@@ -1191,10 +1191,10 @@ values ('partners', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_022_partners.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:38a8148d7835b7e51d959709688bf49c4775f327bad4e0289a6134168bdbac48
+-- @bsb-hash sha256:fcbf0721a874a294d1a6a90fa0d40d107674bda0c16197c6ead3a9612399f191
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1222,7 +1222,7 @@ create table "app_private"."partner_scopes" (
   primary key ("partner_id", "scope", "value")
 );
 
-alter table "public"."organizations"
+alter table "better_supabase"."organizations"
   add column partner_id uuid references "app_private"."partners" ("id");
 
 create or replace function "app_private"."partner_can"(partner uuid, permission text)
@@ -1279,7 +1279,7 @@ begin
   end if;
   select coalesce(jsonb_agg(q.id), '[]'::jsonb) into found
   from (select t."id"
-  from "public"."organizations" t
+  from "better_supabase"."organizations" t
   join "app_private"."partner_members" m on m."partner_id" = t.partner_id
   join "app_private"."partners" p on p."id" = t.partner_id
   where m."user_id" = auth.uid()
@@ -1332,14 +1332,14 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."is_platform"('partners.assign')) then
     raise exception 'Not allowed to assign a partner' using errcode = '42501', hint = 'PARTNERS_FORBIDDEN';
   end if;
-  select t.partner_id into previous from "public"."organizations" t where t."id" = assign_tenant_partner.tenant for update;
+  select t.partner_id into previous from "better_supabase"."organizations" t where t."id" = assign_tenant_partner.tenant for update;
   if not found then
     raise exception 'No such tenant' using errcode = '42501', hint = 'PARTNERS_TENANT_MISSING';
   end if;
   if not exists (select 1 from "app_private"."partners" p where p."id" = assign_tenant_partner.partner and p."disabled_at" is null) then
     raise exception 'No such partner' using errcode = '42501', hint = 'PARTNERS_MISSING';
   end if;
-  update "public"."organizations" set partner_id = assign_tenant_partner.partner where "id" = assign_tenant_partner.tenant;
+  update "better_supabase"."organizations" set partner_id = assign_tenant_partner.partner where "id" = assign_tenant_partner.tenant;
   if previous is not null and previous is distinct from assign_tenant_partner.partner then
     
   end if;
@@ -1370,11 +1370,11 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."is_platform"('partners.assign')) then
     raise exception 'Not allowed to detach a partner' using errcode = '42501', hint = 'PARTNERS_FORBIDDEN';
   end if;
-  select t.partner_id into previous from "public"."organizations" t where t."id" = detach_tenant_partner.tenant for update;
+  select t.partner_id into previous from "better_supabase"."organizations" t where t."id" = detach_tenant_partner.tenant for update;
   if previous is null then
     return;
   end if;
-  update "public"."organizations" set partner_id = null where "id" = detach_tenant_partner.tenant;
+  update "better_supabase"."organizations" set partner_id = null where "id" = detach_tenant_partner.tenant;
   
   null;
   perform better_supabase.memo_set(
@@ -1478,7 +1478,7 @@ begin
     where m."partner_id" = add_partner_member.partner
       and m."user_id" = auth.uid()
       and m."disabled_at" is null
-      and m."role" = any (case role  else '{}'::text[] end)
+      and m."role" = any ('{}'::text[])
   ) then
     raise exception 'Not allowed to assign that partner role' using errcode = '42501', hint = 'PARTNERS_ASSIGN';
   end if;
@@ -1532,7 +1532,7 @@ begin
     where m."partner_id" = set_partner_member_role.partner
       and m."user_id" = auth.uid()
       and m."disabled_at" is null
-      and m."role" = any (case role  else '{}'::text[] end)
+      and m."role" = any ('{}'::text[])
   ) then
     raise exception 'Not allowed to assign that partner role' using errcode = '42501', hint = 'PARTNERS_ASSIGN';
   end if;
@@ -1611,7 +1611,7 @@ begin
     where m."partner_id" = remove_partner_member.partner
       and m."user_id" = auth.uid()
       and m."disabled_at" is null
-      and m."role" = any (case previous  else '{}'::text[] end)
+      and m."role" = any ('{}'::text[])
   ) then
     raise exception 'Not allowed to assign that partner role' using errcode = '42501', hint = 'PARTNERS_ASSIGN';
   end if;
@@ -1721,7 +1721,7 @@ $$;
 revoke execute on function "app_private"."partner_tenants"(text) from public, anon;
 grant execute on function "app_private"."partner_tenants"(text) to authenticated, service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_022_partners.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block-data partners
 -- @bsb-hash sha256:b0156560e9e84b2f8ab89d34e28cbb82d420a4e9dc9e474e68228e6d131a579c
@@ -1735,10 +1735,10 @@ values ('partners', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_022_partners.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:69089fc79a2467513d749f4e528f0ad94810e6fc195e416954f593aff1189b2c
+-- @bsb-hash sha256:49251a637c2146c3def9c681c50f1425c80e0a86daf58e441b96e85e92568543
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1766,7 +1766,7 @@ create table "better_supabase"."partner_scopes" (
   primary key ("partner_id", "scope", "value")
 );
 
-alter table "public"."organizations"
+alter table "better_supabase"."organizations"
   add column partner_id uuid references "better_supabase"."partners" ("id");
 
 create or replace function "better_supabase"."partner_can"(partner uuid, permission text)
@@ -1823,7 +1823,7 @@ begin
   end if;
   select coalesce(jsonb_agg(q.id), '[]'::jsonb) into found
   from (select t."id"
-  from "public"."organizations" t
+  from "better_supabase"."organizations" t
   join "better_supabase"."partner_members" m on m."partner_id" = t.partner_id
   join "better_supabase"."partners" p on p."id" = t.partner_id
   where m."user_id" = auth.uid()
@@ -1876,14 +1876,14 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."is_platform"('partners.assign')) then
     raise exception 'Not allowed to assign a partner' using errcode = '42501', hint = 'PARTNERS_FORBIDDEN';
   end if;
-  select t.partner_id into previous from "public"."organizations" t where t."id" = assign_tenant_partner.tenant for update;
+  select t.partner_id into previous from "better_supabase"."organizations" t where t."id" = assign_tenant_partner.tenant for update;
   if not found then
     raise exception 'No such tenant' using errcode = '42501', hint = 'PARTNERS_TENANT_MISSING';
   end if;
   if not exists (select 1 from "better_supabase"."partners" p where p."id" = assign_tenant_partner.partner and p."disabled_at" is null) then
     raise exception 'No such partner' using errcode = '42501', hint = 'PARTNERS_MISSING';
   end if;
-  update "public"."organizations" set partner_id = assign_tenant_partner.partner where "id" = assign_tenant_partner.tenant;
+  update "better_supabase"."organizations" set partner_id = assign_tenant_partner.partner where "id" = assign_tenant_partner.tenant;
   if previous is not null and previous is distinct from assign_tenant_partner.partner then
     
   end if;
@@ -1914,11 +1914,11 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."is_platform"('partners.assign')) then
     raise exception 'Not allowed to detach a partner' using errcode = '42501', hint = 'PARTNERS_FORBIDDEN';
   end if;
-  select t.partner_id into previous from "public"."organizations" t where t."id" = detach_tenant_partner.tenant for update;
+  select t.partner_id into previous from "better_supabase"."organizations" t where t."id" = detach_tenant_partner.tenant for update;
   if previous is null then
     return;
   end if;
-  update "public"."organizations" set partner_id = null where "id" = detach_tenant_partner.tenant;
+  update "better_supabase"."organizations" set partner_id = null where "id" = detach_tenant_partner.tenant;
   
   null;
   perform better_supabase.memo_set(
@@ -2022,7 +2022,7 @@ begin
     where m."partner_id" = add_partner_member.partner
       and m."user_id" = auth.uid()
       and m."disabled_at" is null
-      and m."role" = any (case role  else '{}'::text[] end)
+      and m."role" = any ('{}'::text[])
   ) then
     raise exception 'Not allowed to assign that partner role' using errcode = '42501', hint = 'PARTNERS_ASSIGN';
   end if;
@@ -2076,7 +2076,7 @@ begin
     where m."partner_id" = set_partner_member_role.partner
       and m."user_id" = auth.uid()
       and m."disabled_at" is null
-      and m."role" = any (case role  else '{}'::text[] end)
+      and m."role" = any ('{}'::text[])
   ) then
     raise exception 'Not allowed to assign that partner role' using errcode = '42501', hint = 'PARTNERS_ASSIGN';
   end if;
@@ -2155,7 +2155,7 @@ begin
     where m."partner_id" = remove_partner_member.partner
       and m."user_id" = auth.uid()
       and m."disabled_at" is null
-      and m."role" = any (case previous  else '{}'::text[] end)
+      and m."role" = any ('{}'::text[])
   ) then
     raise exception 'Not allowed to assign that partner role' using errcode = '42501', hint = 'PARTNERS_ASSIGN';
   end if;
@@ -2388,7 +2388,546 @@ as $$ select * from "better_supabase"."partner_tenants"($1) $$;
 revoke execute on function "api"."partner_tenants"(text) from public, anon;
 grant execute on function "api"."partner_tenants"(text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_022_partners.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_185_partners.sql
+-- better-supabase module: partners
+-- @bsb-block-data partners
+-- @bsb-hash sha256:b0156560e9e84b2f8ab89d34e28cbb82d420a4e9dc9e474e68228e6d131a579c
+-- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
+-- after the schema migration to put them in a migration.
+-- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
+-- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
+
+insert into better_supabase.blocks (name, version, mode)
+values ('partners', 1, 'managed')
+on conflict (name) do update
+  set version = excluded.version, mode = excluded.mode, updated_at = now();
+
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_185_partners.sql
+-- better-supabase module: partners
+-- @bsb-block partners@1 managed
+-- @bsb-hash sha256:a279409a78f5ea2b2bccebba4970e6af065330d27023378fac497858bdc4ef6d
+-- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
+-- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
+-- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
+
+-- Partners. A tenant's partner changes only through assign_tenant_partner.
+-- better_supabase.partners is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."partners" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."partners" add column if not exists "name" text;
+alter table "better_supabase"."partners" add column if not exists "slug" text;
+alter table "better_supabase"."partners" add column if not exists "disabled_at" timestamptz;
+
+-- better_supabase.partner_members is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."partner_members" add column if not exists "partner_id" uuid references "better_supabase"."partners" ("id");
+alter table "better_supabase"."partner_members" add column if not exists "user_id" uuid;
+alter table "better_supabase"."partner_members" add column if not exists "role" text;
+alter table "better_supabase"."partner_members" add column if not exists "disabled_at" timestamptz;
+
+-- better_supabase.partner_scopes is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."partner_scopes" add column if not exists "partner_id" uuid references "better_supabase"."partners" ("id");
+alter table "better_supabase"."partner_scopes" add column if not exists "scope" text;
+alter table "better_supabase"."partner_scopes" add column if not exists "value" text;
+
+alter table "better_supabase"."organizations"
+  add column partner_id uuid references "better_supabase"."partners" ("id");
+
+create or replace function "better_supabase"."partner_can"(partner uuid, permission text)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not better_supabase.interactive_session() then
+    return false;
+  end if;
+  if not exists (
+    select 1 from "better_supabase"."partners" p
+    where p."id" = partner_can.partner and p."disabled_at" is null
+  ) then
+    return false;
+  end if;
+  return exists (
+    select 1 from "better_supabase"."partner_members" m
+    where m."partner_id" = partner_can.partner
+      and m."user_id" = auth.uid()
+      and m."disabled_at" is null
+      and false
+  );
+end;
+$$;
+
+revoke execute on function "better_supabase"."partner_can"(uuid, text) from public, anon;
+grant execute on function "better_supabase"."partner_can"(uuid, text) to authenticated, service_role;
+
+create or replace function "better_supabase"."partner_tenant_ids"(permission text)
+returns setof uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  slot text := coalesce(auth.uid()::text, '') || ':' || partner_tenant_ids.permission || ':' || coalesce(better_supabase.memo_get('partner_tenants_gen'), '');
+  cached text;
+  found jsonb;
+begin
+  if not better_supabase.interactive_session() then
+    return;
+  end if;
+  cached := better_supabase.memo_slot_get(slot);
+  if cached is not null then
+    return query
+      select value::uuid
+      from jsonb_array_elements_text(cached::jsonb) as value;
+    return;
+  end if;
+  select coalesce(jsonb_agg(q.id), '[]'::jsonb) into found
+  from (select t."id"
+  from "better_supabase"."organizations" t
+  join "better_supabase"."partner_members" m on m."partner_id" = t.partner_id
+  join "better_supabase"."partners" p on p."id" = t.partner_id
+  where m."user_id" = auth.uid()
+    and m."disabled_at" is null
+    and p."disabled_at" is null
+    and false) as q(id);
+  perform better_supabase.memo_slot_set(slot, found::text);
+  return query
+    select value::uuid
+    from jsonb_array_elements_text(found) as value;
+end;
+$$;
+
+revoke execute on function "better_supabase"."partner_tenant_ids"(text) from public, anon;
+grant execute on function "better_supabase"."partner_tenant_ids"(text) to authenticated, service_role;
+
+create or replace function "better_supabase"."is_partner_member"(subject uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from "better_supabase"."partner_members" m
+    join "better_supabase"."partners" p on p."id" = m."partner_id"
+    where m."user_id" = subject
+      and m."disabled_at" is null
+      and p."disabled_at" is null
+  )
+$$;
+
+revoke execute on function "better_supabase"."is_partner_member"(uuid) from public, anon;
+grant execute on function "better_supabase"."is_partner_member"(uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."is_partner_member"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."is_partner_member"(uuid) to service_role;
+
+create or replace function "better_supabase"."assign_tenant_partner"(tenant uuid, partner uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  previous uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."is_platform"('partners.assign')) then
+    raise exception 'Not allowed to assign a partner' using errcode = '42501', hint = 'PARTNERS_FORBIDDEN';
+  end if;
+  select t.partner_id into previous from "better_supabase"."organizations" t where t."id" = assign_tenant_partner.tenant for update;
+  if not found then
+    raise exception 'No such tenant' using errcode = '42501', hint = 'PARTNERS_TENANT_MISSING';
+  end if;
+  if not exists (select 1 from "better_supabase"."partners" p where p."id" = assign_tenant_partner.partner and p."disabled_at" is null) then
+    raise exception 'No such partner' using errcode = '42501', hint = 'PARTNERS_MISSING';
+  end if;
+  update "better_supabase"."organizations" set partner_id = assign_tenant_partner.partner where "id" = assign_tenant_partner.tenant;
+  if previous is not null and previous is distinct from assign_tenant_partner.partner then
+    
+  end if;
+  null;
+  perform better_supabase.memo_set(
+    'partner_tenants_gen',
+    (coalesce(nullif(better_supabase.memo_get('partner_tenants_gen'), ''), '0')::integer + 1)::text
+  );
+  
+end;
+$$;
+
+revoke execute on function "better_supabase"."assign_tenant_partner"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."assign_tenant_partner"(uuid, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."detach_tenant_partner"(tenant uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  previous uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."is_platform"('partners.assign')) then
+    raise exception 'Not allowed to detach a partner' using errcode = '42501', hint = 'PARTNERS_FORBIDDEN';
+  end if;
+  select t.partner_id into previous from "better_supabase"."organizations" t where t."id" = detach_tenant_partner.tenant for update;
+  if previous is null then
+    return;
+  end if;
+  update "better_supabase"."organizations" set partner_id = null where "id" = detach_tenant_partner.tenant;
+  
+  null;
+  perform better_supabase.memo_set(
+    'partner_tenants_gen',
+    (coalesce(nullif(better_supabase.memo_get('partner_tenants_gen'), ''), '0')::integer + 1)::text
+  );
+  
+end;
+$$;
+
+revoke execute on function "better_supabase"."detach_tenant_partner"(uuid) from public, anon;
+grant execute on function "better_supabase"."detach_tenant_partner"(uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."disable_partner"(partner uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."is_platform"('partners.disable')) then
+    raise exception 'Not allowed to disable a partner' using errcode = '42501', hint = 'PARTNERS_FORBIDDEN';
+  end if;
+  update "better_supabase"."partners"
+  set "disabled_at" = now()
+  where "id" = disable_partner.partner and "disabled_at" is null;
+  if not found then
+    return;
+  end if;
+  
+  null;
+  perform better_supabase.memo_set(
+    'partner_tenants_gen',
+    (coalesce(nullif(better_supabase.memo_get('partner_tenants_gen'), ''), '0')::integer + 1)::text
+  );
+  
+end;
+$$;
+
+revoke execute on function "better_supabase"."disable_partner"(uuid) from public, anon;
+grant execute on function "better_supabase"."disable_partner"(uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."disable_partner_member"(partner uuid, subject uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."is_platform"('partners.disable')) then
+    raise exception 'Not allowed to disable a partner member' using errcode = '42501', hint = 'PARTNERS_FORBIDDEN';
+  end if;
+  update "better_supabase"."partner_members"
+  set "disabled_at" = now()
+  where "partner_id" = disable_partner_member.partner
+    and "user_id" = disable_partner_member.subject
+    and "disabled_at" is null;
+  if found then
+    
+    perform better_supabase.memo_set(
+    'partner_tenants_gen',
+    (coalesce(nullif(better_supabase.memo_get('partner_tenants_gen'), ''), '0')::integer + 1)::text
+  );
+  
+  end if;
+end;
+$$;
+
+revoke execute on function "better_supabase"."disable_partner_member"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."disable_partner_member"(uuid, uuid) to authenticated, service_role;
+
+
+
+create or replace function "better_supabase"."add_partner_member"(partner uuid, subject uuid, role text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."partner_can"(partner, 'partner.member.manage')) then
+    raise exception 'Not allowed to manage partner members' using errcode = '42501', hint = 'PARTNERS_FORBIDDEN';
+  end if;
+  if role = 'partner_owner' then
+    
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."is_platform"('partners.assign')) then
+    raise exception 'Only a platform permission assigns or removes the owner role' using errcode = '42501', hint = 'PARTNERS_OWNER';
+  end if;
+  else
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not exists (
+    select 1 from "better_supabase"."partner_members" m
+    where m."partner_id" = add_partner_member.partner
+      and m."user_id" = auth.uid()
+      and m."disabled_at" is null
+      and m."role" = any ('{}'::text[])
+  ) then
+    raise exception 'Not allowed to assign that partner role' using errcode = '42501', hint = 'PARTNERS_ASSIGN';
+  end if;
+  end if;
+  insert into "better_supabase"."partner_members" ("partner_id", "user_id", "role")
+  values (partner, subject, role);
+  perform better_supabase.memo_set(
+    'partner_tenants_gen',
+    (coalesce(nullif(better_supabase.memo_get('partner_tenants_gen'), ''), '0')::integer + 1)::text
+  );
+  
+  null;
+end;
+$$;
+
+revoke execute on function "better_supabase"."add_partner_member"(uuid, uuid, text) from public, anon;
+grant execute on function "better_supabase"."add_partner_member"(uuid, uuid, text) to authenticated, service_role;
+
+create or replace function "better_supabase"."set_partner_member_role"(partner uuid, subject uuid, role text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  previous text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."partner_can"(partner, 'partner.member.manage')) then
+    raise exception 'Not allowed to manage partner members' using errcode = '42501', hint = 'PARTNERS_FORBIDDEN';
+  end if;
+  select m."role" into previous
+  from "better_supabase"."partner_members" m
+  where m."partner_id" = set_partner_member_role.partner
+    and m."user_id" = set_partner_member_role.subject
+    and m."disabled_at" is null
+  for update;
+  if previous is null then
+    raise exception 'That user is not an active member of the partner' using errcode = '42501', hint = 'PARTNERS_MEMBER_MISSING';
+  end if;
+  if previous = 'partner_owner' or role = 'partner_owner' then
+    
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."is_platform"('partners.assign')) then
+    raise exception 'Only a platform permission assigns or removes the owner role' using errcode = '42501', hint = 'PARTNERS_OWNER';
+  end if;
+  else
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not exists (
+    select 1 from "better_supabase"."partner_members" m
+    where m."partner_id" = set_partner_member_role.partner
+      and m."user_id" = auth.uid()
+      and m."disabled_at" is null
+      and m."role" = any ('{}'::text[])
+  ) then
+    raise exception 'Not allowed to assign that partner role' using errcode = '42501', hint = 'PARTNERS_ASSIGN';
+  end if;
+  end if;
+  if previous = 'partner_owner' and role is distinct from 'partner_owner' then
+    
+  if (
+    select count(*) from "better_supabase"."partner_members" m
+    where m."partner_id" = set_partner_member_role.partner
+      and m."role" = 'partner_owner'
+      and m."disabled_at" is null
+      and m."user_id" is distinct from set_partner_member_role.subject
+  ) < 1 then
+    raise exception 'A partner keeps at least one owner' using errcode = '42501', hint = 'PARTNERS_LAST_OWNER';
+  end if;
+  end if;
+  update "better_supabase"."partner_members"
+  set "role" = set_partner_member_role.role
+  where "partner_id" = set_partner_member_role.partner
+    and "user_id" = set_partner_member_role.subject;
+  
+  perform better_supabase.memo_set(
+    'partner_tenants_gen',
+    (coalesce(nullif(better_supabase.memo_get('partner_tenants_gen'), ''), '0')::integer + 1)::text
+  );
+  
+  null;
+end;
+$$;
+
+revoke execute on function "better_supabase"."set_partner_member_role"(uuid, uuid, text) from public, anon;
+grant execute on function "better_supabase"."set_partner_member_role"(uuid, uuid, text) to authenticated, service_role;
+
+create or replace function "better_supabase"."remove_partner_member"(partner uuid, subject uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  previous text;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."partner_can"(partner, 'partner.member.manage')) then
+    raise exception 'Not allowed to manage partner members' using errcode = '42501', hint = 'PARTNERS_FORBIDDEN';
+  end if;
+  select m."role" into previous
+  from "better_supabase"."partner_members" m
+  where m."partner_id" = remove_partner_member.partner
+    and m."user_id" = remove_partner_member.subject
+    and m."disabled_at" is null
+  for update;
+  if previous is null then
+    return;
+  end if;
+  if previous = 'partner_owner' then
+    
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."is_platform"('partners.assign')) then
+    raise exception 'Only a platform permission assigns or removes the owner role' using errcode = '42501', hint = 'PARTNERS_OWNER';
+  end if;
+    
+  if (
+    select count(*) from "better_supabase"."partner_members" m
+    where m."partner_id" = remove_partner_member.partner
+      and m."role" = 'partner_owner'
+      and m."disabled_at" is null
+      and m."user_id" is distinct from remove_partner_member.subject
+  ) < 1 then
+    raise exception 'A partner keeps at least one owner' using errcode = '42501', hint = 'PARTNERS_LAST_OWNER';
+  end if;
+  else
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not exists (
+    select 1 from "better_supabase"."partner_members" m
+    where m."partner_id" = remove_partner_member.partner
+      and m."user_id" = auth.uid()
+      and m."disabled_at" is null
+      and m."role" = any ('{}'::text[])
+  ) then
+    raise exception 'Not allowed to assign that partner role' using errcode = '42501', hint = 'PARTNERS_ASSIGN';
+  end if;
+  end if;
+  delete from "better_supabase"."partner_members"
+  where "partner_id" = remove_partner_member.partner
+    and "user_id" = remove_partner_member.subject;
+  
+  perform better_supabase.memo_set(
+    'partner_tenants_gen',
+    (coalesce(nullif(better_supabase.memo_get('partner_tenants_gen'), ''), '0')::integer + 1)::text
+  );
+  
+  null;
+end;
+$$;
+
+revoke execute on function "better_supabase"."remove_partner_member"(uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."remove_partner_member"(uuid, uuid) to authenticated, service_role;
+
+create or replace function "better_supabase"."create_partner_tenant"(
+  partner uuid,
+  name text,
+  slug text,
+  owner_email text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  organization uuid;
+  owner uuid;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."partner_can"(partner, 'partner.organization.create')) then
+    raise exception 'Not allowed to create a tenant for this partner' using errcode = '42501', hint = 'PARTNERS_FORBIDDEN';
+  end if;
+  if not exists (
+    select 1 from "better_supabase"."partners" p
+    where p."id" = create_partner_tenant.partner and p."disabled_at" is null
+  ) then
+    raise exception 'No such partner' using errcode = '42501', hint = 'PARTNERS_MISSING';
+  end if;
+  insert into "better_supabase"."organizations" ("name", "slug", partner_id)
+  values (create_partner_tenant.name, create_partner_tenant.slug, create_partner_tenant.partner)
+  returning "id" into organization;
+  
+  if owner_email is not null then
+    select u.id into owner from auth.users u where lower(u.email) = lower(owner_email);
+    if owner is null then
+      raise exception 'No user has that email' using errcode = '42501', hint = 'PARTNERS_OWNER_MISSING';
+    end if;
+    insert into "better_supabase"."memberships" ("organization_id", "user_id", "role")
+    values (organization, owner, 'owner');
+  end if;
+  perform better_supabase.memo_set(
+    'partner_tenants_gen',
+    (coalesce(nullif(better_supabase.memo_get('partner_tenants_gen'), ''), '0')::integer + 1)::text
+  );
+  
+  null;
+  return organization;
+end;
+$$;
+
+revoke execute on function "better_supabase"."create_partner_tenant"(uuid, text, text, text) from public, anon;
+grant execute on function "better_supabase"."create_partner_tenant"(uuid, text, text, text) to authenticated, service_role;
+
+-- Metadata only. Tenant data tables must never call partner_tenant_ids or
+-- partner_can. A partner reads this fixed column set, not the organization row.
+create or replace function "better_supabase"."partner_tenants"(permission text default 'partner.organization.read')
+returns table (
+  id uuid,
+  name text,
+  slug text,
+  partner_id uuid,
+  created_at timestamptz,
+  disabled_at timestamptz,
+  plan text,
+  status text
+)
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  select
+    t."id",
+    t."name",
+    t."slug",
+    t.partner_id,
+    t."created_at",
+    t."disabled_at",
+    null::text,
+    null::text
+  from "better_supabase"."organizations" t
+  
+  where t."id" in (
+    select "better_supabase"."partner_tenant_ids"(partner_tenants.permission)
+  )
+$$;
+
+revoke execute on function "better_supabase"."partner_tenants"(text) from public, anon;
+grant execute on function "better_supabase"."partner_tenants"(text) to authenticated, service_role;
+
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block-data partners
 -- @bsb-hash sha256:b0156560e9e84b2f8ab89d34e28cbb82d420a4e9dc9e474e68228e6d131a579c

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_076_trash.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
 -- @bsb-hash sha256:dca336b30269bb6ad0a9712f55f72bc7dc24290e0244264ea387a2bfae92a206
@@ -622,7 +622,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."trash_items" as rest
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_076_trash.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block-data trash
 -- @bsb-hash sha256:24d0f2ecaf819874fb898f6b205c5f6c365b78955412bee3ada0390cce9376c4
@@ -636,7 +636,7 @@ values ('trash', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_076_trash.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
 -- @bsb-hash sha256:2a309230a25bcd0fdc9640711d288b2bdb0e3bbbc40d128fe053b63fea91b9b1
@@ -1287,7 +1287,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."trash_items" as rest
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_076_trash.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block-data trash
 -- @bsb-hash sha256:24d0f2ecaf819874fb898f6b205c5f6c365b78955412bee3ada0390cce9376c4
@@ -1301,7 +1301,7 @@ values ('trash', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_076_trash.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
 -- @bsb-hash sha256:f227ff59daa790bbd420e8799d4aef73fd0d138ffe4abc3bb4fb999a8fab73fb
@@ -1930,7 +1930,7 @@ create policy bsb_tenant_scope_delete on "app_private"."trash_items" as restrict
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_076_trash.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block-data trash
 -- @bsb-hash sha256:24d0f2ecaf819874fb898f6b205c5f6c365b78955412bee3ada0390cce9376c4
@@ -1944,7 +1944,7 @@ values ('trash', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_076_trash.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
 -- @bsb-hash sha256:4f52ed05769014e104d0eeb7154c28e4eaa3f341c92277546a97bbff66c791ae
@@ -2648,7 +2648,7 @@ as $$ select "better_supabase"."is_trashed"($1, $2) $$;
 revoke execute on function "api"."is_trashed"(text, text) from public, anon;
 grant execute on function "api"."is_trashed"(text, text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_076_trash.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block-data trash
 -- @bsb-hash sha256:24d0f2ecaf819874fb898f6b205c5f6c365b78955412bee3ada0390cce9376c4
@@ -2662,7 +2662,7 @@ values ('trash', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_076_trash.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
 -- @bsb-hash sha256:e0b0363fe25c37b3b8aca4011d95bf55fd2b94451432fcf8244608f64e594433
@@ -3283,7 +3283,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."trash_items" as rest
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_076_trash.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block-data trash
 -- @bsb-hash sha256:24d0f2ecaf819874fb898f6b205c5f6c365b78955412bee3ada0390cce9376c4
@@ -3297,7 +3297,7 @@ values ('trash', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_076_trash.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
 -- @bsb-hash sha256:b0e74dc9e6fa6760db0b085e51d00a19efd5382b4d95cf63b7d282457d01547b
@@ -3921,7 +3921,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."trash_items" as rest
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_076_trash.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block-data trash
 -- @bsb-hash sha256:24d0f2ecaf819874fb898f6b205c5f6c365b78955412bee3ada0390cce9376c4

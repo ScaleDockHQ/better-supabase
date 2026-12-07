@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_157_meetings.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
 -- @bsb-hash sha256:a252890c0270e1ad15f3e27eeadcc3a1018b5fe00ce6eb1f1deef04d32cb44ca
@@ -1428,7 +1428,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."meeting_action_items
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_157_meetings.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block-data meetings
 -- @bsb-hash sha256:d31cbf2e018d65bfd29e91b50d5c2732ada972c444c0320c57445f6ebe6a41f6
@@ -1442,7 +1442,7 @@ values ('meetings', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_157_meetings.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
 -- @bsb-hash sha256:77a3bcf06c08ecb311d3559a992ed342510296437780e48a09e344f6f0e69742
@@ -3020,7 +3020,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.meeting_decisions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"meeting_decision","event_prefix":"meeting_decision"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.meeting_action_items deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"meeting_action_item","event_prefix":"meeting_action_item"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_157_meetings.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block-data meetings
 -- @bsb-hash sha256:d31cbf2e018d65bfd29e91b50d5c2732ada972c444c0320c57445f6ebe6a41f6
@@ -3034,7 +3034,7 @@ values ('meetings', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_157_meetings.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
 -- @bsb-hash sha256:7950a3d53599c45db6eb14eb97a46b6ee94d38b3eaeca3429c2cf9094b013d8c
@@ -4469,7 +4469,7 @@ create policy bsb_tenant_scope_delete on "app_private"."meeting_action_items" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_157_meetings.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block-data meetings
 -- @bsb-hash sha256:d31cbf2e018d65bfd29e91b50d5c2732ada972c444c0320c57445f6ebe6a41f6
@@ -4483,7 +4483,7 @@ values ('meetings', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_157_meetings.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
 -- @bsb-hash sha256:e1f65815d43fd9c7a3b0a91770d2562febafd8d122d796d8ed20a76d9673e728
@@ -6089,7 +6089,7 @@ as $$ select "better_supabase"."list_meetings"($1, $2) $$;
 revoke execute on function "api"."list_meetings"(uuid, jsonb) from public, anon;
 grant execute on function "api"."list_meetings"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_157_meetings.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block-data meetings
 -- @bsb-hash sha256:d31cbf2e018d65bfd29e91b50d5c2732ada972c444c0320c57445f6ebe6a41f6
@@ -6103,7 +6103,7 @@ values ('meetings', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_157_meetings.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
 -- @bsb-hash sha256:272591a15a71232dbe7c3b83bc02aaa01b65eca9a359f097fd851e6494a84755
@@ -7513,7 +7513,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."meeting_action_items
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_157_meetings.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block-data meetings
 -- @bsb-hash sha256:d31cbf2e018d65bfd29e91b50d5c2732ada972c444c0320c57445f6ebe6a41f6
@@ -7527,7 +7527,7 @@ values ('meetings', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_157_meetings.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
 -- @bsb-hash sha256:44e41c3304f1fc4163313fbd954b18d4fcded61cb02790afb14b62e9469682d2
@@ -8957,7 +8957,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."meeting_action_items
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_157_meetings.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_156_meetings.sql
 -- better-supabase module: meetings
 -- @bsb-block-data meetings
 -- @bsb-hash sha256:d31cbf2e018d65bfd29e91b50d5c2732ada972c444c0320c57445f6ebe6a41f6

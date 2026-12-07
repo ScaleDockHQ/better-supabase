@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_103_employees.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block employees@2 managed
 -- @bsb-hash sha256:6ada4a094b88ab790531062fce50bd86bc7dd579061aeb1ef9d61d75a97e5469
@@ -1065,7 +1065,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."employee_contracts" 
 create index "employee_private_details_tenant_idx" on "better_supabase"."employee_private_details" ("tenant_id");
 create index "employee_contracts_tenant_idx" on "better_supabase"."employee_contracts" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_103_employees.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block-data employees
 -- @bsb-hash sha256:ef71d36ecb32da43d32d40924d438f2ce86d6101484d71d537c5801e7d00355c
@@ -1079,7 +1079,7 @@ values ('employees', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_103_employees.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block employees@2 managed
 -- @bsb-hash sha256:10fb6520cf2b90c6c0ce0be7a1a09e41a2ecfc0f2f200bef9c38c8c7760dab07
@@ -2364,7 +2364,7 @@ create index "employee_contracts_tenant_idx" on "better_supabase"."employee_cont
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.employees deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"employee","event_prefix":"employee"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_103_employees.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block-data employees
 -- @bsb-hash sha256:ef71d36ecb32da43d32d40924d438f2ce86d6101484d71d537c5801e7d00355c
@@ -2378,7 +2378,7 @@ values ('employees', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_103_employees.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block employees@2 managed
 -- @bsb-hash sha256:e30a61e2b47ef7664c0a32161118c89857d914e89e3145c9b91f3969bb85e31d
@@ -3450,7 +3450,7 @@ create policy bsb_tenant_scope_delete on "app_private"."employee_contracts" as r
 create index "employee_private_details_tenant_idx" on "app_private"."employee_private_details" ("tenant_id");
 create index "employee_contracts_tenant_idx" on "app_private"."employee_contracts" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_103_employees.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block-data employees
 -- @bsb-hash sha256:ef71d36ecb32da43d32d40924d438f2ce86d6101484d71d537c5801e7d00355c
@@ -3464,7 +3464,7 @@ values ('employees', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_103_employees.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block employees@2 managed
 -- @bsb-hash sha256:1d33e1ba12865e4ede79b44920ce50f21a87181c798a203872216b86bbc6ba93
@@ -4649,7 +4649,7 @@ as $$ select "better_supabase"."create_employee_contract"($1, $2) $$;
 revoke execute on function "api"."create_employee_contract"(uuid, jsonb) from public, anon;
 grant execute on function "api"."create_employee_contract"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_103_employees.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block-data employees
 -- @bsb-hash sha256:ef71d36ecb32da43d32d40924d438f2ce86d6101484d71d537c5801e7d00355c
@@ -4663,7 +4663,7 @@ values ('employees', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_103_employees.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block employees@2 managed
 -- @bsb-hash sha256:8d1370825bee557ecf8d6b1d922c5ee57a5b5c11e928b1416caa99a3ba5a4a97
@@ -5725,7 +5725,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."employee_contracts" 
 create index if not exists "employee_private_details_tenant_idx" on "better_supabase"."employee_private_details" ("tenant_id");
 create index if not exists "employee_contracts_tenant_idx" on "better_supabase"."employee_contracts" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_103_employees.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block-data employees
 -- @bsb-hash sha256:ef71d36ecb32da43d32d40924d438f2ce86d6101484d71d537c5801e7d00355c
@@ -5739,7 +5739,7 @@ values ('employees', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_103_employees.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block employees@2 managed
 -- @bsb-hash sha256:3c6a9fb8da998f9cbc2070c7f863d12d54af51c8080bb160b9ca2ce85a0aa9a7
@@ -6806,7 +6806,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."employee_contracts" 
 create index "employee_private_details_tenant_idx" on "better_supabase"."employee_private_details" ("org_id");
 create index "employee_contracts_tenant_idx" on "better_supabase"."employee_contracts" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_103_employees.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_102_employees.sql
 -- better-supabase module: employees
 -- @bsb-block-data employees
 -- @bsb-hash sha256:ef71d36ecb32da43d32d40924d438f2ce86d6101484d71d537c5801e7d00355c

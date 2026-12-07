@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_126_contracts.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
 -- @bsb-hash sha256:a6dd240403ad72029aa8dad897cab15c4f239228d83beead75fcffb01507d41b
@@ -1264,7 +1264,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."contract_obligations
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_126_contracts.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
 -- @bsb-hash sha256:b1a7e96abf128612c48aa98934154eba84d8f10a54de419c4b896cafe5a2a268
@@ -1278,7 +1278,7 @@ values ('contracts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_126_contracts.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
 -- @bsb-hash sha256:7932c0b588031d75450affdc8834f0cf4a4a48bb9b1be9f1af44056b8a4c481d
@@ -2611,7 +2611,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."contract_obligations
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.contracts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"contract","event_prefix":"contract"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.contract_obligations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"contract_obligation","event_prefix":"contract_obligation"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_126_contracts.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
 -- @bsb-hash sha256:b1a7e96abf128612c48aa98934154eba84d8f10a54de419c4b896cafe5a2a268
@@ -2625,7 +2625,7 @@ values ('contracts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_126_contracts.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
 -- @bsb-hash sha256:12e5831b96c6b61f40abcf2613265742f526f35e3bee3b84b5d152b83b72966c
@@ -3896,7 +3896,7 @@ create policy bsb_tenant_scope_delete on "app_private"."contract_obligations" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_126_contracts.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
 -- @bsb-hash sha256:b1a7e96abf128612c48aa98934154eba84d8f10a54de419c4b896cafe5a2a268
@@ -3910,7 +3910,7 @@ values ('contracts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_126_contracts.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
 -- @bsb-hash sha256:8602219f98a3ea0c97a1ff744427302002da1923399d2475c27ff2b9366c600b
@@ -5305,7 +5305,7 @@ as $$ select "better_supabase"."page_contract_obligations"($1, $2) $$;
 revoke execute on function "api"."page_contract_obligations"(uuid, jsonb) from public, anon;
 grant execute on function "api"."page_contract_obligations"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_126_contracts.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
 -- @bsb-hash sha256:b1a7e96abf128612c48aa98934154eba84d8f10a54de419c4b896cafe5a2a268
@@ -5319,7 +5319,7 @@ values ('contracts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_126_contracts.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
 -- @bsb-hash sha256:93e6a05da28b98548156846352f46275f242222b67014d29d13c2b37f52789a7
@@ -6573,7 +6573,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."contract_obligations
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_126_contracts.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
 -- @bsb-hash sha256:b1a7e96abf128612c48aa98934154eba84d8f10a54de419c4b896cafe5a2a268
@@ -6587,7 +6587,7 @@ values ('contracts', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_126_contracts.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
 -- @bsb-hash sha256:9d842aad693a2f3a02df076fb8c7072bbeef90f15046c8dc3a059cc3490a304a
@@ -7853,7 +7853,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."contract_obligations
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_126_contracts.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
 -- @bsb-hash sha256:b1a7e96abf128612c48aa98934154eba84d8f10a54de419c4b896cafe5a2a268

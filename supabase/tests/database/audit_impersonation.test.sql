@@ -5,6 +5,17 @@
 begin;
 select plan(4);
 
+insert into better_supabase.support_sessions (
+  id, admin_id, target_id, reason, read_only, expires_at
+) values (
+  '00000000-0000-4000-8000-0000000005e2',
+  '00000000-0000-4000-8000-0000000000a1',
+  '00000000-0000-4000-8000-0000000000a2',
+  'from the token',
+  false,
+  now() + interval '1 hour'
+);
+
 select set_config(
   'request.jwt.claims',
   '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated"}',

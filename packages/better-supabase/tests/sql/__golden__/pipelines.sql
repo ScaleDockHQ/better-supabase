@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_093_pipelines.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
 -- @bsb-hash sha256:5447786ded249f0cd76f1051255e4ef8a2a2c313d8e2001ba7a8667f7af76498
@@ -1061,7 +1061,7 @@ create index "pipeline_stages_tenant_idx" on "better_supabase"."pipeline_stages"
 create index "pipeline_transitions_tenant_idx" on "better_supabase"."pipeline_transitions" ("tenant_id");
 create index "pipeline_stage_history_tenant_idx" on "better_supabase"."pipeline_stage_history" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_093_pipelines.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block-data pipelines
 -- @bsb-hash sha256:afbc833c2019b6deab1e41862c83cefb962a135052476adab19c5b7d64bafdad
@@ -1075,7 +1075,7 @@ values ('pipelines', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_093_pipelines.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
 -- @bsb-hash sha256:05dc9413eeda06e432bb02e2c295cd1143ff2e46bcdb04a54e5628a4c2fbd0c6
@@ -3040,7 +3040,7 @@ create index "pipeline_stage_history_tenant_idx" on "better_supabase"."pipeline_
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.pipelines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pipeline","event_prefix":"pipeline","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_093_pipelines.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block-data pipelines
 -- @bsb-hash sha256:afbc833c2019b6deab1e41862c83cefb962a135052476adab19c5b7d64bafdad
@@ -3054,7 +3054,7 @@ values ('pipelines', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_093_pipelines.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
 -- @bsb-hash sha256:4a36d22c50cce9ac92f1de6619c680760e7227e239b6352cbcd62f17773e1768
@@ -4122,7 +4122,7 @@ create index "pipeline_stages_tenant_idx" on "app_private"."pipeline_stages" ("t
 create index "pipeline_transitions_tenant_idx" on "app_private"."pipeline_transitions" ("tenant_id");
 create index "pipeline_stage_history_tenant_idx" on "app_private"."pipeline_stage_history" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_093_pipelines.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block-data pipelines
 -- @bsb-hash sha256:afbc833c2019b6deab1e41862c83cefb962a135052476adab19c5b7d64bafdad
@@ -4136,7 +4136,7 @@ values ('pipelines', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_093_pipelines.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
 -- @bsb-hash sha256:d55fd193d3008d4b15e8290d58efddc8b0b76dba1b7d0643e4de7b9dbd935784
@@ -5344,7 +5344,7 @@ as $$ select "better_supabase"."get_pipeline"($1) $$;
 revoke execute on function "api"."get_pipeline"(uuid) from public, anon;
 grant execute on function "api"."get_pipeline"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_093_pipelines.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block-data pipelines
 -- @bsb-hash sha256:afbc833c2019b6deab1e41862c83cefb962a135052476adab19c5b7d64bafdad
@@ -5358,7 +5358,7 @@ values ('pipelines', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_093_pipelines.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
 -- @bsb-hash sha256:3817733a7cf70cb5efbdadaeadd07f3a2c64cc520f446d67d9b307d9b5c4b944
@@ -6414,7 +6414,7 @@ create index if not exists "pipeline_stages_tenant_idx" on "better_supabase"."pi
 create index if not exists "pipeline_transitions_tenant_idx" on "better_supabase"."pipeline_transitions" ("tenant_id");
 create index if not exists "pipeline_stage_history_tenant_idx" on "better_supabase"."pipeline_stage_history" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_093_pipelines.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block-data pipelines
 -- @bsb-hash sha256:afbc833c2019b6deab1e41862c83cefb962a135052476adab19c5b7d64bafdad
@@ -6428,7 +6428,7 @@ values ('pipelines', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_093_pipelines.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
 -- @bsb-hash sha256:8f240c44e2a2f5fa8b723df52a58c7de88991f3f78355a6a34f44ed541ee8e99
@@ -7491,7 +7491,7 @@ create index "pipeline_stages_tenant_idx" on "better_supabase"."pipeline_stages"
 create index "pipeline_transitions_tenant_idx" on "better_supabase"."pipeline_transitions" ("org_id");
 create index "pipeline_stage_history_tenant_idx" on "better_supabase"."pipeline_stage_history" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_093_pipelines.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_092_pipelines.sql
 -- better-supabase module: pipelines
 -- @bsb-block-data pipelines
 -- @bsb-hash sha256:afbc833c2019b6deab1e41862c83cefb962a135052476adab19c5b7d64bafdad

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_065_imports.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
 -- @bsb-hash sha256:caf376e29e6eb3c4d72fe1ba662c29e3bf70c5d35a726c490259659be30cc1dc
@@ -1910,7 +1910,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."import_records" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_065_imports.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block-data imports
 -- @bsb-hash sha256:b3b70731ac2580c40b791bbb3edbc34cb118577647dc2108cf4866a587c981b2
@@ -1924,7 +1924,7 @@ values ('imports', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_065_imports.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
 -- @bsb-hash sha256:ac1d962e3ecb7c5141c1b2a6c8232aadab5bf170513e60fab08867631f871341
@@ -4498,7 +4498,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."import_records" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_065_imports.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block-data imports
 -- @bsb-hash sha256:b3b70731ac2580c40b791bbb3edbc34cb118577647dc2108cf4866a587c981b2
@@ -4512,7 +4512,7 @@ values ('imports', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_065_imports.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
 -- @bsb-hash sha256:6a64bcda3bcf251f0855eee585e6c5f0cc12fa2646f0ce4b57811b1fa7b05f01
@@ -6429,7 +6429,7 @@ create policy bsb_tenant_scope_delete on "app_private"."import_records" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_065_imports.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block-data imports
 -- @bsb-hash sha256:b3b70731ac2580c40b791bbb3edbc34cb118577647dc2108cf4866a587c981b2
@@ -6443,7 +6443,7 @@ values ('imports', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_065_imports.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
 -- @bsb-hash sha256:06a1de3e111edd0ab9b308fc3cc65101c0aeec0ed37d1360cebc62193552b054
@@ -8677,7 +8677,7 @@ as $$ select * from "better_supabase"."export_import_hashes"($1, $2, $3) $$;
 revoke execute on function "api"."export_import_hashes"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."export_import_hashes"(uuid, text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_065_imports.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block-data imports
 -- @bsb-hash sha256:b3b70731ac2580c40b791bbb3edbc34cb118577647dc2108cf4866a587c981b2
@@ -8691,7 +8691,7 @@ values ('imports', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_065_imports.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
 -- @bsb-hash sha256:fa05384d077b24432bb6531b10531301e384cb299407ff90715449d83d29ee93
@@ -10584,7 +10584,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."import_records" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_065_imports.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block-data imports
 -- @bsb-hash sha256:b3b70731ac2580c40b791bbb3edbc34cb118577647dc2108cf4866a587c981b2
@@ -10598,7 +10598,7 @@ values ('imports', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_065_imports.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
 -- @bsb-hash sha256:3009fb70b231481786bda444a57e7dcfeab07f886d82caebd8e3dfc24eba6ad8
@@ -12510,7 +12510,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."import_records" as r
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_065_imports.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block-data imports
 -- @bsb-hash sha256:b3b70731ac2580c40b791bbb3edbc34cb118577647dc2108cf4866a587c981b2

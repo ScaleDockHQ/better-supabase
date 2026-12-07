@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_143_content.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@1 managed
 -- @bsb-hash sha256:9ed7fd4519aa3141d44e44b1c0b093b5c6725aca082dc7e52ec52687aa3cd775
@@ -944,7 +944,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."content_entries" as 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_143_content.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
 -- @bsb-hash sha256:78b4b31928c1c0b3a9d4eb7cb70fbd3b44101cf04a994fc6fab9c1ca23d555c3
@@ -958,7 +958,7 @@ values ('content', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_143_content.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@1 managed
 -- @bsb-hash sha256:037d136f61269bc1fe90656a7947b70538ea50ede3326185abb2328ee608b277
@@ -1981,7 +1981,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."content_entries" as 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.content_entries deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"content_entry","event_prefix":"content_entry"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_143_content.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
 -- @bsb-hash sha256:78b4b31928c1c0b3a9d4eb7cb70fbd3b44101cf04a994fc6fab9c1ca23d555c3
@@ -1995,7 +1995,7 @@ values ('content', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_143_content.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@1 managed
 -- @bsb-hash sha256:4c3cfc9243aa31359b9e197ad569b59bdf74c80191a683f134ef357faca4e96a
@@ -2946,7 +2946,7 @@ create policy bsb_tenant_scope_delete on "app_private"."content_entries" as rest
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_143_content.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
 -- @bsb-hash sha256:78b4b31928c1c0b3a9d4eb7cb70fbd3b44101cf04a994fc6fab9c1ca23d555c3
@@ -2960,7 +2960,7 @@ values ('content', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_143_content.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@1 managed
 -- @bsb-hash sha256:06316c0f54209a58f792b8de3bde45528c2c3227c816c7d96598fdaa80d1ab90
@@ -4013,7 +4013,7 @@ as $$ select "better_supabase"."public_content_entries"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."public_content_entries"(uuid, text, text, integer, timestamptz) from public;
 grant execute on function "api"."public_content_entries"(uuid, text, text, integer, timestamptz) to anon, authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_143_content.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
 -- @bsb-hash sha256:78b4b31928c1c0b3a9d4eb7cb70fbd3b44101cf04a994fc6fab9c1ca23d555c3
@@ -4027,7 +4027,7 @@ values ('content', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_143_content.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@1 managed
 -- @bsb-hash sha256:d8b394eec88a7a0679e835d9aa81eed30ef919f4947031c14b45859601761c4b
@@ -4964,7 +4964,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."content_entries" as 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_143_content.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
 -- @bsb-hash sha256:78b4b31928c1c0b3a9d4eb7cb70fbd3b44101cf04a994fc6fab9c1ca23d555c3
@@ -4978,7 +4978,7 @@ values ('content', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_143_content.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@1 managed
 -- @bsb-hash sha256:5ada2e10f1e1ed61b8f837dd030ef26d66f33f6029ebfee83389d052c9e7c22e
@@ -5924,7 +5924,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."content_entries" as 
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_143_content.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
 -- @bsb-hash sha256:78b4b31928c1c0b3a9d4eb7cb70fbd3b44101cf04a994fc6fab9c1ca23d555c3

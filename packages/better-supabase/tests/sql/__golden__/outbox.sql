@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_024_outbox.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
 -- @bsb-hash sha256:c948b10e40bc77ecfed559cf4a376c944450c133f6357e70f471f7f3bb2224e9
@@ -564,7 +564,7 @@ create or replace trigger bsb_notify_work
   referencing new table as new_rows
   for each statement execute function "better_supabase"."outbox_notify"();
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_024_outbox.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block-data outbox
 -- @bsb-hash sha256:5887fdc9d77b20fa25e2d0d47697bf0c1a30ceac8ce59e0fa9b4a20f1c0bbe55
@@ -578,7 +578,7 @@ values ('outbox', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_024_outbox.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
 -- @bsb-hash sha256:40119b212278f6d8dd7ee53816599ac0442791cbc098506faaf08d83022cda8b
@@ -1148,7 +1148,7 @@ create or replace trigger bsb_notify_work
   referencing new table as new_rows
   for each statement execute function "better_supabase"."outbox_notify"();
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_024_outbox.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block-data outbox
 -- @bsb-hash sha256:5887fdc9d77b20fa25e2d0d47697bf0c1a30ceac8ce59e0fa9b4a20f1c0bbe55
@@ -1162,7 +1162,7 @@ values ('outbox', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_024_outbox.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
 -- @bsb-hash sha256:30ae798cafaf32dd19676b868437eb993bba9c7ca754371c26f2be012faaff54
@@ -1733,7 +1733,7 @@ create or replace trigger bsb_notify_work
   referencing new table as new_rows
   for each statement execute function "app_private"."outbox_notify"();
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_024_outbox.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block-data outbox
 -- @bsb-hash sha256:5887fdc9d77b20fa25e2d0d47697bf0c1a30ceac8ce59e0fa9b4a20f1c0bbe55
@@ -1747,7 +1747,7 @@ values ('outbox', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_024_outbox.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
 -- @bsb-hash sha256:c031e6d42d5f11afb3099092af7e1728a9f91208835df48497d1fc4621a7a821
@@ -2410,7 +2410,7 @@ as $$ select "better_supabase"."outbox_has_work"() $$;
 revoke execute on function "api"."outbox_has_work"() from public, anon, authenticated;
 grant execute on function "api"."outbox_has_work"() to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_024_outbox.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block-data outbox
 -- @bsb-hash sha256:5887fdc9d77b20fa25e2d0d47697bf0c1a30ceac8ce59e0fa9b4a20f1c0bbe55
@@ -2424,7 +2424,7 @@ values ('outbox', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_024_outbox.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
 -- @bsb-hash sha256:e9f1e7b38dc8d31ef7dfb8a2a6017638e3a1fd924994c45d76e2f0699cfd4f20
@@ -2965,7 +2965,7 @@ create or replace trigger bsb_notify_work
   referencing new table as new_rows
   for each statement execute function "better_supabase"."outbox_notify"();
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_024_outbox.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block-data outbox
 -- @bsb-hash sha256:5887fdc9d77b20fa25e2d0d47697bf0c1a30ceac8ce59e0fa9b4a20f1c0bbe55
@@ -2979,7 +2979,7 @@ values ('outbox', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_024_outbox.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
 -- @bsb-hash sha256:03deb0cba885e098f16e474c61fe9e0c3d9551eb0f92abd9ba935819c46e27ea
@@ -3545,7 +3545,7 @@ create or replace trigger bsb_notify_work
   referencing new table as new_rows
   for each statement execute function "better_supabase"."outbox_notify"();
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_024_outbox.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block-data outbox
 -- @bsb-hash sha256:5887fdc9d77b20fa25e2d0d47697bf0c1a30ceac8ce59e0fa9b4a20f1c0bbe55

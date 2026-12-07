@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_169_rfqs.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
 -- @bsb-hash sha256:150f230861b5a35e74913e4b9b2ac442cd5cf00b481b3c1acab183d5790deb44
@@ -1100,7 +1100,7 @@ create index "rfq_suppliers_tenant_idx" on "better_supabase"."rfq_suppliers" ("t
 create index "rfq_quotes_tenant_idx" on "better_supabase"."rfq_quotes" ("tenant_id");
 create index "rfq_quote_lines_tenant_idx" on "better_supabase"."rfq_quote_lines" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_169_rfqs.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block-data rfqs
 -- @bsb-hash sha256:4f060bda0baa0954c3319bfb338686aa96c7946ee6b9106908b1bba5bf406eaa
@@ -1114,7 +1114,7 @@ values ('rfqs', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_169_rfqs.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
 -- @bsb-hash sha256:2953f96aac248c647aa6bef8732491295b8de9b52760827f773a478c0f5de977
@@ -2307,7 +2307,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.rfq_quotes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rfq_quote","event_prefix":"rfq_quote"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.rfq_quote_lines deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rfq_quote_line","event_prefix":"rfq_quote_line"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_169_rfqs.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block-data rfqs
 -- @bsb-hash sha256:4f060bda0baa0954c3319bfb338686aa96c7946ee6b9106908b1bba5bf406eaa
@@ -2321,7 +2321,7 @@ values ('rfqs', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_169_rfqs.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
 -- @bsb-hash sha256:32e4bb50c1b268abb6661116ad9329c18ae1e06b50281665d4f2017070da7249
@@ -3428,7 +3428,7 @@ create index "rfq_suppliers_tenant_idx" on "app_private"."rfq_suppliers" ("tenan
 create index "rfq_quotes_tenant_idx" on "app_private"."rfq_quotes" ("tenant_id");
 create index "rfq_quote_lines_tenant_idx" on "app_private"."rfq_quote_lines" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_169_rfqs.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block-data rfqs
 -- @bsb-hash sha256:4f060bda0baa0954c3319bfb338686aa96c7946ee6b9106908b1bba5bf406eaa
@@ -3442,7 +3442,7 @@ values ('rfqs', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_169_rfqs.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
 -- @bsb-hash sha256:06dc417787b028bdaa21451d19030ee3f9d316b57e7b0666e5f57076455df70b
@@ -4668,7 +4668,7 @@ as $$ select "better_supabase"."award_rfq"($1, $2, $3) $$;
 revoke execute on function "api"."award_rfq"(uuid, uuid, uuid) from public, anon;
 grant execute on function "api"."award_rfq"(uuid, uuid, uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_169_rfqs.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block-data rfqs
 -- @bsb-hash sha256:4f060bda0baa0954c3319bfb338686aa96c7946ee6b9106908b1bba5bf406eaa
@@ -4682,7 +4682,7 @@ values ('rfqs', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_169_rfqs.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
 -- @bsb-hash sha256:e77934d2c1c461932c062586586c8b4581de8b65131e2d2efa9eac466d7021f7
@@ -5767,7 +5767,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."rfq_quote_lines" as 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_169_rfqs.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block-data rfqs
 -- @bsb-hash sha256:4f060bda0baa0954c3319bfb338686aa96c7946ee6b9106908b1bba5bf406eaa
@@ -5781,7 +5781,7 @@ values ('rfqs', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_169_rfqs.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block rfqs@1 managed
 -- @bsb-hash sha256:94e9980429508b3860cb51b3758442522c15ca91f205c5b3924c5dff731956fd
@@ -6883,7 +6883,7 @@ create index "rfq_suppliers_tenant_idx" on "better_supabase"."rfq_suppliers" ("o
 create index "rfq_quotes_tenant_idx" on "better_supabase"."rfq_quotes" ("org_id");
 create index "rfq_quote_lines_tenant_idx" on "better_supabase"."rfq_quote_lines" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_169_rfqs.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_168_rfqs.sql
 -- better-supabase module: rfqs
 -- @bsb-block-data rfqs
 -- @bsb-hash sha256:4f060bda0baa0954c3319bfb338686aa96c7946ee6b9106908b1bba5bf406eaa

@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_107_oauth_server.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_106_oauth_server.sql
 -- better-supabase module: oauth-server
 -- @bsb-block oauth-server@1 managed
 -- @bsb-hash sha256:689b065ab0b12a3ce3807f15941ad1cd69e4c1ba800384c9aca7a2694cdb3b21
@@ -800,7 +800,7 @@ $$;
 revoke execute on function "better_supabase"."purge_oauth_server"() from public, anon, authenticated;
 grant execute on function "better_supabase"."purge_oauth_server"() to service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_107_oauth_server.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_106_oauth_server.sql
 -- better-supabase module: oauth-server
 -- @bsb-block-data oauth-server
 -- @bsb-hash sha256:fab570c8a0c09333723619c92dc55f7398532ffcd876d492a19b0cb2362b9a2f
@@ -814,7 +814,7 @@ values ('oauth-server', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_107_oauth_server.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_106_oauth_server.sql
 -- better-supabase module: oauth-server
 -- @bsb-block oauth-server@1 managed
 -- @bsb-hash sha256:133f14988b7b26212f1d68c674c3b6c81c55e426ddc6fb5cdec1f5db4e4e2363
@@ -1662,7 +1662,7 @@ $$;
 revoke execute on function "better_supabase"."purge_oauth_server"() from public, anon, authenticated;
 grant execute on function "better_supabase"."purge_oauth_server"() to service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_107_oauth_server.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_106_oauth_server.sql
 -- better-supabase module: oauth-server
 -- @bsb-block-data oauth-server
 -- @bsb-hash sha256:fab570c8a0c09333723619c92dc55f7398532ffcd876d492a19b0cb2362b9a2f
@@ -1676,7 +1676,7 @@ values ('oauth-server', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_107_oauth_server.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_106_oauth_server.sql
 -- better-supabase module: oauth-server
 -- @bsb-block oauth-server@1 managed
 -- @bsb-hash sha256:636bc4bc3df2f2d2efb5a34a322d57506f380dfa1ea4970757517a0504d72ef6
@@ -2483,7 +2483,7 @@ $$;
 revoke execute on function "app_private"."purge_oauth_server"() from public, anon, authenticated;
 grant execute on function "app_private"."purge_oauth_server"() to service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_107_oauth_server.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_106_oauth_server.sql
 -- better-supabase module: oauth-server
 -- @bsb-block-data oauth-server
 -- @bsb-hash sha256:fab570c8a0c09333723619c92dc55f7398532ffcd876d492a19b0cb2362b9a2f
@@ -2497,7 +2497,7 @@ values ('oauth-server', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_107_oauth_server.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_106_oauth_server.sql
 -- better-supabase module: oauth-server
 -- @bsb-block oauth-server@1 managed
 -- @bsb-hash sha256:f8276981187db247cf723cc5267aa4e3d4585130ddf6fd3380032138e7230d37
@@ -3490,7 +3490,7 @@ as $$ select "better_supabase"."purge_oauth_server"() $$;
 revoke execute on function "api"."purge_oauth_server"() from public, anon, authenticated;
 grant execute on function "api"."purge_oauth_server"() to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_107_oauth_server.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_106_oauth_server.sql
 -- better-supabase module: oauth-server
 -- @bsb-block-data oauth-server
 -- @bsb-hash sha256:fab570c8a0c09333723619c92dc55f7398532ffcd876d492a19b0cb2362b9a2f
@@ -3504,7 +3504,7 @@ values ('oauth-server', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_107_oauth_server.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_106_oauth_server.sql
 -- better-supabase module: oauth-server
 -- @bsb-block oauth-server@1 managed
 -- @bsb-hash sha256:77b94e353a4e0f3abbbad9ab2635944f83609660c740409938a91247a444af5f
@@ -4294,7 +4294,7 @@ $$;
 revoke execute on function "better_supabase"."purge_oauth_server"() from public, anon, authenticated;
 grant execute on function "better_supabase"."purge_oauth_server"() to service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_107_oauth_server.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_106_oauth_server.sql
 -- better-supabase module: oauth-server
 -- @bsb-block-data oauth-server
 -- @bsb-hash sha256:fab570c8a0c09333723619c92dc55f7398532ffcd876d492a19b0cb2362b9a2f

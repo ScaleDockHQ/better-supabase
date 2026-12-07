@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_066_subjects.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
 -- @bsb-hash sha256:302beb3adb436b8b6ad4971efae4c67652c3ac2c7bc0c2071256e2672090edc0
@@ -698,7 +698,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_members" as 
 -- don't start with it.
 create index "subject_members_tenant_idx" on "better_supabase"."subject_members" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_066_subjects.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block-data subjects
 -- @bsb-hash sha256:ead678deb89ccda7ca621093f4b98406756cfde068f2e2458c00903f70a62930
@@ -712,7 +712,7 @@ values ('subjects', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_066_subjects.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
 -- @bsb-hash sha256:f32bf374b9ae757077c1f66f63855f48f38bb5a20539efc747886c6be264baaa
@@ -1569,7 +1569,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_members" as 
 -- don't start with it.
 create index "subject_members_tenant_idx" on "better_supabase"."subject_members" ("tenant_id");
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_066_subjects.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block-data subjects
 -- @bsb-hash sha256:ead678deb89ccda7ca621093f4b98406756cfde068f2e2458c00903f70a62930
@@ -1583,7 +1583,7 @@ values ('subjects', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_066_subjects.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
 -- @bsb-hash sha256:d0c59fd0af05ca58b11c122e53ce6fd37785979f1c2ffa5fac36bee3e78a61c5
@@ -2288,7 +2288,7 @@ create policy bsb_tenant_scope_delete on "app_private"."subject_members" as rest
 -- don't start with it.
 create index "subject_members_tenant_idx" on "app_private"."subject_members" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_066_subjects.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block-data subjects
 -- @bsb-hash sha256:ead678deb89ccda7ca621093f4b98406756cfde068f2e2458c00903f70a62930
@@ -2302,7 +2302,7 @@ values ('subjects', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_066_subjects.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
 -- @bsb-hash sha256:ca6de09ae25a2ccccd0001d25ebc51b3c96a59cc80113144612638dcfd96be4b
@@ -3164,7 +3164,7 @@ as $$ select "better_supabase"."subject_presence_allowed"($1) $$;
 revoke execute on function "api"."subject_presence_allowed"(text) from public, anon;
 grant execute on function "api"."subject_presence_allowed"(text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_066_subjects.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block-data subjects
 -- @bsb-hash sha256:ead678deb89ccda7ca621093f4b98406756cfde068f2e2458c00903f70a62930
@@ -3178,7 +3178,7 @@ values ('subjects', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_066_subjects.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
 -- @bsb-hash sha256:093918f1239acc35e786831c3c5076258848f45c45e50c457688e97831fbe206
@@ -3875,7 +3875,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_members" as 
 -- don't start with it.
 create index if not exists "subject_members_tenant_idx" on "better_supabase"."subject_members" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_066_subjects.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block-data subjects
 -- @bsb-hash sha256:ead678deb89ccda7ca621093f4b98406756cfde068f2e2458c00903f70a62930
@@ -3889,7 +3889,7 @@ values ('subjects', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_066_subjects.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
 -- @bsb-hash sha256:218d1f086dd2d5f1cf2364e37e71ed190c80f44b70f3fc9c027b0ac07175c44f
@@ -4589,7 +4589,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_members" as 
 -- don't start with it.
 create index "subject_members_tenant_idx" on "better_supabase"."subject_members" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_066_subjects.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_065_subjects.sql
 -- better-supabase module: subjects
 -- @bsb-block-data subjects
 -- @bsb-hash sha256:ead678deb89ccda7ca621093f4b98406756cfde068f2e2458c00903f70a62930

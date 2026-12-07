@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_054_ai_schedules.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
 -- @bsb-hash sha256:d28f78aa42c613b5120b8fb18be52f6f52a614b582976e0868643fd877d1c81b
@@ -751,7 +751,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_task_runs" as res
 -- don't start with it.
 create index "ai_task_runs_tenant_idx" on "better_supabase"."ai_task_runs" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_054_ai_schedules.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block-data ai-schedules
 -- @bsb-hash sha256:80bfad37a9e129f30a4c44d5571fed9ccc9fdbb7c809c149c7e431b7ba10f727
@@ -765,7 +765,7 @@ values ('ai-schedules', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_054_ai_schedules.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
 -- @bsb-hash sha256:118d828407f8304b95e4cd5184dcd3d0e2f415fb25b41211f9b1b2bab7041ea5
@@ -1522,7 +1522,7 @@ create index "ai_task_runs_tenant_idx" on "better_supabase"."ai_task_runs" ("ten
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.ai_scheduled_tasks deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ai_scheduled_task","event_prefix":"ai_scheduled_task"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_054_ai_schedules.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block-data ai-schedules
 -- @bsb-hash sha256:80bfad37a9e129f30a4c44d5571fed9ccc9fdbb7c809c149c7e431b7ba10f727
@@ -1536,7 +1536,7 @@ values ('ai-schedules', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_054_ai_schedules.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
 -- @bsb-hash sha256:f6510bf261c14181894dd1ad3c63f710d737de88df2a45830087a85ff6fa414c
@@ -2294,7 +2294,7 @@ create policy bsb_tenant_scope_delete on "app_private"."ai_task_runs" as restric
 -- don't start with it.
 create index "ai_task_runs_tenant_idx" on "app_private"."ai_task_runs" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_054_ai_schedules.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block-data ai-schedules
 -- @bsb-hash sha256:80bfad37a9e129f30a4c44d5571fed9ccc9fdbb7c809c149c7e431b7ba10f727
@@ -2308,7 +2308,7 @@ values ('ai-schedules', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_054_ai_schedules.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
 -- @bsb-hash sha256:45b3543a52df4195ccfe9bc5f3ae9f7349bcd6d1f006c420320d67ce03c407d5
@@ -3186,7 +3186,7 @@ as $$ select "better_supabase"."record_ai_task_run"($1, $2, $3, $4, $5, $6, $7) 
 revoke execute on function "api"."record_ai_task_run"(uuid, text, text, timestamptz, text, text, uuid) from public, anon, authenticated;
 grant execute on function "api"."record_ai_task_run"(uuid, text, text, timestamptz, text, text, uuid) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_054_ai_schedules.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block-data ai-schedules
 -- @bsb-hash sha256:80bfad37a9e129f30a4c44d5571fed9ccc9fdbb7c809c149c7e431b7ba10f727
@@ -3200,7 +3200,7 @@ values ('ai-schedules', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_054_ai_schedules.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
 -- @bsb-hash sha256:d6bd4ad11d025a3355d50665a10a051453dcba977bfbc5f3066e71ee1b50b101
@@ -3949,7 +3949,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_task_runs" as res
 -- don't start with it.
 create index if not exists "ai_task_runs_tenant_idx" on "better_supabase"."ai_task_runs" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_054_ai_schedules.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block-data ai-schedules
 -- @bsb-hash sha256:80bfad37a9e129f30a4c44d5571fed9ccc9fdbb7c809c149c7e431b7ba10f727
@@ -3963,7 +3963,7 @@ values ('ai-schedules', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_054_ai_schedules.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
 -- @bsb-hash sha256:8644cdcd2f2ab712878d51ea4206436f33d14116503830c151f01443548e187d
@@ -4716,7 +4716,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_task_runs" as res
 -- don't start with it.
 create index "ai_task_runs_tenant_idx" on "better_supabase"."ai_task_runs" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_054_ai_schedules.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block-data ai-schedules
 -- @bsb-hash sha256:80bfad37a9e129f30a4c44d5571fed9ccc9fdbb7c809c149c7e431b7ba10f727

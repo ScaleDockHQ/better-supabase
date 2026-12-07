@@ -32,7 +32,7 @@ describe.skipIf(!live)("read-only actors", () => {
       expect(await may({ kind: "support" })).toBe(false);
       expect(await may({ kind: "impersonation" })).toBe(false);
       expect(await may({ session_id: crypto.randomUUID() })).toBe(false);
-      expect(await may({ kind: "support", read_only: false })).toBe(true);
+      expect(await may({ kind: "support", read_only: false })).toBe(false);
     } finally {
       await session.close();
     }

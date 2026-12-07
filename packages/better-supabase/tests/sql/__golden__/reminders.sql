@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_064_reminders.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
 -- @bsb-hash sha256:cc6e360396d366548b7ae17a6ede5963490d014069d0feade7211c24c02dc583
@@ -496,7 +496,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."reminders" as restri
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_064_reminders.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block-data reminders
 -- @bsb-hash sha256:d2fe5d73d65cd57fa991248140b2f47de077d33f44e6e190b9e0d3012d0ab3b8
@@ -510,7 +510,7 @@ values ('reminders', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_064_reminders.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
 -- @bsb-hash sha256:90773e87045bb02917752b11163dfc48a3b2eb7fa5729c375fbbdd087f0f12f4
@@ -1011,7 +1011,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."reminders" as restri
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.reminders deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"reminder","event_prefix":"reminder"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_064_reminders.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block-data reminders
 -- @bsb-hash sha256:d2fe5d73d65cd57fa991248140b2f47de077d33f44e6e190b9e0d3012d0ab3b8
@@ -1025,7 +1025,7 @@ values ('reminders', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_064_reminders.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
 -- @bsb-hash sha256:beeae3fc5cc5d153751dcc02ea191ab5c212ee7edd4e1b48e78c05f63e0ade1c
@@ -1528,7 +1528,7 @@ create policy bsb_tenant_scope_delete on "app_private"."reminders" as restrictiv
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_064_reminders.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block-data reminders
 -- @bsb-hash sha256:d2fe5d73d65cd57fa991248140b2f47de077d33f44e6e190b9e0d3012d0ab3b8
@@ -1542,7 +1542,7 @@ values ('reminders', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_064_reminders.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
 -- @bsb-hash sha256:b65485c8a54a596425d33e3d60f6f5500c0bdd8476edcc30eb638408140c56f8
@@ -2121,7 +2121,7 @@ as $$ select * from "better_supabase"."list_reminder_schedule"() $$;
 revoke execute on function "api"."list_reminder_schedule"() from public, anon, authenticated;
 grant execute on function "api"."list_reminder_schedule"() to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_064_reminders.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block-data reminders
 -- @bsb-hash sha256:d2fe5d73d65cd57fa991248140b2f47de077d33f44e6e190b9e0d3012d0ab3b8
@@ -2135,7 +2135,7 @@ values ('reminders', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_064_reminders.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
 -- @bsb-hash sha256:f4b5240bc5a3ce82c35a85c78fb17e4524f8f06955fd461212cbf0c15b90eb75
@@ -2623,7 +2623,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."reminders" as restri
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_064_reminders.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block-data reminders
 -- @bsb-hash sha256:d2fe5d73d65cd57fa991248140b2f47de077d33f44e6e190b9e0d3012d0ab3b8
@@ -2637,7 +2637,7 @@ values ('reminders', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_064_reminders.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block reminders@1 managed
 -- @bsb-hash sha256:90c462b9791dd8047b0fa57a958daf1e3ee5a33547b42baa2ddda2f194b0085c
@@ -3135,7 +3135,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."reminders" as restri
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_064_reminders.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_063_reminders.sql
 -- better-supabase module: reminders
 -- @bsb-block-data reminders
 -- @bsb-hash sha256:d2fe5d73d65cd57fa991248140b2f47de077d33f44e6e190b9e0d3012d0ab3b8

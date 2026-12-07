@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_037_sso.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block sso@2 managed
 -- @bsb-hash sha256:c95c89f8bf6b69bb8611a4f40ac0b80d97e2c22f90284e0eddf9f10e319ae9a4
@@ -1290,7 +1290,7 @@ grant execute on function "better_supabase"."scim_get_group"(uuid, uuid) to serv
 grant execute on function "better_supabase"."scim_save_group"(uuid, uuid, jsonb, integer) to service_role;
 grant execute on function "better_supabase"."scim_delete_group"(uuid, uuid) to service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_037_sso.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block-data sso
 -- @bsb-hash sha256:4e15cb7f5681d67d521fd3650ecde834e8c36e733c21f7648242709248220a95
@@ -1304,7 +1304,7 @@ values ('sso', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_037_sso.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block sso@2 managed
 -- @bsb-hash sha256:0cb63da5c18dd142366f057bee3c92a324d6961d02729e6f9430f9200497ab4e
@@ -2734,7 +2734,7 @@ grant execute on function "better_supabase"."scim_get_group"(uuid, uuid) to serv
 grant execute on function "better_supabase"."scim_save_group"(uuid, uuid, jsonb, integer) to service_role;
 grant execute on function "better_supabase"."scim_delete_group"(uuid, uuid) to service_role;
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_037_sso.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block-data sso
 -- @bsb-hash sha256:4e15cb7f5681d67d521fd3650ecde834e8c36e733c21f7648242709248220a95
@@ -2748,7 +2748,7 @@ values ('sso', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_037_sso.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block sso@2 managed
 -- @bsb-hash sha256:88f331d589543e06f42fdcd6293afaccd6b89724ca2fab4b8b28ce538c75fc23
@@ -4045,7 +4045,7 @@ grant execute on function "app_private"."scim_get_group"(uuid, uuid) to service_
 grant execute on function "app_private"."scim_save_group"(uuid, uuid, jsonb, integer) to service_role;
 grant execute on function "app_private"."scim_delete_group"(uuid, uuid) to service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_037_sso.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block-data sso
 -- @bsb-hash sha256:4e15cb7f5681d67d521fd3650ecde834e8c36e733c21f7648242709248220a95
@@ -4059,7 +4059,7 @@ values ('sso', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_037_sso.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block sso@2 managed
 -- @bsb-hash sha256:8c31f4c5be2fb4d89d191a7e720a3cc3d3b8f6e215a32717aff44dd41c34b59e
@@ -5594,7 +5594,7 @@ as $$ select "better_supabase"."scim_delete_group"($1, $2) $$;
 revoke execute on function "api"."scim_delete_group"(uuid, uuid) from public, anon, authenticated;
 grant execute on function "api"."scim_delete_group"(uuid, uuid) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_037_sso.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block-data sso
 -- @bsb-hash sha256:4e15cb7f5681d67d521fd3650ecde834e8c36e733c21f7648242709248220a95
@@ -5608,7 +5608,7 @@ values ('sso', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_037_sso.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block sso@2 managed
 -- @bsb-hash sha256:3a091f2eb56d24fe66b47bf5203a761fab8d79532e5a160b86ec946a74487844
@@ -6890,7 +6890,7 @@ grant execute on function "better_supabase"."scim_get_group"(uuid, uuid) to serv
 grant execute on function "better_supabase"."scim_save_group"(uuid, uuid, jsonb, integer) to service_role;
 grant execute on function "better_supabase"."scim_delete_group"(uuid, uuid) to service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_037_sso.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block-data sso
 -- @bsb-hash sha256:4e15cb7f5681d67d521fd3650ecde834e8c36e733c21f7648242709248220a95
@@ -6904,7 +6904,7 @@ values ('sso', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_037_sso.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block sso@2 managed
 -- @bsb-hash sha256:f40589ad507a94a74adfa6ed70a56359b58215c9be2f1c79b0bee66a1b7adb2c
@@ -8196,7 +8196,7 @@ grant execute on function "better_supabase"."scim_get_group"(uuid, uuid) to serv
 grant execute on function "better_supabase"."scim_save_group"(uuid, uuid, jsonb, integer) to service_role;
 grant execute on function "better_supabase"."scim_delete_group"(uuid, uuid) to service_role;
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_037_sso.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_036_sso.sql
 -- better-supabase module: sso
 -- @bsb-block-data sso
 -- @bsb-hash sha256:4e15cb7f5681d67d521fd3650ecde834e8c36e733c21f7648242709248220a95

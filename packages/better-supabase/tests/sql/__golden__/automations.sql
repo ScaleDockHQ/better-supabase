@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_112_automations.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@2 managed
 -- @bsb-hash sha256:d7a43fc4308c3a31f9eae7523c76f35a958350a2923a1ecb3dd4973d8556d0de
@@ -1221,7 +1221,7 @@ grant execute on function "better_supabase"."run_rules"(uuid, text, text, text, 
 revoke execute on function "better_supabase"."install_default_rules"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."install_default_rules"(uuid) to service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_112_automations.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block-data automations
 -- @bsb-hash sha256:72f65e29bd899329dc93590f2a8a8b8b1eebc558ce6675ce1623394c33a949ee
@@ -1235,7 +1235,7 @@ values ('automations', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_112_automations.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@2 managed
 -- @bsb-hash sha256:77d6178ed97d5c523c374c01d619967a37723ffa09bc973e30d2594d5f9e5579
@@ -2541,7 +2541,7 @@ grant execute on function "better_supabase"."install_default_rules"(uuid) to ser
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.automations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"automation","event_prefix":"automation"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_112_automations.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block-data automations
 -- @bsb-hash sha256:72f65e29bd899329dc93590f2a8a8b8b1eebc558ce6675ce1623394c33a949ee
@@ -2555,7 +2555,7 @@ values ('automations', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_112_automations.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@2 managed
 -- @bsb-hash sha256:7d369bc9764396cfd27f3cbe9d4b606d85a34b5241ee23eb8b10ea0f46d4aa2a
@@ -3783,7 +3783,7 @@ grant execute on function "app_private"."run_rules"(uuid, text, text, text, json
 revoke execute on function "app_private"."install_default_rules"(uuid) from public, anon, authenticated;
 grant execute on function "app_private"."install_default_rules"(uuid) to service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_112_automations.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block-data automations
 -- @bsb-hash sha256:72f65e29bd899329dc93590f2a8a8b8b1eebc558ce6675ce1623394c33a949ee
@@ -3797,7 +3797,7 @@ values ('automations', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_112_automations.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@2 managed
 -- @bsb-hash sha256:bffa54ada4e5dbca1141fc3dcb270899f8c94971fe84ea8a2884c3845c32e29f
@@ -5304,7 +5304,7 @@ as $$ select "better_supabase"."install_default_rules"($1) $$;
 revoke execute on function "api"."install_default_rules"(uuid) from public, anon, authenticated;
 grant execute on function "api"."install_default_rules"(uuid) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_112_automations.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block-data automations
 -- @bsb-hash sha256:72f65e29bd899329dc93590f2a8a8b8b1eebc558ce6675ce1623394c33a949ee
@@ -5318,7 +5318,7 @@ values ('automations', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_112_automations.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@2 managed
 -- @bsb-hash sha256:81a3e5677b31079c9bb3ef9ac5a448351e7864f3297fd44fe8fcc1a54da49590
@@ -6531,7 +6531,7 @@ grant execute on function "better_supabase"."run_rules"(uuid, text, text, text, 
 revoke execute on function "better_supabase"."install_default_rules"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."install_default_rules"(uuid) to service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_112_automations.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block-data automations
 -- @bsb-hash sha256:72f65e29bd899329dc93590f2a8a8b8b1eebc558ce6675ce1623394c33a949ee
@@ -6545,7 +6545,7 @@ values ('automations', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_112_automations.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@2 managed
 -- @bsb-hash sha256:57183b1f5af47efea751a0e3f278799b1c050e9ec651cc4340e49af4047ce0d2
@@ -7768,7 +7768,7 @@ grant execute on function "better_supabase"."run_rules"(uuid, text, text, text, 
 revoke execute on function "better_supabase"."install_default_rules"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."install_default_rules"(uuid) to service_role;
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_112_automations.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block-data automations
 -- @bsb-hash sha256:72f65e29bd899329dc93590f2a8a8b8b1eebc558ce6675ce1623394c33a949ee

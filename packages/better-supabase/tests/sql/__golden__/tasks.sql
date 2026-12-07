@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_092_tasks.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
 -- @bsb-hash sha256:4e65d1d2fefd3b3f6bd9d65dd37efa337686a8477c160a948fac39c7483a680b
@@ -3380,7 +3380,7 @@ create index "task_material_lines_tenant_idx" on "better_supabase"."task_materia
 create index "task_checklist_items_tenant_idx" on "better_supabase"."task_checklist_items" ("tenant_id");
 create index "task_assignees_tenant_idx" on "better_supabase"."task_assignees" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_092_tasks.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block-data tasks
 -- @bsb-hash sha256:715ce6da9889fbab7ad9c7925052744d2f81b9031c7c2ea703e3fb500b3261be
@@ -3394,7 +3394,7 @@ values ('tasks', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_092_tasks.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
 -- @bsb-hash sha256:0863a15fc066514371b135bdf19c9953aa78e77e32e65a9bd294b4490409b580
@@ -7238,7 +7238,7 @@ create trigger bsb_realtime_insert after insert on "better_supabase"."projects" 
 create trigger bsb_realtime_update after update on "better_supabase"."projects" referencing old table as old_rows new table as new_rows for each statement execute function better_supabase.broadcast_changes('tenant_id', 'tenant');
 create trigger bsb_realtime_delete after delete on "better_supabase"."projects" referencing old table as old_rows for each statement execute function better_supabase.broadcast_changes('tenant_id', 'tenant');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_092_tasks.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block-data tasks
 -- @bsb-hash sha256:39fdd0390896bbb87959f21f6f0c9c6a5c5110658d056f8ee406c75899ffd9ad
@@ -7257,7 +7257,7 @@ values ('tasks', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_092_tasks.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
 -- @bsb-hash sha256:64ba2bfd64fad53284dc605f34ff942fba87128b5da55b0a23fc78ae05e9fdd4
@@ -10644,7 +10644,7 @@ create index "task_material_lines_tenant_idx" on "app_private"."task_material_li
 create index "task_checklist_items_tenant_idx" on "app_private"."task_checklist_items" ("tenant_id");
 create index "task_assignees_tenant_idx" on "app_private"."task_assignees" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_092_tasks.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block-data tasks
 -- @bsb-hash sha256:715ce6da9889fbab7ad9c7925052744d2f81b9031c7c2ea703e3fb500b3261be
@@ -10658,7 +10658,7 @@ values ('tasks', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_092_tasks.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
 -- @bsb-hash sha256:6434a9ecf5971968c0db089ef6a1c071f3e4b2317f5b8952bd9d1bac417ef939
@@ -14537,7 +14537,7 @@ as $$ select "better_supabase"."task_stage_times"($1) $$;
 revoke execute on function "api"."task_stage_times"(uuid) from public, anon;
 grant execute on function "api"."task_stage_times"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_092_tasks.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block-data tasks
 -- @bsb-hash sha256:715ce6da9889fbab7ad9c7925052744d2f81b9031c7c2ea703e3fb500b3261be
@@ -14551,7 +14551,7 @@ values ('tasks', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_092_tasks.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
 -- @bsb-hash sha256:4ab0a577e3b2548a3703929f815f3437155e65644f40109c0bbb7b930109e7cc
@@ -17911,7 +17911,7 @@ create index if not exists "task_material_lines_tenant_idx" on "better_supabase"
 create index if not exists "task_checklist_items_tenant_idx" on "better_supabase"."task_checklist_items" ("tenant_id");
 create index if not exists "task_assignees_tenant_idx" on "better_supabase"."task_assignees" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_092_tasks.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block-data tasks
 -- @bsb-hash sha256:715ce6da9889fbab7ad9c7925052744d2f81b9031c7c2ea703e3fb500b3261be
@@ -17925,7 +17925,7 @@ values ('tasks', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_092_tasks.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
 -- @bsb-hash sha256:6f9b7ddf0b6e4313773f8c16e6600089e0563cd7d2c5894a4d8b57080e1edd78
@@ -21307,7 +21307,7 @@ create index "task_material_lines_tenant_idx" on "better_supabase"."task_materia
 create index "task_checklist_items_tenant_idx" on "better_supabase"."task_checklist_items" ("org_id");
 create index "task_assignees_tenant_idx" on "better_supabase"."task_assignees" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_092_tasks.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_091_tasks.sql
 -- better-supabase module: tasks
 -- @bsb-block-data tasks
 -- @bsb-hash sha256:715ce6da9889fbab7ad9c7925052744d2f81b9031c7c2ea703e3fb500b3261be

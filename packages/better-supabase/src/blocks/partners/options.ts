@@ -4,7 +4,10 @@ import { blockOptions, option } from "../options.ts";
 
 /** `blocks.partners.options`. */
 export type PartnersSqlOptions = {
-  /** `schema.table.column` of the tenant id. Default `public.organizations.id`. */
+  /**
+   * `schema.table.column` of the tenant id. Default: the organizations module's
+   * id column.
+   */
   readonly tenantKey?: unknown;
   /** Platform permission for assign and detach. Default `partners.assign`. */
   readonly assignPermission?: unknown;

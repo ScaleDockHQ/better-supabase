@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_040_announcements.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_039_announcements.sql
 -- better-supabase module: announcements
 -- @bsb-block announcements@1 managed
 -- @bsb-hash sha256:7898380c179ef6fbae04a8e962b5dbb93e7c9054cba240dd5361b0ab66623abf
@@ -609,7 +609,7 @@ grant execute on function "better_supabase"."purge_announcement"(uuid) to authen
 grant execute on function "better_supabase"."page_announcements"(jsonb) to authenticated, service_role;
 grant execute on function "better_supabase"."get_announcement"(uuid) to authenticated, service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_040_announcements.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_039_announcements.sql
 -- better-supabase module: announcements
 -- @bsb-block-data announcements
 -- @bsb-hash sha256:60ebe88a3adfda6790a201adc72f29be4d50593ece2281d013078f8e48a2dc8d
@@ -623,7 +623,7 @@ values ('announcements', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_040_announcements.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_039_announcements.sql
 -- better-supabase module: announcements
 -- @bsb-block announcements@1 managed
 -- @bsb-hash sha256:3e2bfd81513299dd6bcda94b0bebf95918f7c476fed82880309ded29a4ff1dbe
@@ -1272,7 +1272,7 @@ grant execute on function "better_supabase"."get_announcement"(uuid) to authenti
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.announcements deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"announcement","event_prefix":"announcement","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_040_announcements.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_039_announcements.sql
 -- better-supabase module: announcements
 -- @bsb-block-data announcements
 -- @bsb-hash sha256:60ebe88a3adfda6790a201adc72f29be4d50593ece2281d013078f8e48a2dc8d
@@ -1286,7 +1286,7 @@ values ('announcements', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_040_announcements.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_039_announcements.sql
 -- better-supabase module: announcements
 -- @bsb-block announcements@1 managed
 -- @bsb-hash sha256:0b5d700a4b7a09bce90532e4d149558f11def5f647449ae28516d470574a835e
@@ -1902,7 +1902,7 @@ grant execute on function "app_private"."purge_announcement"(uuid) to authentica
 grant execute on function "app_private"."page_announcements"(jsonb) to authenticated, service_role;
 grant execute on function "app_private"."get_announcement"(uuid) to authenticated, service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_040_announcements.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_039_announcements.sql
 -- better-supabase module: announcements
 -- @bsb-block-data announcements
 -- @bsb-hash sha256:60ebe88a3adfda6790a201adc72f29be4d50593ece2281d013078f8e48a2dc8d
@@ -1916,7 +1916,7 @@ values ('announcements', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_040_announcements.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_039_announcements.sql
 -- better-supabase module: announcements
 -- @bsb-block announcements@1 managed
 -- @bsb-hash sha256:9a275b6e867a3066473167cb03be055d8ef4a07e224a05b19ec382f22aa80571
@@ -2616,7 +2616,7 @@ as $$ select "better_supabase"."get_announcement"($1) $$;
 revoke execute on function "api"."get_announcement"(uuid) from public, anon;
 grant execute on function "api"."get_announcement"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_040_announcements.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_039_announcements.sql
 -- better-supabase module: announcements
 -- @bsb-block-data announcements
 -- @bsb-hash sha256:60ebe88a3adfda6790a201adc72f29be4d50593ece2281d013078f8e48a2dc8d
@@ -2630,7 +2630,7 @@ values ('announcements', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_040_announcements.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_039_announcements.sql
 -- better-supabase module: announcements
 -- @bsb-block announcements@1 managed
 -- @bsb-hash sha256:399d95b1b094789cdf6bbebbe9111879b2ca1e6fcbb462d6b8122b52e92375da
@@ -3233,7 +3233,7 @@ grant execute on function "better_supabase"."purge_announcement"(uuid) to authen
 grant execute on function "better_supabase"."page_announcements"(jsonb) to authenticated, service_role;
 grant execute on function "better_supabase"."get_announcement"(uuid) to authenticated, service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_040_announcements.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_039_announcements.sql
 -- better-supabase module: announcements
 -- @bsb-block-data announcements
 -- @bsb-hash sha256:60ebe88a3adfda6790a201adc72f29be4d50593ece2281d013078f8e48a2dc8d

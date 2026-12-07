@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_027_sessions.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_026_sessions.sql
 -- better-supabase module: sessions
 -- @bsb-block sessions@1 managed
 -- @bsb-hash sha256:ebfd5353c4435cb796ed3b05ad6c415f7bbca7a5fbac132c87e24cbc8d80c757
@@ -205,7 +205,7 @@ grant execute on function better_supabase.sessions_overview() to authenticated;
 --   using ((select better_supabase.session_active()))
 --   with check ((select better_supabase.session_active()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_027_sessions.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_026_sessions.sql
 -- better-supabase module: sessions
 -- @bsb-block-data sessions
 -- @bsb-hash sha256:6afd74c5a23b192fe1cd9ad6d1b70ee22dcbde1306ce978089853db5fa05bc17
@@ -219,7 +219,7 @@ values ('sessions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_027_sessions.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_026_sessions.sql
 -- better-supabase module: sessions
 -- @bsb-block sessions@1 managed
 -- @bsb-hash sha256:ebfd5353c4435cb796ed3b05ad6c415f7bbca7a5fbac132c87e24cbc8d80c757
@@ -426,7 +426,7 @@ grant execute on function better_supabase.sessions_overview() to authenticated;
 --   using ((select better_supabase.session_active()))
 --   with check ((select better_supabase.session_active()));
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_027_sessions.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_026_sessions.sql
 -- better-supabase module: sessions
 -- @bsb-block-data sessions
 -- @bsb-hash sha256:6afd74c5a23b192fe1cd9ad6d1b70ee22dcbde1306ce978089853db5fa05bc17
@@ -440,7 +440,7 @@ values ('sessions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_027_sessions.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_026_sessions.sql
 -- better-supabase module: sessions
 -- @bsb-block sessions@1 managed
 -- @bsb-hash sha256:ebfd5353c4435cb796ed3b05ad6c415f7bbca7a5fbac132c87e24cbc8d80c757
@@ -647,7 +647,7 @@ grant execute on function better_supabase.sessions_overview() to authenticated;
 --   using ((select better_supabase.session_active()))
 --   with check ((select better_supabase.session_active()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_027_sessions.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_026_sessions.sql
 -- better-supabase module: sessions
 -- @bsb-block-data sessions
 -- @bsb-hash sha256:6afd74c5a23b192fe1cd9ad6d1b70ee22dcbde1306ce978089853db5fa05bc17
@@ -661,7 +661,7 @@ values ('sessions', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_027_sessions.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_026_sessions.sql
 -- better-supabase module: sessions
 -- @bsb-block sessions@1 managed
 -- @bsb-hash sha256:6c82d24caeb3cf6e4032e2bfb331c7ff74628966233863ba40cfb1b69d9f1dfe
@@ -923,7 +923,7 @@ as $$ select "better_supabase"."sessions_overview"() $$;
 revoke execute on function "api"."sessions_overview"() from public, anon, service_role;
 grant execute on function "api"."sessions_overview"() to authenticated;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_027_sessions.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_026_sessions.sql
 -- better-supabase module: sessions
 -- @bsb-block-data sessions
 -- @bsb-hash sha256:6afd74c5a23b192fe1cd9ad6d1b70ee22dcbde1306ce978089853db5fa05bc17

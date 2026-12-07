@@ -308,6 +308,7 @@ import { ssoBlock as ssoBlockInstance } from "better-supabase/blocks/sso";
 import { stateMachineBlock as stateMachineBlockInstance } from "better-supabase/blocks/state-machine";
 import { subjectsBlock as subjectsBlockInstance } from "better-supabase/blocks/subjects";
 import { impersonationBlock as impersonationBlockInstance } from "better-supabase/blocks/impersonation";
+import { partnersBlock as partnersBlockInstance } from "better-supabase/blocks/partners";
 import { tagsBlock as tagsBlockInstance } from "better-supabase/blocks/tags";
 import { goalsBlock as goalsBlockInstance } from "better-supabase/blocks/goals";
 import { teamsBlock as teamsBlockInstance } from "better-supabase/blocks/teams";
@@ -504,6 +505,7 @@ export const blocks = {
   "state-machine": stateMachineBlockInstance,
   subjects: subjectsBlockInstance,
   impersonation: impersonationBlockInstance,
+  partners: partnersBlockInstance,
   tags: tagsBlockInstance,
   goals: goalsBlockInstance,
   teams: teamsBlockInstance,

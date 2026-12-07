@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_105_signing_keys.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_104_signing_keys.sql
 -- better-supabase module: signing-keys
 -- @bsb-block signing-keys@1 managed
 -- @bsb-hash sha256:aeae2a4dbfdfe0d47faf0e2b8a75e7d90b46c569da4661b324595ba5a174a8ef
@@ -230,7 +230,7 @@ revoke execute on function "better_supabase"."drop_signing_key_vault_secret"() f
 create trigger "bsb_signing_key_vault" after delete on "better_supabase"."signing_keys"
   for each row execute function "better_supabase"."drop_signing_key_vault_secret"();
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_105_signing_keys.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_104_signing_keys.sql
 -- better-supabase module: signing-keys
 -- @bsb-block-data signing-keys
 -- @bsb-hash sha256:edd36d64344238d41ca12d081d7d72ae73b18d9c79c7478b69dccbc76885ff2d
@@ -244,7 +244,7 @@ values ('signing-keys', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_105_signing_keys.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_104_signing_keys.sql
 -- better-supabase module: signing-keys
 -- @bsb-block signing-keys@1 managed
 -- @bsb-hash sha256:7a5008bda392ba35b456b1da8fcf9718678e91ceba14d0805459f024f25da4a2
@@ -497,7 +497,7 @@ revoke execute on function "better_supabase"."drop_signing_key_vault_secret"() f
 create trigger "bsb_signing_key_vault" after delete on "better_supabase"."signing_keys"
   for each row execute function "better_supabase"."drop_signing_key_vault_secret"();
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_105_signing_keys.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_104_signing_keys.sql
 -- better-supabase module: signing-keys
 -- @bsb-block-data signing-keys
 -- @bsb-hash sha256:edd36d64344238d41ca12d081d7d72ae73b18d9c79c7478b69dccbc76885ff2d
@@ -511,7 +511,7 @@ values ('signing-keys', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_105_signing_keys.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_104_signing_keys.sql
 -- better-supabase module: signing-keys
 -- @bsb-block signing-keys@1 managed
 -- @bsb-hash sha256:d19d596574c255403fce45602927bb2742a10855b2c7d2c6cb7674211d7138ff
@@ -748,7 +748,7 @@ revoke execute on function "app_private"."drop_signing_key_vault_secret"() from 
 create trigger "bsb_signing_key_vault" after delete on "app_private"."signing_keys"
   for each row execute function "app_private"."drop_signing_key_vault_secret"();
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_105_signing_keys.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_104_signing_keys.sql
 -- better-supabase module: signing-keys
 -- @bsb-block-data signing-keys
 -- @bsb-hash sha256:edd36d64344238d41ca12d081d7d72ae73b18d9c79c7478b69dccbc76885ff2d
@@ -762,7 +762,7 @@ values ('signing-keys', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_105_signing_keys.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_104_signing_keys.sql
 -- better-supabase module: signing-keys
 -- @bsb-block signing-keys@1 managed
 -- @bsb-hash sha256:ee7d7d82bd7cf0b72602327f92e8587c20cb70edc0f93ede9e0f093f5f1f8344
@@ -1063,7 +1063,7 @@ as $$ select "better_supabase"."purge_signing_keys"($1) $$;
 revoke execute on function "api"."purge_signing_keys"(interval) from public, anon, authenticated;
 grant execute on function "api"."purge_signing_keys"(interval) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_105_signing_keys.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_104_signing_keys.sql
 -- better-supabase module: signing-keys
 -- @bsb-block-data signing-keys
 -- @bsb-hash sha256:edd36d64344238d41ca12d081d7d72ae73b18d9c79c7478b69dccbc76885ff2d
@@ -1077,7 +1077,7 @@ values ('signing-keys', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_105_signing_keys.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_104_signing_keys.sql
 -- better-supabase module: signing-keys
 -- @bsb-block signing-keys@1 managed
 -- @bsb-hash sha256:7f1d12d22662497a40bd01560782e91099a6e74dd43eddc82f6e4198d7b4c61a
@@ -1307,7 +1307,7 @@ revoke execute on function "better_supabase"."drop_signing_key_vault_secret"() f
 create trigger "bsb_signing_key_vault" after delete on "better_supabase"."signing_keys"
   for each row execute function "better_supabase"."drop_signing_key_vault_secret"();
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_105_signing_keys.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_104_signing_keys.sql
 -- better-supabase module: signing-keys
 -- @bsb-block-data signing-keys
 -- @bsb-hash sha256:edd36d64344238d41ca12d081d7d72ae73b18d9c79c7478b69dccbc76885ff2d

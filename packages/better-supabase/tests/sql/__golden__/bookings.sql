@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_074_bookings.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@1 managed
 -- @bsb-hash sha256:662f790d91939f54a9f5d41bd9b063e1845288f7df5b5262d205a2c82b39a40a
@@ -1247,7 +1247,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bookings" as restric
 create index "booking_availability_tenant_idx" on "better_supabase"."booking_availability" ("tenant_id");
 create index "booking_exceptions_tenant_idx" on "better_supabase"."booking_exceptions" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_074_bookings.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block-data bookings
 -- @bsb-hash sha256:01e1d19922ddc759d5754a0f61158ad5181bc611238d2a91dad9476309f95673
@@ -1263,7 +1263,7 @@ values ('bookings', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_074_bookings.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@1 managed
 -- @bsb-hash sha256:6e41b91354e561bceadbe352926c5d38dd3a0493a9b0c7d3bf81db5ae256e14e
@@ -2791,7 +2791,7 @@ create index "booking_exceptions_tenant_idx" on "better_supabase"."booking_excep
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.bookings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"booking","event_prefix":"booking","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_074_bookings.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block-data bookings
 -- @bsb-hash sha256:01e1d19922ddc759d5754a0f61158ad5181bc611238d2a91dad9476309f95673
@@ -2807,7 +2807,7 @@ values ('bookings', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_074_bookings.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@1 managed
 -- @bsb-hash sha256:38d0244bd450d3a6d13e2c0c567279543ee8427a82eaefaf4a7ad3f98c345324
@@ -4061,7 +4061,7 @@ create policy bsb_tenant_scope_delete on "app_private"."bookings" as restrictive
 create index "booking_availability_tenant_idx" on "app_private"."booking_availability" ("tenant_id");
 create index "booking_exceptions_tenant_idx" on "app_private"."booking_exceptions" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_074_bookings.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block-data bookings
 -- @bsb-hash sha256:01e1d19922ddc759d5754a0f61158ad5181bc611238d2a91dad9476309f95673
@@ -4077,7 +4077,7 @@ values ('bookings', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_074_bookings.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@1 managed
 -- @bsb-hash sha256:19a27c426d8bc0c7bb25214a0ed9060b625c7a1f94307592334ea67d5284418f
@@ -5536,7 +5536,7 @@ as $$ select "better_supabase"."get_booking"($1) $$;
 revoke execute on function "api"."get_booking"(uuid) from public, anon;
 grant execute on function "api"."get_booking"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_074_bookings.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block-data bookings
 -- @bsb-hash sha256:01e1d19922ddc759d5754a0f61158ad5181bc611238d2a91dad9476309f95673
@@ -5552,7 +5552,7 @@ values ('bookings', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_074_bookings.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@1 managed
 -- @bsb-hash sha256:6932a0d327d084ca9663deecbc9ece133800e18632ec0bfe274e6c5aafd24725
@@ -6785,7 +6785,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bookings" as restric
 create index if not exists "booking_availability_tenant_idx" on "better_supabase"."booking_availability" ("tenant_id");
 create index if not exists "booking_exceptions_tenant_idx" on "better_supabase"."booking_exceptions" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_074_bookings.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block-data bookings
 -- @bsb-hash sha256:01e1d19922ddc759d5754a0f61158ad5181bc611238d2a91dad9476309f95673
@@ -6801,7 +6801,7 @@ values ('bookings', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_074_bookings.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block bookings@1 managed
 -- @bsb-hash sha256:dc9c6bda12377806209c64ff4e9d4955ab856002bb6a87b61ebe8b86c3c46eec
@@ -8050,7 +8050,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bookings" as restric
 create index "booking_availability_tenant_idx" on "better_supabase"."booking_availability" ("org_id");
 create index "booking_exceptions_tenant_idx" on "better_supabase"."booking_exceptions" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_074_bookings.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block-data bookings
 -- @bsb-hash sha256:01e1d19922ddc759d5754a0f61158ad5181bc611238d2a91dad9476309f95673

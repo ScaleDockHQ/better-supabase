@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_132_timeline.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
 -- @bsb-hash sha256:d174dc4dd4589941dbf722c23c7b7a2917939a9d21a71096daa5edc2f4553e7d
@@ -126,7 +126,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."timeline_entries" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_132_timeline.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block-data timeline
 -- @bsb-hash sha256:d848a1ff9ce4646dd21e8c8cc1d4eede70b528c84e5c63207bb31df77fb5996f
@@ -140,7 +140,7 @@ values ('timeline', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_132_timeline.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
 -- @bsb-hash sha256:77cb1ec4ae8fe3fbf28acafb208d003ff66f9d61bd6d78d70bcd680f13c96983
@@ -271,7 +271,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."timeline_entries" as
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.timeline_entries deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"timeline_entry","event_prefix":"timeline_entry"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_132_timeline.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block-data timeline
 -- @bsb-hash sha256:d848a1ff9ce4646dd21e8c8cc1d4eede70b528c84e5c63207bb31df77fb5996f
@@ -285,7 +285,7 @@ values ('timeline', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_132_timeline.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
 -- @bsb-hash sha256:f5dd9700dd914dd867b3d61df93703052b8728d713e487a631d2096507a80171
@@ -418,7 +418,7 @@ create policy bsb_tenant_scope_delete on "app_private"."timeline_entries" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_132_timeline.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block-data timeline
 -- @bsb-hash sha256:d848a1ff9ce4646dd21e8c8cc1d4eede70b528c84e5c63207bb31df77fb5996f
@@ -432,7 +432,7 @@ values ('timeline', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_132_timeline.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
 -- @bsb-hash sha256:febcc08526429a562e72992941f7cf8bdfe9828ebb944f131682806c60964f01
@@ -583,7 +583,7 @@ as $$ select "better_supabase"."record_activity"($1) $$;
 revoke execute on function "api"."record_activity"(jsonb) from public, anon, authenticated;
 grant execute on function "api"."record_activity"(jsonb) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_132_timeline.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block-data timeline
 -- @bsb-hash sha256:d848a1ff9ce4646dd21e8c8cc1d4eede70b528c84e5c63207bb31df77fb5996f
@@ -597,7 +597,7 @@ values ('timeline', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_132_timeline.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
 -- @bsb-hash sha256:92847e33ff8bda5b938da02a2ad6fe073c127afd6a52218939ba1225491e7196
@@ -724,7 +724,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."timeline_entries" as
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_132_timeline.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block-data timeline
 -- @bsb-hash sha256:d848a1ff9ce4646dd21e8c8cc1d4eede70b528c84e5c63207bb31df77fb5996f
@@ -738,7 +738,7 @@ values ('timeline', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_132_timeline.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
 -- @bsb-hash sha256:3ebec0ce1939eeae8365c1afd8e9429df5420e8fff376a543fe78eaead57c95e
@@ -866,7 +866,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."timeline_entries" as
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_132_timeline.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block-data timeline
 -- @bsb-hash sha256:d848a1ff9ce4646dd21e8c8cc1d4eede70b528c84e5c63207bb31df77fb5996f

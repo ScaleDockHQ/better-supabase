@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_094_contacts.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@3 managed
 -- @bsb-hash sha256:3085e95efd82e227e8eb4a08875a1e83b911959a092d450a6f901a22211e76ff
@@ -2613,7 +2613,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."party_channels" as r
 -- don't start with it.
 create index "company_people_tenant_idx" on "better_supabase"."company_people" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_094_contacts.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block-data contacts
 -- @bsb-hash sha256:de08c7697682e28b5a387f3550c0e726eaf1f369eac0d849c9c9d8bc751d7dcf
@@ -2627,7 +2627,7 @@ values ('contacts', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_094_contacts.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@3 managed
 -- @bsb-hash sha256:d8058e3459c78e83a8dd160e30fc76a1d7f26f7bf37d967a3bd2d362998b12e8
@@ -5402,7 +5402,7 @@ create index "company_people_tenant_idx" on "better_supabase"."company_people" (
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.companies deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"company","event_prefix":"company","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.people deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"person","event_prefix":"person","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_094_contacts.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block-data contacts
 -- @bsb-hash sha256:de08c7697682e28b5a387f3550c0e726eaf1f369eac0d849c9c9d8bc751d7dcf
@@ -5416,7 +5416,7 @@ values ('contacts', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_094_contacts.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@3 managed
 -- @bsb-hash sha256:0850480129f862dbc5145e5b8f00050e554dbb52333ae64c1bcd4e8c4a973fe7
@@ -8036,7 +8036,7 @@ create policy bsb_tenant_scope_delete on "app_private"."party_channels" as restr
 -- don't start with it.
 create index "company_people_tenant_idx" on "app_private"."company_people" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_094_contacts.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block-data contacts
 -- @bsb-hash sha256:de08c7697682e28b5a387f3550c0e726eaf1f369eac0d849c9c9d8bc751d7dcf
@@ -8050,7 +8050,7 @@ values ('contacts', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_094_contacts.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@3 managed
 -- @bsb-hash sha256:3ea0bfc35c7da538ab48b0d8cb611160b6f8cabc9483dc269d3ce903a397d88b
@@ -11069,7 +11069,7 @@ as $$ select "better_supabase"."party_bank_account_id"($1, $2) $$;
 revoke execute on function "api"."party_bank_account_id"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "api"."party_bank_account_id"(uuid, jsonb) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_094_contacts.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block-data contacts
 -- @bsb-hash sha256:de08c7697682e28b5a387f3550c0e726eaf1f369eac0d849c9c9d8bc751d7dcf
@@ -11083,7 +11083,7 @@ values ('contacts', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_094_contacts.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@3 managed
 -- @bsb-hash sha256:0f95d1f39520c3dcc621a31ac4bba698c7f0e925a0eeb6ac808d29a181e3c686
@@ -13676,7 +13676,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."party_channels" as r
 -- don't start with it.
 create index if not exists "company_people_tenant_idx" on "better_supabase"."company_people" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_094_contacts.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block-data contacts
 -- @bsb-hash sha256:de08c7697682e28b5a387f3550c0e726eaf1f369eac0d849c9c9d8bc751d7dcf
@@ -13690,7 +13690,7 @@ values ('contacts', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_094_contacts.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@3 managed
 -- @bsb-hash sha256:c209a7e1d58ed44f4e1a12f67b32b8a4f62826808027f9b0fd43285a21ee5607
@@ -16305,7 +16305,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."party_channels" as r
 -- don't start with it.
 create index "company_people_tenant_idx" on "better_supabase"."company_people" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_094_contacts.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block-data contacts
 -- @bsb-hash sha256:de08c7697682e28b5a387f3550c0e726eaf1f369eac0d849c9c9d8bc751d7dcf

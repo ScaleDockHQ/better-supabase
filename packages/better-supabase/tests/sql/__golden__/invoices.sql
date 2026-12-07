@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_099_invoices.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
 -- @bsb-hash sha256:826042c27ccb8e2e65533b9900aaa476d2c36ecf8df0cb7eda7c376643da7201
@@ -4791,7 +4791,7 @@ create index "invoice_charges_tenant_idx" on "better_supabase"."invoice_charges"
 create index "invoice_dunning_run_items_tenant_idx" on "better_supabase"."invoice_dunning_run_items" ("tenant_id");
 create index "invoice_dunning_history_tenant_idx" on "better_supabase"."invoice_dunning_history" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_099_invoices.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
 -- @bsb-hash sha256:4cee0a048ddd856428aef75144221ad55d0d384991b77983988f435dd6af2d1c
@@ -4812,7 +4812,7 @@ values ('invoices', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_099_invoices.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
 -- @bsb-hash sha256:9f3abdb95bba2fb2b1bba5c97221c40da1a2a7ce4f11b6e29e01f76dfd0e729e
@@ -10675,7 +10675,7 @@ create index "invoice_dunning_history_tenant_idx" on "better_supabase"."invoice_
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.invoices deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"invoice","event_prefix":"invoice","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_099_invoices.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
 -- @bsb-hash sha256:4cee0a048ddd856428aef75144221ad55d0d384991b77983988f435dd6af2d1c
@@ -10696,7 +10696,7 @@ values ('invoices', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_099_invoices.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
 -- @bsb-hash sha256:9cadb1d94d370ec18e636b4513b9656e6d80bd3f1e2edffe7057b6f7f61b4307
@@ -15494,7 +15494,7 @@ create index "invoice_charges_tenant_idx" on "app_private"."invoice_charges" ("t
 create index "invoice_dunning_run_items_tenant_idx" on "app_private"."invoice_dunning_run_items" ("tenant_id");
 create index "invoice_dunning_history_tenant_idx" on "app_private"."invoice_dunning_history" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_099_invoices.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
 -- @bsb-hash sha256:9227f6fff9d192dcdb89da1a6f26ad82a684c3f4db0197fa0fea35b642430b99
@@ -15515,7 +15515,7 @@ values ('invoices', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_099_invoices.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
 -- @bsb-hash sha256:42b72a745188f81c77838c38375d4939e315706f2c4d3a25c639e61ac7f50eda
@@ -20885,7 +20885,7 @@ as $$ select "better_supabase"."document_totals_by_billing_party"($1) $$;
 revoke execute on function "api"."document_totals_by_billing_party"(uuid) from public, anon;
 grant execute on function "api"."document_totals_by_billing_party"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_099_invoices.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
 -- @bsb-hash sha256:4cee0a048ddd856428aef75144221ad55d0d384991b77983988f435dd6af2d1c
@@ -20906,7 +20906,7 @@ values ('invoices', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_099_invoices.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
 -- @bsb-hash sha256:eae00dfba4f7a7de4a6b50e023ce0d26e3192123f90023b3464bf61e585c8baa
@@ -25663,7 +25663,7 @@ create index if not exists "invoice_charges_tenant_idx" on "better_supabase"."in
 create index if not exists "invoice_dunning_run_items_tenant_idx" on "better_supabase"."invoice_dunning_run_items" ("tenant_id");
 create index if not exists "invoice_dunning_history_tenant_idx" on "better_supabase"."invoice_dunning_history" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_099_invoices.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
 -- @bsb-hash sha256:4cee0a048ddd856428aef75144221ad55d0d384991b77983988f435dd6af2d1c
@@ -25684,7 +25684,7 @@ values ('invoices', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_099_invoices.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block invoices@4 managed
 -- @bsb-hash sha256:39b429ec07550260b7c7c2761ad005c90924d644693deea4561cb6ce2295f8b5
@@ -30477,7 +30477,7 @@ create index "invoice_charges_tenant_idx" on "better_supabase"."invoice_charges"
 create index "invoice_dunning_run_items_tenant_idx" on "better_supabase"."invoice_dunning_run_items" ("org_id");
 create index "invoice_dunning_history_tenant_idx" on "better_supabase"."invoice_dunning_history" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_099_invoices.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_098_invoices.sql
 -- better-supabase module: invoices
 -- @bsb-block-data invoices
 -- @bsb-hash sha256:bd8cb69677623c1078117e1da3c96a6fea606dd0db7ca5770414721fbc7ebf9d

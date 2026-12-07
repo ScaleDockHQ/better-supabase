@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_180_agent_checkout.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
 -- @bsb-hash sha256:6a88987175533791318e7050de8717b4737a037199d7f310a3ec90cd9e411cdc
@@ -886,7 +886,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."agent_mandates" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_180_agent_checkout.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block-data agent-checkout
 -- @bsb-hash sha256:f2ff7f54e754107be5e7c58c415111abecc80d24eacb7640b39ab53ea8c96238
@@ -900,7 +900,7 @@ values ('agent-checkout', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_180_agent_checkout.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
 -- @bsb-hash sha256:58e4653b0c50213d0002a7ca51ce1554be15a6159badba67ff0c60c9d192a7eb
@@ -1865,7 +1865,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."agent_mandates" as r
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.checkout_sessions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"checkout_session","event_prefix":"checkout_session"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.agent_mandates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"agent_mandate","event_prefix":"agent_mandate"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_180_agent_checkout.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block-data agent-checkout
 -- @bsb-hash sha256:f2ff7f54e754107be5e7c58c415111abecc80d24eacb7640b39ab53ea8c96238
@@ -1879,7 +1879,7 @@ values ('agent-checkout', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_180_agent_checkout.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
 -- @bsb-hash sha256:454878238d76dbbfab4f4966243a67c10c401a036b02af7af68eebf2a2de01d3
@@ -2772,7 +2772,7 @@ create policy bsb_tenant_scope_delete on "app_private"."agent_mandates" as restr
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_180_agent_checkout.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block-data agent-checkout
 -- @bsb-hash sha256:f2ff7f54e754107be5e7c58c415111abecc80d24eacb7640b39ab53ea8c96238
@@ -2786,7 +2786,7 @@ values ('agent-checkout', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_180_agent_checkout.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
 -- @bsb-hash sha256:b109002c4cc84807c952646df34ca37782ffa4f2b7d11ea2202ed745137d1c03
@@ -3772,7 +3772,7 @@ as $$ select "better_supabase"."list_agent_mandates"($1, $2) $$;
 revoke execute on function "api"."list_agent_mandates"(uuid, jsonb) from public, anon;
 grant execute on function "api"."list_agent_mandates"(uuid, jsonb) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_180_agent_checkout.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block-data agent-checkout
 -- @bsb-hash sha256:f2ff7f54e754107be5e7c58c415111abecc80d24eacb7640b39ab53ea8c96238
@@ -3786,7 +3786,7 @@ values ('agent-checkout', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_180_agent_checkout.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
 -- @bsb-hash sha256:3c657f709eedb067a14798db1d90bf5d65273a25af8248a545cf94f2548a97bd
@@ -4669,7 +4669,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."agent_mandates" as r
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_180_agent_checkout.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block-data agent-checkout
 -- @bsb-hash sha256:f2ff7f54e754107be5e7c58c415111abecc80d24eacb7640b39ab53ea8c96238
@@ -4683,7 +4683,7 @@ values ('agent-checkout', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_180_agent_checkout.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
 -- @bsb-hash sha256:1096627f3952c196ddc06036770fb5b576c3bdd8f93329aa94cf1e0d5282b65e
@@ -5571,7 +5571,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."agent_mandates" as r
   for delete to public
   using ("org_id" in (select better_supabase.member_organization_ids()));
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_180_agent_checkout.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_179_agent_checkout.sql
 -- better-supabase module: agent-checkout
 -- @bsb-block-data agent-checkout
 -- @bsb-hash sha256:f2ff7f54e754107be5e7c58c415111abecc80d24eacb7640b39ab53ea8c96238

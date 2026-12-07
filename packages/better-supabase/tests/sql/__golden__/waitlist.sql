@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_039_waitlist.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block waitlist@1 managed
 -- @bsb-hash sha256:5c68faacfc7eb6df9cb59c1b5268635b56fbdb29830645bf323ee188ce10e3ac
@@ -396,7 +396,7 @@ grant execute on function "better_supabase"."waitlist_admit"(text, text) to serv
 grant execute on function "better_supabase"."redeem_for"(text, uuid) to service_role;
 grant execute on function "better_supabase"."redeem_invite_code"(text) to authenticated, service_role;
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_039_waitlist.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block-data waitlist
 -- @bsb-hash sha256:d2114d835d02603771b06e4c11a5f251e18b9573fe93b85c85fa3c3fa26c3374
@@ -412,7 +412,7 @@ values ('waitlist', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_039_waitlist.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block waitlist@1 managed
 -- @bsb-hash sha256:e45b935b44b5fe2885584f42803560f9548371439a72ad9f0f1240a1b2f54ac8
@@ -855,7 +855,7 @@ grant execute on function "better_supabase"."redeem_invite_code"(text) to authen
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.waitlist_entries deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"waitlist_entry","event_prefix":"waitlist_entry"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_039_waitlist.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block-data waitlist
 -- @bsb-hash sha256:d2114d835d02603771b06e4c11a5f251e18b9573fe93b85c85fa3c3fa26c3374
@@ -871,7 +871,7 @@ values ('waitlist', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_039_waitlist.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block waitlist@1 managed
 -- @bsb-hash sha256:b069eea572a092ac7e7b6d28ae7b9c6675bb20c42240266a16fa64ef9d9aec5b
@@ -1274,7 +1274,7 @@ grant execute on function "app_private"."waitlist_admit"(text, text) to service_
 grant execute on function "app_private"."redeem_for"(text, uuid) to service_role;
 grant execute on function "app_private"."redeem_invite_code"(text) to authenticated, service_role;
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_039_waitlist.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block-data waitlist
 -- @bsb-hash sha256:d2114d835d02603771b06e4c11a5f251e18b9573fe93b85c85fa3c3fa26c3374
@@ -1290,7 +1290,7 @@ values ('waitlist', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_039_waitlist.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block waitlist@1 managed
 -- @bsb-hash sha256:cbbf0fb76c2dd8b56f822e581b326e10ba3aee6063875d223c31674b99521380
@@ -1776,7 +1776,7 @@ as $$ select "better_supabase"."redeem_invite_code"($1) $$;
 revoke execute on function "api"."redeem_invite_code"(text) from public, anon;
 grant execute on function "api"."redeem_invite_code"(text) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_039_waitlist.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block-data waitlist
 -- @bsb-hash sha256:d2114d835d02603771b06e4c11a5f251e18b9573fe93b85c85fa3c3fa26c3374
@@ -1792,7 +1792,7 @@ values ('waitlist', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_039_waitlist.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block waitlist@1 managed
 -- @bsb-hash sha256:035eb1213292ff53f40fc52abd420a956c97749d680ccb8fe13be32a73b59065
@@ -2187,7 +2187,7 @@ grant execute on function "better_supabase"."waitlist_admit"(text, text) to serv
 grant execute on function "better_supabase"."redeem_for"(text, uuid) to service_role;
 grant execute on function "better_supabase"."redeem_invite_code"(text) to authenticated, service_role;
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_039_waitlist.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block-data waitlist
 -- @bsb-hash sha256:d2114d835d02603771b06e4c11a5f251e18b9573fe93b85c85fa3c3fa26c3374
@@ -2203,7 +2203,7 @@ values ('waitlist', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_039_waitlist.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block waitlist@1 managed
 -- @bsb-hash sha256:da3212273664ea7a8497ab035a5d878ec80d1b1dc1ed8ff37daac3e8d848d201
@@ -2601,7 +2601,7 @@ grant execute on function "better_supabase"."waitlist_admit"(text, text) to serv
 grant execute on function "better_supabase"."redeem_for"(text, uuid) to service_role;
 grant execute on function "better_supabase"."redeem_invite_code"(text) to authenticated, service_role;
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_039_waitlist.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_038_waitlist.sql
 -- better-supabase module: waitlist
 -- @bsb-block-data waitlist
 -- @bsb-hash sha256:d2114d835d02603771b06e4c11a5f251e18b9573fe93b85c85fa3c3fa26c3374

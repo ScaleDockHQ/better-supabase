@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_034_comments.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_033_comments.sql
 -- better-supabase module: comments
 -- @bsb-block comments@10 managed
 -- @bsb-hash sha256:68953f402bb6dbf54fed5ed7b29326c91e36b38ba9a5a7daae371306ef9e9127
@@ -522,7 +522,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."comment_tasks" as re
 -- don't start with it.
 create index "comment_tasks_tenant_idx" on "better_supabase"."comment_tasks" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_034_comments.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_033_comments.sql
 -- better-supabase module: comments
 -- @bsb-block-data comments
 -- @bsb-hash sha256:f730841ccb9574092e51abb7990862c6d28232210847672cfb35d77bec8be796
@@ -536,7 +536,7 @@ values ('comments', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_034_comments.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_033_comments.sql
 -- better-supabase module: comments
 -- @bsb-block comments@10 managed
 -- @bsb-hash sha256:629056d68b0348a30059f245f4cb5ee0aef99699033b05a68ba4f7b8d87c9e39
@@ -1188,7 +1188,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."comment_tasks" as re
 -- don't start with it.
 create index "comment_tasks_tenant_idx" on "better_supabase"."comment_tasks" ("tenant_id");
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_034_comments.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_033_comments.sql
 -- better-supabase module: comments
 -- @bsb-block-data comments
 -- @bsb-hash sha256:f730841ccb9574092e51abb7990862c6d28232210847672cfb35d77bec8be796
@@ -1202,7 +1202,7 @@ values ('comments', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_034_comments.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_033_comments.sql
 -- better-supabase module: comments
 -- @bsb-block comments@10 managed
 -- @bsb-hash sha256:be15a92d6209a1358f626d5af6b81bbfe8ba851f1dc795e0afb72f020ff47263
@@ -1731,7 +1731,7 @@ create policy bsb_tenant_scope_delete on "app_private"."comment_tasks" as restri
 -- don't start with it.
 create index "comment_tasks_tenant_idx" on "app_private"."comment_tasks" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_034_comments.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_033_comments.sql
 -- better-supabase module: comments
 -- @bsb-block-data comments
 -- @bsb-hash sha256:f730841ccb9574092e51abb7990862c6d28232210847672cfb35d77bec8be796
@@ -1745,7 +1745,7 @@ values ('comments', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_034_comments.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_033_comments.sql
 -- better-supabase module: comments
 -- @bsb-block comments@10 managed
 -- @bsb-hash sha256:86c8988340e5b54189f1fa289faa241aa44f5f42f8bacad4ac9eedc4b09f33d7
@@ -2344,7 +2344,7 @@ as $$ select "better_supabase"."copy_comments"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."copy_comments"(uuid, text, text, text, text) from public, anon, authenticated;
 grant execute on function "api"."copy_comments"(uuid, text, text, text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_034_comments.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_033_comments.sql
 -- better-supabase module: comments
 -- @bsb-block-data comments
 -- @bsb-hash sha256:f730841ccb9574092e51abb7990862c6d28232210847672cfb35d77bec8be796
@@ -2358,7 +2358,7 @@ values ('comments', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_034_comments.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_033_comments.sql
 -- better-supabase module: comments
 -- @bsb-block comments@10 managed
 -- @bsb-hash sha256:e517fcc37d3445a580bceb8d1d312fc525ca75b6023ca612bd67c785801d44f5
@@ -2881,7 +2881,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."comment_tasks" as re
 -- don't start with it.
 create index if not exists "comment_tasks_tenant_idx" on "better_supabase"."comment_tasks" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_034_comments.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_033_comments.sql
 -- better-supabase module: comments
 -- @bsb-block-data comments
 -- @bsb-hash sha256:f730841ccb9574092e51abb7990862c6d28232210847672cfb35d77bec8be796
@@ -2895,7 +2895,7 @@ values ('comments', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_034_comments.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_033_comments.sql
 -- better-supabase module: comments
 -- @bsb-block comments@10 managed
 -- @bsb-hash sha256:32fceb0130f0391ab0aec493cf12aaf2220bc397ee49b3c48245c6874f6167f3
@@ -3419,7 +3419,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."comment_tasks" as re
 -- don't start with it.
 create index "comment_tasks_tenant_idx" on "better_supabase"."comment_tasks" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_034_comments.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_033_comments.sql
 -- better-supabase module: comments
 -- @bsb-block-data comments
 -- @bsb-hash sha256:f730841ccb9574092e51abb7990862c6d28232210847672cfb35d77bec8be796

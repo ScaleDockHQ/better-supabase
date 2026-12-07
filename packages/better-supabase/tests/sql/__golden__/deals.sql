@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_092_deals.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
 -- @bsb-hash sha256:36345bdc5932f4efce258aa15257ce84e609e539aa7c1423c6d48e38966200ff
@@ -1514,7 +1514,7 @@ create index "deal_contacts_tenant_idx" on "better_supabase"."deal_contacts" ("t
 create index "deal_members_tenant_idx" on "better_supabase"."deal_members" ("tenant_id");
 create index "deal_lines_tenant_idx" on "better_supabase"."deal_lines" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_092_deals.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block-data deals
 -- @bsb-hash sha256:bc42cb9cecbcea4c32998adc94b1f530ec22c47381cf471722c5a14acedbe624
@@ -1528,7 +1528,7 @@ values ('deals', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_092_deals.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
 -- @bsb-hash sha256:5c555adef4840c9996891f34631182d83f76f0eac3b58ae71508c50bbfa5760a
@@ -3077,7 +3077,7 @@ create index "deal_lines_tenant_idx" on "better_supabase"."deal_lines" ("tenant_
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.deals deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"deal","event_prefix":"deal","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_092_deals.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block-data deals
 -- @bsb-hash sha256:bc42cb9cecbcea4c32998adc94b1f530ec22c47381cf471722c5a14acedbe624
@@ -3091,7 +3091,7 @@ values ('deals', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_092_deals.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
 -- @bsb-hash sha256:9ab30146e65879a1a5c1a3c81877f178b8d977f7dd938ad7fb762f46e98f6551
@@ -4612,7 +4612,7 @@ create index "deal_contacts_tenant_idx" on "app_private"."deal_contacts" ("tenan
 create index "deal_members_tenant_idx" on "app_private"."deal_members" ("tenant_id");
 create index "deal_lines_tenant_idx" on "app_private"."deal_lines" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_092_deals.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block-data deals
 -- @bsb-hash sha256:bc42cb9cecbcea4c32998adc94b1f530ec22c47381cf471722c5a14acedbe624
@@ -4626,7 +4626,7 @@ values ('deals', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_092_deals.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
 -- @bsb-hash sha256:5ffe0505f1c915093b1fc035c45429879ce0448191a0e850f40fc80137749271
@@ -6287,7 +6287,7 @@ as $$ select "better_supabase"."deal_board"($1) $$;
 revoke execute on function "api"."deal_board"(uuid) from public, anon;
 grant execute on function "api"."deal_board"(uuid) to authenticated, service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_092_deals.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block-data deals
 -- @bsb-hash sha256:bc42cb9cecbcea4c32998adc94b1f530ec22c47381cf471722c5a14acedbe624
@@ -6301,7 +6301,7 @@ values ('deals', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_092_deals.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
 -- @bsb-hash sha256:8e3e729b65b38ca7759358acf1ca7a10b1f2cd89391d54611ab9fd215d441df3
@@ -7808,7 +7808,7 @@ create index if not exists "deal_contacts_tenant_idx" on "better_supabase"."deal
 create index if not exists "deal_members_tenant_idx" on "better_supabase"."deal_members" ("tenant_id");
 create index if not exists "deal_lines_tenant_idx" on "better_supabase"."deal_lines" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_092_deals.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block-data deals
 -- @bsb-hash sha256:bc42cb9cecbcea4c32998adc94b1f530ec22c47381cf471722c5a14acedbe624
@@ -7822,7 +7822,7 @@ values ('deals', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_092_deals.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
 -- @bsb-hash sha256:06e1b98515d7d7fc00b681219536f866bdefb2571c0954abaf40dcf1c7bbafee
@@ -9338,7 +9338,7 @@ create index "deal_contacts_tenant_idx" on "better_supabase"."deal_contacts" ("o
 create index "deal_members_tenant_idx" on "better_supabase"."deal_members" ("org_id");
 create index "deal_lines_tenant_idx" on "better_supabase"."deal_lines" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_092_deals.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block-data deals
 -- @bsb-hash sha256:bc42cb9cecbcea4c32998adc94b1f530ec22c47381cf471722c5a14acedbe624

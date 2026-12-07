@@ -140,7 +140,7 @@ function supportSessionLiveBody(
     else coalesce((
       select s.${ended} is null and s.${expires} > now()
       from ${sessions} s
-      where s.${id} = nullif(auth.jwt() -> 'act' ->> 'session_id', '')::uuid
+      where s.${id}::text = nullif(auth.jwt() -> 'act' ->> 'session_id', '')
     ), false)
   end`;
 }

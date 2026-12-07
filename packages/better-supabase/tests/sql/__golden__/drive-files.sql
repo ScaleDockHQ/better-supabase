@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_084_drive_files.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_083_drive_files.sql
 -- better-supabase module: drive-files
 -- @bsb-block drive-files@2 managed
 -- @bsb-hash sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
@@ -8,7 +8,7 @@
 
 
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_084_drive_files.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_083_drive_files.sql
 -- better-supabase module: drive-files
 -- @bsb-block-data drive-files
 -- @bsb-hash sha256:a9de9d58b473f459508f98079d0d866885f96d734c53177ddc265cc3291cd7ee
@@ -22,7 +22,7 @@ values ('drive-files', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_084_drive_files.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_083_drive_files.sql
 -- better-supabase module: drive-files
 -- @bsb-block drive-files@2 managed
 -- @bsb-hash sha256:189e433303555421afeb24aee96e5fb9b29c6d15627149fdffa8fff9c7458908
@@ -1004,7 +1004,7 @@ create trigger "bsb_drive_guest_sharing"
   before insert or update of "subject_type", "subject_id" on "better_supabase"."guest_grants"
   for each row execute function "better_supabase"."drive_guest_sharing"();
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_084_drive_files.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_083_drive_files.sql
 -- better-supabase module: drive-files
 -- @bsb-block-data drive-files
 -- @bsb-hash sha256:a9de9d58b473f459508f98079d0d866885f96d734c53177ddc265cc3291cd7ee
@@ -1018,7 +1018,7 @@ values ('drive-files', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_084_drive_files.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_083_drive_files.sql
 -- better-supabase module: drive-files
 -- @bsb-block drive-files@2 managed
 -- @bsb-hash sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
@@ -1028,7 +1028,7 @@ on conflict (name) do update
 
 
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_084_drive_files.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_083_drive_files.sql
 -- better-supabase module: drive-files
 -- @bsb-block-data drive-files
 -- @bsb-hash sha256:a9de9d58b473f459508f98079d0d866885f96d734c53177ddc265cc3291cd7ee
@@ -1042,7 +1042,7 @@ values ('drive-files', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_084_drive_files.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_083_drive_files.sql
 -- better-supabase module: drive-files
 -- @bsb-block drive-files@2 managed
 -- @bsb-hash sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
@@ -1052,7 +1052,7 @@ on conflict (name) do update
 
 
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_084_drive_files.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_083_drive_files.sql
 -- better-supabase module: drive-files
 -- @bsb-block-data drive-files
 -- @bsb-hash sha256:a9de9d58b473f459508f98079d0d866885f96d734c53177ddc265cc3291cd7ee

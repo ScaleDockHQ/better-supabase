@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_047_inbox.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
 -- @bsb-hash sha256:8d1f8c8bc180dfb83fec91873d8f922bb1316b4fcd0cebb9e35570fdc1ff3465
@@ -3283,7 +3283,7 @@ create index "inbox_message_deliveries_tenant_idx" on "better_supabase"."inbox_m
 create index "scheduled_inbox_messages_tenant_idx" on "better_supabase"."scheduled_inbox_messages" ("tenant_id");
 create index "inbox_drafts_tenant_idx" on "better_supabase"."inbox_drafts" ("tenant_id");
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_047_inbox.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block-data inbox
 -- @bsb-hash sha256:9045ee8a193bfd3f3ab23e6e1032762c7a2316519b8b426fc39e22c728da7275
@@ -3297,7 +3297,7 @@ values ('inbox', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_047_inbox.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
 -- @bsb-hash sha256:3b60ffb93ce533f51782ea8a797fdffe327c96aaf608737e39067786521a7803
@@ -6739,7 +6739,7 @@ create index "inbox_drafts_tenant_idx" on "better_supabase"."inbox_drafts" ("ten
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.inboxes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inbox","event_prefix":"inbox","archive_column":"archived_at"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_047_inbox.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block-data inbox
 -- @bsb-hash sha256:5c4c01ee552ce77d4a2a027397fec667e586339ef470dba7a556390e8a6d33da
@@ -6757,7 +6757,7 @@ values ('inbox', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_047_inbox.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
 -- @bsb-hash sha256:4a9f26526c8a017c358e8100da0c43a148b1d3bf02daa6a4a90adbaaa5e85e3b
@@ -10047,7 +10047,7 @@ create index "inbox_message_deliveries_tenant_idx" on "app_private"."inbox_messa
 create index "scheduled_inbox_messages_tenant_idx" on "app_private"."scheduled_inbox_messages" ("tenant_id");
 create index "inbox_drafts_tenant_idx" on "app_private"."inbox_drafts" ("tenant_id");
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_047_inbox.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block-data inbox
 -- @bsb-hash sha256:9045ee8a193bfd3f3ab23e6e1032762c7a2316519b8b426fc39e22c728da7275
@@ -10061,7 +10061,7 @@ values ('inbox', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_047_inbox.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
 -- @bsb-hash sha256:60c0c539c1ed6e8841bd385fb785ed47b60e2d1b3d795524ad5a23e5a3fa6b8c
@@ -13818,7 +13818,7 @@ as $$ select "better_supabase"."seed_inbox_defaults"($1, $2, $3) $$;
 revoke execute on function "api"."seed_inbox_defaults"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."seed_inbox_defaults"(uuid, text, text) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_047_inbox.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block-data inbox
 -- @bsb-hash sha256:9045ee8a193bfd3f3ab23e6e1032762c7a2316519b8b426fc39e22c728da7275
@@ -13832,7 +13832,7 @@ values ('inbox', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_047_inbox.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
 -- @bsb-hash sha256:9ef8c00182114299259bb6b9c4aceb1c2ec93586691e39c7fc1bbf6469db8170
@@ -17102,7 +17102,7 @@ create index if not exists "inbox_message_deliveries_tenant_idx" on "better_supa
 create index if not exists "scheduled_inbox_messages_tenant_idx" on "better_supabase"."scheduled_inbox_messages" ("tenant_id");
 create index if not exists "inbox_drafts_tenant_idx" on "better_supabase"."inbox_drafts" ("tenant_id");
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_047_inbox.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block-data inbox
 -- @bsb-hash sha256:9045ee8a193bfd3f3ab23e6e1032762c7a2316519b8b426fc39e22c728da7275
@@ -17116,7 +17116,7 @@ values ('inbox', 11, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_047_inbox.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
 -- @bsb-hash sha256:820874741a83a7bef8e5982f844e13be7a652513a51c355a6af68d79121b8f54
@@ -20401,7 +20401,7 @@ create index "inbox_message_deliveries_tenant_idx" on "better_supabase"."inbox_m
 create index "scheduled_inbox_messages_tenant_idx" on "better_supabase"."scheduled_inbox_messages" ("org_id");
 create index "inbox_drafts_tenant_idx" on "better_supabase"."inbox_drafts" ("org_id");
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_047_inbox.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block-data inbox
 -- @bsb-hash sha256:9045ee8a193bfd3f3ab23e6e1032762c7a2316519b8b426fc39e22c728da7275
