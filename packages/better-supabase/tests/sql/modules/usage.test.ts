@@ -118,6 +118,44 @@ describe("usage module", () => {
   });
 });
 
+describe("usage reportable customer", () => {
+  const reportable = (modules: string[]) => {
+    const sql = renderBlocks([...modules, "usage"]).find(
+      (file) => file.module === "usage" && file.kind === "schema",
+    )!.contents;
+
+    return sql.slice(
+      sql.indexOf('function "better_supabase"."reportable_usage"'),
+    );
+  };
+
+  it("reads the entitlements customer source first", () => {
+    const sql = reportable(["billing", "entitlements"]);
+
+    expect(sql).toContain(
+      "case when reportable_usage.tenants is null then better_supabase.tenant_stripe_customer(p.tenant) end",
+    );
+    expect(sql).not.toContain("USAGE_TENANTS_REQUIRED");
+  });
+
+  it("falls back to the billing block's customers", () => {
+    const sql = reportable(["billing"]);
+
+    expect(sql).toContain(
+      `case when reportable_usage.tenants is null then (select bc."stripe_customer_id" from "better_supabase"."billing_customers" bc where bc."tenant_id" = p.tenant) end`,
+    );
+    expect(sql).not.toContain("tenant_stripe_customer");
+    expect(sql).not.toContain("USAGE_TENANTS_REQUIRED");
+  });
+
+  it("requires the tenants without either source", () => {
+    const sql = reportable([]);
+
+    expect(sql).toContain("null::text as customer");
+    expect(sql).toContain("USAGE_TENANTS_REQUIRED");
+  });
+});
+
 describe("usage module under the provider access model", () => {
   it("checks membership through the provider's memberIds", () => {
     const sql = moduleBody("usage", {

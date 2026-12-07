@@ -668,6 +668,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "integrates": [
         "entitlements",
+        "billing",
         "data-lifecycle",
         "invoices",
         "housekeeping"

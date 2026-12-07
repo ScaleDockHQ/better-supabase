@@ -41,6 +41,14 @@ import {
 
 export { quoteGuest, quoteOrigin, quoteParty } from "./quotes-kit.ts";
 
+/**
+ * A column `options.decisionFields` lists, with the default a not null column
+ * goes back to when a decision leaves it out.
+ */
+export interface DecisionField extends ExtraColumn {
+  readonly default?: string;
+}
+
 export interface QuoteNames {
   readonly fn: (name: string) => string;
   readonly t: (table: string) => string;
@@ -70,7 +78,7 @@ export interface QuoteNames {
    * `attrs.fields`.
    */
   readonly extras: readonly ExtraColumn[];
-  readonly decisionFields: readonly ExtraColumn[];
+  readonly decisionFields: readonly DecisionField[];
   readonly writableExtras: readonly ExtraColumn[];
   readonly lineExtras: readonly ExtraColumn[];
   /** The columns your schema files add, copied from the line of the same name. */
@@ -117,7 +125,12 @@ export function quoteFunctions(ctx: BlockSqlContext, n: QuoteNames): string {
     .map((column) => `${q(column)} = null, `)
     .join("")
     .concat(
-      n.decisionFields.map((extra) => `${extra.ident} = null, `).join(""),
+      n.decisionFields
+        .map(
+          (extra) =>
+            `${extra.ident} = ${extra.default === undefined ? "null" : "default"}, `,
+        )
+        .join(""),
     );
 
   const templateColumns = quoteTemplatesOn(ctx)
