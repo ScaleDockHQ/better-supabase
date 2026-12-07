@@ -21,13 +21,19 @@ import {
 } from "../sql/index.ts";
 import { adoptedColumnProblems } from "./adopted-columns.ts";
 import { apiUsedNames } from "./api-used.ts";
-import { auditRegistrations } from "./audit-registrations.ts";
+import {
+  AUDIT_EXCERPT,
+  auditRegistrations,
+  mayChangeAudits,
+  statementChangesAudits,
+} from "./audit-registrations.ts";
 import { parseSnapshot } from "./commands/snapshot.ts";
 import { appColumnsOf } from "./declaration-model.ts";
 import { toCatalog } from "./introspect/catalog.ts";
 import { TypegenMissingError } from "./introspect/typegen.ts";
 import { mappingTagsOf, withMappingTags } from "./mapping-tags.ts";
 import { sameTenantLayout } from "./same-tenant-layout.ts";
+import { GAP, codeOf, excerptOf, hasFacts } from "./schema-reader/index.ts";
 import {
   declaredForeignKeys as appForeignKeys,
   declaredIndexes,
@@ -40,6 +46,7 @@ import {
   extensionSchema,
   policyGrants,
   primeSchemaFacts,
+  readerOptions,
   rlsTables,
 } from "./sql-facts.ts";
 import {
@@ -101,6 +108,16 @@ function shared<T>(
   return made;
 }
 
+const migrationTexts = (
+  config: ResolvedConfig,
+): ReturnType<typeof getMigrationTexts> =>
+  shared("migrationTexts", config.root, () => getMigrationTexts(config));
+
+const schemaFileTexts = (
+  config: ResolvedConfig,
+): ReturnType<typeof getSchemaFileTexts> =>
+  shared("schemaFileTexts", config.root, () => getSchemaFileTexts(config));
+
 const schemaTexts = (
   config: ResolvedConfig,
 ): ReturnType<typeof getSchemaTexts> =>
@@ -126,36 +143,100 @@ const auditedTables = (
 ): ReturnType<typeof getAuditedTables> =>
   shared("auditedTables", config.root, () => getAuditedTables(config));
 
-/**
- * The migrations oldest first, then the declarative schema files, so a schema
- * file, which holds the final state, wins over an older migration.
- */
-async function getSchemaTexts(
-  config: ResolvedConfig,
-): Promise<{ readonly path: string; readonly text: string }[]> {
-  const toml = await readSupabaseConfig(config.root);
-  const migrations = resolve(config.root, migrationsDir(config));
+type SqlText = { readonly path: string; readonly text: string };
 
-  const paths = [
-    ...(existsSync(migrations)
-      ? (await readdir(migrations))
-          .filter((name) => name.endsWith(".sql"))
-          .toSorted()
-          .map((name) => join(migrations, name))
-      : []),
-    ...(await schemaPaths(config.root, toml, sqlWorkflow(config, toml))).files,
-  ];
-
-  const texts = await Promise.all(
+const readTexts = (
+  root: string,
+  paths: readonly string[],
+): Promise<SqlText[]> =>
+  Promise.all(
     paths.map(async (path) => ({
       path,
-      text: await readFile(resolve(config.root, path), "utf-8"),
+      text: await readFile(resolve(root, path), "utf-8"),
     })),
   );
+
+/**
+ * The migrations oldest first, read and not parsed: a large project has
+ * hundreds, and most readers need a few statements of a few of them.
+ */
+async function getMigrationTexts(config: ResolvedConfig): Promise<SqlText[]> {
+  const migrations = resolve(config.root, migrationsDir(config));
+
+  return existsSync(migrations)
+    ? readTexts(
+        config.root,
+        (await readdir(migrations))
+          .filter((name) => name.endsWith(".sql"))
+          .toSorted()
+          .map((name) => join(migrations, name)),
+      )
+    : [];
+}
+
+/** The declarative schema files, read and parsed. */
+async function getSchemaFileTexts(config: ResolvedConfig): Promise<SqlText[]> {
+  const toml = await readSupabaseConfig(config.root);
+
+  const { files } = await schemaPaths(
+    config.root,
+    toml,
+    sqlWorkflow(config, toml),
+  );
+
+  const texts = await readTexts(config.root, files);
 
   await primeSchemaFacts(texts, config.root);
 
   return texts;
+}
+
+/**
+ * The migrations oldest first, then the declarative schema files, so a schema
+ * file, which holds the final state, wins over an older migration. All parsed.
+ */
+async function getSchemaTexts(config: ResolvedConfig): Promise<SqlText[]> {
+  const texts = [
+    ...(await migrationTexts(config)),
+    ...(await schemaFileTexts(config)),
+  ];
+
+  await primeSchemaFacts(texts, config.root);
+
+  return texts;
+}
+
+/**
+ * Like `schemaTexts`, for a reader that needs only some statements: each
+ * migration `mayHold` accepts is cut down to the statements `keep` accepts
+ * (`excerptOf`) and parsed, the rest are skipped, and the schema files are read
+ * whole. A migration that is parsed already is used whole.
+ */
+async function excerptTexts(
+  config: ResolvedConfig,
+  name: string,
+  mayHold: (text: string) => boolean,
+  keep: (statement: string) => boolean,
+): Promise<SqlText[]> {
+  const reader = await readerOptions(config.root);
+  const excerpts: SqlText[] = [];
+
+  // One file at a time, so only one token list is alive.
+  for (const file of await migrationTexts(config)) {
+    if (hasFacts(file.text)) {
+      excerpts.push(file);
+    } else if (mayHold(file.text)) {
+      const text = await excerptOf(file.text, name, keep, reader);
+
+      if (text.trim() !== "") {
+        excerpts.push({ path: file.path, text });
+      }
+    }
+  }
+
+  await primeSchemaFacts(excerpts, config.root);
+
+  return [...excerpts, ...(await schemaFileTexts(config))];
 }
 
 async function getDeclarativeTexts(
@@ -172,16 +253,7 @@ async function getDeclarativeTexts(
     return schemaTexts(config);
   }
 
-  const texts = await Promise.all(
-    files.map(async (path) => ({
-      path,
-      text: await readFile(resolve(config.root, path), "utf-8"),
-    })),
-  );
-
-  await primeSchemaFacts(texts, config.root);
-
-  return texts;
+  return schemaFileTexts(config);
 }
 
 /**
@@ -192,7 +264,14 @@ async function getDeclarativeTexts(
 async function getAuditedTables(
   config: ResolvedConfig,
 ): Promise<AuditedTable[]> {
-  return auditRegistrations(await schemaTexts(config));
+  return auditRegistrations(
+    await excerptTexts(
+      config,
+      AUDIT_EXCERPT,
+      mayChangeAudits,
+      statementChangesAudits,
+    ),
+  );
 }
 
 /** The custom access token hook of config.toml, for the pgTAP helpers. */
@@ -324,7 +403,14 @@ export async function moduleLayoutFor(
       ? { auditedTables: await auditedTables(config) }
       : {}),
     ...(resolved.has("vector-search")
-      ? vectorSchemaOf(await schemaTexts(config))
+      ? vectorSchemaOf(
+          await excerptTexts(
+            config,
+            VECTOR_EXCERPT,
+            mayCreateVector,
+            createsVector,
+          ),
+        )
       : {}),
     ...(fromPolicies
       ? {
@@ -675,18 +761,17 @@ async function getDatabaseTables(
     return none;
   }
 
-  const created = blockDeclaredTables(
-    await schemaTexts(config),
-    config.schemas,
-  );
+  const ours = [
+    ...(await migrationTexts(config)),
+    ...(await schemaFileTexts(config)),
+  ].filter(writtenByBlocks);
+
+  await primeSchemaFacts(ours, config.root);
+
+  const created = blockDeclaredTables(ours, config.schemas);
 
   const blockIndexes = new Map(
-    [
-      ...declaredIndexes(
-        (await schemaTexts(config)).filter(writtenByBlocks),
-        config.schemas,
-      ).values(),
-    ].flatMap((list) =>
+    [...declaredIndexes(ours, config.schemas).values()].flatMap((list) =>
       list.map((index) => [index.name, index.columns.join(",")] as const),
     ),
   );
@@ -807,6 +892,33 @@ function ownDeclaredViews(
 
   return { tables, views, columns };
 }
+
+/**
+ * Whether a file can create the `vector` extension: a cheap test before it is
+ * scanned. `u&"` marks a Unicode-escaped name, which it cannot see through.
+ */
+const mayCreateVector = (text: string): boolean =>
+  (/vector/i.test(text) && /\bextension\b/i.test(text)) || /u&"/i.test(text);
+
+/** A `create extension`, where the reader records an extension's schema. */
+const CREATE_EXTENSION = new RegExp(`^create${GAP}extension\\b`, "i");
+
+/**
+ * Whether one statement can create the `vector` extension.
+ *
+ * @param statement - One raw statement.
+ * @returns Whether to keep it.
+ */
+const createsVector = (statement: string): boolean => {
+  const code = codeOf(statement);
+
+  return (
+    (CREATE_EXTENSION.test(code) && /vector/i.test(code)) || /u&"/i.test(code)
+  );
+};
+
+/** Names `createsVector` in the reader's store of excerpts. */
+const VECTOR_EXCERPT = "vector-1";
 
 function vectorSchemaOf(sources: readonly { readonly text: string }[]): {
   vectorSchema?: string;
