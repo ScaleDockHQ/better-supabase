@@ -139,17 +139,22 @@ function supportSessionLiveBody(
   const ended = ctx.col("sessions", "endedAt");
   const expires = ctx.col("sessions", "expiresAt");
 
-  return `begin
+  return `declare
+  claimed text := auth.jwt() -> 'act' ->> 'session_id';
+begin
   if auth.jwt() -> 'act' is null then
     return true;
   end if;
   if coalesce(auth.jwt() -> 'act' ->> 'kind', '') <> 'support' then
     return true;
   end if;
+  if claimed is null or not pg_input_is_valid(claimed, 'uuid') then
+    return false;
+  end if;
   return coalesce((
     select s.${ended} is null and s.${expires} > now()
     from ${sessions} s
-    where s.${id}::text = nullif(auth.jwt() -> 'act' ->> 'session_id', '')
+    where s.${id} = claimed::uuid
   ), false);
 end`;
 }

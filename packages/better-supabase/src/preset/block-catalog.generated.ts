@@ -696,7 +696,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "integrates": [
         "ledger",
         "organizations",
-        "usage"
+        "usage",
+        "partners"
       ],
       "modes": [
         "managed",
@@ -7629,7 +7630,6 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "permissions",
         "impersonation",
         "organizations",
-        "partners",
         "profiles",
         "outbox",
         "notifications",
@@ -7793,6 +7793,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "ai-evals",
         "ai-guardrails",
         "option-sets",
+        "partners",
         "projects",
         "rls-guard"
       ]

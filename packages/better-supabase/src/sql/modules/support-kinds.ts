@@ -250,17 +250,6 @@ function excludeTargetsOf(
   return [`${partners.schemaName}.${partners.fnName("is_partner_member")}`];
 }
 
-/** Whether any kind denies functions, tables or whole blocks. */
-export function supportDenyActive(kinds: SupportKinds): boolean {
-  return kinds.kinds.some(
-    (kind) =>
-      kind.deny.blocks.length > 0 ||
-      kind.deny.functions.length > 0 ||
-      kind.deny.tables.length > 0 ||
-      kind.deny.permissions.length > 0,
-  );
-}
-
 function authorizerType(ctx: BlockSqlContext): string {
   return `uuid, uuid, ${ctx.idType}, jsonb`;
 }
@@ -504,7 +493,7 @@ export function supportDenyTables(kindsOption: unknown): ReadonlySet<string> {
  * Jsonb constant the prelude's `support_kind_allows` reads. Empty when no kind
  * denies anything.
  */
-export function supportDenyJson(kinds: SupportKinds): string {
+function supportDenyJson(kinds: SupportKinds): string {
   const body: Record<string, SupportKindDeny> = {};
 
   for (const kind of kinds.kinds) {

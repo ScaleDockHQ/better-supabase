@@ -47,18 +47,6 @@ create_organization(attrs) with slug rules and an after-create hook, a deferred 
 - Works with: `audit`, `billing`, `data-lifecycle`, `entitlements`, `invitations`, `reserved-slugs`, `imports`
 - Events (`OrganizationsEvents`): `organization.created`, `organization.deleted`, `organization.member_left`, `organization.member_removed`, `organization.member_resumed`, `organization.member_suspended`, `organization.ownership_transferred`, `organization.role_changed`, `organization.switched`, `organization.updated`
 
-## partners
-
-Partner companies that manage tenants. A tenant's partner changes through assign_tenant_partner, partner_can checks a partner permission, and disabling a partner ends its support sessions.
-
-- Title: Partners
-- Docs: https://bettersupabase.com/docs/blocks/partners
-- Client: `partnersBlock` from `better-supabase/blocks/partners`
-- Modes: `managed`
-- Requires: `permissions`, `organizations`
-- Works with: `impersonation`, `audit`, `outbox`, `sessions`, `billing`
-- Events: `partner.assigned`, `partner.detached`, `partner.disabled`, `partner.member_added`, `partner.member_removed`, `partner.member_role_changed`, `partner.tenant_created`
-
 ## profiles
 
 A profile per user, created on sign-up from auth metadata with a unique username, an email mirror, column-level update grants and a guard on columns the service owns.
@@ -145,3 +133,15 @@ seed_tenant_defaults(tenant, variants, locale) applies the defaults every instal
 - Title: Seeds
 - Docs: https://bettersupabase.com/docs/blocks/sql
 - Modes: `managed`
+
+## partners
+
+Partner companies that manage tenants. A tenant's partner changes through assign_tenant_partner, partner_can checks a partner permission, and disabling a partner ends its support sessions.
+
+- Title: Partners
+- Docs: https://bettersupabase.com/docs/blocks/partners
+- Client: `partnersBlock` from `better-supabase/blocks/partners`
+- Modes: `managed`
+- Requires: `permissions`, `organizations`
+- Works with: `impersonation`, `audit`, `outbox`, `sessions`, `billing`
+- Events (`PartnersEvents`): `partner.assigned`, `partner.detached`, `partner.disabled`, `partner.member_added`, `partner.member_removed`, `partner.member_role_changed`, `partner.tenant_created`

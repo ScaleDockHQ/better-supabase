@@ -644,7 +644,8 @@ export const PRESET_CATALOG: PresetCatalog = {
       "integrates": [
         "ledger",
         "organizations",
-        "usage"
+        "usage",
+        "partners"
       ],
       "manifest": "billing",
       "scopes": [
