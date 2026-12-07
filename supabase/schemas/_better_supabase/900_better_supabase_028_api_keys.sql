@@ -1,6 +1,6 @@
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@5 managed
--- @bsb-hash sha256:4aaa71aa6a3440a5da752b5e5de9d35b200b257446bd07050b84a03654a8781a
+-- @bsb-hash sha256:20c6b112a6fe1b271fcf72281bb853a1b34b68d6404365501667374d5a9ae426
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -128,7 +128,13 @@ begin
         where not (case
           when s = '*' or right(s, 2) = '.*' then (
             select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)
-            from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c where scope_key <> all ('{impersonation.start,organization.delete,organization.transfer_ownership,platform.invite,sso.manage}'::text[])) k where better_supabase.permission_matches(s, k.scope_key)
+            from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p where exists (
+          select 1 from "better_supabase"."role_permissions" rp
+          join "better_supabase"."roles" r
+            on r."id" = rp."role_id"
+          where rp."permission_id" = p."id"
+            and r."scope" is distinct from 'platform'
+        )) c where scope_key <> all ('{impersonation.start,organization.delete,organization.transfer_ownership,platform.invite,sso.manage}'::text[])) k where better_supabase.permission_matches(s, k.scope_key)
           )
           else coalesce(better_supabase.can_reach('tenant', t.id, s), false)
         end)
@@ -897,7 +903,13 @@ begin
         where not (case
           when s = '*' or right(s, 2) = '.*' then (
             select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)
-            from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c where scope_key <> all ('{impersonation.start,organization.delete,organization.transfer_ownership,platform.invite,sso.manage}'::text[])) k where better_supabase.permission_matches(s, k.scope_key)
+            from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p where exists (
+          select 1 from "better_supabase"."role_permissions" rp
+          join "better_supabase"."roles" r
+            on r."id" = rp."role_id"
+          where rp."permission_id" = p."id"
+            and r."scope" is distinct from 'platform'
+        )) c where scope_key <> all ('{impersonation.start,organization.delete,organization.transfer_ownership,platform.invite,sso.manage}'::text[])) k where better_supabase.permission_matches(s, k.scope_key)
           )
           else coalesce(better_supabase.can_reach('tenant', t.id, s), false)
         end)
