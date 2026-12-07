@@ -50,12 +50,13 @@ describe.skipIf(!live)("doctor on the installed fixture", () => {
 
       // BS303 compares the app's generated client with the database; the
       // fixture has no app code to generate. BS700 and BS701 report the
-      // host's shared memory, which other local stacks fill.
+      // host's shared memory, which other local stacks fill, and BS716 the
+      // stack folders other checkouts leave on the host.
       const result = await run([
         "doctor",
         "--json",
         "--ignore",
-        "BS303,BS700,BS701",
+        "BS303,BS700,BS701,BS716",
         "--snapshot",
         join(dir, "snapshot.json"),
         "--cwd",

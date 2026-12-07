@@ -87,12 +87,13 @@ describe("doctor on the declarative fixture", () => {
         "doctor",
         "--json",
         // BS303 compares generated client code, which this app has none of.
-        // BS700 and BS701 report the host's shared memory. BS630 reports
+        // BS700 and BS701 report the host's shared memory, and BS716 the
+        // stack folders other checkouts leave on the host. BS630 reports
         // memberships.user_id and memberships.invited_by, both keys to
         // auth.users. BS709 reports the pg-delta and pg-topo entries this
         // package keeps for the plan parity test, which needs a second copy.
         "--ignore",
-        "BS303,BS630,BS700,BS701,BS709",
+        "BS303,BS630,BS700,BS701,BS709,BS716",
         "--fail-on",
         "warning",
         "--snapshot",
