@@ -32,7 +32,9 @@ missing template run `supabase db reset` and save a new template.
 `better-supabase db test` runs pgTAP files with `psql` on one copy per shard.
 The `000_*` setup files run once and every shard copies the result, so shared
 helpers are installed once. Files run slowest first from one queue, with a time
-per file and a line every minute (`src/cli/pgtap/runner.ts`).
+per file and a line every minute (`src/cli/pgtap/runner.ts`). The database
+workflow runs `supabase/tests/database` with it; every file there rolls back,
+so the order and the shard do not matter.
 
 ## Alternatives considered
 
@@ -46,6 +48,8 @@ per file and a line every minute (`src/cli/pgtap/runner.ts`).
   `withRollback` already isolates. Dropped.
 - A clone for typed seed loading: seeding writes to `postgres` that the services
   read, so a clone would not be the database the app sees. Dropped.
+- A clone per integration test file in this repo: the suites call REST and Auth
+  as well as SQL, and those services only serve `postgres`. Dropped.
 
 ## Consequences
 
