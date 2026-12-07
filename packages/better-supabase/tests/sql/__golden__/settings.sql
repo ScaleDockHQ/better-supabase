@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_029_settings.sql
 -- better-supabase module: settings
 -- @bsb-block settings@1 managed
--- @bsb-hash sha256:55f3814a3dd3c2cbcd39c2d87ee0c14a6afd0309d568cdbe3b034f31385b60c3
+-- @bsb-hash sha256:2f184d19392ebaaf558b2b18ae09e598e288ee98b793174946eb5417cfe108c6
 -- Per-user, per-organization and platform-wide settings as key-value jsonb rows. Users read and write their own; organization settings check settings.read and settings.update; platform settings check a platform permission per key. Keys with a JSON Schema in options.schemas get a pg_jsonschema check.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -50,17 +50,17 @@ grant select, insert, update, delete on "better_supabase"."organization_settings
 grant all on "better_supabase"."organization_settings" to service_role;
 create policy bsb_organization_settings_read on "better_supabase"."organization_settings"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('settings.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.read'))));
 create policy bsb_organization_settings_insert on "better_supabase"."organization_settings"
   for insert to authenticated
-  with check (("tenant_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()));
+  with check (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()));
 create policy bsb_organization_settings_update on "better_supabase"."organization_settings"
   for update to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()))
-  with check (("tenant_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()))
+  with check (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()));
 create policy bsb_organization_settings_delete on "better_supabase"."organization_settings"
   for delete to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()));
 
 -- Platform settings: one row per key for the whole product, such as fee
 -- rates or feature switches an admin console edits. Each key's permission
@@ -255,30 +255,30 @@ grant execute on function "better_supabase"."organization_setting"(uuid, text) t
 create policy bsb_tenant_scope_select on "better_supabase"."organization_settings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."organization_settings" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."organization_settings" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."organization_settings" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   );
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_029_settings.sql
@@ -298,7 +298,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_029_settings.sql
 -- better-supabase module: settings
 -- @bsb-block settings@1 managed
--- @bsb-hash sha256:3c6e062e272600efece40c2f3060fedab4889387248451f4dccc07448d775079
+-- @bsb-hash sha256:2925c52485431dc0bf69c99d4bac101d02622d369f5b252e1d286ef9779efabd
 -- Per-user, per-organization and platform-wide settings as key-value jsonb rows. Users read and write their own; organization settings check settings.read and settings.update; platform settings check a platform permission per key. Keys with a JSON Schema in options.schemas get a pg_jsonschema check.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -347,17 +347,17 @@ grant select, insert, update, delete on "better_supabase"."organization_settings
 grant all on "better_supabase"."organization_settings" to service_role;
 create policy bsb_organization_settings_read on "better_supabase"."organization_settings"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('settings.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.read'))));
 create policy bsb_organization_settings_insert on "better_supabase"."organization_settings"
   for insert to authenticated
-  with check (("tenant_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()));
+  with check (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()));
 create policy bsb_organization_settings_update on "better_supabase"."organization_settings"
   for update to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()))
-  with check (("tenant_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()))
+  with check (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()));
 create policy bsb_organization_settings_delete on "better_supabase"."organization_settings"
   for delete to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()));
 
 -- Platform settings: one row per key for the whole product, such as fee
 -- rates or feature switches an admin console edits. Each key's permission
@@ -628,30 +628,30 @@ create trigger "bsb_record_platform_setting" after insert or update or delete on
 create policy bsb_tenant_scope_select on "better_supabase"."organization_settings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."organization_settings" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."organization_settings" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."organization_settings" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   );
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_029_settings.sql
@@ -671,7 +671,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_029_settings.sql
 -- better-supabase module: settings
 -- @bsb-block settings@1 managed
--- @bsb-hash sha256:7ca01b386537efdc5b8d68f50f9edfc4cee1512cb1fc2a404279891681e49ee2
+-- @bsb-hash sha256:3cb31c65b2e93e200da99af5fc7c0aad0ac605c766932d35da8bc20d24419de9
 -- Per-user, per-organization and platform-wide settings as key-value jsonb rows. Users read and write their own; organization settings check settings.read and settings.update; platform settings check a platform permission per key. Keys with a JSON Schema in options.schemas get a pg_jsonschema check.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -725,17 +725,17 @@ grant select, insert, update, delete on "app_private"."organization_settings" to
 grant all on "app_private"."organization_settings" to service_role;
 create policy bsb_organization_settings_read on "app_private"."organization_settings"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('settings.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.read'))));
 create policy bsb_organization_settings_insert on "app_private"."organization_settings"
   for insert to authenticated
-  with check (("tenant_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()));
+  with check (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()));
 create policy bsb_organization_settings_update on "app_private"."organization_settings"
   for update to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()))
-  with check (("tenant_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()))
+  with check (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()));
 create policy bsb_organization_settings_delete on "app_private"."organization_settings"
   for delete to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()));
 
 -- Platform settings: one row per key for the whole product, such as fee
 -- rates or feature switches an admin console edits. Each key's permission
@@ -930,30 +930,30 @@ grant execute on function "app_private"."organization_setting"(uuid, text) to se
 create policy bsb_tenant_scope_select on "app_private"."organization_settings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."organization_settings" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   );
 create policy bsb_tenant_scope_update on "app_private"."organization_settings" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   );
 create policy bsb_tenant_scope_delete on "app_private"."organization_settings" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   );
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_029_settings.sql
@@ -973,7 +973,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_029_settings.sql
 -- better-supabase module: settings
 -- @bsb-block settings@1 managed
--- @bsb-hash sha256:f26f6627d8f8829879b0d661547543e8e1ca5c0a518a319395d47e09f87ee5c2
+-- @bsb-hash sha256:dac1bd819ff29df5af469835f728951d4bbc70ff4420850ef92798548db0d165
 -- Per-user, per-organization and platform-wide settings as key-value jsonb rows. Users read and write their own; organization settings check settings.read and settings.update; platform settings check a platform permission per key. Keys with a JSON Schema in options.schemas get a pg_jsonschema check.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1022,17 +1022,17 @@ grant select, insert, update, delete on "better_supabase"."organization_settings
 grant all on "better_supabase"."organization_settings" to service_role;
 create policy bsb_organization_settings_read on "better_supabase"."organization_settings"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('settings.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.read'))));
 create policy bsb_organization_settings_insert on "better_supabase"."organization_settings"
   for insert to authenticated
-  with check (("tenant_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()));
+  with check (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()));
 create policy bsb_organization_settings_update on "better_supabase"."organization_settings"
   for update to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()))
-  with check (("tenant_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()))
+  with check (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()));
 create policy bsb_organization_settings_delete on "better_supabase"."organization_settings"
   for delete to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()));
 
 -- Platform settings: one row per key for the whole product, such as fee
 -- rates or feature switches an admin console edits. Each key's permission
@@ -1227,30 +1227,30 @@ grant execute on function "better_supabase"."organization_setting"(uuid, text) t
 create policy bsb_tenant_scope_select on "better_supabase"."organization_settings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."organization_settings" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."organization_settings" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."organization_settings" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   );
 
 -- blocks.settings.api: entry points for the Data API.
@@ -1368,7 +1368,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_029_settings.sql
 -- better-supabase module: settings
 -- @bsb-block settings@1 managed
--- @bsb-hash sha256:44e2596b9633e4960051b3354f9cb8e014d0f3bd030c6c121081b5bbe266ee8a
+-- @bsb-hash sha256:708a4457917d2e35a3528f7f04241a6bdbb9db11f4b55197c843d728e8e22aa3
 -- Per-user, per-organization and platform-wide settings as key-value jsonb rows. Users read and write their own; organization settings check settings.read and settings.update; platform settings check a platform permission per key. Keys with a JSON Schema in options.schemas get a pg_jsonschema check.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1413,17 +1413,17 @@ grant select, insert, update, delete on "better_supabase"."organization_settings
 grant all on "better_supabase"."organization_settings" to service_role;
 create policy bsb_organization_settings_select on "better_supabase"."organization_settings"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('settings.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.read'))));
 create policy bsb_organization_settings_insert on "better_supabase"."organization_settings"
   for insert to authenticated
-  with check (("tenant_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()));
+  with check (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()));
 create policy bsb_organization_settings_update on "better_supabase"."organization_settings"
   for update to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()))
-  with check (("tenant_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()))
+  with check (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()));
 create policy bsb_organization_settings_delete on "better_supabase"."organization_settings"
   for delete to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()));
 
 -- Platform settings: one row per key for the whole product, such as fee
 -- rates or feature switches an admin console edits. Each key's permission
@@ -1617,30 +1617,30 @@ grant execute on function "better_supabase"."organization_setting"(uuid, text) t
 create policy bsb_tenant_scope_select on "better_supabase"."organization_settings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."organization_settings" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."organization_settings" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."organization_settings" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   );
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_029_settings.sql
@@ -1660,7 +1660,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_029_settings.sql
 -- better-supabase module: settings
 -- @bsb-block settings@1 managed
--- @bsb-hash sha256:12076f8709c7f439c9c84100d6566faa21257b20a364907192725ee35b7a7ec8
+-- @bsb-hash sha256:867f3236091d306e3bf4b6d1001887d121492417ce32d87a0fe1ccf8ed47126c
 -- Per-user, per-organization and platform-wide settings as key-value jsonb rows. Users read and write their own; organization settings check settings.read and settings.update; platform settings check a platform permission per key. Keys with a JSON Schema in options.schemas get a pg_jsonschema check.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1709,17 +1709,17 @@ grant select, insert, update, delete on "better_supabase"."organization_settings
 grant all on "better_supabase"."organization_settings" to service_role;
 create policy bsb_organization_settings_read on "better_supabase"."organization_settings"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('settings.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('settings.read'))));
 create policy bsb_organization_settings_insert on "better_supabase"."organization_settings"
   for insert to authenticated
-  with check (("org_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()));
+  with check (("org_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()));
 create policy bsb_organization_settings_update on "better_supabase"."organization_settings"
   for update to authenticated
-  using (("org_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()))
-  with check (("org_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()));
+  using (("org_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()))
+  with check (("org_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()));
 create policy bsb_organization_settings_delete on "better_supabase"."organization_settings"
   for delete to authenticated
-  using (("org_id" in (select better_supabase.tenant_ids_with('settings.update'))) and (select better_supabase.actor_may_write()));
+  using (("org_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select better_supabase.actor_may_write()));
 
 -- Platform settings: one row per key for the whole product, such as fee
 -- rates or feature switches an admin console edits. Each key's permission
@@ -1914,30 +1914,30 @@ grant execute on function "better_supabase"."organization_setting"(uuid, text) t
 create policy bsb_tenant_scope_select on "better_supabase"."organization_settings" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('settings.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('settings.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."organization_settings" as restrictive
   for insert to public
   with check (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."organization_settings" as restrictive
   for update to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   )
   with check (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."organization_settings" as restrictive
   for delete to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('settings.update')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   );
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_029_settings.sql

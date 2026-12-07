@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
--- @bsb-hash sha256:e490d61b4ca4f3104c9139bf041de5367aab61b897177931c8364946e9831577
+-- @bsb-hash sha256:a5368f6c30585abf1a04efd2fae25198213d06b9e1d91b4f42943545cbc13585
 -- Qualification types (certifications, licences, skills) with a validity in months and optional evidence, requirements naming who must hold them (a role, a team, a job title, an asset kind, a segment or one holder), holdings of members, companies and assets that expire, a gap report, the holders qualified on a date, expiry notifications, and holdings granted from course certificates.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -35,7 +35,7 @@ grant select on "better_supabase"."qualification_types" to authenticated;
 grant all on "better_supabase"."qualification_types" to service_role;
 create policy bsb_qualification_types_read on "better_supabase"."qualification_types"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create table "better_supabase"."qualification_requirements" (
   "id" uuid primary key default gen_random_uuid(),
@@ -56,7 +56,7 @@ grant select on "better_supabase"."qualification_requirements" to authenticated;
 grant all on "better_supabase"."qualification_requirements" to service_role;
 create policy bsb_qualification_requirements_read on "better_supabase"."qualification_requirements"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create table "better_supabase"."qualifications" (
   "id" uuid primary key default gen_random_uuid(),
@@ -92,7 +92,7 @@ grant select on "better_supabase"."qualifications" to authenticated;
 grant all on "better_supabase"."qualifications" to service_role;
 create policy bsb_qualifications_read on "better_supabase"."qualifications"
   for select to authenticated
-  using (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')));
+  using (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))));
 
 -- Creates a qualification type, or changes one (type_id). Without type_id,
 -- a type with the same key is updated (and unarchived). valid_for_months
@@ -952,51 +952,51 @@ grant execute on function "better_supabase"."notify_expiring_qualifications"() t
 create policy bsb_tenant_scope_select on "better_supabase"."qualification_types" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "tenant_id" in (select better_supabase.member_organization_ids()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."qualification_types" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."qualification_types" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."qualification_types" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."qualification_requirements" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "tenant_id" in (select better_supabase.member_organization_ids()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."qualification_requirements" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."qualification_requirements" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."qualification_requirements" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."qualifications" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."qualifications" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."qualifications" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."qualifications" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications
@@ -1015,7 +1015,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
--- @bsb-hash sha256:66d19896d3941128eb15ee0b446b490ac7e6111ca702161ef67100a951587da4
+-- @bsb-hash sha256:2b4dee9ae86c38b967a39c1a36eabab0f79d8b5ad8c2b4db922e2430eaba89bd
 -- Qualification types (certifications, licences, skills) with a validity in months and optional evidence, requirements naming who must hold them (a role, a team, a job title, an asset kind, a segment or one holder), holdings of members, companies and assets that expire, a gap report, the holders qualified on a date, expiry notifications, and holdings granted from course certificates.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1049,7 +1049,7 @@ grant select on "better_supabase"."qualification_types" to authenticated;
 grant all on "better_supabase"."qualification_types" to service_role;
 create policy bsb_qualification_types_read on "better_supabase"."qualification_types"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create table "better_supabase"."qualification_requirements" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1070,7 +1070,7 @@ grant select on "better_supabase"."qualification_requirements" to authenticated;
 grant all on "better_supabase"."qualification_requirements" to service_role;
 create policy bsb_qualification_requirements_read on "better_supabase"."qualification_requirements"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create table "better_supabase"."qualifications" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1107,7 +1107,7 @@ grant select on "better_supabase"."qualifications" to authenticated;
 grant all on "better_supabase"."qualifications" to service_role;
 create policy bsb_qualifications_read on "better_supabase"."qualifications"
   for select to authenticated
-  using (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')));
+  using (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))));
 
 -- Creates a qualification type, or changes one (type_id). Without type_id,
 -- a type with the same key is updated (and unarchived). valid_for_months
@@ -2127,51 +2127,51 @@ for each row execute function "better_supabase"."qualification_course_certificat
 create policy bsb_tenant_scope_select on "better_supabase"."qualification_types" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "tenant_id" in (select better_supabase.member_organization_ids()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."qualification_types" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."qualification_types" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."qualification_types" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."qualification_requirements" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "tenant_id" in (select better_supabase.member_organization_ids()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."qualification_requirements" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."qualification_requirements" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."qualification_requirements" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."qualifications" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."qualifications" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."qualifications" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."qualifications" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.qualifications deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"qualification","event_prefix":"qualification"}');
@@ -2195,7 +2195,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
--- @bsb-hash sha256:97f9f538b707705ac4b3e8ef91c4794039c5a613b6ac1005e2b1003a3e656d9a
+-- @bsb-hash sha256:fc7bc2df922da4b20833f1480a25c2dcee3f10cbe5f4f9bbe24673b1eaf1a492
 -- Qualification types (certifications, licences, skills) with a validity in months and optional evidence, requirements naming who must hold them (a role, a team, a job title, an asset kind, a segment or one holder), holdings of members, companies and assets that expire, a gap report, the holders qualified on a date, expiry notifications, and holdings granted from course certificates.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2234,7 +2234,7 @@ grant select on "app_private"."qualification_types" to authenticated;
 grant all on "app_private"."qualification_types" to service_role;
 create policy bsb_qualification_types_read on "app_private"."qualification_types"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create table "app_private"."qualification_requirements" (
   "id" uuid primary key default gen_random_uuid(),
@@ -2255,7 +2255,7 @@ grant select on "app_private"."qualification_requirements" to authenticated;
 grant all on "app_private"."qualification_requirements" to service_role;
 create policy bsb_qualification_requirements_read on "app_private"."qualification_requirements"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create table "app_private"."qualifications" (
   "id" uuid primary key default gen_random_uuid(),
@@ -2291,7 +2291,7 @@ grant select on "app_private"."qualifications" to authenticated;
 grant all on "app_private"."qualifications" to service_role;
 create policy bsb_qualifications_read on "app_private"."qualifications"
   for select to authenticated
-  using (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')));
+  using (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))));
 
 -- Creates a qualification type, or changes one (type_id). Without type_id,
 -- a type with the same key is updated (and unarchived). valid_for_months
@@ -3151,51 +3151,51 @@ grant execute on function "app_private"."notify_expiring_qualifications"() to se
 create policy bsb_tenant_scope_select on "app_private"."qualification_types" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "tenant_id" in (select better_supabase.member_organization_ids()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())))
   );
 create policy bsb_tenant_scope_insert on "app_private"."qualification_types" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."qualification_types" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."qualification_types" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."qualification_requirements" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "tenant_id" in (select better_supabase.member_organization_ids()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())))
   );
 create policy bsb_tenant_scope_insert on "app_private"."qualification_requirements" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."qualification_requirements" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."qualification_requirements" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."qualifications" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."qualifications" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."qualifications" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."qualifications" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications
@@ -3214,7 +3214,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
--- @bsb-hash sha256:b35a62d637e5a9eb9efa1a21cbbcbc7d590afa5b2e422d321ab9f325906b0f54
+-- @bsb-hash sha256:bbbafcf1079e16c4c4fefb16f2c2b2ffa705c793e6d011045954d98ec0748f20
 -- Qualification types (certifications, licences, skills) with a validity in months and optional evidence, requirements naming who must hold them (a role, a team, a job title, an asset kind, a segment or one holder), holdings of members, companies and assets that expire, a gap report, the holders qualified on a date, expiry notifications, and holdings granted from course certificates.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3248,7 +3248,7 @@ grant select on "better_supabase"."qualification_types" to authenticated;
 grant all on "better_supabase"."qualification_types" to service_role;
 create policy bsb_qualification_types_read on "better_supabase"."qualification_types"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create table "better_supabase"."qualification_requirements" (
   "id" uuid primary key default gen_random_uuid(),
@@ -3269,7 +3269,7 @@ grant select on "better_supabase"."qualification_requirements" to authenticated;
 grant all on "better_supabase"."qualification_requirements" to service_role;
 create policy bsb_qualification_requirements_read on "better_supabase"."qualification_requirements"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create table "better_supabase"."qualifications" (
   "id" uuid primary key default gen_random_uuid(),
@@ -3305,7 +3305,7 @@ grant select on "better_supabase"."qualifications" to authenticated;
 grant all on "better_supabase"."qualifications" to service_role;
 create policy bsb_qualifications_read on "better_supabase"."qualifications"
   for select to authenticated
-  using (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')));
+  using (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))));
 
 -- Creates a qualification type, or changes one (type_id). Without type_id,
 -- a type with the same key is updated (and unarchived). valid_for_months
@@ -4165,51 +4165,51 @@ grant execute on function "better_supabase"."notify_expiring_qualifications"() t
 create policy bsb_tenant_scope_select on "better_supabase"."qualification_types" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "tenant_id" in (select better_supabase.member_organization_ids()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."qualification_types" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."qualification_types" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."qualification_types" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."qualification_requirements" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "tenant_id" in (select better_supabase.member_organization_ids()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."qualification_requirements" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."qualification_requirements" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."qualification_requirements" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."qualifications" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."qualifications" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."qualifications" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."qualifications" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.qualifications.api: entry points for the Data API.
 create schema if not exists "api";
@@ -4374,7 +4374,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
--- @bsb-hash sha256:cd3f2b0d949595fe6e7987d19fe35c82da94950a1d12bb8e50f07dc19331a0ca
+-- @bsb-hash sha256:6981ed4cc2ba9e3dcd065f3f2fb8a84787e564c01d06651a66d7954350d2ed86
 -- Qualification types (certifications, licences, skills) with a validity in months and optional evidence, requirements naming who must hold them (a role, a team, a job title, an asset kind, a segment or one holder), holdings of members, companies and assets that expire, a gap report, the holders qualified on a date, expiry notifications, and holdings granted from course certificates.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4404,7 +4404,7 @@ grant select on "better_supabase"."qualification_types" to authenticated;
 grant all on "better_supabase"."qualification_types" to service_role;
 create policy bsb_qualification_types_read on "better_supabase"."qualification_types"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- better_supabase.qualification_requirements is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."qualification_requirements" add column if not exists "id" uuid default gen_random_uuid();
@@ -4420,7 +4420,7 @@ grant select on "better_supabase"."qualification_requirements" to authenticated;
 grant all on "better_supabase"."qualification_requirements" to service_role;
 create policy bsb_qualification_requirements_read on "better_supabase"."qualification_requirements"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- better_supabase.qualifications is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."qualifications" add column if not exists "id" uuid default gen_random_uuid();
@@ -4449,7 +4449,7 @@ grant select on "better_supabase"."qualifications" to authenticated;
 grant all on "better_supabase"."qualifications" to service_role;
 create policy bsb_qualifications_read on "better_supabase"."qualifications"
   for select to authenticated
-  using (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')));
+  using (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))));
 
 -- Creates a qualification type, or changes one (type_id). Without type_id,
 -- a type with the same key is updated (and unarchived). valid_for_months
@@ -5309,51 +5309,51 @@ grant execute on function "better_supabase"."notify_expiring_qualifications"() t
 create policy bsb_tenant_scope_select on "better_supabase"."qualification_types" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "tenant_id" in (select better_supabase.member_organization_ids()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."qualification_types" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."qualification_types" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."qualification_types" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."qualification_requirements" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "tenant_id" in (select better_supabase.member_organization_ids()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "tenant_id" = any(array(select better_supabase.member_organization_ids())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."qualification_requirements" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."qualification_requirements" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."qualification_requirements" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."qualifications" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" in (select better_supabase.tenant_ids_with('qualifications.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."qualifications" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."qualifications" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."qualifications" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications
@@ -5372,7 +5372,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
--- @bsb-hash sha256:89863126cee4c41fd00f24b0729df443f46fe47cc0a87b8a91e2068b359b88a6
+-- @bsb-hash sha256:20211f8764dd1dc214b9544ed8174ece48b2caf9d0cb92ec6b5e202d1bc3cebe
 -- Qualification types (certifications, licences, skills) with a validity in months and optional evidence, requirements naming who must hold them (a role, a team, a job title, an asset kind, a segment or one holder), holdings of members, companies and assets that expire, a gap report, the holders qualified on a date, expiry notifications, and holdings granted from course certificates.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5406,7 +5406,7 @@ grant select on "better_supabase"."qualification_types" to authenticated;
 grant all on "better_supabase"."qualification_types" to service_role;
 create policy bsb_qualification_types_read on "better_supabase"."qualification_types"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "org_id" = any(array(select better_supabase.member_organization_ids())));
 
 create table "better_supabase"."qualification_requirements" (
   "id" uuid primary key default gen_random_uuid(),
@@ -5427,7 +5427,7 @@ grant select on "better_supabase"."qualification_requirements" to authenticated;
 grant all on "better_supabase"."qualification_requirements" to service_role;
 create policy bsb_qualification_requirements_read on "better_supabase"."qualification_requirements"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "org_id" = any(array(select better_supabase.member_organization_ids())));
 
 create table "better_supabase"."qualifications" (
   "id" uuid primary key default gen_random_uuid(),
@@ -5463,7 +5463,7 @@ grant select on "better_supabase"."qualifications" to authenticated;
 grant all on "better_supabase"."qualifications" to service_role;
 create policy bsb_qualifications_read on "better_supabase"."qualifications"
   for select to authenticated
-  using (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "org_id" in (select better_supabase.tenant_ids_with('qualifications.read')));
+  using (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "org_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))));
 
 -- Creates a qualification type, or changes one (type_id). Without type_id,
 -- a type with the same key is updated (and unarchived). valid_for_months
@@ -6323,51 +6323,51 @@ grant execute on function "better_supabase"."notify_expiring_qualifications"() t
 create policy bsb_tenant_scope_select on "better_supabase"."qualification_types" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "org_id" in (select better_supabase.member_organization_ids()))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "org_id" = any(array(select better_supabase.member_organization_ids())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."qualification_types" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."qualification_types" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."qualification_types" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."qualification_requirements" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('qualifications.read')) or "org_id" in (select better_supabase.member_organization_ids()))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))) or "org_id" = any(array(select better_supabase.member_organization_ids())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."qualification_requirements" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."qualification_requirements" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."qualification_requirements" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."qualifications" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "org_id" in (select better_supabase.tenant_ids_with('qualifications.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("holder_type" = 'member' and "holder_id" = (select auth.uid())::text) or "org_id" = any(array(select better_supabase.tenant_ids_with('qualifications.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."qualifications" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."qualifications" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."qualifications" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_143_qualifications.sql
 -- better-supabase module: qualifications

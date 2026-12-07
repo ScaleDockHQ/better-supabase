@@ -1,6 +1,6 @@
 -- better-supabase module: consents
 -- @bsb-block consents@3 managed
--- @bsb-hash sha256:271d0ec75b87e2386f23e7b4303eebee4cf0fdc480b7fc135f936dfe75e2019c
+-- @bsb-hash sha256:9e9ee318d13da4a3236337e2594b35fbf609f23e4488117b9d7ae918129d00eb
 -- Consent per record and purpose: the purposes an organization asks consent for with their lawful basis and version, each decision with who made it (the person or a representative) and its signature, form or file as evidence, withdrawals and expiry. consent_active() answers whether processing may go ahead.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -29,7 +29,7 @@ grant select on "better_supabase"."consent_purposes" to authenticated;
 grant all on "better_supabase"."consent_purposes" to service_role;
 create policy bsb_consent_purposes_read on "better_supabase"."consent_purposes"
   for select to authenticated
-  using ("tenant_id" is null or "tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create table "better_supabase"."consents" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -118,8 +118,8 @@ begin
     when 'incident' then return coalesce(exists (select 1 from "better_supabase"."incidents" s where s."id" = (consents_subject_readable.subject_id)::uuid and s."tenant_id" = consents_subject_readable.tenant), false);
     when 'content_entry' then return coalesce(exists (select 1 from "better_supabase"."content_entries" s where s."id" = (consents_subject_readable.subject_id)::uuid and s."tenant_id" = consents_subject_readable.tenant), false);
     when 'document' then return coalesce(exists (select 1 from "better_supabase"."documents" s where s."id" = (consents_subject_readable.subject_id)::uuid and s."tenant_id" = consents_subject_readable.tenant), false);
-    when 'customer' then return coalesce(exists (select 1 from "public"."customers" s where s."id" = (consents_subject_readable.subject_id)::uuid and s."organization_id" = consents_subject_readable.tenant) and (consents_subject_readable.tenant in (select better_supabase.tenant_ids_with('customers.read')) or "better_supabase"."is_subject_member"('customer', consents_subject_readable.subject_id)), false);
-    when 'drive_node' then return coalesce(exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (consents_subject_readable.subject_id)::uuid and s."tenant_id" = consents_subject_readable.tenant and ((consents_subject_readable.tenant in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', consents_subject_readable.subject_id))), false);
+    when 'customer' then return coalesce(exists (select 1 from "public"."customers" s where s."id" = (consents_subject_readable.subject_id)::uuid and s."organization_id" = consents_subject_readable.tenant) and (consents_subject_readable.tenant = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', consents_subject_readable.subject_id)), false);
+    when 'drive_node' then return coalesce(exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (consents_subject_readable.subject_id)::uuid and s."tenant_id" = consents_subject_readable.tenant and ((consents_subject_readable.tenant = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', consents_subject_readable.subject_id))), false);
     when 'organization' then return coalesce(exists (select 1 from "public"."organizations" s where s."id" = (consents_subject_readable.subject_id)::uuid and s."id" = consents_subject_readable.tenant), false);
     when 'application' then return coalesce(exists (select 1 from "better_supabase"."applications" s where s."id" = (consents_subject_readable.subject_id)::uuid and s."tenant_id" = consents_subject_readable.tenant), false);
     when 'change_request' then return coalesce(exists (select 1 from "public"."change_requests" s where s."id" = (consents_subject_readable.subject_id)::uuid and s."organization_id" = consents_subject_readable.tenant), false);
@@ -133,9 +133,9 @@ revoke execute on function "better_supabase"."consents_subject_readable"(text, t
 grant execute on function "better_supabase"."consents_subject_readable"(text, text, uuid) to authenticated, service_role;
 create policy bsb_consents_read on "better_supabase"."consents"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('consents.read')) and case "better_supabase"."consents"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."organization_id" = "better_supabase"."consents"."tenant_id") and ("better_supabase"."consents"."tenant_id" in (select better_supabase.tenant_ids_with('customers.read')) or "better_supabase"."is_subject_member"('customer', "better_supabase"."consents"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."tenant_id" = "better_supabase"."consents"."tenant_id" and (("better_supabase"."consents"."tenant_id" in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."consents"."subject_id")))
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('consents.read'))) and case "better_supabase"."consents"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."organization_id" = "better_supabase"."consents"."tenant_id") and ("better_supabase"."consents"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."consents"."subject_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."tenant_id" = "better_supabase"."consents"."tenant_id" and (("better_supabase"."consents"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."consents"."subject_id")))
     when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."id" = "better_supabase"."consents"."tenant_id")
     when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."organization_id" = "better_supabase"."consents"."tenant_id")
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."organization_id" = "better_supabase"."consents"."tenant_id")
@@ -165,7 +165,7 @@ grant select on "better_supabase"."consent_signals" to authenticated;
 grant all on "better_supabase"."consent_signals" to service_role;
 create policy bsb_consent_signals_read on "better_supabase"."consent_signals"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('consents.read')) and "better_supabase"."can_subject"("subject_type", "subject_id", 'read')) or "created_by" = (select auth.uid()));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('consents.read'))) and "better_supabase"."can_subject"("subject_type", "subject_id", 'read')) or "created_by" = (select auth.uid()));
 
 -- A receipt for one consent decision: the document handed to the person, with
 -- the SHA-256 of its text. One receipt per consent and status, never changed.
@@ -188,7 +188,7 @@ grant select on "better_supabase"."consent_receipts" to authenticated;
 grant all on "better_supabase"."consent_receipts" to service_role;
 create policy bsb_consent_receipts_read on "better_supabase"."consent_receipts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('consents.read')) and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('consents.read'))) and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'));
 
 -- Creates or changes the purpose with key and version: what the organization
 -- asks consent for, its lawful basis, whether it takes a signature and how many
@@ -2012,26 +2012,26 @@ grant execute on function "better_supabase"."requires_consent"(text, text, text)
 create policy bsb_tenant_scope_select on "better_supabase"."consent_purposes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" is null or "tenant_id" in (select better_supabase.member_organization_ids()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" is null or "tenant_id" = any(array(select better_supabase.member_organization_ids())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."consent_purposes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."consent_purposes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."consent_purposes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."consents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('consents.read')) and case "better_supabase"."consents"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."organization_id" = "better_supabase"."consents"."tenant_id") and ("better_supabase"."consents"."tenant_id" in (select better_supabase.tenant_ids_with('customers.read')) or "better_supabase"."is_subject_member"('customer', "better_supabase"."consents"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."tenant_id" = "better_supabase"."consents"."tenant_id" and (("better_supabase"."consents"."tenant_id" in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."consents"."subject_id")))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('consents.read'))) and case "better_supabase"."consents"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."organization_id" = "better_supabase"."consents"."tenant_id") and ("better_supabase"."consents"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."consents"."subject_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."tenant_id" = "better_supabase"."consents"."tenant_id" and (("better_supabase"."consents"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."consents"."subject_id")))
     when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."id" = "better_supabase"."consents"."tenant_id")
     when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."organization_id" = "better_supabase"."consents"."tenant_id")
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."consents"."subject_id")::uuid and s."organization_id" = "better_supabase"."consents"."tenant_id")
@@ -2041,46 +2041,46 @@ create policy bsb_tenant_scope_select on "better_supabase"."consents" as restric
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."consents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."consents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."consents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."consent_signals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('consents.read')) and "better_supabase"."can_subject"("subject_type", "subject_id", 'read')) or "created_by" = (select auth.uid()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('consents.read'))) and "better_supabase"."can_subject"("subject_type", "subject_id", 'read')) or "created_by" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."consent_signals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."consent_signals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."consent_signals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."consent_receipts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('consents.read')) and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('consents.read'))) and "better_supabase"."can_subject"("subject_type", "subject_id", 'read'))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."consent_receipts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."consent_receipts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."consent_receipts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.consents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"consent","event_prefix":"consent"}');

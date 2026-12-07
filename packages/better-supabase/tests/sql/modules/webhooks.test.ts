@@ -138,7 +138,7 @@ describe("webhooks module", () => {
 
     expect(sql).toContain("better_supabase.can('tenant', ");
     expect(sql).toContain(
-      `using (("tenant_id" in (select better_supabase.tenant_ids_with('webhooks.manage'))) and (select better_supabase.actor_may_write()))`,
+      `using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('webhooks.manage')))) and (select better_supabase.actor_may_write()))`,
     );
     expect(sql).toContain("webhook_deliveries_tenant_created_idx");
     expect(sql).toContain("'webhooks.manage'");

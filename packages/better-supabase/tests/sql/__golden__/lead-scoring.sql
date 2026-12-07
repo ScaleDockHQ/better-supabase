@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_139_lead_scoring.sql
 -- better-supabase module: lead-scoring
 -- @bsb-block lead-scoring@1 managed
--- @bsb-hash sha256:f497e7aa11934e95edd7ac7d4eecce0cbf6f520562337bf035e40f4e06c86c59
+-- @bsb-hash sha256:4eb1770d097e29e97a46fa8e0a4397a16ba9be8e8c38230d8b34a04121e228d4
 -- Scores people, and optionally companies, under a tenant-editable score model. Each record's columns, enrichment status, segments and mail opens, clicks and replies feed the model, and the record is scored again when any of them change.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -24,7 +24,7 @@ grant select on "better_supabase"."lead_score_checks" to authenticated;
 grant all on "better_supabase"."lead_score_checks" to service_role;
 create policy bsb_lead_score_checks_read on "better_supabase"."lead_score_checks"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('scores.compute')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('scores.compute'))));
 
 -- The values a lead model's rules and metrics read for one record: its
 -- columns by database name, segments (the ids of the segments it is in),
@@ -179,19 +179,19 @@ create trigger "bsb_person_changed"
 create policy bsb_tenant_scope_select on "better_supabase"."lead_score_checks" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('scores.compute')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('scores.compute'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."lead_score_checks" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."lead_score_checks" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."lead_score_checks" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_139_lead_scoring.sql
 -- better-supabase module: lead-scoring
@@ -210,7 +210,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_139_lead_scoring.sql
 -- better-supabase module: lead-scoring
 -- @bsb-block lead-scoring@1 managed
--- @bsb-hash sha256:293dcc99e1aa42247288822da7408bdac66e93020d49c3cb3b0ac2c68450a72c
+-- @bsb-hash sha256:b5e8bcef4524a4b2559630b19097b7eaf1bc834d98e96df7b898cbd592e85bc3
 -- Scores people, and optionally companies, under a tenant-editable score model. Each record's columns, enrichment status, segments and mail opens, clicks and replies feed the model, and the record is scored again when any of them change.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -233,7 +233,7 @@ grant select on "better_supabase"."lead_score_checks" to authenticated;
 grant all on "better_supabase"."lead_score_checks" to service_role;
 create policy bsb_lead_score_checks_read on "better_supabase"."lead_score_checks"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('scores.compute')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('scores.compute'))));
 
 -- The values a lead model's rules and metrics read for one record: its
 -- columns by database name, segments (the ids of the segments it is in),
@@ -473,19 +473,19 @@ create trigger "bsb_mail_linked"
 create policy bsb_tenant_scope_select on "better_supabase"."lead_score_checks" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('scores.compute')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('scores.compute'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."lead_score_checks" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."lead_score_checks" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."lead_score_checks" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_139_lead_scoring.sql
 -- better-supabase module: lead-scoring
@@ -504,7 +504,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_139_lead_scoring.sql
 -- better-supabase module: lead-scoring
 -- @bsb-block lead-scoring@1 managed
--- @bsb-hash sha256:fad7fcb607ad9719456d8ffe52fdf2f0c3192fc4eb1e1ff45a46294b4360d75c
+-- @bsb-hash sha256:42742ea3132d07fd51191ffae9b76660796ffef355b6a3f430f91068b34f233f
 -- Scores people, and optionally companies, under a tenant-editable score model. Each record's columns, enrichment status, segments and mail opens, clicks and replies feed the model, and the record is scored again when any of them change.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -532,7 +532,7 @@ grant select on "app_private"."lead_score_checks" to authenticated;
 grant all on "app_private"."lead_score_checks" to service_role;
 create policy bsb_lead_score_checks_read on "app_private"."lead_score_checks"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('scores.compute')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('scores.compute'))));
 
 -- The values a lead model's rules and metrics read for one record: its
 -- columns by database name, segments (the ids of the segments it is in),
@@ -687,19 +687,19 @@ create trigger "bsb_person_changed"
 create policy bsb_tenant_scope_select on "app_private"."lead_score_checks" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('scores.compute')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('scores.compute'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."lead_score_checks" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."lead_score_checks" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."lead_score_checks" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_139_lead_scoring.sql
 -- better-supabase module: lead-scoring
@@ -718,7 +718,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_139_lead_scoring.sql
 -- better-supabase module: lead-scoring
 -- @bsb-block lead-scoring@1 managed
--- @bsb-hash sha256:2ef435d7add6ca954661dcfe23233776a9bd969ec3217ccd8fa0a59f1b6d3b65
+-- @bsb-hash sha256:24d490742f6215e407846c6359cb0d4379c3f889e7c6d6c1ad6f44dadb2de77e
 -- Scores people, and optionally companies, under a tenant-editable score model. Each record's columns, enrichment status, segments and mail opens, clicks and replies feed the model, and the record is scored again when any of them change.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -741,7 +741,7 @@ grant select on "better_supabase"."lead_score_checks" to authenticated;
 grant all on "better_supabase"."lead_score_checks" to service_role;
 create policy bsb_lead_score_checks_read on "better_supabase"."lead_score_checks"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('scores.compute')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('scores.compute'))));
 
 -- The values a lead model's rules and metrics read for one record: its
 -- columns by database name, segments (the ids of the segments it is in),
@@ -896,19 +896,19 @@ create trigger "bsb_person_changed"
 create policy bsb_tenant_scope_select on "better_supabase"."lead_score_checks" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('scores.compute')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('scores.compute'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."lead_score_checks" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."lead_score_checks" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."lead_score_checks" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.lead-scoring.api: entry points for the Data API.
 create schema if not exists "api";
@@ -959,7 +959,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_139_lead_scoring.sql
 -- better-supabase module: lead-scoring
 -- @bsb-block lead-scoring@1 managed
--- @bsb-hash sha256:53ac297bb8ab6125c7ba535e7b139602a630839c214bdfeaddb2c086cd368617
+-- @bsb-hash sha256:62baab63515ab362e3e8853ea556109f79bc79434dab78d469ef1a53330a9503
 -- Scores people, and optionally companies, under a tenant-editable score model. Each record's columns, enrichment status, segments and mail opens, clicks and replies feed the model, and the record is scored again when any of them change.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -979,7 +979,7 @@ grant select on "better_supabase"."lead_score_checks" to authenticated;
 grant all on "better_supabase"."lead_score_checks" to service_role;
 create policy bsb_lead_score_checks_select on "better_supabase"."lead_score_checks"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('scores.compute')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('scores.compute'))));
 
 -- The values a lead model's rules and metrics read for one record: its
 -- columns by database name, segments (the ids of the segments it is in),
@@ -1135,19 +1135,19 @@ create trigger "bsb_person_changed"
 create policy bsb_tenant_scope_select on "better_supabase"."lead_score_checks" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('scores.compute')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('scores.compute'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."lead_score_checks" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."lead_score_checks" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."lead_score_checks" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_139_lead_scoring.sql
 -- better-supabase module: lead-scoring
@@ -1166,7 +1166,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_139_lead_scoring.sql
 -- better-supabase module: lead-scoring
 -- @bsb-block lead-scoring@1 managed
--- @bsb-hash sha256:994ae194d6d4f63646b19e9fb985b8e5488f2e943d525c7d414ad8b958e1bb49
+-- @bsb-hash sha256:6a34f59e1ff14e769ff421ea718e0aca86fa4162abc59aff620133924795a9d9
 -- Scores people, and optionally companies, under a tenant-editable score model. Each record's columns, enrichment status, segments and mail opens, clicks and replies feed the model, and the record is scored again when any of them change.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1189,7 +1189,7 @@ grant select on "better_supabase"."lead_score_checks" to authenticated;
 grant all on "better_supabase"."lead_score_checks" to service_role;
 create policy bsb_lead_score_checks_read on "better_supabase"."lead_score_checks"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('scores.compute')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('scores.compute'))));
 
 -- The values a lead model's rules and metrics read for one record: its
 -- columns by database name, segments (the ids of the segments it is in),
@@ -1344,19 +1344,19 @@ create trigger "bsb_person_changed"
 create policy bsb_tenant_scope_select on "better_supabase"."lead_score_checks" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('scores.compute')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('scores.compute'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."lead_score_checks" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."lead_score_checks" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."lead_score_checks" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_139_lead_scoring.sql
 -- better-supabase module: lead-scoring

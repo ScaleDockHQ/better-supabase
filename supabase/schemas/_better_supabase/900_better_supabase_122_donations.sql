@@ -1,6 +1,6 @@
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
--- @bsb-hash sha256:9eecf5d23e672a70eea6eeb136b856c3f6f326f5a3c3f611ac96a3c41330ea5d
+-- @bsb-hash sha256:327bc704f62d470be6872f5bdecf4fa58927f5ccf6261b34a369f7e60af3d136
 -- Gifts and pledges from donors (registered subjects) to funds and campaigns, each posted gift on the ledger in bigint minor units, charges through the versioned payments provider interface, and tax receipts numbered per organization with a yearly summary.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -33,7 +33,7 @@ grant select on "better_supabase"."donation_funds" to authenticated;
 grant all on "better_supabase"."donation_funds" to service_role;
 create policy bsb_donation_funds_read on "better_supabase"."donation_funds"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('donations.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('donations.read'))));
 
 -- A recurring gift: amount every period of frequency, charged through the
 -- payments provider when provider is set, recorded by hand otherwise.
@@ -67,7 +67,7 @@ grant select on "better_supabase"."pledges" to authenticated;
 grant all on "better_supabase"."pledges" to service_role;
 create policy bsb_pledges_read on "better_supabase"."pledges"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('donations.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('donations.read'))));
 
 -- A tax receipt: one gift, or a donor's posted gifts in a year and currency.
 create table "better_supabase"."donation_receipts" (
@@ -95,7 +95,7 @@ grant select on "better_supabase"."donation_receipts" to authenticated;
 grant all on "better_supabase"."donation_receipts" to service_role;
 create policy bsb_donation_receipts_read on "better_supabase"."donation_receipts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('donations.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('donations.read'))));
 
 create table "better_supabase"."donations" (
   "id" uuid primary key default gen_random_uuid(),
@@ -137,7 +137,7 @@ grant select on "better_supabase"."donations" to authenticated;
 grant all on "better_supabase"."donations" to service_role;
 create policy bsb_donations_read on "better_supabase"."donations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('donations.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('donations.read'))));
 
 -- Creates or updates the fund or campaign with this key.
 create or replace function "better_supabase"."upsert_donation_fund"(tenant uuid, key text, name text, kind text default 'fund', goal bigint default null, currency text default null, starts_on date default null, ends_on date default null)
@@ -1651,67 +1651,67 @@ revoke execute on function "better_supabase"."accounting_gift_lines"(text) from 
 create policy bsb_tenant_scope_select on "better_supabase"."donation_funds" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('donations.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('donations.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."donation_funds" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."donation_funds" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."donation_funds" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."pledges" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('donations.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('donations.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pledges" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."pledges" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."pledges" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."donation_receipts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('donations.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('donations.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."donation_receipts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."donation_receipts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."donation_receipts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."donations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('donations.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('donations.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."donations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."donations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."donations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create trigger "bsb_search_donation_fund_index"
   after insert or delete on "better_supabase"."donation_funds"
   for each row execute function "better_supabase"."search_index_row"('donation_fund', 'id');

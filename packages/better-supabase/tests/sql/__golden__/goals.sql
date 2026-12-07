@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
 -- @bsb-block goals@2 managed
--- @bsb-hash sha256:fbfab8d4b91115f8654dd0816eca2983e0729883825ad603e4a444ef253e3731
+-- @bsb-hash sha256:bc933662ffd1267ada893827e626d2cf9fa63b6650d17d2e1650f0172e2735cf
 -- Goals per period for a member, a team or the organization, with progress the database computes for won deals, completed work items and paid invoices, or a value the app keeps.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -32,7 +32,7 @@ grant select on "better_supabase"."goals" to authenticated;
 grant all on "better_supabase"."goals" to service_role;
 create policy bsb_goals_read on "better_supabase"."goals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('goals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('goals.read'))));
 
 -- Creates or changes a target: name, metric, ownerId, teamId, periodStart,
 -- periodEnd, currency (for amount metrics), goal, actual (for a metric no
@@ -110,19 +110,19 @@ grant execute on function "better_supabase"."goal_progress"(uuid, date, uuid) to
 create policy bsb_tenant_scope_select on "better_supabase"."goals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('goals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('goals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."goals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."goals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."goals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
@@ -141,7 +141,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
 -- @bsb-block goals@2 managed
--- @bsb-hash sha256:e779ef77e69d2d6da6ec1c66681bbb514a9a4359ac42e1ee85484c8bef23845f
+-- @bsb-hash sha256:e0ba4dc6c96bde08ec71eb76a824a44038eb75e8dd4d7742da0921475759d613
 -- Goals per period for a member, a team or the organization, with progress the database computes for won deals, completed work items and paid invoices, or a value the app keeps.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -172,7 +172,7 @@ grant select on "better_supabase"."goals" to authenticated;
 grant all on "better_supabase"."goals" to service_role;
 create policy bsb_goals_read on "better_supabase"."goals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('goals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('goals.read'))));
 
 -- Creates or changes a target: name, metric, ownerId, teamId, periodStart,
 -- periodEnd, currency (for amount metrics), goal, actual (for a metric no
@@ -264,19 +264,19 @@ grant execute on function "better_supabase"."goal_progress"(uuid, date, uuid) to
 create policy bsb_tenant_scope_select on "better_supabase"."goals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('goals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('goals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."goals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."goals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."goals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.goals deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"goal","event_prefix":"goal","archive_column":"archived_at"}');
@@ -298,7 +298,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
 -- @bsb-block goals@2 managed
--- @bsb-hash sha256:b80e41345c023081d47cdebf8acc2c6f409c417af6a023c02e5026746f5f4ea8
+-- @bsb-hash sha256:67087c070485e8ac08d0e93eda67519b85ed1dc9a9fac17136727c8f26854806
 -- Goals per period for a member, a team or the organization, with progress the database computes for won deals, completed work items and paid invoices, or a value the app keeps.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -334,7 +334,7 @@ grant select on "app_private"."goals" to authenticated;
 grant all on "app_private"."goals" to service_role;
 create policy bsb_goals_read on "app_private"."goals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('goals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('goals.read'))));
 
 -- Creates or changes a target: name, metric, ownerId, teamId, periodStart,
 -- periodEnd, currency (for amount metrics), goal, actual (for a metric no
@@ -412,19 +412,19 @@ grant execute on function "app_private"."goal_progress"(uuid, date, uuid) to aut
 create policy bsb_tenant_scope_select on "app_private"."goals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('goals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('goals.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."goals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."goals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."goals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
@@ -443,7 +443,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
 -- @bsb-block goals@2 managed
--- @bsb-hash sha256:ff0b14fe4c7fe1aa577a73ede61da5aac54d3b8d2a1da4f73b00813ee28520e1
+-- @bsb-hash sha256:20d823d47d27f2ae619e24c03af980dea9427dee1dca8321f23274093d70c549
 -- Goals per period for a member, a team or the organization, with progress the database computes for won deals, completed work items and paid invoices, or a value the app keeps.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -474,7 +474,7 @@ grant select on "better_supabase"."goals" to authenticated;
 grant all on "better_supabase"."goals" to service_role;
 create policy bsb_goals_read on "better_supabase"."goals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('goals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('goals.read'))));
 
 -- Creates or changes a target: name, metric, ownerId, teamId, periodStart,
 -- periodEnd, currency (for amount metrics), goal, actual (for a metric no
@@ -552,19 +552,19 @@ grant execute on function "better_supabase"."goal_progress"(uuid, date, uuid) to
 create policy bsb_tenant_scope_select on "better_supabase"."goals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('goals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('goals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."goals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."goals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."goals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.goals.api: entry points for the Data API.
 create schema if not exists "api";
@@ -606,7 +606,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
 -- @bsb-block goals@2 managed
--- @bsb-hash sha256:4699f899e522559d06bd345cab9fdbc0ddf563041cf4a2200123d8a11e6b5cef
+-- @bsb-hash sha256:447066947e84b7e2277f844a09f2e625752ef3ae9d2a676c5139974a422661de
 -- Goals per period for a member, a team or the organization, with progress the database computes for won deals, completed work items and paid invoices, or a value the app keeps.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -634,7 +634,7 @@ grant select on "better_supabase"."goals" to authenticated;
 grant all on "better_supabase"."goals" to service_role;
 create policy bsb_goals_select on "better_supabase"."goals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('goals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('goals.read'))));
 
 -- Creates or changes a target: name, metric, ownerId, teamId, periodStart,
 -- periodEnd, currency (for amount metrics), goal, actual (for a metric no
@@ -712,19 +712,19 @@ grant execute on function "better_supabase"."goal_progress"(uuid, date, uuid) to
 create policy bsb_tenant_scope_select on "better_supabase"."goals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('goals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('goals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."goals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."goals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."goals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
@@ -743,7 +743,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_100_goals.sql
 -- better-supabase module: goals
 -- @bsb-block goals@2 managed
--- @bsb-hash sha256:35954065cf0283d9ccc5e382ea89c14b9f7ff4e36bd8393e607bfe030e33363d
+-- @bsb-hash sha256:357a8e480b7f62e31f234de84bcdb797d59382cfe514aef9c359627bc8f69a02
 -- Goals per period for a member, a team or the organization, with progress the database computes for won deals, completed work items and paid invoices, or a value the app keeps.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -774,7 +774,7 @@ grant select on "better_supabase"."goals" to authenticated;
 grant all on "better_supabase"."goals" to service_role;
 create policy bsb_goals_read on "better_supabase"."goals"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('goals.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('goals.read'))));
 
 -- Creates or changes a target: name, metric, ownerId, teamId, periodStart,
 -- periodEnd, currency (for amount metrics), goal, actual (for a metric no
@@ -852,19 +852,19 @@ grant execute on function "better_supabase"."goal_progress"(uuid, date, uuid) to
 create policy bsb_tenant_scope_select on "better_supabase"."goals" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('goals.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('goals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."goals" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."goals" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."goals" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_100_goals.sql
 -- better-supabase module: goals

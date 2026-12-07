@@ -1,6 +1,6 @@
 -- better-supabase module: bulk-actions
 -- @bsb-block bulk-actions@1 managed
--- @bsb-hash sha256:7ac5327f4db24225b8f5254aede8acf69616c6b53a2fce00f8e785f4350efcb2
+-- @bsb-hash sha256:cdcc1ea527dba956ea2b38c5d166710a29121b863135f567888122ce1c549227
 -- One action over many rows: up to a limit in one call with a result per row, and larger sets as a background run on the jobs queue that runs as the user who started it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -244,19 +244,19 @@ grant execute on function "better_supabase"."bulk_step"(uuid, integer) to servic
 create policy bsb_tenant_scope_select on "better_supabase"."bulk_runs" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("created_by" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."bulk_runs" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."bulk_runs" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."bulk_runs" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.bulk-actions.api: entry points for the Data API.
 create schema if not exists "api";

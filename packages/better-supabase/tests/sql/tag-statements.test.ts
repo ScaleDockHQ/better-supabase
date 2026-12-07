@@ -57,7 +57,7 @@ describe("rendered tags", () => {
     const sql = renderTagBlock("access", "public", "scale_items", ACCESS);
 
     expect(sql).toContain(
-      `"tenant_id" in (select better_supabase.tenant_ids_with('items.read'))`,
+      `"tenant_id" = any(array(select better_supabase.tenant_ids_with('items.read')))`,
     );
     expect(sql).toContain("better_supabase.actor_may_write()");
   });

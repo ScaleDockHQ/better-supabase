@@ -1,6 +1,6 @@
 -- better-supabase module: payroll-export
 -- @bsb-block payroll-export@1 managed
--- @bsb-hash sha256:945870f79f16c009f285d6d1d8cdda353c7d971b25adc53aa9999902c3b93c98
+-- @bsb-hash sha256:787d3a8c13c4b4b39ad27ebe339d0fb99c0a1c23a674cac6886aa770a38bbc09
 -- Payroll runs that collect the hours worked, the approved leave and optionally the scheduled shifts of a period into lines per person, locked by an export through a versioned PayrollExportFormat port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -36,7 +36,7 @@ grant select on "better_supabase"."payroll_runs" to authenticated;
 grant all on "better_supabase"."payroll_runs" to service_role;
 create policy bsb_payroll_runs_read on "better_supabase"."payroll_runs"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('payroll_export.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payroll_export.read'))));
 
 create table "better_supabase"."payroll_lines" (
   "id" uuid primary key default gen_random_uuid(),
@@ -66,7 +66,7 @@ grant select on "better_supabase"."payroll_lines" to authenticated;
 grant all on "better_supabase"."payroll_lines" to service_role;
 create policy bsb_payroll_lines_read on "better_supabase"."payroll_lines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('payroll_export.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payroll_export.read'))));
 
 -- Rebuilds the lines of a draft run from the sources in options.sources.
 create or replace function "better_supabase"."collect_payroll_lines"(run_id uuid)
@@ -560,35 +560,35 @@ grant execute on function "better_supabase"."delete_payroll_run"(uuid) to authen
 create policy bsb_tenant_scope_select on "better_supabase"."payroll_runs" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('payroll_export.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payroll_export.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."payroll_runs" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."payroll_runs" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."payroll_runs" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."payroll_lines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('payroll_export.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('payroll_export.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."payroll_lines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."payroll_lines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."payroll_lines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.payroll_runs deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payroll_run","event_prefix":"payroll_run"}');

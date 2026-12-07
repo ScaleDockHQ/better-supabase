@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:a4e34fd70d4da5418d8adef1b83ac28d0e03d48f15bc1cc7d66bfbefb1e81842
+-- @bsb-hash sha256:97ede7374699217afc9588292fa0d90078e18aa63db67fd17b600611b074e503
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -43,7 +43,7 @@ grant select on "better_supabase"."data_exports" to authenticated;
 grant all on "better_supabase"."data_exports" to service_role;
 create policy bsb_data_exports_read on "better_supabase"."data_exports"
   for select to authenticated
-  using ("requested_by" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('data_lifecycle.export')));
+  using ("requested_by" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('data_lifecycle.export'))));
 
 -- Organizations waiting for their purge. Requesting disables the tenant
 -- through the access contract; cancelling enables it again unless it was
@@ -1804,7 +1804,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:286ec2eb5902559460f5e4599536ce08505e5e70d9b491624c7aab05176ec21a
+-- @bsb-hash sha256:14685f6c63b0f0bd028c406cf09485fe4350a22f6781294ed733ae5c0ba56008
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1846,7 +1846,7 @@ grant select on "better_supabase"."data_exports" to authenticated;
 grant all on "better_supabase"."data_exports" to service_role;
 create policy bsb_data_exports_read on "better_supabase"."data_exports"
   for select to authenticated
-  using ("requested_by" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('data_lifecycle.export')));
+  using ("requested_by" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('data_lifecycle.export'))));
 
 -- Organizations waiting for their purge. Requesting disables the tenant
 -- through the access contract; cancelling enables it again unless it was
@@ -4863,7 +4863,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:11224316f1b5bf3bcf4bc7eaacb41e14283b6b7a5ad587d70c11f8c6386e51b2
+-- @bsb-hash sha256:ed4a485e773c89659b54b9d6055812d9505047255505f73c4e4e5fbd97524dfb
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4910,7 +4910,7 @@ grant select on "app_private"."data_exports" to authenticated;
 grant all on "app_private"."data_exports" to service_role;
 create policy bsb_data_exports_read on "app_private"."data_exports"
   for select to authenticated
-  using ("requested_by" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('data_lifecycle.export')));
+  using ("requested_by" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('data_lifecycle.export'))));
 
 -- Organizations waiting for their purge. Requesting disables the tenant
 -- through the access contract; cancelling enables it again unless it was
@@ -6671,7 +6671,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:66b7b5c8116c245efd5db1c166116be012411b193e59e7eb4b18b98dcce692fb
+-- @bsb-hash sha256:a8f7272a54ecc701ed3a2589d73e780670be5c052f3649977753c221409911f3
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6713,7 +6713,7 @@ grant select on "better_supabase"."data_exports" to authenticated;
 grant all on "better_supabase"."data_exports" to service_role;
 create policy bsb_data_exports_read on "better_supabase"."data_exports"
   for select to authenticated
-  using ("requested_by" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('data_lifecycle.export')));
+  using ("requested_by" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('data_lifecycle.export'))));
 
 -- Organizations waiting for their purge. Requesting disables the tenant
 -- through the access contract; cancelling enables it again unless it was
@@ -8887,7 +8887,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:1e5568362e3230457d588862922e6398bfdde41b369ee73c56cf175888142e03
+-- @bsb-hash sha256:1df6f3f5b5c7271f3c5bdc774f8c8c312d36578d703e4a84dbd021c000633516
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8916,7 +8916,7 @@ grant select on "better_supabase"."data_exports" to authenticated;
 grant all on "better_supabase"."data_exports" to service_role;
 create policy bsb_data_exports_select on "better_supabase"."data_exports"
   for select to authenticated
-  using ("requested_by" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('data_lifecycle.export')));
+  using ("requested_by" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('data_lifecycle.export'))));
 
 -- Organizations waiting for their purge. Requesting disables the tenant
 -- through the access contract; cancelling enables it again unless it was
@@ -10666,7 +10666,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:1cb6cb6ccdd286604c8a8c3da6ce3a2befa9b935cbde19a2697ddb76f21c0753
+-- @bsb-hash sha256:1a6a57bc745578486377635746719fb766beae20114bbff289d54d82e16ca860
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10708,7 +10708,7 @@ grant select on "better_supabase"."data_exports" to authenticated;
 grant all on "better_supabase"."data_exports" to service_role;
 create policy bsb_data_exports_read on "better_supabase"."data_exports"
   for select to authenticated
-  using ("requested_by" = (select auth.uid()) or "org_id" in (select better_supabase.tenant_ids_with('data_lifecycle.export')));
+  using ("requested_by" = (select auth.uid()) or "org_id" = any(array(select better_supabase.tenant_ids_with('data_lifecycle.export'))));
 
 -- Organizations waiting for their purge. Requesting disables the tenant
 -- through the access contract; cancelling enables it again unless it was

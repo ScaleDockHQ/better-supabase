@@ -1,6 +1,6 @@
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
--- @bsb-hash sha256:a290f3bcb2004c1e7299f69b17d4aacacd9d3ccf413591c417a560314739b8f0
+-- @bsb-hash sha256:f2a7cd76208c57b0b9bf30747b0c77b596cf2a1501cb9d7fc521376f35362cae
 -- Workflow definitions a tenant edits as an engine-neutral node graph, with draft, published and archived versions, triggers (webhook tokens stored hashed), credential references a CredentialProvider resolves, a synced step library, per-node run status pinged on the run's topic, and failed and slow alerts written as workflow_alert.triggered outbox events.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -49,7 +49,7 @@ grant select on "better_supabase"."workflow_definitions" to authenticated;
 grant all on "better_supabase"."workflow_definitions" to service_role;
 create policy bsb_workflow_definitions_read on "better_supabase"."workflow_definitions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('workflow_editor.read')) or ("scope" = 'system' and exists (select better_supabase.tenant_ids_with('workflow_editor.read'))));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('workflow_editor.read'))) or ("scope" = 'system' and exists (select better_supabase.tenant_ids_with('workflow_editor.read'))));
 
 -- The tenants that opted out of a definition, usually a system one: its
 -- triggers and starts skip them (WORKFLOW_OPTED_OUT).
@@ -68,7 +68,7 @@ grant select on "better_supabase"."workflow_opt_outs" to authenticated;
 grant all on "better_supabase"."workflow_opt_outs" to service_role;
 create policy bsb_workflow_opt_outs_read on "better_supabase"."workflow_opt_outs"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('workflow_editor.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('workflow_editor.read'))));
 
 -- Who may run or edit a restricted definition: a user, a team or an
 -- organization role. An edit grant also runs it.
@@ -181,7 +181,7 @@ grant select on "better_supabase"."workflow_credentials" to authenticated;
 grant all on "better_supabase"."workflow_credentials" to service_role;
 create policy bsb_workflow_credentials_read on "better_supabase"."workflow_credentials"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('workflow_editor.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('workflow_editor.read'))));
 
 -- The steps the deployment provides, synced from code: the palette of the
 -- builder and the names a published graph may use.
@@ -2582,51 +2582,51 @@ grant execute on function "better_supabase"."check_workflow_alerts"(integer) to 
 create policy bsb_tenant_scope_select on "better_supabase"."workflow_definitions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('workflow_editor.read')) or ("scope" = 'system' and exists (select better_supabase.tenant_ids_with('workflow_editor.read'))))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('workflow_editor.read'))) or ("scope" = 'system' and exists (select better_supabase.tenant_ids_with('workflow_editor.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."workflow_definitions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."workflow_definitions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."workflow_definitions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."workflow_opt_outs" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('workflow_editor.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('workflow_editor.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."workflow_opt_outs" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."workflow_opt_outs" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."workflow_opt_outs" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."workflow_credentials" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('workflow_editor.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('workflow_editor.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."workflow_credentials" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."workflow_credentials" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."workflow_credentials" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.workflow_definitions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"workflow_definition","event_prefix":"workflow_definition"}');

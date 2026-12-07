@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
--- @bsb-hash sha256:8a5091741962b0f84171084a7b18e8a5aa74130e3bc022b8eabd92e71550cece
+-- @bsb-hash sha256:accd03456857230f438d25e14014b895f8d7f1286f3a644c4df4a9bed0b97bf8
 -- Snapshots of the deals forecast call over time: the totals by category and every deal they counted, a list per period, and what changed between two snapshots (added, removed, won, lost, moved).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -50,10 +50,10 @@ grant select on "better_supabase"."forecast_snapshot_deals" to authenticated;
 grant all on "better_supabase"."forecast_snapshot_deals" to service_role;
 create policy bsb_forecast_snapshots_read on "better_supabase"."forecast_snapshots"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('forecasts.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))));
 create policy bsb_forecast_snapshot_deals_read on "better_supabase"."forecast_snapshot_deals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('forecasts.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))));
 
 -- Takes a snapshot of the forecast call for one currency between since and
 -- until: the deal_forecast totals for the whole organization and every deal
@@ -502,35 +502,35 @@ grant execute on function "better_supabase"."forecast_changes"(uuid, uuid) to au
 create policy bsb_tenant_scope_select on "better_supabase"."forecast_snapshots" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('forecasts.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."forecast_snapshots" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."forecast_snapshots" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshots" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."forecast_snapshot_deals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('forecasts.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."forecast_snapshot_deals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."forecast_snapshot_deals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshot_deals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
@@ -549,7 +549,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
--- @bsb-hash sha256:7fef8d9f3fcebd3d978363bc06fdc20c9725499f5b3842fa5263efd201502865
+-- @bsb-hash sha256:c151f1e4fb8c78a8464c62603b9ccc8f1af1d7f8699c08eb536983c99ea3a19f
 -- Snapshots of the deals forecast call over time: the totals by category and every deal they counted, a list per period, and what changed between two snapshots (added, removed, won, lost, moved).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -598,10 +598,10 @@ grant select on "better_supabase"."forecast_snapshot_deals" to authenticated;
 grant all on "better_supabase"."forecast_snapshot_deals" to service_role;
 create policy bsb_forecast_snapshots_read on "better_supabase"."forecast_snapshots"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('forecasts.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))));
 create policy bsb_forecast_snapshot_deals_read on "better_supabase"."forecast_snapshot_deals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('forecasts.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))));
 
 -- Takes a snapshot of the forecast call for one currency between since and
 -- until: the deal_forecast totals for the whole organization and every deal
@@ -1050,35 +1050,35 @@ grant execute on function "better_supabase"."forecast_changes"(uuid, uuid) to au
 create policy bsb_tenant_scope_select on "better_supabase"."forecast_snapshots" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('forecasts.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."forecast_snapshots" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."forecast_snapshots" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshots" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."forecast_snapshot_deals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('forecasts.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."forecast_snapshot_deals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."forecast_snapshot_deals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshot_deals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.forecast_snapshots deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"forecast_snapshot","event_prefix":"forecast_snapshot"}');
@@ -1100,7 +1100,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
--- @bsb-hash sha256:1dadffda6e6580041ae2eebfff8b6cd7aa858ceeb932790a5b8631c2013628b6
+-- @bsb-hash sha256:353c64e2a672024474e9c6d3c5a276ef2a1ca796410fa4303b9b387855eb4253
 -- Snapshots of the deals forecast call over time: the totals by category and every deal they counted, a list per period, and what changed between two snapshots (added, removed, won, lost, moved).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1154,10 +1154,10 @@ grant select on "app_private"."forecast_snapshot_deals" to authenticated;
 grant all on "app_private"."forecast_snapshot_deals" to service_role;
 create policy bsb_forecast_snapshots_read on "app_private"."forecast_snapshots"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('forecasts.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))));
 create policy bsb_forecast_snapshot_deals_read on "app_private"."forecast_snapshot_deals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('forecasts.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))));
 
 -- Takes a snapshot of the forecast call for one currency between since and
 -- until: the deal_forecast totals for the whole organization and every deal
@@ -1606,35 +1606,35 @@ grant execute on function "app_private"."forecast_changes"(uuid, uuid) to authen
 create policy bsb_tenant_scope_select on "app_private"."forecast_snapshots" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('forecasts.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."forecast_snapshots" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."forecast_snapshots" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."forecast_snapshots" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."forecast_snapshot_deals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('forecasts.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."forecast_snapshot_deals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."forecast_snapshot_deals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."forecast_snapshot_deals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
@@ -1653,7 +1653,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
--- @bsb-hash sha256:65bf65108fa34e9f02bdbab5e796b0fd767f51f97ee993bc97b1eecfe05369bd
+-- @bsb-hash sha256:9bdb7e38dfc2d719bf41620f8b062d0ba5140eedbc80d6ebd060927859c04f01
 -- Snapshots of the deals forecast call over time: the totals by category and every deal they counted, a list per period, and what changed between two snapshots (added, removed, won, lost, moved).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1702,10 +1702,10 @@ grant select on "better_supabase"."forecast_snapshot_deals" to authenticated;
 grant all on "better_supabase"."forecast_snapshot_deals" to service_role;
 create policy bsb_forecast_snapshots_read on "better_supabase"."forecast_snapshots"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('forecasts.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))));
 create policy bsb_forecast_snapshot_deals_read on "better_supabase"."forecast_snapshot_deals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('forecasts.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))));
 
 -- Takes a snapshot of the forecast call for one currency between since and
 -- until: the deal_forecast totals for the whole organization and every deal
@@ -2154,35 +2154,35 @@ grant execute on function "better_supabase"."forecast_changes"(uuid, uuid) to au
 create policy bsb_tenant_scope_select on "better_supabase"."forecast_snapshots" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('forecasts.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."forecast_snapshots" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."forecast_snapshots" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshots" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."forecast_snapshot_deals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('forecasts.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."forecast_snapshot_deals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."forecast_snapshot_deals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshot_deals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.forecasts.api: entry points for the Data API.
 create schema if not exists "api";
@@ -2254,7 +2254,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
--- @bsb-hash sha256:505fd3507cdba630f559dbca423047068a47f5009b0957029912a7e0f729809e
+-- @bsb-hash sha256:8518dea8c96030ac1a0bde51f5e877033f85dcffb11ebbcd508b1b418251758a
 -- Snapshots of the deals forecast call over time: the totals by category and every deal they counted, a list per period, and what changed between two snapshots (added, removed, won, lost, moved).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2297,10 +2297,10 @@ grant select on "better_supabase"."forecast_snapshot_deals" to authenticated;
 grant all on "better_supabase"."forecast_snapshot_deals" to service_role;
 create policy bsb_forecast_snapshots_select on "better_supabase"."forecast_snapshots"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('forecasts.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))));
 create policy bsb_forecast_snapshot_deals_select on "better_supabase"."forecast_snapshot_deals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('forecasts.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))));
 
 -- Takes a snapshot of the forecast call for one currency between since and
 -- until: the deal_forecast totals for the whole organization and every deal
@@ -2749,35 +2749,35 @@ grant execute on function "better_supabase"."forecast_changes"(uuid, uuid) to au
 create policy bsb_tenant_scope_select on "better_supabase"."forecast_snapshots" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('forecasts.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."forecast_snapshots" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."forecast_snapshots" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshots" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."forecast_snapshot_deals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('forecasts.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."forecast_snapshot_deals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."forecast_snapshot_deals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshot_deals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
@@ -2796,7 +2796,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
--- @bsb-hash sha256:d79c750ff242054b577051e560d8449fab91e673f247ab2d12710dde9e85906a
+-- @bsb-hash sha256:8aa4232e8b5c59017e6b928567cba213eb5ac33f2b92f4e75b6125e3c63a011e
 -- Snapshots of the deals forecast call over time: the totals by category and every deal they counted, a list per period, and what changed between two snapshots (added, removed, won, lost, moved).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2845,10 +2845,10 @@ grant select on "better_supabase"."forecast_snapshot_deals" to authenticated;
 grant all on "better_supabase"."forecast_snapshot_deals" to service_role;
 create policy bsb_forecast_snapshots_read on "better_supabase"."forecast_snapshots"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('forecasts.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))));
 create policy bsb_forecast_snapshot_deals_read on "better_supabase"."forecast_snapshot_deals"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('forecasts.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))));
 
 -- Takes a snapshot of the forecast call for one currency between since and
 -- until: the deal_forecast totals for the whole organization and every deal
@@ -3297,35 +3297,35 @@ grant execute on function "better_supabase"."forecast_changes"(uuid, uuid) to au
 create policy bsb_tenant_scope_select on "better_supabase"."forecast_snapshots" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('forecasts.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."forecast_snapshots" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."forecast_snapshots" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshots" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."forecast_snapshot_deals" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('forecasts.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('forecasts.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."forecast_snapshot_deals" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."forecast_snapshot_deals" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."forecast_snapshot_deals" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_136_forecasts.sql
 -- better-supabase module: forecasts

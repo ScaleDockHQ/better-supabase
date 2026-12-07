@@ -74,7 +74,7 @@ describe("deadlines module", () => {
     const sql = sqlOf();
 
     expect(sql).toContain(
-      `using ("tenant_id" in (select better_supabase.tenant_ids_with('deadlines.read')) and true)`,
+      `using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('deadlines.read'))) and true)`,
     );
     expect(sql).toMatch(
       /"deadline_subject_readable"\(subject_type text, subject_id text, tenant uuid\)[\s\S]*?security invoker[\s\S]*?return true;/u,

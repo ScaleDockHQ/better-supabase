@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@1 managed
--- @bsb-hash sha256:1c53a2c27f4593bc28fdc009aa69d506091b0f66f50ae8835ebe9f847d1af63b
+-- @bsb-hash sha256:f9e236dc313a2dc16bc4cb59933e71f91505fd5b353c3ff96962ab0ece5ffabd
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -27,7 +27,7 @@ grant select on "better_supabase"."organizations" to authenticated;
 grant all on "better_supabase"."organizations" to service_role;
 create policy bsb_organizations_read on "better_supabase"."organizations"
   for select to authenticated
-  using ("id" in (select better_supabase.member_organization_ids()));
+  using ("id" = any(array(select better_supabase.member_organization_ids())));
 
 alter table "better_supabase"."memberships" add constraint "memberships_organization_fkey"
   foreign key ("organization_id") references "better_supabase"."organizations" ("id") on delete cascade;
@@ -1021,7 +1021,7 @@ grant select on "better_supabase"."organization_profiles" to authenticated;
 grant all on "better_supabase"."organization_profiles" to service_role;
 create policy bsb_organization_profiles_read on "better_supabase"."organization_profiles"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create table "better_supabase"."organization_payment_accounts" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1042,7 +1042,7 @@ grant select on "better_supabase"."organization_payment_accounts" to authenticat
 grant all on "better_supabase"."organization_payment_accounts" to service_role;
 create policy bsb_organization_payment_accounts_read on "better_supabase"."organization_payment_accounts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The organization's VAT, registration, default rate, currency and payment
 -- accounts. An IBAN matches on a repeat import. A missing value leaves the
@@ -1156,7 +1156,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@1 managed
--- @bsb-hash sha256:372b610dfea75238383f6ae87e11ae7c2c8ad9702db1cedebc662efa76dbb817
+-- @bsb-hash sha256:258df9e7ef5cddc85f1f480510e9586b87b1f58df0643be5ad025bfdc225067a
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1182,7 +1182,7 @@ grant select on "better_supabase"."organizations" to authenticated;
 grant all on "better_supabase"."organizations" to service_role;
 create policy bsb_organizations_read on "better_supabase"."organizations"
   for select to authenticated
-  using ("id" in (select better_supabase.member_organization_ids()));
+  using ("id" = any(array(select better_supabase.member_organization_ids())));
 
 alter table "better_supabase"."memberships" add constraint "memberships_organization_fkey"
   foreign key ("organization_id") references "better_supabase"."organizations" ("id") on delete cascade;
@@ -2516,7 +2516,7 @@ grant select on "better_supabase"."organization_profiles" to authenticated;
 grant all on "better_supabase"."organization_profiles" to service_role;
 create policy bsb_organization_profiles_read on "better_supabase"."organization_profiles"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create table "better_supabase"."organization_payment_accounts" (
   "id" uuid primary key default gen_random_uuid(),
@@ -2537,7 +2537,7 @@ grant select on "better_supabase"."organization_payment_accounts" to authenticat
 grant all on "better_supabase"."organization_payment_accounts" to service_role;
 create policy bsb_organization_payment_accounts_read on "better_supabase"."organization_payment_accounts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The organization's VAT, registration, default rate, currency and payment
 -- accounts. An IBAN matches on a repeat import. A missing value leaves the
@@ -2651,7 +2651,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@1 managed
--- @bsb-hash sha256:edddcac7afc20b31b0caa97cab4dcbad3e8a5503c6f84bd10fa74c671e4911b6
+-- @bsb-hash sha256:f1d9493aeb148998d07cb63756b8c5056e27c20610b7696497fb42a6e8428a4b
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2683,7 +2683,7 @@ grant select on "app_private"."organizations" to authenticated;
 grant all on "app_private"."organizations" to service_role;
 create policy bsb_organizations_read on "app_private"."organizations"
   for select to authenticated
-  using ("id" in (select better_supabase.member_organization_ids()));
+  using ("id" = any(array(select better_supabase.member_organization_ids())));
 
 alter table "better_supabase"."memberships" add constraint "memberships_organization_fkey"
   foreign key ("organization_id") references "app_private"."organizations" ("id") on delete cascade;
@@ -3677,7 +3677,7 @@ grant select on "app_private"."organization_profiles" to authenticated;
 grant all on "app_private"."organization_profiles" to service_role;
 create policy bsb_organization_profiles_read on "app_private"."organization_profiles"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create table "app_private"."organization_payment_accounts" (
   "id" uuid primary key default gen_random_uuid(),
@@ -3698,7 +3698,7 @@ grant select on "app_private"."organization_payment_accounts" to authenticated;
 grant all on "app_private"."organization_payment_accounts" to service_role;
 create policy bsb_organization_payment_accounts_read on "app_private"."organization_payment_accounts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The organization's VAT, registration, default rate, currency and payment
 -- accounts. An IBAN matches on a repeat import. A missing value leaves the
@@ -3812,7 +3812,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@1 managed
--- @bsb-hash sha256:9271864bb9bd89c00ce6f4d35339867b47b957758868403ce31f983e5d897c4d
+-- @bsb-hash sha256:ee70e2972df344f823593f53bb3c8c891c304ef5539c807fb6638c93765f8038
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3838,7 +3838,7 @@ grant select on "better_supabase"."organizations" to authenticated;
 grant all on "better_supabase"."organizations" to service_role;
 create policy bsb_organizations_read on "better_supabase"."organizations"
   for select to authenticated
-  using ("id" in (select better_supabase.member_organization_ids()));
+  using ("id" = any(array(select better_supabase.member_organization_ids())));
 
 alter table "better_supabase"."memberships" add constraint "memberships_organization_fkey"
   foreign key ("organization_id") references "better_supabase"."organizations" ("id") on delete cascade;
@@ -4832,7 +4832,7 @@ grant select on "better_supabase"."organization_profiles" to authenticated;
 grant all on "better_supabase"."organization_profiles" to service_role;
 create policy bsb_organization_profiles_read on "better_supabase"."organization_profiles"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create table "better_supabase"."organization_payment_accounts" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4853,7 +4853,7 @@ grant select on "better_supabase"."organization_payment_accounts" to authenticat
 grant all on "better_supabase"."organization_payment_accounts" to service_role;
 create policy bsb_organization_payment_accounts_read on "better_supabase"."organization_payment_accounts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The organization's VAT, registration, default rate, currency and payment
 -- accounts. An IBAN matches on a repeat import. A missing value leaves the
@@ -5167,7 +5167,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@1 managed
--- @bsb-hash sha256:5a0ecde68a5722de22ffe85c48d06f2011c8cff0e430ab95cbddbaee8bec9929
+-- @bsb-hash sha256:3c0e3c108a62d65303f348daa570119d28306971fa65db936bdbc0d1a7a79c3c
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5191,7 +5191,7 @@ grant select on "better_supabase"."organizations" to authenticated;
 grant all on "better_supabase"."organizations" to service_role;
 create policy bsb_organizations_select on "better_supabase"."organizations"
   for select to authenticated
-  using ("id" in (select better_supabase.member_organization_ids()));
+  using ("id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Why a slug can't be used, or null: 'invalid' (length and pattern from
 -- blocks.organizations.options), 'reserved' or 'taken'. except_organization skips the
@@ -6180,7 +6180,7 @@ grant select on "better_supabase"."organization_profiles" to authenticated;
 grant all on "better_supabase"."organization_profiles" to service_role;
 create policy bsb_organization_profiles_select on "better_supabase"."organization_profiles"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- better_supabase.organization_payment_accounts is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."organization_payment_accounts" add column if not exists "id" uuid default gen_random_uuid();
@@ -6198,7 +6198,7 @@ grant select on "better_supabase"."organization_payment_accounts" to authenticat
 grant all on "better_supabase"."organization_payment_accounts" to service_role;
 create policy bsb_organization_payment_accounts_select on "better_supabase"."organization_payment_accounts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The organization's VAT, registration, default rate, currency and payment
 -- accounts. An IBAN matches on a repeat import. A missing value leaves the
@@ -6312,7 +6312,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_021_organizations.sql
 -- better-supabase module: organizations
 -- @bsb-block organizations@1 managed
--- @bsb-hash sha256:82bfadddabbfb34da31c698d94b1dacf1175d374ffca493a31d953dba3f9ccab
+-- @bsb-hash sha256:890764ad824e7a6566dab2e531bf579befdaf81ebccce8c7e703b17659cc21cb
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6338,7 +6338,7 @@ grant select on "better_supabase"."organizations" to authenticated;
 grant all on "better_supabase"."organizations" to service_role;
 create policy bsb_organizations_read on "better_supabase"."organizations"
   for select to authenticated
-  using ("id" in (select better_supabase.member_organization_ids()));
+  using ("id" = any(array(select better_supabase.member_organization_ids())));
 
 alter table "better_supabase"."memberships" add constraint "memberships_organization_fkey"
   foreign key ("org_id") references "better_supabase"."organizations" ("id") on delete cascade;
@@ -7332,7 +7332,7 @@ grant select on "better_supabase"."organization_profiles" to authenticated;
 grant all on "better_supabase"."organization_profiles" to service_role;
 create policy bsb_organization_profiles_read on "better_supabase"."organization_profiles"
   for select to authenticated
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 create table "better_supabase"."organization_payment_accounts" (
   "id" uuid primary key default gen_random_uuid(),
@@ -7353,7 +7353,7 @@ grant select on "better_supabase"."organization_payment_accounts" to authenticat
 grant all on "better_supabase"."organization_payment_accounts" to service_role;
 create policy bsb_organization_payment_accounts_read on "better_supabase"."organization_payment_accounts"
   for select to authenticated
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The organization's VAT, registration, default rate, currency and payment
 -- accounts. An IBAN matches on a repeat import. A missing value leaves the

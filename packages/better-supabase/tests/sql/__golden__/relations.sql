@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:434f2ec095817645fdbc171dc3e5c5ff1c2d95bb635122d26dd8aabac880d122
+-- @bsb-hash sha256:78e2afffd664147e9818b7b3797ab1f7f6e99d1989636caac178c80303bc76d2
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -31,7 +31,7 @@ grant all on "better_supabase"."relations" to service_role;
 
 create policy bsb_relations_read on "better_supabase"."relations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('relations.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('relations.read'))));
 
 -- Links two subjects. An inverse name (blocked_by) stores the link from the
 -- other end. Acyclic kinds take an advisory lock per tenant and kind, then
@@ -418,19 +418,19 @@ grant execute on function "better_supabase"."relation_rollup"(uuid, text, text, 
 create policy bsb_tenant_scope_select on "better_supabase"."relations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('relations.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('relations.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."relations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."relations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."relations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
@@ -449,7 +449,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:57fc6d8458394c773e2594ea2d0139b129bbcdd2911c7c12174b485a06b270ec
+-- @bsb-hash sha256:d8e97cee62f66807db99d849c1a2604f541ff5184c45a4774c749ab9fb5dc431
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -479,7 +479,7 @@ grant all on "better_supabase"."relations" to service_role;
 
 create policy bsb_relations_read on "better_supabase"."relations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('relations.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('relations.read'))));
 
 -- Links two subjects. An inverse name (blocked_by) stores the link from the
 -- other end. Acyclic kinds take an advisory lock per tenant and kind, then
@@ -905,19 +905,19 @@ grant execute on function "better_supabase"."relation_rollup"(uuid, text, text, 
 create policy bsb_tenant_scope_select on "better_supabase"."relations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('relations.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('relations.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."relations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."relations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."relations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.relations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"relation","event_prefix":"relation"}');
@@ -939,7 +939,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:3e139fe301985b277fce36d6e53b8ffc383dc0583e704b06fc144eff2ad37d2b
+-- @bsb-hash sha256:362a0dea73a9847974e266e3094d1cf4b752a3c0f72db5fda2e0ac14368fd4d0
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -974,7 +974,7 @@ grant all on "app_private"."relations" to service_role;
 
 create policy bsb_relations_read on "app_private"."relations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('relations.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('relations.read'))));
 
 -- Links two subjects. An inverse name (blocked_by) stores the link from the
 -- other end. Acyclic kinds take an advisory lock per tenant and kind, then
@@ -1361,19 +1361,19 @@ grant execute on function "app_private"."relation_rollup"(uuid, text, text, text
 create policy bsb_tenant_scope_select on "app_private"."relations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('relations.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('relations.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."relations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."relations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."relations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
@@ -1392,7 +1392,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:2739d2d7140c15709e00c781c513690defb8c8b3726a42a667a2771f1fbb852b
+-- @bsb-hash sha256:28e4105afc516be360adfe2e61791869e9370e889bc11018de148abb16ef6336
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1422,7 +1422,7 @@ grant all on "better_supabase"."relations" to service_role;
 
 create policy bsb_relations_read on "better_supabase"."relations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('relations.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('relations.read'))));
 
 -- Links two subjects. An inverse name (blocked_by) stores the link from the
 -- other end. Acyclic kinds take an advisory lock per tenant and kind, then
@@ -1809,19 +1809,19 @@ grant execute on function "better_supabase"."relation_rollup"(uuid, text, text, 
 create policy bsb_tenant_scope_select on "better_supabase"."relations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('relations.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('relations.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."relations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."relations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."relations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.relations.api: entry points for the Data API.
 create schema if not exists "api";
@@ -1932,7 +1932,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:7c244e631430494c7a18839860fe14b9eaff83579f2f8011effda6e8e00fc100
+-- @bsb-hash sha256:5b469c0932e123bf19a9310e098ccee08d17f34b703aa7807f2d7d8eb1a94449
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1958,7 +1958,7 @@ grant all on "better_supabase"."relations" to service_role;
 
 create policy bsb_relations_select on "better_supabase"."relations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('relations.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('relations.read'))));
 
 -- Links two subjects. An inverse name (blocked_by) stores the link from the
 -- other end. Acyclic kinds take an advisory lock per tenant and kind, then
@@ -2345,19 +2345,19 @@ grant execute on function "better_supabase"."relation_rollup"(uuid, text, text, 
 create policy bsb_tenant_scope_select on "better_supabase"."relations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('relations.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('relations.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."relations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."relations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."relations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
@@ -2376,7 +2376,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:f68033cf14129c519d8415c2723e20ca19b1e9f4db62956fc13b4b7cb8499357
+-- @bsb-hash sha256:d6639d7412e00017f1cd0a91634ae5bed16a51280ace6f4618653e91f106e288
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2406,7 +2406,7 @@ grant all on "better_supabase"."relations" to service_role;
 
 create policy bsb_relations_read on "better_supabase"."relations"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('relations.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('relations.read'))));
 
 -- Links two subjects. An inverse name (blocked_by) stores the link from the
 -- other end. Acyclic kinds take an advisory lock per tenant and kind, then
@@ -2793,19 +2793,19 @@ grant execute on function "better_supabase"."relation_rollup"(uuid, text, text, 
 create policy bsb_tenant_scope_select on "better_supabase"."relations" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('relations.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('relations.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."relations" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."relations" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."relations" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_068_relations.sql
 -- better-supabase module: relations

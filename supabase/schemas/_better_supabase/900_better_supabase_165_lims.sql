@@ -1,6 +1,6 @@
 -- better-supabase module: lims
 -- @bsb-block lims@1 managed
--- @bsb-hash sha256:db8455f05c58c7b1ad5b3d2bc5c91e715a109b11bc18b1bf227faed6489be307
+-- @bsb-hash sha256:32224d6ae7a78a9bc09c82cfc8cdf9e8bd53cb000a9e6352c36f62a048ce4f9c
 -- Samples, test methods with specification limits, results through forms, a nonconformity case for every out of specification result and instruments from assets that must hold a valid qualification.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -31,7 +31,7 @@ grant select on "better_supabase"."lims_methods" to authenticated;
 grant all on "better_supabase"."lims_methods" to service_role;
 create policy bsb_lims_methods_read on "better_supabase"."lims_methods"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('lims.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('lims.read'))));
 
 -- A sample received for testing. The number is SMP-1, SMP-2 and so on, or the
 -- numbering block's format.
@@ -62,7 +62,7 @@ grant select on "better_supabase"."lims_samples" to authenticated;
 grant all on "better_supabase"."lims_samples" to service_role;
 create policy bsb_lims_samples_read on "better_supabase"."lims_samples"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('lims.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('lims.read'))));
 
 -- One measurement of a method on a sample. outcome is decided from the
 -- method's limits when the result is recorded; a retest adds a row and the
@@ -91,7 +91,7 @@ grant select on "better_supabase"."lims_results" to authenticated;
 grant all on "better_supabase"."lims_results" to service_role;
 create policy bsb_lims_results_read on "better_supabase"."lims_results"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('lims.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('lims.read'))));
 
 
 -- Creates or updates a test method: what is measured, its unit and its specification limits.
@@ -1229,51 +1229,51 @@ grant execute on function "better_supabase"."list_qualified_instruments"(uuid, d
 create policy bsb_tenant_scope_select on "better_supabase"."lims_methods" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('lims.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('lims.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."lims_methods" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."lims_methods" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."lims_methods" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."lims_samples" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('lims.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('lims.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."lims_samples" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."lims_samples" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."lims_samples" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."lims_results" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('lims.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('lims.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."lims_results" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."lims_results" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."lims_results" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.

@@ -1,6 +1,6 @@
 -- better-supabase module: drive
 -- @bsb-block drive@2 managed
--- @bsb-hash sha256:e59f39788b7ad47d89fa5b8ddc396cd3b06fb75e008998fe5b0527a9645c428c
+-- @bsb-hash sha256:c56d0a285f842d61675c9ff59b456bc1aa10cf3eab2b8510340e181a835a18ac
 -- Folders and files on the attachments module: access granted to users, teams or roles and inherited down the tree, enforced by storage policies too; moves and renames with a name-conflict policy; revisions through versions, a bin through trash, starred and recent items through share-links' user state, and folder share links.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -299,7 +299,7 @@ revoke execute on function "better_supabase"."drive_node_json"("centrakit"."file
 
 create policy bsb_file_node_select on "centrakit"."file_node"
   for select to authenticated
-  using ("id" in (select "better_supabase"."drive_readable_ids"()));
+  using ("id" = any(array(select "better_supabase"."drive_readable_ids"())));
 
 create or replace function "better_supabase"."drive_clean_name"(name text)
 returns text
@@ -1095,16 +1095,16 @@ revoke execute on function "better_supabase"."drive_sharing"(uuid) from public, 
 create policy bsb_tenant_scope_select on "centrakit"."file_node" as restrictive
   for select to public
   using (
-    "organization_id" in (select better_supabase.member_organization_ids())
-    or ("id" in (select "better_supabase"."drive_readable_ids"()))
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("id" = any(array(select "better_supabase"."drive_readable_ids"())))
   );
 create policy bsb_tenant_scope_insert on "centrakit"."file_node" as restrictive
   for insert to public
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "centrakit"."file_node" as restrictive
   for update to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()))
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "centrakit"."file_node" as restrictive
   for delete to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));

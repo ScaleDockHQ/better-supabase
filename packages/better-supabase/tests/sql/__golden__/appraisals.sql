@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:82658a63a3ca5193c5b0b83850477b3e65792a6d74c39aca57de73fb116c8d41
+-- @bsb-hash sha256:826e0dde8fedd96fd6fd3cedce2b30ea0ca398365b1dbd9d97babb9abae48c25
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -77,7 +77,7 @@ grant select on "better_supabase"."appraisal_cycles" to authenticated;
 grant all on "better_supabase"."appraisal_cycles" to service_role;
 create policy bsb_appraisal_cycles_read on "better_supabase"."appraisal_cycles"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 create table "better_supabase"."appraisals" (
   "id" uuid primary key default gen_random_uuid(),
@@ -113,7 +113,7 @@ grant select on "better_supabase"."appraisals" to authenticated;
 grant all on "better_supabase"."appraisals" to service_role;
 create policy bsb_appraisals_read on "better_supabase"."appraisals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 create table "better_supabase"."appraisal_reviews" (
   "id" uuid primary key default gen_random_uuid(),
@@ -139,7 +139,7 @@ grant select on "better_supabase"."appraisal_reviews" to authenticated;
 grant all on "better_supabase"."appraisal_reviews" to service_role;
 create policy bsb_appraisal_reviews_read on "better_supabase"."appraisal_reviews"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "better_supabase"."appraisal_review_hidden"("id"));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"));
 
 create table "better_supabase"."appraisal_calibrations" (
   "id" uuid primary key default gen_random_uuid(),
@@ -162,7 +162,7 @@ grant select on "better_supabase"."appraisal_calibrations" to authenticated;
 grant all on "better_supabase"."appraisal_calibrations" to service_role;
 create policy bsb_appraisal_calibrations_read on "better_supabase"."appraisal_calibrations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 -- The competencies of a cycle's rubric. Their weights weigh the ratings when
 -- the appraisal's rating is computed, and they don't change once the cycle is
@@ -186,7 +186,7 @@ grant select on "better_supabase"."appraisal_competencies" to authenticated;
 grant all on "better_supabase"."appraisal_competencies" to service_role;
 create policy bsb_appraisal_competencies_read on "better_supabase"."appraisal_competencies"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 -- One review's rating of one competency. A row is as hidden as its review.
 create table "better_supabase"."appraisal_review_ratings" (
@@ -208,7 +208,7 @@ grant select on "better_supabase"."appraisal_review_ratings" to authenticated;
 grant all on "better_supabase"."appraisal_review_ratings" to service_role;
 create policy bsb_appraisal_review_ratings_read on "better_supabase"."appraisal_review_ratings"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "better_supabase"."appraisal_review_hidden"("review_id"));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("review_id"));
 
 -- The goals an appraisal looks back on. goal_id points at the goals block's
 -- goals or at a table of your own, so there is no foreign key.
@@ -227,7 +227,7 @@ grant select on "better_supabase"."appraisal_goals" to authenticated;
 grant all on "better_supabase"."appraisal_goals" to service_role;
 create policy bsb_appraisal_goals_read on "better_supabase"."appraisal_goals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 
 -- The rating of an appraisal from its submitted reviews. A cycle with a rubric
@@ -1243,115 +1243,115 @@ grant execute on function "better_supabase"."sign_off_appraisal"(uuid) to authen
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_cycles" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_cycles" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_cycles" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_cycles" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_reviews" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "better_supabase"."appraisal_review_hidden"("id"))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_reviews" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_reviews" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_reviews" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_calibrations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_calibrations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_calibrations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_calibrations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_competencies" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_competencies" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_competencies" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_competencies" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_review_ratings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "better_supabase"."appraisal_review_hidden"("review_id"))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("review_id"))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_review_ratings" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_review_ratings" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_review_ratings" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_goals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_goals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_goals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_goals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
@@ -1370,7 +1370,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:6f991c6dc4ac4a89210ee523cff64dfd53f715c85ac69b17dfd7c6099f77e6ce
+-- @bsb-hash sha256:b61c0eec552d7451073638b1b4ff9141822c08d49ea0f1fab386f2d880aacb0a
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1446,7 +1446,7 @@ grant select on "better_supabase"."appraisal_cycles" to authenticated;
 grant all on "better_supabase"."appraisal_cycles" to service_role;
 create policy bsb_appraisal_cycles_read on "better_supabase"."appraisal_cycles"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 create table "better_supabase"."appraisals" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1482,7 +1482,7 @@ grant select on "better_supabase"."appraisals" to authenticated;
 grant all on "better_supabase"."appraisals" to service_role;
 create policy bsb_appraisals_read on "better_supabase"."appraisals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 create table "better_supabase"."appraisal_reviews" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1508,7 +1508,7 @@ grant select on "better_supabase"."appraisal_reviews" to authenticated;
 grant all on "better_supabase"."appraisal_reviews" to service_role;
 create policy bsb_appraisal_reviews_read on "better_supabase"."appraisal_reviews"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "better_supabase"."appraisal_review_hidden"("id"));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"));
 
 create table "better_supabase"."appraisal_calibrations" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1531,7 +1531,7 @@ grant select on "better_supabase"."appraisal_calibrations" to authenticated;
 grant all on "better_supabase"."appraisal_calibrations" to service_role;
 create policy bsb_appraisal_calibrations_read on "better_supabase"."appraisal_calibrations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 -- The competencies of a cycle's rubric. Their weights weigh the ratings when
 -- the appraisal's rating is computed, and they don't change once the cycle is
@@ -1555,7 +1555,7 @@ grant select on "better_supabase"."appraisal_competencies" to authenticated;
 grant all on "better_supabase"."appraisal_competencies" to service_role;
 create policy bsb_appraisal_competencies_read on "better_supabase"."appraisal_competencies"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 -- One review's rating of one competency. A row is as hidden as its review.
 create table "better_supabase"."appraisal_review_ratings" (
@@ -1577,7 +1577,7 @@ grant select on "better_supabase"."appraisal_review_ratings" to authenticated;
 grant all on "better_supabase"."appraisal_review_ratings" to service_role;
 create policy bsb_appraisal_review_ratings_read on "better_supabase"."appraisal_review_ratings"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "better_supabase"."appraisal_review_hidden"("review_id"));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("review_id"));
 
 -- The goals an appraisal looks back on. goal_id points at the goals block's
 -- goals or at a table of your own, so there is no foreign key.
@@ -1596,7 +1596,7 @@ grant select on "better_supabase"."appraisal_goals" to authenticated;
 grant all on "better_supabase"."appraisal_goals" to service_role;
 create policy bsb_appraisal_goals_read on "better_supabase"."appraisal_goals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 
 -- Marks a step of the appraisal's enrollment done when its cycle follows a
@@ -2781,115 +2781,115 @@ grant execute on function "better_supabase"."sign_off_appraisal"(uuid) to authen
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_cycles" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_cycles" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_cycles" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_cycles" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_reviews" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "better_supabase"."appraisal_review_hidden"("id"))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_reviews" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_reviews" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_reviews" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_calibrations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_calibrations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_calibrations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_calibrations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_competencies" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_competencies" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_competencies" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_competencies" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_review_ratings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "better_supabase"."appraisal_review_hidden"("review_id"))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("review_id"))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_review_ratings" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_review_ratings" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_review_ratings" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_goals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_goals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_goals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_goals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.appraisals deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"appraisal","event_prefix":"appraisal"}');
@@ -2917,7 +2917,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:243cd7d4c859fa0b108fccff4b2285b6d10ed3575459f0a427f57d8e001a5bb1
+-- @bsb-hash sha256:78ef0f33687543c797165b864e8d9721d739e03d740ec6360766eb1ef5683b6a
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2998,7 +2998,7 @@ grant select on "app_private"."appraisal_cycles" to authenticated;
 grant all on "app_private"."appraisal_cycles" to service_role;
 create policy bsb_appraisal_cycles_read on "app_private"."appraisal_cycles"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 create table "app_private"."appraisals" (
   "id" uuid primary key default gen_random_uuid(),
@@ -3034,7 +3034,7 @@ grant select on "app_private"."appraisals" to authenticated;
 grant all on "app_private"."appraisals" to service_role;
 create policy bsb_appraisals_read on "app_private"."appraisals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 create table "app_private"."appraisal_reviews" (
   "id" uuid primary key default gen_random_uuid(),
@@ -3060,7 +3060,7 @@ grant select on "app_private"."appraisal_reviews" to authenticated;
 grant all on "app_private"."appraisal_reviews" to service_role;
 create policy bsb_appraisal_reviews_read on "app_private"."appraisal_reviews"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "app_private"."appraisal_review_hidden"("id"));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "app_private"."appraisal_review_hidden"("id"));
 
 create table "app_private"."appraisal_calibrations" (
   "id" uuid primary key default gen_random_uuid(),
@@ -3083,7 +3083,7 @@ grant select on "app_private"."appraisal_calibrations" to authenticated;
 grant all on "app_private"."appraisal_calibrations" to service_role;
 create policy bsb_appraisal_calibrations_read on "app_private"."appraisal_calibrations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 -- The competencies of a cycle's rubric. Their weights weigh the ratings when
 -- the appraisal's rating is computed, and they don't change once the cycle is
@@ -3107,7 +3107,7 @@ grant select on "app_private"."appraisal_competencies" to authenticated;
 grant all on "app_private"."appraisal_competencies" to service_role;
 create policy bsb_appraisal_competencies_read on "app_private"."appraisal_competencies"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 -- One review's rating of one competency. A row is as hidden as its review.
 create table "app_private"."appraisal_review_ratings" (
@@ -3129,7 +3129,7 @@ grant select on "app_private"."appraisal_review_ratings" to authenticated;
 grant all on "app_private"."appraisal_review_ratings" to service_role;
 create policy bsb_appraisal_review_ratings_read on "app_private"."appraisal_review_ratings"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "app_private"."appraisal_review_hidden"("review_id"));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "app_private"."appraisal_review_hidden"("review_id"));
 
 -- The goals an appraisal looks back on. goal_id points at the goals block's
 -- goals or at a table of your own, so there is no foreign key.
@@ -3148,7 +3148,7 @@ grant select on "app_private"."appraisal_goals" to authenticated;
 grant all on "app_private"."appraisal_goals" to service_role;
 create policy bsb_appraisal_goals_read on "app_private"."appraisal_goals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 
 -- The rating of an appraisal from its submitted reviews. A cycle with a rubric
@@ -4164,115 +4164,115 @@ grant execute on function "app_private"."sign_off_appraisal"(uuid) to authentica
 create policy bsb_tenant_scope_select on "app_private"."appraisal_cycles" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."appraisal_cycles" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."appraisal_cycles" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."appraisal_cycles" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."appraisals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."appraisals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."appraisals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."appraisals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."appraisal_reviews" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "app_private"."appraisal_review_hidden"("id"))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "app_private"."appraisal_review_hidden"("id"))
   );
 create policy bsb_tenant_scope_insert on "app_private"."appraisal_reviews" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."appraisal_reviews" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."appraisal_reviews" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."appraisal_calibrations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."appraisal_calibrations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."appraisal_calibrations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."appraisal_calibrations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."appraisal_competencies" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."appraisal_competencies" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."appraisal_competencies" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."appraisal_competencies" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."appraisal_review_ratings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "app_private"."appraisal_review_hidden"("review_id"))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "app_private"."appraisal_review_hidden"("review_id"))
   );
 create policy bsb_tenant_scope_insert on "app_private"."appraisal_review_ratings" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."appraisal_review_ratings" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."appraisal_review_ratings" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."appraisal_goals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."appraisal_goals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."appraisal_goals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."appraisal_goals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
@@ -4291,7 +4291,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:c79aa5b933dba099f5186588874c164e2187508db47bccb135f9dd90f097e272
+-- @bsb-hash sha256:334574bfa9a5296c348c07f0ff355ac5367de95842f30d238a5f5b50170f9fac
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4367,7 +4367,7 @@ grant select on "better_supabase"."appraisal_cycles" to authenticated;
 grant all on "better_supabase"."appraisal_cycles" to service_role;
 create policy bsb_appraisal_cycles_read on "better_supabase"."appraisal_cycles"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 create table "better_supabase"."appraisals" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4403,7 +4403,7 @@ grant select on "better_supabase"."appraisals" to authenticated;
 grant all on "better_supabase"."appraisals" to service_role;
 create policy bsb_appraisals_read on "better_supabase"."appraisals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 create table "better_supabase"."appraisal_reviews" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4429,7 +4429,7 @@ grant select on "better_supabase"."appraisal_reviews" to authenticated;
 grant all on "better_supabase"."appraisal_reviews" to service_role;
 create policy bsb_appraisal_reviews_read on "better_supabase"."appraisal_reviews"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "better_supabase"."appraisal_review_hidden"("id"));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"));
 
 create table "better_supabase"."appraisal_calibrations" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4452,7 +4452,7 @@ grant select on "better_supabase"."appraisal_calibrations" to authenticated;
 grant all on "better_supabase"."appraisal_calibrations" to service_role;
 create policy bsb_appraisal_calibrations_read on "better_supabase"."appraisal_calibrations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 -- The competencies of a cycle's rubric. Their weights weigh the ratings when
 -- the appraisal's rating is computed, and they don't change once the cycle is
@@ -4476,7 +4476,7 @@ grant select on "better_supabase"."appraisal_competencies" to authenticated;
 grant all on "better_supabase"."appraisal_competencies" to service_role;
 create policy bsb_appraisal_competencies_read on "better_supabase"."appraisal_competencies"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 -- One review's rating of one competency. A row is as hidden as its review.
 create table "better_supabase"."appraisal_review_ratings" (
@@ -4498,7 +4498,7 @@ grant select on "better_supabase"."appraisal_review_ratings" to authenticated;
 grant all on "better_supabase"."appraisal_review_ratings" to service_role;
 create policy bsb_appraisal_review_ratings_read on "better_supabase"."appraisal_review_ratings"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "better_supabase"."appraisal_review_hidden"("review_id"));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("review_id"));
 
 -- The goals an appraisal looks back on. goal_id points at the goals block's
 -- goals or at a table of your own, so there is no foreign key.
@@ -4517,7 +4517,7 @@ grant select on "better_supabase"."appraisal_goals" to authenticated;
 grant all on "better_supabase"."appraisal_goals" to service_role;
 create policy bsb_appraisal_goals_read on "better_supabase"."appraisal_goals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 
 -- The rating of an appraisal from its submitted reviews. A cycle with a rubric
@@ -5533,115 +5533,115 @@ grant execute on function "better_supabase"."sign_off_appraisal"(uuid) to authen
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_cycles" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_cycles" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_cycles" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_cycles" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_reviews" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "better_supabase"."appraisal_review_hidden"("id"))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_reviews" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_reviews" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_reviews" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_calibrations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_calibrations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_calibrations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_calibrations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_competencies" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_competencies" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_competencies" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_competencies" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_review_ratings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "better_supabase"."appraisal_review_hidden"("review_id"))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("review_id"))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_review_ratings" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_review_ratings" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_review_ratings" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_goals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_goals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_goals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_goals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.appraisals.api: entry points for the Data API.
 create schema if not exists "api";
@@ -5785,7 +5785,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:55cbdf5f9b825bc6069f3e374f4f911630cbba7ede511019005bf4889ac15ccd
+-- @bsb-hash sha256:2be553442b22dc670a09e58b561cf916d35a24b749d9ba3454734ca074f3014e
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5853,7 +5853,7 @@ grant select on "better_supabase"."appraisal_cycles" to authenticated;
 grant all on "better_supabase"."appraisal_cycles" to service_role;
 create policy bsb_appraisal_cycles_read on "better_supabase"."appraisal_cycles"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 -- better_supabase.appraisals is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."appraisals" add column if not exists "id" uuid default gen_random_uuid();
@@ -5880,7 +5880,7 @@ grant select on "better_supabase"."appraisals" to authenticated;
 grant all on "better_supabase"."appraisals" to service_role;
 create policy bsb_appraisals_read on "better_supabase"."appraisals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 -- better_supabase.appraisal_reviews is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."appraisal_reviews" add column if not exists "id" uuid default gen_random_uuid();
@@ -5899,7 +5899,7 @@ grant select on "better_supabase"."appraisal_reviews" to authenticated;
 grant all on "better_supabase"."appraisal_reviews" to service_role;
 create policy bsb_appraisal_reviews_read on "better_supabase"."appraisal_reviews"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "better_supabase"."appraisal_review_hidden"("id"));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"));
 
 -- better_supabase.appraisal_calibrations is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."appraisal_calibrations" add column if not exists "id" uuid default gen_random_uuid();
@@ -5918,7 +5918,7 @@ grant select on "better_supabase"."appraisal_calibrations" to authenticated;
 grant all on "better_supabase"."appraisal_calibrations" to service_role;
 create policy bsb_appraisal_calibrations_read on "better_supabase"."appraisal_calibrations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 -- The competencies of a cycle's rubric. Their weights weigh the ratings when
 -- the appraisal's rating is computed, and they don't change once the cycle is
@@ -5937,7 +5937,7 @@ grant select on "better_supabase"."appraisal_competencies" to authenticated;
 grant all on "better_supabase"."appraisal_competencies" to service_role;
 create policy bsb_appraisal_competencies_read on "better_supabase"."appraisal_competencies"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 -- One review's rating of one competency. A row is as hidden as its review.
 -- better_supabase.appraisal_review_ratings is the app's table: this block adds only the columns it needs.
@@ -5954,7 +5954,7 @@ grant select on "better_supabase"."appraisal_review_ratings" to authenticated;
 grant all on "better_supabase"."appraisal_review_ratings" to service_role;
 create policy bsb_appraisal_review_ratings_read on "better_supabase"."appraisal_review_ratings"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "better_supabase"."appraisal_review_hidden"("review_id"));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("review_id"));
 
 -- The goals an appraisal looks back on. goal_id points at the goals block's
 -- goals or at a table of your own, so there is no foreign key.
@@ -5969,7 +5969,7 @@ grant select on "better_supabase"."appraisal_goals" to authenticated;
 grant all on "better_supabase"."appraisal_goals" to service_role;
 create policy bsb_appraisal_goals_read on "better_supabase"."appraisal_goals"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 
 -- The rating of an appraisal from its submitted reviews. A cycle with a rubric
@@ -6985,115 +6985,115 @@ grant execute on function "better_supabase"."sign_off_appraisal"(uuid) to authen
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_cycles" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_cycles" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_cycles" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_cycles" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_reviews" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "better_supabase"."appraisal_review_hidden"("id"))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_reviews" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_reviews" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_reviews" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_calibrations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_calibrations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_calibrations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_calibrations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_competencies" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_competencies" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_competencies" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_competencies" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_review_ratings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "better_supabase"."appraisal_review_hidden"("review_id"))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("review_id"))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_review_ratings" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_review_ratings" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_review_ratings" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_goals" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_goals" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_goals" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_goals" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
@@ -7112,7 +7112,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:af42928bbf07d7070fa22964ba0e80723c0ee88849e16e69b8950c5c2dfd7c3d
+-- @bsb-hash sha256:44fe3372c3bcedc9c510ad863f89da272919d0237b26f7ac93db5927c5772b4f
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7188,7 +7188,7 @@ grant select on "better_supabase"."appraisal_cycles" to authenticated;
 grant all on "better_supabase"."appraisal_cycles" to service_role;
 create policy bsb_appraisal_cycles_read on "better_supabase"."appraisal_cycles"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 create table "better_supabase"."appraisals" (
   "id" uuid primary key default gen_random_uuid(),
@@ -7224,7 +7224,7 @@ grant select on "better_supabase"."appraisals" to authenticated;
 grant all on "better_supabase"."appraisals" to service_role;
 create policy bsb_appraisals_read on "better_supabase"."appraisals"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 create table "better_supabase"."appraisal_reviews" (
   "id" uuid primary key default gen_random_uuid(),
@@ -7250,7 +7250,7 @@ grant select on "better_supabase"."appraisal_reviews" to authenticated;
 grant all on "better_supabase"."appraisal_reviews" to service_role;
 create policy bsb_appraisal_reviews_read on "better_supabase"."appraisal_reviews"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "better_supabase"."appraisal_review_hidden"("id"));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"));
 
 create table "better_supabase"."appraisal_calibrations" (
   "id" uuid primary key default gen_random_uuid(),
@@ -7273,7 +7273,7 @@ grant select on "better_supabase"."appraisal_calibrations" to authenticated;
 grant all on "better_supabase"."appraisal_calibrations" to service_role;
 create policy bsb_appraisal_calibrations_read on "better_supabase"."appraisal_calibrations"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 -- The competencies of a cycle's rubric. Their weights weigh the ratings when
 -- the appraisal's rating is computed, and they don't change once the cycle is
@@ -7297,7 +7297,7 @@ grant select on "better_supabase"."appraisal_competencies" to authenticated;
 grant all on "better_supabase"."appraisal_competencies" to service_role;
 create policy bsb_appraisal_competencies_read on "better_supabase"."appraisal_competencies"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 -- One review's rating of one competency. A row is as hidden as its review.
 create table "better_supabase"."appraisal_review_ratings" (
@@ -7319,7 +7319,7 @@ grant select on "better_supabase"."appraisal_review_ratings" to authenticated;
 grant all on "better_supabase"."appraisal_review_ratings" to service_role;
 create policy bsb_appraisal_review_ratings_read on "better_supabase"."appraisal_review_ratings"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "better_supabase"."appraisal_review_hidden"("review_id"));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("review_id"));
 
 -- The goals an appraisal looks back on. goal_id points at the goals block's
 -- goals or at a table of your own, so there is no foreign key.
@@ -7338,7 +7338,7 @@ grant select on "better_supabase"."appraisal_goals" to authenticated;
 grant all on "better_supabase"."appraisal_goals" to service_role;
 create policy bsb_appraisal_goals_read on "better_supabase"."appraisal_goals"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('appraisals.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))));
 
 
 -- The rating of an appraisal from its submitted reviews. A cycle with a rubric
@@ -8354,115 +8354,115 @@ grant execute on function "better_supabase"."sign_off_appraisal"(uuid) to authen
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_cycles" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_cycles" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_cycles" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_cycles" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisals" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisals" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisals" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisals" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_reviews" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "better_supabase"."appraisal_review_hidden"("id"))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_reviews" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_reviews" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_reviews" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_calibrations" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_calibrations" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_calibrations" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_calibrations" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_competencies" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_competencies" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_competencies" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_competencies" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_review_ratings" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('appraisals.read')) and not "better_supabase"."appraisal_review_hidden"("review_id"))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("review_id"))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_review_ratings" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_review_ratings" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_review_ratings" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."appraisal_goals" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('appraisals.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_goals" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."appraisal_goals" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."appraisal_goals" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_166_appraisals.sql
 -- better-supabase module: appraisals

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:8d1f8c8bc180dfb83fec91873d8f922bb1316b4fcd0cebb9e35570fdc1ff3465
+-- @bsb-hash sha256:ccbf13c1a21c8cd24fdca4696ccb2dd4928f9e05be17e7de27403ed163288874
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -41,7 +41,7 @@ grant select on "better_supabase"."inboxes" to authenticated;
 grant all on "better_supabase"."inboxes" to service_role;
 create policy bsb_inboxes_staff_read on "better_supabase"."inboxes"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 create table "better_supabase"."inbox_members" (
   "inbox_id" uuid not null references "better_supabase"."inboxes" ("id") on delete cascade,
@@ -57,7 +57,7 @@ grant select on "better_supabase"."inbox_members" to authenticated;
 grant all on "better_supabase"."inbox_members" to service_role;
 create policy bsb_inbox_members_staff_read on "better_supabase"."inbox_members"
   for select to authenticated
-  using (exists (select 1 from "better_supabase"."inboxes" i where i."id" = "inbox_id" and i."tenant_id" in (select better_supabase.tenant_ids_with('inbox.read'))));
+  using (exists (select 1 from "better_supabase"."inboxes" i where i."id" = "inbox_id" and i."tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read')))));
 
 -- Teams live in the teams module. Assignment stores that module's id.
 
@@ -121,7 +121,7 @@ grant select on "better_supabase"."inbox_conversation_events" to authenticated;
 grant all on "better_supabase"."inbox_conversation_events" to service_role;
 create policy bsb_inbox_conversation_events_staff_read on "better_supabase"."inbox_conversation_events"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 create table "better_supabase"."inbox_message_details" (
   "message_id" uuid primary key,
@@ -143,7 +143,7 @@ grant select on "better_supabase"."inbox_message_details" to authenticated;
 grant all on "better_supabase"."inbox_message_details" to service_role;
 create policy bsb_inbox_message_details_staff_read on "better_supabase"."inbox_message_details"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 -- What happened to an outbound message on its channel. Status only moves
 -- forward: queued, sent, delivered, read; failed before delivery.
@@ -173,7 +173,7 @@ grant select on "better_supabase"."inbox_message_deliveries" to authenticated;
 grant all on "better_supabase"."inbox_message_deliveries" to service_role;
 create policy bsb_inbox_message_deliveries_staff_read on "better_supabase"."inbox_message_deliveries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 -- Webhook deliveries from the channels, stored before the ack so a slow or
 -- failed handler loses nothing. external_id dedupes a platform's retries.
@@ -229,7 +229,7 @@ grant select on "better_supabase"."inbox_message_templates" to authenticated;
 grant all on "better_supabase"."inbox_message_templates" to service_role;
 create policy bsb_inbox_message_templates_staff_read on "better_supabase"."inbox_message_templates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 -- Staff replies to send later. publish_due_inbox_messages sends each one
 -- through the normal reply path once scheduled_at passes; until then only
@@ -256,7 +256,7 @@ grant select on "better_supabase"."scheduled_inbox_messages" to authenticated;
 grant all on "better_supabase"."scheduled_inbox_messages" to service_role;
 create policy bsb_scheduled_inbox_messages_author_read on "better_supabase"."scheduled_inbox_messages"
   for select to authenticated
-  using ("author_id" = (select auth.uid()) and "tenant_id" in (select better_supabase.tenant_ids_with('inbox.reply')));
+  using ("author_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))));
 
 -- Reply drafts. A user draft belongs to its author, one open draft per
 -- conversation; an ai draft has no author and every staff member who can
@@ -287,7 +287,7 @@ grant select on "better_supabase"."inbox_drafts" to authenticated;
 grant all on "better_supabase"."inbox_drafts" to service_role;
 create policy bsb_inbox_drafts_read on "better_supabase"."inbox_drafts"
   for select to authenticated
-  using (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" in (select better_supabase.tenant_ids_with('inbox.reply')));
+  using (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))));
 
 create or replace function "better_supabase"."inbox_contact_ids"()
 returns setof uuid
@@ -372,7 +372,7 @@ grant execute on function "better_supabase"."inbox_can_conversation"(uuid, text)
 
 create policy bsb_conversations_read on "better_supabase"."inbox_conversations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')) or "contact_id" in (select "better_supabase"."inbox_contact_ids"()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))) or "contact_id" = any(array(select "better_supabase"."inbox_contact_ids"())));
 
 -- When the contact last read the conversation, for staff read receipts.
 create or replace function "better_supabase"."inbox_contact_read_at"(conversation uuid)
@@ -3149,131 +3149,131 @@ grant execute on function "better_supabase"."seed_inbox_defaults"(uuid, text, te
 create policy bsb_tenant_scope_select on "better_supabase"."inboxes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inboxes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inboxes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inboxes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_conversations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')) or "contact_id" in (select "better_supabase"."inbox_contact_ids"()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))) or "contact_id" = any(array(select "better_supabase"."inbox_contact_ids"())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_conversations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_conversations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_conversations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_conversation_events" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_conversation_events" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_conversation_events" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_conversation_events" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_message_details" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_message_details" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_message_details" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_message_details" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_message_deliveries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_message_deliveries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_message_deliveries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_message_deliveries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_message_templates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_message_templates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_message_templates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_message_templates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."scheduled_inbox_messages" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("author_id" = (select auth.uid()) and "tenant_id" in (select better_supabase.tenant_ids_with('inbox.reply')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("author_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."scheduled_inbox_messages" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."scheduled_inbox_messages" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."scheduled_inbox_messages" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_drafts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" in (select better_supabase.tenant_ids_with('inbox.reply')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_drafts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_drafts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_drafts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -3300,7 +3300,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:3b60ffb93ce533f51782ea8a797fdffe327c96aaf608737e39067786521a7803
+-- @bsb-hash sha256:30eaeaecbd7ebe0c15677458ed6692ba4b5b09b4523de4aff1f6634a6caab3f1
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3340,7 +3340,7 @@ grant select on "better_supabase"."inboxes" to authenticated;
 grant all on "better_supabase"."inboxes" to service_role;
 create policy bsb_inboxes_staff_read on "better_supabase"."inboxes"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 create table "better_supabase"."inbox_members" (
   "inbox_id" uuid not null references "better_supabase"."inboxes" ("id") on delete cascade,
@@ -3356,7 +3356,7 @@ grant select on "better_supabase"."inbox_members" to authenticated;
 grant all on "better_supabase"."inbox_members" to service_role;
 create policy bsb_inbox_members_staff_read on "better_supabase"."inbox_members"
   for select to authenticated
-  using (exists (select 1 from "better_supabase"."inboxes" i where i."id" = "inbox_id" and i."tenant_id" in (select better_supabase.tenant_ids_with('inbox.read'))));
+  using (exists (select 1 from "better_supabase"."inboxes" i where i."id" = "inbox_id" and i."tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read')))));
 
 -- Teams live in the teams module. Assignment stores that module's id.
 
@@ -3420,7 +3420,7 @@ grant select on "better_supabase"."inbox_conversation_events" to authenticated;
 grant all on "better_supabase"."inbox_conversation_events" to service_role;
 create policy bsb_inbox_conversation_events_staff_read on "better_supabase"."inbox_conversation_events"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 create table "better_supabase"."inbox_message_details" (
   "message_id" uuid primary key,
@@ -3442,7 +3442,7 @@ grant select on "better_supabase"."inbox_message_details" to authenticated;
 grant all on "better_supabase"."inbox_message_details" to service_role;
 create policy bsb_inbox_message_details_staff_read on "better_supabase"."inbox_message_details"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 -- What happened to an outbound message on its channel. Status only moves
 -- forward: queued, sent, delivered, read; failed before delivery.
@@ -3472,7 +3472,7 @@ grant select on "better_supabase"."inbox_message_deliveries" to authenticated;
 grant all on "better_supabase"."inbox_message_deliveries" to service_role;
 create policy bsb_inbox_message_deliveries_staff_read on "better_supabase"."inbox_message_deliveries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 -- Webhook deliveries from the channels, stored before the ack so a slow or
 -- failed handler loses nothing. external_id dedupes a platform's retries.
@@ -3528,7 +3528,7 @@ grant select on "better_supabase"."inbox_message_templates" to authenticated;
 grant all on "better_supabase"."inbox_message_templates" to service_role;
 create policy bsb_inbox_message_templates_staff_read on "better_supabase"."inbox_message_templates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 -- Staff replies to send later. publish_due_inbox_messages sends each one
 -- through the normal reply path once scheduled_at passes; until then only
@@ -3555,7 +3555,7 @@ grant select on "better_supabase"."scheduled_inbox_messages" to authenticated;
 grant all on "better_supabase"."scheduled_inbox_messages" to service_role;
 create policy bsb_scheduled_inbox_messages_author_read on "better_supabase"."scheduled_inbox_messages"
   for select to authenticated
-  using ("author_id" = (select auth.uid()) and "tenant_id" in (select better_supabase.tenant_ids_with('inbox.reply')));
+  using ("author_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))));
 
 -- Reply drafts. A user draft belongs to its author, one open draft per
 -- conversation; an ai draft has no author and every staff member who can
@@ -3586,7 +3586,7 @@ grant select on "better_supabase"."inbox_drafts" to authenticated;
 grant all on "better_supabase"."inbox_drafts" to service_role;
 create policy bsb_inbox_drafts_read on "better_supabase"."inbox_drafts"
   for select to authenticated
-  using (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" in (select better_supabase.tenant_ids_with('inbox.reply')));
+  using (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))));
 
 create or replace function "better_supabase"."inbox_contact_ids"()
 returns setof uuid
@@ -3671,7 +3671,7 @@ grant execute on function "better_supabase"."inbox_can_conversation"(uuid, text)
 
 create policy bsb_conversations_read on "better_supabase"."inbox_conversations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')) or "contact_id" in (select "better_supabase"."inbox_contact_ids"()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))) or "contact_id" = any(array(select "better_supabase"."inbox_contact_ids"())));
 
 -- When the contact last read the conversation, for staff read receipts.
 create or replace function "better_supabase"."inbox_contact_read_at"(conversation uuid)
@@ -6602,131 +6602,131 @@ grant execute on function "better_supabase"."seed_inbox_defaults"(uuid, text, te
 create policy bsb_tenant_scope_select on "better_supabase"."inboxes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inboxes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inboxes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inboxes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_conversations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')) or "contact_id" in (select "better_supabase"."inbox_contact_ids"()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))) or "contact_id" = any(array(select "better_supabase"."inbox_contact_ids"())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_conversations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_conversations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_conversations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_conversation_events" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_conversation_events" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_conversation_events" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_conversation_events" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_message_details" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_message_details" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_message_details" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_message_details" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_message_deliveries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_message_deliveries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_message_deliveries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_message_deliveries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_message_templates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_message_templates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_message_templates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_message_templates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."scheduled_inbox_messages" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("author_id" = (select auth.uid()) and "tenant_id" in (select better_supabase.tenant_ids_with('inbox.reply')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("author_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."scheduled_inbox_messages" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."scheduled_inbox_messages" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."scheduled_inbox_messages" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_drafts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" in (select better_supabase.tenant_ids_with('inbox.reply')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_drafts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_drafts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_drafts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -6760,7 +6760,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:4a9f26526c8a017c358e8100da0c43a148b1d3bf02daa6a4a90adbaaa5e85e3b
+-- @bsb-hash sha256:ccfb747f791bbe588e39c7396c441d78b5d09d9be1401f26b9ac339683534cf9
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6805,7 +6805,7 @@ grant select on "app_private"."inboxes" to authenticated;
 grant all on "app_private"."inboxes" to service_role;
 create policy bsb_inboxes_staff_read on "app_private"."inboxes"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 create table "app_private"."inbox_members" (
   "inbox_id" uuid not null references "app_private"."inboxes" ("id") on delete cascade,
@@ -6821,7 +6821,7 @@ grant select on "app_private"."inbox_members" to authenticated;
 grant all on "app_private"."inbox_members" to service_role;
 create policy bsb_inbox_members_staff_read on "app_private"."inbox_members"
   for select to authenticated
-  using (exists (select 1 from "app_private"."inboxes" i where i."id" = "inbox_id" and i."tenant_id" in (select better_supabase.tenant_ids_with('inbox.read'))));
+  using (exists (select 1 from "app_private"."inboxes" i where i."id" = "inbox_id" and i."tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read')))));
 
 -- Teams live in the teams module. Assignment stores that module's id.
 
@@ -6885,7 +6885,7 @@ grant select on "app_private"."inbox_conversation_events" to authenticated;
 grant all on "app_private"."inbox_conversation_events" to service_role;
 create policy bsb_inbox_conversation_events_staff_read on "app_private"."inbox_conversation_events"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 create table "app_private"."inbox_message_details" (
   "message_id" uuid primary key,
@@ -6907,7 +6907,7 @@ grant select on "app_private"."inbox_message_details" to authenticated;
 grant all on "app_private"."inbox_message_details" to service_role;
 create policy bsb_inbox_message_details_staff_read on "app_private"."inbox_message_details"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 -- What happened to an outbound message on its channel. Status only moves
 -- forward: queued, sent, delivered, read; failed before delivery.
@@ -6937,7 +6937,7 @@ grant select on "app_private"."inbox_message_deliveries" to authenticated;
 grant all on "app_private"."inbox_message_deliveries" to service_role;
 create policy bsb_inbox_message_deliveries_staff_read on "app_private"."inbox_message_deliveries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 -- Webhook deliveries from the channels, stored before the ack so a slow or
 -- failed handler loses nothing. external_id dedupes a platform's retries.
@@ -6993,7 +6993,7 @@ grant select on "app_private"."inbox_message_templates" to authenticated;
 grant all on "app_private"."inbox_message_templates" to service_role;
 create policy bsb_inbox_message_templates_staff_read on "app_private"."inbox_message_templates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 -- Staff replies to send later. publish_due_inbox_messages sends each one
 -- through the normal reply path once scheduled_at passes; until then only
@@ -7020,7 +7020,7 @@ grant select on "app_private"."scheduled_inbox_messages" to authenticated;
 grant all on "app_private"."scheduled_inbox_messages" to service_role;
 create policy bsb_scheduled_inbox_messages_author_read on "app_private"."scheduled_inbox_messages"
   for select to authenticated
-  using ("author_id" = (select auth.uid()) and "tenant_id" in (select better_supabase.tenant_ids_with('inbox.reply')));
+  using ("author_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))));
 
 -- Reply drafts. A user draft belongs to its author, one open draft per
 -- conversation; an ai draft has no author and every staff member who can
@@ -7051,7 +7051,7 @@ grant select on "app_private"."inbox_drafts" to authenticated;
 grant all on "app_private"."inbox_drafts" to service_role;
 create policy bsb_inbox_drafts_read on "app_private"."inbox_drafts"
   for select to authenticated
-  using (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" in (select better_supabase.tenant_ids_with('inbox.reply')));
+  using (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))));
 
 create or replace function "app_private"."inbox_contact_ids"()
 returns setof uuid
@@ -7136,7 +7136,7 @@ grant execute on function "app_private"."inbox_can_conversation"(uuid, text) to 
 
 create policy bsb_conversations_read on "app_private"."inbox_conversations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')) or "contact_id" in (select "app_private"."inbox_contact_ids"()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))) or "contact_id" = any(array(select "app_private"."inbox_contact_ids"())));
 
 -- When the contact last read the conversation, for staff read receipts.
 create or replace function "app_private"."inbox_contact_read_at"(conversation uuid)
@@ -9913,131 +9913,131 @@ grant execute on function "app_private"."seed_inbox_defaults"(uuid, text, text) 
 create policy bsb_tenant_scope_select on "app_private"."inboxes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."inboxes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."inboxes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."inboxes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."inbox_conversations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')) or "contact_id" in (select "app_private"."inbox_contact_ids"()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))) or "contact_id" = any(array(select "app_private"."inbox_contact_ids"())))
   );
 create policy bsb_tenant_scope_insert on "app_private"."inbox_conversations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."inbox_conversations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."inbox_conversations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."inbox_conversation_events" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."inbox_conversation_events" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."inbox_conversation_events" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."inbox_conversation_events" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."inbox_message_details" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."inbox_message_details" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."inbox_message_details" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."inbox_message_details" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."inbox_message_deliveries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."inbox_message_deliveries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."inbox_message_deliveries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."inbox_message_deliveries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."inbox_message_templates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."inbox_message_templates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."inbox_message_templates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."inbox_message_templates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."scheduled_inbox_messages" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("author_id" = (select auth.uid()) and "tenant_id" in (select better_supabase.tenant_ids_with('inbox.reply')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("author_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."scheduled_inbox_messages" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."scheduled_inbox_messages" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."scheduled_inbox_messages" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."inbox_drafts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" in (select better_supabase.tenant_ids_with('inbox.reply')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."inbox_drafts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."inbox_drafts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."inbox_drafts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -10064,7 +10064,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:60c0c539c1ed6e8841bd385fb785ed47b60e2d1b3d795524ad5a23e5a3fa6b8c
+-- @bsb-hash sha256:0bd34596f67f4e734e00a71ffa76388af2e740df5abbaa649039606ec871fd4d
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10104,7 +10104,7 @@ grant select on "better_supabase"."inboxes" to authenticated;
 grant all on "better_supabase"."inboxes" to service_role;
 create policy bsb_inboxes_staff_read on "better_supabase"."inboxes"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 create table "better_supabase"."inbox_members" (
   "inbox_id" uuid not null references "better_supabase"."inboxes" ("id") on delete cascade,
@@ -10120,7 +10120,7 @@ grant select on "better_supabase"."inbox_members" to authenticated;
 grant all on "better_supabase"."inbox_members" to service_role;
 create policy bsb_inbox_members_staff_read on "better_supabase"."inbox_members"
   for select to authenticated
-  using (exists (select 1 from "better_supabase"."inboxes" i where i."id" = "inbox_id" and i."tenant_id" in (select better_supabase.tenant_ids_with('inbox.read'))));
+  using (exists (select 1 from "better_supabase"."inboxes" i where i."id" = "inbox_id" and i."tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read')))));
 
 -- Teams live in the teams module. Assignment stores that module's id.
 
@@ -10184,7 +10184,7 @@ grant select on "better_supabase"."inbox_conversation_events" to authenticated;
 grant all on "better_supabase"."inbox_conversation_events" to service_role;
 create policy bsb_inbox_conversation_events_staff_read on "better_supabase"."inbox_conversation_events"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 create table "better_supabase"."inbox_message_details" (
   "message_id" uuid primary key,
@@ -10206,7 +10206,7 @@ grant select on "better_supabase"."inbox_message_details" to authenticated;
 grant all on "better_supabase"."inbox_message_details" to service_role;
 create policy bsb_inbox_message_details_staff_read on "better_supabase"."inbox_message_details"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 -- What happened to an outbound message on its channel. Status only moves
 -- forward: queued, sent, delivered, read; failed before delivery.
@@ -10236,7 +10236,7 @@ grant select on "better_supabase"."inbox_message_deliveries" to authenticated;
 grant all on "better_supabase"."inbox_message_deliveries" to service_role;
 create policy bsb_inbox_message_deliveries_staff_read on "better_supabase"."inbox_message_deliveries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 -- Webhook deliveries from the channels, stored before the ack so a slow or
 -- failed handler loses nothing. external_id dedupes a platform's retries.
@@ -10292,7 +10292,7 @@ grant select on "better_supabase"."inbox_message_templates" to authenticated;
 grant all on "better_supabase"."inbox_message_templates" to service_role;
 create policy bsb_inbox_message_templates_staff_read on "better_supabase"."inbox_message_templates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 -- Staff replies to send later. publish_due_inbox_messages sends each one
 -- through the normal reply path once scheduled_at passes; until then only
@@ -10319,7 +10319,7 @@ grant select on "better_supabase"."scheduled_inbox_messages" to authenticated;
 grant all on "better_supabase"."scheduled_inbox_messages" to service_role;
 create policy bsb_scheduled_inbox_messages_author_read on "better_supabase"."scheduled_inbox_messages"
   for select to authenticated
-  using ("author_id" = (select auth.uid()) and "tenant_id" in (select better_supabase.tenant_ids_with('inbox.reply')));
+  using ("author_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))));
 
 -- Reply drafts. A user draft belongs to its author, one open draft per
 -- conversation; an ai draft has no author and every staff member who can
@@ -10350,7 +10350,7 @@ grant select on "better_supabase"."inbox_drafts" to authenticated;
 grant all on "better_supabase"."inbox_drafts" to service_role;
 create policy bsb_inbox_drafts_read on "better_supabase"."inbox_drafts"
   for select to authenticated
-  using (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" in (select better_supabase.tenant_ids_with('inbox.reply')));
+  using (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))));
 
 create or replace function "better_supabase"."inbox_contact_ids"()
 returns setof uuid
@@ -10435,7 +10435,7 @@ grant execute on function "better_supabase"."inbox_can_conversation"(uuid, text)
 
 create policy bsb_conversations_read on "better_supabase"."inbox_conversations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')) or "contact_id" in (select "better_supabase"."inbox_contact_ids"()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))) or "contact_id" = any(array(select "better_supabase"."inbox_contact_ids"())));
 
 -- When the contact last read the conversation, for staff read receipts.
 create or replace function "better_supabase"."inbox_contact_read_at"(conversation uuid)
@@ -13212,131 +13212,131 @@ grant execute on function "better_supabase"."seed_inbox_defaults"(uuid, text, te
 create policy bsb_tenant_scope_select on "better_supabase"."inboxes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inboxes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inboxes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inboxes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_conversations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')) or "contact_id" in (select "better_supabase"."inbox_contact_ids"()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))) or "contact_id" = any(array(select "better_supabase"."inbox_contact_ids"())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_conversations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_conversations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_conversations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_conversation_events" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_conversation_events" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_conversation_events" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_conversation_events" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_message_details" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_message_details" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_message_details" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_message_details" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_message_deliveries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_message_deliveries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_message_deliveries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_message_deliveries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_message_templates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_message_templates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_message_templates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_message_templates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."scheduled_inbox_messages" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("author_id" = (select auth.uid()) and "tenant_id" in (select better_supabase.tenant_ids_with('inbox.reply')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("author_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."scheduled_inbox_messages" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."scheduled_inbox_messages" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."scheduled_inbox_messages" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_drafts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" in (select better_supabase.tenant_ids_with('inbox.reply')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_drafts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_drafts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_drafts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -13835,7 +13835,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:9ef8c00182114299259bb6b9c4aceb1c2ec93586691e39c7fc1bbf6469db8170
+-- @bsb-hash sha256:ea66cef8fea13a810e396dd6bc4069fdfc953c9cdc1f8d53282efaea9e84df4e
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13873,7 +13873,7 @@ grant select on "better_supabase"."inboxes" to authenticated;
 grant all on "better_supabase"."inboxes" to service_role;
 create policy bsb_inboxes_select on "better_supabase"."inboxes"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 -- better_supabase.inbox_members is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."inbox_members" add column if not exists "inbox_id" uuid references "better_supabase"."inboxes" ("id") on delete cascade;
@@ -13887,7 +13887,7 @@ grant select on "better_supabase"."inbox_members" to authenticated;
 grant all on "better_supabase"."inbox_members" to service_role;
 create policy bsb_inbox_members_select on "better_supabase"."inbox_members"
   for select to authenticated
-  using (exists (select 1 from "better_supabase"."inboxes" i where i."id" = "inbox_id" and i."tenant_id" in (select better_supabase.tenant_ids_with('inbox.read'))));
+  using (exists (select 1 from "better_supabase"."inboxes" i where i."id" = "inbox_id" and i."tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read')))));
 
 -- Teams live in the teams module. Assignment stores that module's id.
 
@@ -13947,7 +13947,7 @@ grant select on "better_supabase"."inbox_conversation_events" to authenticated;
 grant all on "better_supabase"."inbox_conversation_events" to service_role;
 create policy bsb_inbox_conversation_events_select on "better_supabase"."inbox_conversation_events"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 -- better_supabase.inbox_message_details is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."inbox_message_details" add column if not exists "message_id" uuid;
@@ -13967,7 +13967,7 @@ grant select on "better_supabase"."inbox_message_details" to authenticated;
 grant all on "better_supabase"."inbox_message_details" to service_role;
 create policy bsb_inbox_message_details_select on "better_supabase"."inbox_message_details"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 -- What happened to an outbound message on its channel. Status only moves
 -- forward: queued, sent, delivered, read; failed before delivery.
@@ -13995,7 +13995,7 @@ grant select on "better_supabase"."inbox_message_deliveries" to authenticated;
 grant all on "better_supabase"."inbox_message_deliveries" to service_role;
 create policy bsb_inbox_message_deliveries_select on "better_supabase"."inbox_message_deliveries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 -- Webhook deliveries from the channels, stored before the ack so a slow or
 -- failed handler loses nothing. external_id dedupes a platform's retries.
@@ -14047,7 +14047,7 @@ grant select on "better_supabase"."inbox_message_templates" to authenticated;
 grant all on "better_supabase"."inbox_message_templates" to service_role;
 create policy bsb_inbox_message_templates_select on "better_supabase"."inbox_message_templates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 -- Staff replies to send later. publish_due_inbox_messages sends each one
 -- through the normal reply path once scheduled_at passes; until then only
@@ -14072,7 +14072,7 @@ grant select on "better_supabase"."scheduled_inbox_messages" to authenticated;
 grant all on "better_supabase"."scheduled_inbox_messages" to service_role;
 create policy bsb_scheduled_inbox_messages_select on "better_supabase"."scheduled_inbox_messages"
   for select to authenticated
-  using ("author_id" = (select auth.uid()) and "tenant_id" in (select better_supabase.tenant_ids_with('inbox.reply')));
+  using ("author_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))));
 
 -- Reply drafts. A user draft belongs to its author, one open draft per
 -- conversation; an ai draft has no author and every staff member who can
@@ -14101,7 +14101,7 @@ grant select on "better_supabase"."inbox_drafts" to authenticated;
 grant all on "better_supabase"."inbox_drafts" to service_role;
 create policy bsb_inbox_drafts_select on "better_supabase"."inbox_drafts"
   for select to authenticated
-  using (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" in (select better_supabase.tenant_ids_with('inbox.reply')));
+  using (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))));
 
 create or replace function "better_supabase"."inbox_contact_ids"()
 returns setof uuid
@@ -14186,7 +14186,7 @@ grant execute on function "better_supabase"."inbox_can_conversation"(uuid, text)
 
 create policy bsb_inbox_conversations_select on "better_supabase"."inbox_conversations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')) or "contact_id" in (select "better_supabase"."inbox_contact_ids"()));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))) or "contact_id" = any(array(select "better_supabase"."inbox_contact_ids"())));
 
 -- When the contact last read the conversation, for staff read receipts.
 create or replace function "better_supabase"."inbox_contact_read_at"(conversation uuid)
@@ -16968,131 +16968,131 @@ grant execute on function "better_supabase"."seed_inbox_defaults"(uuid, text, te
 create policy bsb_tenant_scope_select on "better_supabase"."inboxes" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inboxes" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inboxes" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inboxes" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_conversations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')) or "contact_id" in (select "better_supabase"."inbox_contact_ids"()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))) or "contact_id" = any(array(select "better_supabase"."inbox_contact_ids"())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_conversations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_conversations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_conversations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_conversation_events" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_conversation_events" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_conversation_events" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_conversation_events" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_message_details" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_message_details" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_message_details" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_message_details" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_message_deliveries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_message_deliveries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_message_deliveries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_message_deliveries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_message_templates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_message_templates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_message_templates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_message_templates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."scheduled_inbox_messages" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("author_id" = (select auth.uid()) and "tenant_id" in (select better_supabase.tenant_ids_with('inbox.reply')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("author_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."scheduled_inbox_messages" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."scheduled_inbox_messages" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."scheduled_inbox_messages" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_drafts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" in (select better_supabase.tenant_ids_with('inbox.reply')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("author_id" = (select auth.uid()) or "source" = 'ai') and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_drafts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_drafts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_drafts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -17119,7 +17119,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@11 managed
--- @bsb-hash sha256:820874741a83a7bef8e5982f844e13be7a652513a51c355a6af68d79121b8f54
+-- @bsb-hash sha256:0316c19eccbd206fe72c0ba74fad3fd94b9be4a8a6788c2c28fdb5196906d8ed
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17159,7 +17159,7 @@ grant select on "better_supabase"."inboxes" to authenticated;
 grant all on "better_supabase"."inboxes" to service_role;
 create policy bsb_inboxes_staff_read on "better_supabase"."inboxes"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 create table "better_supabase"."inbox_members" (
   "inbox_id" uuid not null references "better_supabase"."inboxes" ("id") on delete cascade,
@@ -17175,7 +17175,7 @@ grant select on "better_supabase"."inbox_members" to authenticated;
 grant all on "better_supabase"."inbox_members" to service_role;
 create policy bsb_inbox_members_staff_read on "better_supabase"."inbox_members"
   for select to authenticated
-  using (exists (select 1 from "better_supabase"."inboxes" i where i."id" = "inbox_id" and i."org_id" in (select better_supabase.tenant_ids_with('inbox.read'))));
+  using (exists (select 1 from "better_supabase"."inboxes" i where i."id" = "inbox_id" and i."org_id" = any(array(select better_supabase.tenant_ids_with('inbox.read')))));
 
 -- Teams live in the teams module. Assignment stores that module's id.
 
@@ -17239,7 +17239,7 @@ grant select on "better_supabase"."inbox_conversation_events" to authenticated;
 grant all on "better_supabase"."inbox_conversation_events" to service_role;
 create policy bsb_inbox_conversation_events_staff_read on "better_supabase"."inbox_conversation_events"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 create table "better_supabase"."inbox_message_details" (
   "message_id" uuid primary key,
@@ -17261,7 +17261,7 @@ grant select on "better_supabase"."inbox_message_details" to authenticated;
 grant all on "better_supabase"."inbox_message_details" to service_role;
 create policy bsb_inbox_message_details_staff_read on "better_supabase"."inbox_message_details"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 -- What happened to an outbound message on its channel. Status only moves
 -- forward: queued, sent, delivered, read; failed before delivery.
@@ -17291,7 +17291,7 @@ grant select on "better_supabase"."inbox_message_deliveries" to authenticated;
 grant all on "better_supabase"."inbox_message_deliveries" to service_role;
 create policy bsb_inbox_message_deliveries_staff_read on "better_supabase"."inbox_message_deliveries"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 -- Webhook deliveries from the channels, stored before the ack so a slow or
 -- failed handler loses nothing. external_id dedupes a platform's retries.
@@ -17347,7 +17347,7 @@ grant select on "better_supabase"."inbox_message_templates" to authenticated;
 grant all on "better_supabase"."inbox_message_templates" to service_role;
 create policy bsb_inbox_message_templates_staff_read on "better_supabase"."inbox_message_templates"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('inbox.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))));
 
 -- Staff replies to send later. publish_due_inbox_messages sends each one
 -- through the normal reply path once scheduled_at passes; until then only
@@ -17374,7 +17374,7 @@ grant select on "better_supabase"."scheduled_inbox_messages" to authenticated;
 grant all on "better_supabase"."scheduled_inbox_messages" to service_role;
 create policy bsb_scheduled_inbox_messages_author_read on "better_supabase"."scheduled_inbox_messages"
   for select to authenticated
-  using ("author_id" = (select auth.uid()) and "org_id" in (select better_supabase.tenant_ids_with('inbox.reply')));
+  using ("author_id" = (select auth.uid()) and "org_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))));
 
 -- Reply drafts. A user draft belongs to its author, one open draft per
 -- conversation; an ai draft has no author and every staff member who can
@@ -17405,7 +17405,7 @@ grant select on "better_supabase"."inbox_drafts" to authenticated;
 grant all on "better_supabase"."inbox_drafts" to service_role;
 create policy bsb_inbox_drafts_read on "better_supabase"."inbox_drafts"
   for select to authenticated
-  using (("author_id" = (select auth.uid()) or "source" = 'ai') and "org_id" in (select better_supabase.tenant_ids_with('inbox.reply')));
+  using (("author_id" = (select auth.uid()) or "source" = 'ai') and "org_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))));
 
 create or replace function "better_supabase"."inbox_contact_ids"()
 returns setof uuid
@@ -17490,7 +17490,7 @@ grant execute on function "better_supabase"."inbox_can_conversation"(uuid, text)
 
 create policy bsb_conversations_read on "better_supabase"."inbox_conversations"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('inbox.read')) or "contact_id" in (select "better_supabase"."inbox_contact_ids"()));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))) or "contact_id" = any(array(select "better_supabase"."inbox_contact_ids"())));
 
 -- When the contact last read the conversation, for staff read receipts.
 create or replace function "better_supabase"."inbox_contact_read_at"(conversation uuid)
@@ -20267,131 +20267,131 @@ grant execute on function "better_supabase"."seed_inbox_defaults"(uuid, text, te
 create policy bsb_tenant_scope_select on "better_supabase"."inboxes" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inboxes" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inboxes" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inboxes" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_conversations" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('inbox.read')) or "contact_id" in (select "better_supabase"."inbox_contact_ids"()))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))) or "contact_id" = any(array(select "better_supabase"."inbox_contact_ids"())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_conversations" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_conversations" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_conversations" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_conversation_events" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_conversation_events" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_conversation_events" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_conversation_events" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_message_details" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_message_details" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_message_details" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_message_details" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_message_deliveries" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_message_deliveries" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_message_deliveries" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_message_deliveries" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_message_templates" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('inbox.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('inbox.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_message_templates" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_message_templates" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_message_templates" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."scheduled_inbox_messages" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("author_id" = (select auth.uid()) and "org_id" in (select better_supabase.tenant_ids_with('inbox.reply')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("author_id" = (select auth.uid()) and "org_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."scheduled_inbox_messages" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."scheduled_inbox_messages" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."scheduled_inbox_messages" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inbox_drafts" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or (("author_id" = (select auth.uid()) or "source" = 'ai') and "org_id" in (select better_supabase.tenant_ids_with('inbox.reply')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("author_id" = (select auth.uid()) or "source" = 'ai') and "org_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inbox_drafts" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inbox_drafts" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inbox_drafts" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.

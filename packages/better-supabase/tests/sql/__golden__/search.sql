@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@6 managed
--- @bsb-hash sha256:a27a0b9b1276f5a4da566ba5600b865a37a0ecf7a77e0338841a7b1e2b7eb9cf
+-- @bsb-hash sha256:f1cba35a62249a252ae425c3d0b807d44b12fd0c9fc8a00218ea26d0935541c8
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -36,7 +36,7 @@ create index search_documents_browse_idx on "better_supabase"."search_documents"
 
 create policy bsb_search_documents_read on "better_supabase"."search_documents"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('search.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('search.read'))));
 
 -- The records an import run changed (search_enqueue while
 -- better_supabase.import_run is set), until finish_import_run or
@@ -691,19 +691,19 @@ grant execute on function "better_supabase"."search_star"(text, text, boolean) t
 create policy bsb_tenant_scope_select on "better_supabase"."search_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('search.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('search.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."search_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."search_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."search_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_070_search.sql
 -- better-supabase module: search
@@ -725,7 +725,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@6 managed
--- @bsb-hash sha256:376003494219bd222d8fda35450a1782c8af09fddd9a82d85f4be978546281a3
+-- @bsb-hash sha256:776ba793d29bcb8dca27e5308933f851f9bdca39bf24eca45061efc8f4be585c
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -760,7 +760,7 @@ create index search_documents_browse_idx on "better_supabase"."search_documents"
 
 create policy bsb_search_documents_read on "better_supabase"."search_documents"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('search.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('search.read'))));
 
 -- The records an import run changed (search_enqueue while
 -- better_supabase.import_run is set), until finish_import_run or
@@ -1427,19 +1427,19 @@ grant execute on function "better_supabase"."search_star"(text, text, boolean) t
 create policy bsb_tenant_scope_select on "better_supabase"."search_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('search.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('search.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."search_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."search_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."search_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_070_search.sql
 -- better-supabase module: search
@@ -1461,7 +1461,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@6 managed
--- @bsb-hash sha256:d635b89df75e5f03c431ef6d49144ed09832005204f5d83204f40d8f1f28cd2c
+-- @bsb-hash sha256:45fecea1a0a5c5b9b2d5dd3a046af43a119a66c79fdf6fa7696d7fd03782977d
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1501,7 +1501,7 @@ create index search_documents_browse_idx on "app_private"."search_documents" ("t
 
 create policy bsb_search_documents_read on "app_private"."search_documents"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('search.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('search.read'))));
 
 -- The records an import run changed (search_enqueue while
 -- better_supabase.import_run is set), until finish_import_run or
@@ -2156,19 +2156,19 @@ grant execute on function "app_private"."search_star"(text, text, boolean) to au
 create policy bsb_tenant_scope_select on "app_private"."search_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('search.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('search.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."search_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."search_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."search_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_070_search.sql
 -- better-supabase module: search
@@ -2190,7 +2190,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@6 managed
--- @bsb-hash sha256:a2ea894a179f05a02433b0185ef0e815764fa01cbebd7a8177782df7de891848
+-- @bsb-hash sha256:d89204a40e9a8a01c641e5c337c37d39e62c9525684b2c9bd39a67c4a01d1496
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2225,7 +2225,7 @@ create index search_documents_browse_idx on "better_supabase"."search_documents"
 
 create policy bsb_search_documents_read on "better_supabase"."search_documents"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('search.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('search.read'))));
 
 -- The records an import run changed (search_enqueue while
 -- better_supabase.import_run is set), until finish_import_run or
@@ -2880,19 +2880,19 @@ grant execute on function "better_supabase"."search_star"(text, text, boolean) t
 create policy bsb_tenant_scope_select on "better_supabase"."search_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('search.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('search.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."search_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."search_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."search_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.search.api: entry points for the Data API.
 create schema if not exists "api";
@@ -3006,7 +3006,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@6 managed
--- @bsb-hash sha256:056a536ac0fbf9f136f67bbc740d1ef4fd4452fa11f34065c0396a583ef64685
+-- @bsb-hash sha256:c3f80e8908af85e1281fa12872763a78bb5b191867e46a9e39c4cd3e1e005b6b
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3039,7 +3039,7 @@ create index if not exists search_documents_browse_idx on "better_supabase"."sea
 
 create policy bsb_search_documents_select on "better_supabase"."search_documents"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('search.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('search.read'))));
 
 -- The records an import run changed (search_enqueue while
 -- better_supabase.import_run is set), until finish_import_run or
@@ -3694,19 +3694,19 @@ grant execute on function "better_supabase"."search_star"(text, text, boolean) t
 create policy bsb_tenant_scope_select on "better_supabase"."search_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('search.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('search.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."search_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."search_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."search_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_070_search.sql
 -- better-supabase module: search
@@ -3728,7 +3728,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@6 managed
--- @bsb-hash sha256:30b839dff0960865a171f72e5bc8ae86f3231aea160c279adfee636967b6da07
+-- @bsb-hash sha256:1764dbe598e43adaa782d748a4b37170d728ea8f6586014f6f8b6e83650d58c8
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3763,7 +3763,7 @@ create index search_documents_browse_idx on "better_supabase"."search_documents"
 
 create policy bsb_search_documents_read on "better_supabase"."search_documents"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('search.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('search.read'))));
 
 -- The records an import run changed (search_enqueue while
 -- better_supabase.import_run is set), until finish_import_run or
@@ -4418,19 +4418,19 @@ grant execute on function "better_supabase"."search_star"(text, text, boolean) t
 create policy bsb_tenant_scope_select on "better_supabase"."search_documents" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('search.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('search.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."search_documents" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."search_documents" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."search_documents" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_070_search.sql
 -- better-supabase module: search
@@ -4452,7 +4452,7 @@ on conflict (name) do update
 -- ==== searched subject: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block search@6 managed
--- @bsb-hash sha256:91b7d5ac2b09dcd638f9595560736ba379212fe6fba98fdf0e36558935fdd777
+-- @bsb-hash sha256:bb73979d735af0e56b369d4f538e9311fcf8fdc3990c5c476a1cda9ce0116fe4
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4487,7 +4487,7 @@ create index search_documents_browse_idx on "better_supabase"."search_documents"
 
 create policy bsb_search_documents_read on "better_supabase"."search_documents"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('search.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('search.read'))));
 
 -- The records an import run changed (search_enqueue while
 -- better_supabase.import_run is set), until finish_import_run or
@@ -5189,19 +5189,19 @@ grant execute on function "better_supabase"."search_star"(text, text, boolean) t
 create policy bsb_tenant_scope_select on "better_supabase"."search_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('search.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('search.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."search_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."search_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."search_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== searched subject: data supabase/better-supabase-data/900_better_supabase_070_search.sql
 -- better-supabase module: search

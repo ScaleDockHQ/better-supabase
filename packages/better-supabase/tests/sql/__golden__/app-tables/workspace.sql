@@ -1,7 +1,7 @@
 -- ==== schema supabase/schemas/900_better_supabase_app_tables.sql
 -- better-supabase module: app-tables
 -- @bsb-tables
--- @bsb-hash sha256:440b35c39a0b2aaf556a10a1bf21bd2df932c42be4b6903b4306da04b739e0f9
+-- @bsb-hash sha256:8919f15b4532da84598e1bf5505c59f8c190cac44c71c293e28ef80ff41a8e43
 -- The tables the app owns, from `appTables`, in public.
 -- Managed by `better-supabase upgrade`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `appTables` in better-supabase.config.ts.
@@ -36,30 +36,30 @@ grant select, insert, update, delete on "public"."projects" to authenticated;
 grant all on "public"."projects" to service_role;
 create policy projects_select on "public"."projects"
   for select to authenticated
-  using ("workspace_id" in (select better_supabase.member_workspace_ids()));
+  using ("workspace_id" = any(array(select better_supabase.member_workspace_ids())));
 create policy projects_insert on "public"."projects"
   for insert to authenticated
-  with check (("workspace_id" in (select better_supabase.member_workspace_ids())) and (select better_supabase.actor_may_write()));
+  with check (("workspace_id" = any(array(select better_supabase.member_workspace_ids()))) and (select better_supabase.actor_may_write()));
 create policy projects_update on "public"."projects"
   for update to authenticated
-  using (("workspace_id" in (select better_supabase.member_workspace_ids())) and (select better_supabase.actor_may_write()))
-  with check (("workspace_id" in (select better_supabase.member_workspace_ids())) and (select better_supabase.actor_may_write()));
+  using (("workspace_id" = any(array(select better_supabase.member_workspace_ids()))) and (select better_supabase.actor_may_write()))
+  with check (("workspace_id" = any(array(select better_supabase.member_workspace_ids()))) and (select better_supabase.actor_may_write()));
 create policy projects_delete on "public"."projects"
   for delete to authenticated
-  using (("workspace_id" in (select better_supabase.member_workspace_ids())) and (select better_supabase.actor_may_write()));
+  using (("workspace_id" = any(array(select better_supabase.member_workspace_ids()))) and (select better_supabase.actor_may_write()));
 create policy bsb_tenant_scope_select on "public"."projects" as restrictive
   for select to public
-  using ("workspace_id" in (select better_supabase.member_workspace_ids()));
+  using ("workspace_id" = any(array(select better_supabase.member_workspace_ids())));
 create policy bsb_tenant_scope_insert on "public"."projects" as restrictive
   for insert to public
-  with check ("workspace_id" in (select better_supabase.member_workspace_ids()));
+  with check ("workspace_id" = any(array(select better_supabase.member_workspace_ids())));
 create policy bsb_tenant_scope_update on "public"."projects" as restrictive
   for update to public
-  using ("workspace_id" in (select better_supabase.member_workspace_ids()))
-  with check ("workspace_id" in (select better_supabase.member_workspace_ids()));
+  using ("workspace_id" = any(array(select better_supabase.member_workspace_ids())))
+  with check ("workspace_id" = any(array(select better_supabase.member_workspace_ids())));
 create policy bsb_tenant_scope_delete on "public"."projects" as restrictive
   for delete to public
-  using ("workspace_id" in (select better_supabase.member_workspace_ids()));
+  using ("workspace_id" = any(array(select better_supabase.member_workspace_ids())));
 create index if not exists "projects_workspace_id_idx" on "public"."projects" ("workspace_id");
 create index if not exists "projects_owner_id_idx" on "public"."projects" ("owner_id");
 create trigger "bsb_updated_at" before update on "public"."projects"
@@ -71,30 +71,30 @@ grant select, insert, update, delete on "public"."tasks" to authenticated;
 grant all on "public"."tasks" to service_role;
 create policy tasks_select on "public"."tasks"
   for select to authenticated
-  using ("workspace_id" in (select better_supabase.member_workspace_ids()));
+  using ("workspace_id" = any(array(select better_supabase.member_workspace_ids())));
 create policy tasks_insert on "public"."tasks"
   for insert to authenticated
-  with check (("workspace_id" in (select better_supabase.member_workspace_ids())) and (select better_supabase.actor_may_write()));
+  with check (("workspace_id" = any(array(select better_supabase.member_workspace_ids()))) and (select better_supabase.actor_may_write()));
 create policy tasks_update on "public"."tasks"
   for update to authenticated
-  using (("workspace_id" in (select better_supabase.member_workspace_ids())) and (select better_supabase.actor_may_write()))
-  with check (("workspace_id" in (select better_supabase.member_workspace_ids())) and (select better_supabase.actor_may_write()));
+  using (("workspace_id" = any(array(select better_supabase.member_workspace_ids()))) and (select better_supabase.actor_may_write()))
+  with check (("workspace_id" = any(array(select better_supabase.member_workspace_ids()))) and (select better_supabase.actor_may_write()));
 create policy tasks_delete on "public"."tasks"
   for delete to authenticated
-  using (("workspace_id" in (select better_supabase.member_workspace_ids())) and (select better_supabase.actor_may_write()));
+  using (("workspace_id" = any(array(select better_supabase.member_workspace_ids()))) and (select better_supabase.actor_may_write()));
 create policy bsb_tenant_scope_select on "public"."tasks" as restrictive
   for select to public
-  using ("workspace_id" in (select better_supabase.member_workspace_ids()));
+  using ("workspace_id" = any(array(select better_supabase.member_workspace_ids())));
 create policy bsb_tenant_scope_insert on "public"."tasks" as restrictive
   for insert to public
-  with check ("workspace_id" in (select better_supabase.member_workspace_ids()));
+  with check ("workspace_id" = any(array(select better_supabase.member_workspace_ids())));
 create policy bsb_tenant_scope_update on "public"."tasks" as restrictive
   for update to public
-  using ("workspace_id" in (select better_supabase.member_workspace_ids()))
-  with check ("workspace_id" in (select better_supabase.member_workspace_ids()));
+  using ("workspace_id" = any(array(select better_supabase.member_workspace_ids())))
+  with check ("workspace_id" = any(array(select better_supabase.member_workspace_ids())));
 create policy bsb_tenant_scope_delete on "public"."tasks" as restrictive
   for delete to public
-  using ("workspace_id" in (select better_supabase.member_workspace_ids()));
+  using ("workspace_id" = any(array(select better_supabase.member_workspace_ids())));
 create index if not exists "tasks_workspace_id_idx" on "public"."tasks" ("workspace_id");
 create index if not exists "tasks_project_id_workspace_id_idx" on "public"."tasks" ("project_id", "workspace_id");
 create trigger "bsb_updated_at" before update on "public"."tasks"

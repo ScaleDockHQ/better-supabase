@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:5f32fce33bffe367698645ac357ef462e0aa87d39dffadf900164475cc9083e6
+-- @bsb-hash sha256:99f1cadb924e75d4e34d0c2f34995533df97120a3522a2c493e29c4d8042c404
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -233,7 +233,7 @@ as $$
     and (
       auth.role() = 'service_role'
       or l."created_by" = (select auth.uid())
-      or l."tenant_id" in (select better_supabase.tenant_ids_with('share_links.read'))
+      or l."tenant_id" = any(array(select better_supabase.tenant_ids_with('share_links.read')))
     )
 $$;
 revoke execute on function "better_supabase"."list_share_links"(text, text) from public, anon;
@@ -265,17 +265,17 @@ grant execute on function "better_supabase"."set_user_state"(text, text, boolean
 -- table to the caller's organizations and what the block's policies grant.
 create policy bsb_tenant_scope_select on "better_supabase"."share_links" as restrictive
   for select to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_insert on "better_supabase"."share_links" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."share_links" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."share_links" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
@@ -294,7 +294,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:d81f834757141d3fa0a709deefa7764589db59ef7edc16199fced863638b7f7a
+-- @bsb-hash sha256:1d6610af59f99171fd17557c0cc1cfe46232d21ab1d279ecf9d43ff0883c48d4
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -573,7 +573,7 @@ as $$
     and (
       auth.role() = 'service_role'
       or l."created_by" = (select auth.uid())
-      or l."tenant_id" in (select better_supabase.tenant_ids_with('share_links.read'))
+      or l."tenant_id" = any(array(select better_supabase.tenant_ids_with('share_links.read')))
     )
 $$;
 revoke execute on function "better_supabase"."list_share_links"(text, text) from public, anon;
@@ -719,17 +719,17 @@ grant execute on function "better_supabase"."get_shared_ai_chat"(text) to anon, 
 -- table to the caller's organizations and what the block's policies grant.
 create policy bsb_tenant_scope_select on "better_supabase"."share_links" as restrictive
   for select to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_insert on "better_supabase"."share_links" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."share_links" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."share_links" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.share_links deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"share_link","event_prefix":"share_link"}');
@@ -758,7 +758,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:abd1fd14442aef9c2bd1afb43511c6594ccf1087c46e8cdab85c950dab80af0b
+-- @bsb-hash sha256:feb842a05e83c88e325812faa3813e86f460e77ff2b92d161db21a5ced769393
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -995,7 +995,7 @@ as $$
     and (
       auth.role() = 'service_role'
       or l."created_by" = (select auth.uid())
-      or l."tenant_id" in (select better_supabase.tenant_ids_with('share_links.read'))
+      or l."tenant_id" = any(array(select better_supabase.tenant_ids_with('share_links.read')))
     )
 $$;
 revoke execute on function "app_private"."list_share_links"(text, text) from public, anon;
@@ -1027,17 +1027,17 @@ grant execute on function "app_private"."set_user_state"(text, text, boolean) to
 -- table to the caller's organizations and what the block's policies grant.
 create policy bsb_tenant_scope_select on "app_private"."share_links" as restrictive
   for select to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_insert on "app_private"."share_links" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."share_links" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."share_links" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
@@ -1056,7 +1056,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:7bd2ddfe93a233c2551e71db53be27169da824972b45bf5e67c288796377cd87
+-- @bsb-hash sha256:f80b69d41db513e91416a32c11f1e6f207ea43fc090b43a227fb43d4b4285e7d
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1288,7 +1288,7 @@ as $$
     and (
       auth.role() = 'service_role'
       or l."created_by" = (select auth.uid())
-      or l."tenant_id" in (select better_supabase.tenant_ids_with('share_links.read'))
+      or l."tenant_id" = any(array(select better_supabase.tenant_ids_with('share_links.read')))
     )
 $$;
 revoke execute on function "better_supabase"."list_share_links"(text, text) from public, anon;
@@ -1320,17 +1320,17 @@ grant execute on function "better_supabase"."set_user_state"(text, text, boolean
 -- table to the caller's organizations and what the block's policies grant.
 create policy bsb_tenant_scope_select on "better_supabase"."share_links" as restrictive
   for select to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_insert on "better_supabase"."share_links" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."share_links" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."share_links" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.share-links.api: entry points for the Data API.
 create schema if not exists "api";
@@ -1408,7 +1408,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:ee992b97702dfff6cdfdfe3078dc82ca28de9badf11a2d6a97ece7e0979367d0
+-- @bsb-hash sha256:ef6151c37a1f1ef2ddad974d0624193a66ac0775cad6c46139b438ddae4ecd4e
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1632,7 +1632,7 @@ as $$
     and (
       auth.role() = 'service_role'
       or l."created_by" = (select auth.uid())
-      or l."tenant_id" in (select better_supabase.tenant_ids_with('share_links.read'))
+      or l."tenant_id" = any(array(select better_supabase.tenant_ids_with('share_links.read')))
     )
 $$;
 revoke execute on function "better_supabase"."list_share_links"(text, text) from public, anon;
@@ -1664,17 +1664,17 @@ grant execute on function "better_supabase"."set_user_state"(text, text, boolean
 -- table to the caller's organizations and what the block's policies grant.
 create policy bsb_tenant_scope_select on "better_supabase"."share_links" as restrictive
   for select to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_insert on "better_supabase"."share_links" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."share_links" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."share_links" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
@@ -1693,7 +1693,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:6369c6a460be623280cdea8eceab0f1b4c8a79d29ab530a9e8ca556e32cc434d
+-- @bsb-hash sha256:8839272a1d6a687e2bc068b85cdad7c68dd20ecc7f83c72ff475d22af7e4d428
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1925,7 +1925,7 @@ as $$
     and (
       auth.role() = 'service_role'
       or l."created_by" = (select auth.uid())
-      or l."org_id" in (select better_supabase.tenant_ids_with('share_links.read'))
+      or l."org_id" = any(array(select better_supabase.tenant_ids_with('share_links.read')))
     )
 $$;
 revoke execute on function "better_supabase"."list_share_links"(text, text) from public, anon;
@@ -1957,17 +1957,17 @@ grant execute on function "better_supabase"."set_user_state"(text, text, boolean
 -- table to the caller's organizations and what the block's policies grant.
 create policy bsb_tenant_scope_select on "better_supabase"."share_links" as restrictive
   for select to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_insert on "better_supabase"."share_links" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."share_links" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."share_links" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_062_share_links.sql
 -- better-supabase module: share-links

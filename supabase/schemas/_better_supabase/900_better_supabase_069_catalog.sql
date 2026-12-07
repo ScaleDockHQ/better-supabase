@@ -1,6 +1,6 @@
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:67a7ada80a17da76e0da17ca99ae372aa769a40c7f976246109782ae153cbd79
+-- @bsb-hash sha256:1f64f71014ec14ca01444685ae846df1d5ff2114659f77c01606a0940aae0a60
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -41,7 +41,7 @@ grant select on "better_supabase"."products" to authenticated;
 grant all on "better_supabase"."products" to service_role;
 create policy bsb_products_read on "better_supabase"."products"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."product_options" (
   "id" uuid primary key default gen_random_uuid(),
@@ -57,7 +57,7 @@ grant select on "better_supabase"."product_options" to authenticated;
 grant all on "better_supabase"."product_options" to service_role;
 create policy bsb_product_options_read on "better_supabase"."product_options"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."product_option_values" (
   "id" uuid primary key default gen_random_uuid(),
@@ -73,7 +73,7 @@ grant select on "better_supabase"."product_option_values" to authenticated;
 grant all on "better_supabase"."product_option_values" to service_role;
 create policy bsb_product_option_values_read on "better_supabase"."product_option_values"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."product_variants" (
   "id" uuid primary key default gen_random_uuid(),
@@ -97,7 +97,7 @@ grant select on "better_supabase"."product_variants" to authenticated;
 grant all on "better_supabase"."product_variants" to service_role;
 create policy bsb_product_variants_read on "better_supabase"."product_variants"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."product_variant_values" (
   "tenant_id" uuid not null,
@@ -112,7 +112,7 @@ grant select on "better_supabase"."product_variant_values" to authenticated;
 grant all on "better_supabase"."product_variant_values" to service_role;
 create policy bsb_product_variant_values_read on "better_supabase"."product_variant_values"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."catalog_price_lists" (
   "id" uuid primary key default gen_random_uuid(),
@@ -128,7 +128,7 @@ grant select on "better_supabase"."catalog_price_lists" to authenticated;
 grant all on "better_supabase"."catalog_price_lists" to service_role;
 create policy bsb_catalog_price_lists_read on "better_supabase"."catalog_price_lists"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."product_prices" (
   "id" uuid primary key default gen_random_uuid(),
@@ -151,7 +151,7 @@ grant select on "better_supabase"."product_prices" to authenticated;
 grant all on "better_supabase"."product_prices" to service_role;
 create policy bsb_product_prices_read on "better_supabase"."product_prices"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."catalog_categories" (
   "id" uuid primary key default gen_random_uuid(),
@@ -172,7 +172,7 @@ grant select on "better_supabase"."catalog_categories" to authenticated;
 grant all on "better_supabase"."catalog_categories" to service_role;
 create policy bsb_catalog_categories_read on "better_supabase"."catalog_categories"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."product_categories" (
   "tenant_id" uuid not null,
@@ -187,7 +187,7 @@ grant select on "better_supabase"."product_categories" to authenticated;
 grant all on "better_supabase"."product_categories" to service_role;
 create policy bsb_product_categories_read on "better_supabase"."product_categories"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."product_collections" (
   "id" uuid primary key default gen_random_uuid(),
@@ -207,7 +207,7 @@ grant select on "better_supabase"."product_collections" to authenticated;
 grant all on "better_supabase"."product_collections" to service_role;
 create policy bsb_product_collections_read on "better_supabase"."product_collections"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."collection_products" (
   "tenant_id" uuid not null,
@@ -223,7 +223,7 @@ grant select on "better_supabase"."collection_products" to authenticated;
 grant all on "better_supabase"."collection_products" to service_role;
 create policy bsb_collection_products_read on "better_supabase"."collection_products"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."catalog_storefronts" (
   "tenant_id" uuid primary key,
@@ -235,7 +235,7 @@ grant select on "better_supabase"."catalog_storefronts" to authenticated;
 grant all on "better_supabase"."catalog_storefronts" to service_role;
 create policy bsb_catalog_storefronts_read on "better_supabase"."catalog_storefronts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."catalog_channels" (
   "id" uuid primary key default gen_random_uuid(),
@@ -256,7 +256,7 @@ grant select on "better_supabase"."catalog_channels" to authenticated;
 grant all on "better_supabase"."catalog_channels" to service_role;
 create policy bsb_catalog_channels_read on "better_supabase"."catalog_channels"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."catalog_channel_products" (
   "tenant_id" uuid not null,
@@ -272,7 +272,7 @@ grant select on "better_supabase"."catalog_channel_products" to authenticated;
 grant all on "better_supabase"."catalog_channel_products" to service_role;
 create policy bsb_catalog_channel_products_read on "better_supabase"."catalog_channel_products"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."product_translations" (
   "tenant_id" uuid not null,
@@ -289,7 +289,7 @@ grant select on "better_supabase"."product_translations" to authenticated;
 grant all on "better_supabase"."product_translations" to service_role;
 create policy bsb_product_translations_read on "better_supabase"."product_translations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."product_variant_translations" (
   "tenant_id" uuid not null,
@@ -305,7 +305,7 @@ grant select on "better_supabase"."product_variant_translations" to authenticate
 grant all on "better_supabase"."product_variant_translations" to service_role;
 create policy bsb_product_variant_translations_read on "better_supabase"."product_variant_translations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 create table "better_supabase"."product_media" (
   "id" uuid primary key default gen_random_uuid(),
@@ -327,7 +327,7 @@ grant select on "better_supabase"."product_media" to authenticated;
 grant all on "better_supabase"."product_media" to service_role;
 create policy bsb_product_media_read on "better_supabase"."product_media"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 create table "better_supabase"."product_identifiers" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -348,7 +348,7 @@ grant select on "better_supabase"."product_identifiers" to authenticated;
 grant all on "better_supabase"."product_identifiers" to service_role;
 create policy bsb_product_identifiers_read on "better_supabase"."product_identifiers"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 -- A relation points from a variant to another: the variant "from" has the
 -- alternative, is superseded by the variant "to", or has it as an accessory.
@@ -368,7 +368,7 @@ grant select on "better_supabase"."product_relations" to authenticated;
 grant all on "better_supabase"."product_relations" to service_role;
 create policy bsb_product_relations_read on "better_supabase"."product_relations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 -- What a supplier sells under its own code. A row becomes a catalog variant
 -- when it is first used (promote_supplier_item).
@@ -396,7 +396,7 @@ grant select on "better_supabase"."supplier_items" to authenticated;
 grant all on "better_supabase"."supplier_items" to service_role;
 create policy bsb_supplier_items_read on "better_supabase"."supplier_items"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 -- Which column of a supplier's price list fills which field: columns maps
 -- code, description, price, currency, unit and keywords to source column names
@@ -416,7 +416,7 @@ grant select on "better_supabase"."supplier_item_mappings" to authenticated;
 grant all on "better_supabase"."supplier_item_mappings" to service_role;
 create policy bsb_supplier_item_mappings_read on "better_supabase"."supplier_item_mappings"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 -- Customer groups and product groups. A rule of the matrix pairs one of each.
 create table "better_supabase"."discount_groups" (
   "id" uuid primary key default gen_random_uuid(),
@@ -434,7 +434,7 @@ grant select on "better_supabase"."discount_groups" to authenticated;
 grant all on "better_supabase"."discount_groups" to service_role;
 create policy bsb_discount_groups_read on "better_supabase"."discount_groups"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 -- The customers of a customer group; a party is in one group.
 create table "better_supabase"."discount_group_parties" (
@@ -451,7 +451,7 @@ grant select on "better_supabase"."discount_group_parties" to authenticated;
 grant all on "better_supabase"."discount_group_parties" to service_role;
 create policy bsb_discount_group_parties_read on "better_supabase"."discount_group_parties"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 -- The discount matrix. A rule without a customer group or without a product
 -- group applies to every customer or product; a quantity break is another rule
@@ -482,7 +482,7 @@ grant select on "better_supabase"."discount_rules" to authenticated;
 grant all on "better_supabase"."discount_rules" to service_role;
 create policy bsb_discount_rules_read on "better_supabase"."discount_rules"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))));
 
 
 -- The Combined Nomenclature code (4 to 10 digits) customs and Intrastat use.
@@ -3839,387 +3839,387 @@ grant execute on function "better_supabase"."import_party_discount_group"(uuid, 
 create policy bsb_tenant_scope_select on "better_supabase"."products" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."products" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."products" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."products" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."product_options" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."product_options" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."product_options" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."product_options" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."product_option_values" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."product_option_values" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."product_option_values" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."product_option_values" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."product_variants" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."product_variants" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."product_variants" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."product_variants" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."product_variant_values" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."product_variant_values" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."product_variant_values" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."product_variant_values" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."catalog_price_lists" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."catalog_price_lists" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."catalog_price_lists" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."catalog_price_lists" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."product_prices" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."product_prices" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."product_prices" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."product_prices" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."catalog_categories" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."catalog_categories" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."catalog_categories" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."catalog_categories" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."product_categories" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."product_categories" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."product_categories" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."product_categories" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."product_collections" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."product_collections" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."product_collections" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."product_collections" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."collection_products" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."collection_products" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."collection_products" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."collection_products" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."catalog_storefronts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."catalog_storefronts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."catalog_storefronts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."catalog_storefronts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."catalog_channels" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."catalog_channels" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."catalog_channels" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."catalog_channels" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."catalog_channel_products" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."catalog_channel_products" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."catalog_channel_products" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."catalog_channel_products" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."product_translations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."product_translations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."product_translations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."product_translations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."product_variant_translations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."product_variant_translations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."product_variant_translations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."product_variant_translations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."product_media" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."product_media" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."product_media" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."product_media" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."product_identifiers" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."product_identifiers" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."product_identifiers" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."product_identifiers" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."product_relations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."product_relations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."product_relations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."product_relations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."supplier_items" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."supplier_items" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."supplier_items" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."supplier_items" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."supplier_item_mappings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."supplier_item_mappings" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."supplier_item_mappings" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."supplier_item_mappings" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."discount_groups" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."discount_groups" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."discount_groups" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."discount_groups" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."discount_group_parties" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."discount_group_parties" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."discount_group_parties" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."discount_group_parties" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."discount_rules" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('catalog.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('catalog.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."discount_rules" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."discount_rules" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."discount_rules" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.

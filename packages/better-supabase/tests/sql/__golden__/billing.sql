@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:a238b8d1a4a1136d3175ffd5bbe0f2af8f0805a39ccf3e2dec7b8babed3f1502
+-- @bsb-hash sha256:1b1a4533804406e0987f323378fd3c2eb283796ad9b07f5fcbd2c20a1fb44e30
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -24,7 +24,7 @@ grant select on "better_supabase"."billing_customers" to authenticated;
 grant all on "better_supabase"."billing_customers" to service_role;
 create policy bsb_billing_customers_read on "better_supabase"."billing_customers"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('billing.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billing.read'))));
 
 create or replace function "better_supabase"."billing_customer"(tenant uuid)
 returns text
@@ -789,19 +789,19 @@ grant execute on function "better_supabase"."cancel_native_subscription"(uuid) t
 create policy bsb_tenant_scope_select on "better_supabase"."billing_customers" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('billing.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billing.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."billing_customers" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."billing_customers" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."billing_customers" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
@@ -820,7 +820,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:58d8a9cca56237e14f49671d44c2b3a66bbdd1013937ae0599e64ac4300f557e
+-- @bsb-hash sha256:06c6b26da1bd99a99e772a2c13067beff612eedf92465a326b2e921e352eda15
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -845,7 +845,7 @@ alter table "better_supabase"."billing_customers" add constraint "billing_custom
   foreign key ("tenant_id") references "better_supabase"."organizations" ("id") on delete cascade;
 create policy bsb_billing_customers_read on "better_supabase"."billing_customers"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('billing.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billing.read'))));
 
 create or replace function "better_supabase"."billing_customer"(tenant uuid)
 returns text
@@ -1640,19 +1640,19 @@ grant execute on function "better_supabase"."cancel_native_subscription"(uuid) t
 create policy bsb_tenant_scope_select on "better_supabase"."billing_customers" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('billing.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billing.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."billing_customers" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."billing_customers" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."billing_customers" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
@@ -1671,7 +1671,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:5c99b3a6f2dba8cc98dae6c2a4e3769b6aba85531f7f97fd4bd330b7663149aa
+-- @bsb-hash sha256:3666ee7cb596fc224c9110623f454b0f6c419e11017cd81984d55087858060d2
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1699,7 +1699,7 @@ grant select on "app_private"."billing_customers" to authenticated;
 grant all on "app_private"."billing_customers" to service_role;
 create policy bsb_billing_customers_read on "app_private"."billing_customers"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('billing.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billing.read'))));
 
 create or replace function "app_private"."billing_customer"(tenant uuid)
 returns text
@@ -2464,19 +2464,19 @@ grant execute on function "app_private"."cancel_native_subscription"(uuid) to se
 create policy bsb_tenant_scope_select on "app_private"."billing_customers" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('billing.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billing.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."billing_customers" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."billing_customers" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."billing_customers" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
@@ -2495,7 +2495,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:fd73dff3c6cf3d4886977563e4df0b07e3f846fe3fb23ac21e7da80d04f362bb
+-- @bsb-hash sha256:1cd9e5d78c280ca0e3eb69ee973b23cc957559277cb1f1e18a96625e081d1fd4
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2518,7 +2518,7 @@ grant select on "better_supabase"."billing_customers" to authenticated;
 grant all on "better_supabase"."billing_customers" to service_role;
 create policy bsb_billing_customers_read on "better_supabase"."billing_customers"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('billing.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billing.read'))));
 
 create or replace function "better_supabase"."billing_customer"(tenant uuid)
 returns text
@@ -3283,19 +3283,19 @@ grant execute on function "better_supabase"."cancel_native_subscription"(uuid) t
 create policy bsb_tenant_scope_select on "better_supabase"."billing_customers" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('billing.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billing.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."billing_customers" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."billing_customers" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."billing_customers" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.billing.api: entry points for the Data API.
 create schema if not exists "api";
@@ -3608,7 +3608,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:0a71fb83e84e4040b38fa9776f284aac4a99532802b793a4bedeb982210f4e82
+-- @bsb-hash sha256:21c0a7bd8e545dcce84809de1c80effe9b5930ca63e254ef3a1f2f5dafce86e6
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3628,7 +3628,7 @@ grant select on "better_supabase"."billing_customers" to authenticated;
 grant all on "better_supabase"."billing_customers" to service_role;
 create policy bsb_billing_customers_select on "better_supabase"."billing_customers"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('billing.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billing.read'))));
 
 create or replace function "better_supabase"."billing_customer"(tenant uuid)
 returns text
@@ -4389,19 +4389,19 @@ grant execute on function "better_supabase"."cancel_native_subscription"(uuid) t
 create policy bsb_tenant_scope_select on "better_supabase"."billing_customers" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('billing.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('billing.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."billing_customers" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."billing_customers" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."billing_customers" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
@@ -4420,7 +4420,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:f524d88e16e0a26d81325e75f5bf5562abd0efd9cd7a3361283575755183c965
+-- @bsb-hash sha256:76b6809d8b06c6e107c653c4d80870f61b09cb0f6224145a40ba718c62aa7031
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4443,7 +4443,7 @@ grant select on "better_supabase"."billing_customers" to authenticated;
 grant all on "better_supabase"."billing_customers" to service_role;
 create policy bsb_billing_customers_read on "better_supabase"."billing_customers"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('billing.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('billing.read'))));
 
 create or replace function "better_supabase"."billing_customer"(tenant uuid)
 returns text
@@ -5208,19 +5208,19 @@ grant execute on function "better_supabase"."cancel_native_subscription"(uuid) t
 create policy bsb_tenant_scope_select on "better_supabase"."billing_customers" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('billing.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('billing.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."billing_customers" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."billing_customers" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."billing_customers" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_031_billing.sql
 -- better-supabase module: billing

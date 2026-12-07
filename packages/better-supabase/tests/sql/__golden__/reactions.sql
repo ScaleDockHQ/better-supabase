@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@2 managed
--- @bsb-hash sha256:dc47bfa95a3dca393b7fa1da7c5d293c66d20adc2b872cb2da86f1417ecdf455
+-- @bsb-hash sha256:672674297311c99401906fa2a3dc6e99f14968f46c7883c6eda9f4d03f94403d
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -63,7 +63,7 @@ grant select on "better_supabase"."custom_emoji" to authenticated;
 grant all on "better_supabase"."custom_emoji" to service_role;
 create policy bsb_custom_emoji_read on "better_supabase"."custom_emoji"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))));
 
 -- Whether the caller sees the subject. It runs as the caller, so the subject
 -- tables' policies apply. plpgsql, so a subject table a later module creates
@@ -84,12 +84,12 @@ grant execute on function "better_supabase"."reaction_subject_visible"(text, tex
 
 create policy bsb_reactions_read on "better_supabase"."reactions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true);
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true);
 create policy bsb_reactions_insert on "better_supabase"."reactions"
   for insert to authenticated
   with check (("user_id" = (select auth.uid())
     and "actor" = (select auth.uid())::text
-    and "tenant_id" in (select better_supabase.tenant_ids_with('reactions.create'))
+    and "tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create')))
     and true) and (select better_supabase.actor_may_write()));
 create policy bsb_reactions_delete on "better_supabase"."reactions"
   for delete to authenticated
@@ -97,7 +97,7 @@ create policy bsb_reactions_delete on "better_supabase"."reactions"
 
 create policy bsb_reaction_scores_read on "better_supabase"."reaction_scores"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true);
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true);
 
 -- A custom emoji's :shortcode: must exist in the reaction's tenant.
 create or replace function "better_supabase"."reactions_check"()
@@ -469,60 +469,60 @@ create policy bsb_reactions_receive on realtime.messages
 create policy bsb_tenant_scope_select on "better_supabase"."reactions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reactions" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid())
     and "actor" = (select auth.uid())::text
-    and "tenant_id" in (select better_supabase.tenant_ids_with('reactions.create'))
+    and "tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create')))
     and true)
   );
 create policy bsb_tenant_scope_update on "better_supabase"."reactions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."reactions" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_select on "better_supabase"."reaction_scores" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reaction_scores" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."reaction_scores" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."reaction_scores" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."custom_emoji" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."custom_emoji" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."custom_emoji" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."custom_emoji" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
@@ -541,7 +541,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@2 managed
--- @bsb-hash sha256:94a8f2f4de58c6e02d8e720a90514266d819b427d23c8edb912520c56a15fdc1
+-- @bsb-hash sha256:6e549960b7dc9d783f5fac538a5f49fb6a27dac27d923e9794bd324a857b5dba
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -603,7 +603,7 @@ grant select on "better_supabase"."custom_emoji" to authenticated;
 grant all on "better_supabase"."custom_emoji" to service_role;
 create policy bsb_custom_emoji_read on "better_supabase"."custom_emoji"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))));
 
 -- Whether the caller sees the subject. It runs as the caller, so the subject
 -- tables' policies apply. plpgsql, so a subject table a later module creates
@@ -624,12 +624,12 @@ grant execute on function "better_supabase"."reaction_subject_visible"(text, tex
 
 create policy bsb_reactions_read on "better_supabase"."reactions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true);
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true);
 create policy bsb_reactions_insert on "better_supabase"."reactions"
   for insert to authenticated
   with check (("user_id" = (select auth.uid())
     and "actor" = (select auth.uid())::text
-    and "tenant_id" in (select better_supabase.tenant_ids_with('reactions.create'))
+    and "tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create')))
     and true) and (select better_supabase.actor_may_write()));
 create policy bsb_reactions_delete on "better_supabase"."reactions"
   for delete to authenticated
@@ -637,7 +637,7 @@ create policy bsb_reactions_delete on "better_supabase"."reactions"
 
 create policy bsb_reaction_scores_read on "better_supabase"."reaction_scores"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true);
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true);
 
 -- A custom emoji's :shortcode: must exist in the reaction's tenant.
 create or replace function "better_supabase"."reactions_check"()
@@ -1009,60 +1009,60 @@ create policy bsb_reactions_receive on realtime.messages
 create policy bsb_tenant_scope_select on "better_supabase"."reactions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reactions" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid())
     and "actor" = (select auth.uid())::text
-    and "tenant_id" in (select better_supabase.tenant_ids_with('reactions.create'))
+    and "tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create')))
     and true)
   );
 create policy bsb_tenant_scope_update on "better_supabase"."reactions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."reactions" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_select on "better_supabase"."reaction_scores" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reaction_scores" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."reaction_scores" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."reaction_scores" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."custom_emoji" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."custom_emoji" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."custom_emoji" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."custom_emoji" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.reactions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"reaction","event_prefix":"reaction"}');
@@ -1084,7 +1084,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@2 managed
--- @bsb-hash sha256:6bfb194e6c661131ae3ad822683eb7ece8f0f9ba77ed08f89aa922c98b8a1104
+-- @bsb-hash sha256:43992d5f4e184da40169d76f57f27a86979f6a35682ee0c3e7a698acb1f9cf5a
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1151,7 +1151,7 @@ grant select on "app_private"."custom_emoji" to authenticated;
 grant all on "app_private"."custom_emoji" to service_role;
 create policy bsb_custom_emoji_read on "app_private"."custom_emoji"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))));
 
 -- Whether the caller sees the subject. It runs as the caller, so the subject
 -- tables' policies apply. plpgsql, so a subject table a later module creates
@@ -1172,12 +1172,12 @@ grant execute on function "app_private"."reaction_subject_visible"(text, text, u
 
 create policy bsb_reactions_read on "app_private"."reactions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true);
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true);
 create policy bsb_reactions_insert on "app_private"."reactions"
   for insert to authenticated
   with check (("user_id" = (select auth.uid())
     and "actor" = (select auth.uid())::text
-    and "tenant_id" in (select better_supabase.tenant_ids_with('reactions.create'))
+    and "tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create')))
     and true) and (select better_supabase.actor_may_write()));
 create policy bsb_reactions_delete on "app_private"."reactions"
   for delete to authenticated
@@ -1185,7 +1185,7 @@ create policy bsb_reactions_delete on "app_private"."reactions"
 
 create policy bsb_reaction_scores_read on "app_private"."reaction_scores"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true);
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true);
 
 -- A custom emoji's :shortcode: must exist in the reaction's tenant.
 create or replace function "app_private"."reactions_check"()
@@ -1557,60 +1557,60 @@ create policy bsb_reactions_receive on realtime.messages
 create policy bsb_tenant_scope_select on "app_private"."reactions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
   );
 create policy bsb_tenant_scope_insert on "app_private"."reactions" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid())
     and "actor" = (select auth.uid())::text
-    and "tenant_id" in (select better_supabase.tenant_ids_with('reactions.create'))
+    and "tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create')))
     and true)
   );
 create policy bsb_tenant_scope_update on "app_private"."reactions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."reactions" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_select on "app_private"."reaction_scores" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
   );
 create policy bsb_tenant_scope_insert on "app_private"."reaction_scores" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."reaction_scores" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."reaction_scores" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."custom_emoji" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."custom_emoji" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."custom_emoji" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."custom_emoji" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
@@ -1629,7 +1629,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@2 managed
--- @bsb-hash sha256:34525e0df316aa11cdbc2127e72bb270050c785d64cb51ef980eaf3a54867d1d
+-- @bsb-hash sha256:4f9a762878d1e9a776026754e1b2215a74022701637d08996c41e583b4f2c1bc
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1691,7 +1691,7 @@ grant select on "better_supabase"."custom_emoji" to authenticated;
 grant all on "better_supabase"."custom_emoji" to service_role;
 create policy bsb_custom_emoji_read on "better_supabase"."custom_emoji"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))));
 
 -- Whether the caller sees the subject. It runs as the caller, so the subject
 -- tables' policies apply. plpgsql, so a subject table a later module creates
@@ -1712,12 +1712,12 @@ grant execute on function "better_supabase"."reaction_subject_visible"(text, tex
 
 create policy bsb_reactions_read on "better_supabase"."reactions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true);
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true);
 create policy bsb_reactions_insert on "better_supabase"."reactions"
   for insert to authenticated
   with check (("user_id" = (select auth.uid())
     and "actor" = (select auth.uid())::text
-    and "tenant_id" in (select better_supabase.tenant_ids_with('reactions.create'))
+    and "tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create')))
     and true) and (select better_supabase.actor_may_write()));
 create policy bsb_reactions_delete on "better_supabase"."reactions"
   for delete to authenticated
@@ -1725,7 +1725,7 @@ create policy bsb_reactions_delete on "better_supabase"."reactions"
 
 create policy bsb_reaction_scores_read on "better_supabase"."reaction_scores"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true);
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true);
 
 -- A custom emoji's :shortcode: must exist in the reaction's tenant.
 create or replace function "better_supabase"."reactions_check"()
@@ -2097,60 +2097,60 @@ create policy bsb_reactions_receive on realtime.messages
 create policy bsb_tenant_scope_select on "better_supabase"."reactions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reactions" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid())
     and "actor" = (select auth.uid())::text
-    and "tenant_id" in (select better_supabase.tenant_ids_with('reactions.create'))
+    and "tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create')))
     and true)
   );
 create policy bsb_tenant_scope_update on "better_supabase"."reactions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."reactions" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_select on "better_supabase"."reaction_scores" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reaction_scores" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."reaction_scores" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."reaction_scores" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."custom_emoji" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."custom_emoji" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."custom_emoji" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."custom_emoji" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.reactions.api: entry points for the Data API.
 create schema if not exists "api";
@@ -2262,7 +2262,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@2 managed
--- @bsb-hash sha256:5648e3b94e015943e0d8bb5f39c657028aecd7d5cd3db014d273bb902672ae43
+-- @bsb-hash sha256:69b5b86023741cd0bd86ab1dbd772d3086ffe417c1a8cf36047136d80a21bd38
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2315,7 +2315,7 @@ grant select on "better_supabase"."custom_emoji" to authenticated;
 grant all on "better_supabase"."custom_emoji" to service_role;
 create policy bsb_custom_emoji_select on "better_supabase"."custom_emoji"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))));
 
 -- Whether the caller sees the subject. It runs as the caller, so the subject
 -- tables' policies apply. plpgsql, so a subject table a later module creates
@@ -2336,12 +2336,12 @@ grant execute on function "better_supabase"."reaction_subject_visible"(text, tex
 
 create policy bsb_reactions_select on "better_supabase"."reactions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true);
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true);
 create policy bsb_reactions_insert on "better_supabase"."reactions"
   for insert to authenticated
   with check (("user_id" = (select auth.uid())
     and "actor" = (select auth.uid())::text
-    and "tenant_id" in (select better_supabase.tenant_ids_with('reactions.create'))
+    and "tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create')))
     and true) and (select better_supabase.actor_may_write()));
 create policy bsb_reactions_delete on "better_supabase"."reactions"
   for delete to authenticated
@@ -2349,7 +2349,7 @@ create policy bsb_reactions_delete on "better_supabase"."reactions"
 
 create policy bsb_reaction_scores_select on "better_supabase"."reaction_scores"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true);
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true);
 
 -- A custom emoji's :shortcode: must exist in the reaction's tenant.
 create or replace function "better_supabase"."reactions_check"()
@@ -2721,60 +2721,60 @@ create policy bsb_reactions_receive on realtime.messages
 create policy bsb_tenant_scope_select on "better_supabase"."reactions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reactions" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid())
     and "actor" = (select auth.uid())::text
-    and "tenant_id" in (select better_supabase.tenant_ids_with('reactions.create'))
+    and "tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.create')))
     and true)
   );
 create policy bsb_tenant_scope_update on "better_supabase"."reactions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."reactions" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_select on "better_supabase"."reaction_scores" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reaction_scores" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."reaction_scores" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."reaction_scores" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."custom_emoji" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('reactions.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."custom_emoji" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."custom_emoji" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."custom_emoji" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
@@ -2793,7 +2793,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions
 -- @bsb-block reactions@2 managed
--- @bsb-hash sha256:f2c1aaeacef49f20e48ee2e1beff08f9824cd5ae7219e874eda9c9a0ab0301d3
+-- @bsb-hash sha256:83820ab0fdcb52a88129b97ed723e52874c81e4d3697754012178b460257b127
 -- Emoji reactions and up or down votes on any subject and on messages, with per-tenant custom emoji, counts and a vote score per subject under the subject's own read rules and a realtime topic per tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2855,7 +2855,7 @@ grant select on "better_supabase"."custom_emoji" to authenticated;
 grant all on "better_supabase"."custom_emoji" to service_role;
 create policy bsb_custom_emoji_read on "better_supabase"."custom_emoji"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('reactions.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))));
 
 -- Whether the caller sees the subject. It runs as the caller, so the subject
 -- tables' policies apply. plpgsql, so a subject table a later module creates
@@ -2876,12 +2876,12 @@ grant execute on function "better_supabase"."reaction_subject_visible"(text, tex
 
 create policy bsb_reactions_read on "better_supabase"."reactions"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true);
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true);
 create policy bsb_reactions_insert on "better_supabase"."reactions"
   for insert to authenticated
   with check (("user_id" = (select auth.uid())
     and "actor" = (select auth.uid())::text
-    and "org_id" in (select better_supabase.tenant_ids_with('reactions.create'))
+    and "org_id" = any(array(select better_supabase.tenant_ids_with('reactions.create')))
     and true) and (select better_supabase.actor_may_write()));
 create policy bsb_reactions_delete on "better_supabase"."reactions"
   for delete to authenticated
@@ -2889,7 +2889,7 @@ create policy bsb_reactions_delete on "better_supabase"."reactions"
 
 create policy bsb_reaction_scores_read on "better_supabase"."reaction_scores"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true);
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true);
 
 -- A custom emoji's :shortcode: must exist in the reaction's tenant.
 create or replace function "better_supabase"."reactions_check"()
@@ -3261,60 +3261,60 @@ create policy bsb_reactions_receive on realtime.messages
 create policy bsb_tenant_scope_select on "better_supabase"."reactions" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true)
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reactions" as restrictive
   for insert to public
   with check (
-    "org_id" in (select better_supabase.member_organization_ids())
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid())
     and "actor" = (select auth.uid())::text
-    and "org_id" in (select better_supabase.tenant_ids_with('reactions.create'))
+    and "org_id" = any(array(select better_supabase.tenant_ids_with('reactions.create')))
     and true)
   );
 create policy bsb_tenant_scope_update on "better_supabase"."reactions" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."reactions" as restrictive
   for delete to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
     or ("user_id" = (select auth.uid()))
   );
 create policy bsb_tenant_scope_select on "better_supabase"."reaction_scores" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('reactions.read')) and true)
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))) and true)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."reaction_scores" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."reaction_scores" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."reaction_scores" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."custom_emoji" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('reactions.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('reactions.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."custom_emoji" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."custom_emoji" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."custom_emoji" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_076_reactions.sql
 -- better-supabase module: reactions

@@ -1,6 +1,6 @@
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@8 managed
--- @bsb-hash sha256:77d029636371101bf47a0023226375ded01d65f16898863f2053ad048787f10d
+-- @bsb-hash sha256:3aa1aef5b3d6acda1d0caeb9ecf785395aefa0680a5ffc0ea64835dbf0deef60
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -37,17 +37,17 @@ grant all on "better_supabase"."webhook_endpoints" to service_role;
 grant select, insert, update, delete on "better_supabase"."webhook_endpoints" to authenticated;
 create policy bsb_webhook_endpoints_read on "better_supabase"."webhook_endpoints"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('webhooks.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('webhooks.read'))));
 create policy bsb_webhook_endpoints_insert on "better_supabase"."webhook_endpoints"
   for insert to authenticated
-  with check (("tenant_id" in (select better_supabase.tenant_ids_with('webhooks.manage'))) and (select better_supabase.actor_may_write()));
+  with check (("tenant_id" = any(array(select better_supabase.tenant_ids_with('webhooks.manage')))) and (select better_supabase.actor_may_write()));
 create policy bsb_webhook_endpoints_update on "better_supabase"."webhook_endpoints"
   for update to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('webhooks.manage'))) and (select better_supabase.actor_may_write()))
-  with check (("tenant_id" in (select better_supabase.tenant_ids_with('webhooks.manage'))) and (select better_supabase.actor_may_write()));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('webhooks.manage')))) and (select better_supabase.actor_may_write()))
+  with check (("tenant_id" = any(array(select better_supabase.tenant_ids_with('webhooks.manage')))) and (select better_supabase.actor_may_write()));
 create policy bsb_webhook_endpoints_delete on "better_supabase"."webhook_endpoints"
   for delete to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('webhooks.manage'))) and (select better_supabase.actor_may_write()));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('webhooks.manage')))) and (select better_supabase.actor_may_write()));
 
 create table "better_supabase"."webhook_endpoint_secrets" (
   "id" uuid primary key default gen_random_uuid(),
@@ -95,7 +95,7 @@ grant all on "better_supabase"."webhook_deliveries" to service_role;
 grant select on "better_supabase"."webhook_deliveries" to authenticated;
 create policy bsb_webhook_deliveries_read on "better_supabase"."webhook_deliveries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('webhooks.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('webhooks.read'))));
 
 create or replace function "better_supabase"."reset_webhook_endpoint"()
 returns trigger
@@ -790,47 +790,47 @@ grant execute on function "better_supabase"."delete_webhook_endpoint"(uuid) to a
 create policy bsb_tenant_scope_select on "better_supabase"."webhook_endpoints" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('webhooks.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('webhooks.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."webhook_endpoints" as restrictive
   for insert to public
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('webhooks.manage')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('webhooks.manage'))))
   );
 create policy bsb_tenant_scope_update on "better_supabase"."webhook_endpoints" as restrictive
   for update to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('webhooks.manage')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('webhooks.manage'))))
   )
   with check (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('webhooks.manage')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('webhooks.manage'))))
   );
 create policy bsb_tenant_scope_delete on "better_supabase"."webhook_endpoints" as restrictive
   for delete to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('webhooks.manage')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('webhooks.manage'))))
   );
 create policy bsb_tenant_scope_select on "better_supabase"."webhook_deliveries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('webhooks.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('webhooks.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."webhook_deliveries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."webhook_deliveries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."webhook_deliveries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.webhook_endpoints deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"webhook_endpoint","event_prefix":"webhook_endpoint"}');

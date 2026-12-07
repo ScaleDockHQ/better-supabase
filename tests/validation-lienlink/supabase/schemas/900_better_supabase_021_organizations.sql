@@ -1,6 +1,6 @@
 -- better-supabase module: organizations
 -- @bsb-block organizations@1 managed
--- @bsb-hash sha256:d877503225eced15cb7e1323a22437f862899f449c7f56015c230e2ce539b394
+-- @bsb-hash sha256:61a1e6483000d5b13c8bbf472d06cd9658f2245caf196dde85788fc048d321b7
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -26,7 +26,7 @@ grant select on "better_supabase"."organizations" to authenticated;
 grant all on "better_supabase"."organizations" to service_role;
 create policy bsb_organizations_read on "better_supabase"."organizations"
   for select to authenticated
-  using ("id" in (select better_supabase.member_organization_ids()));
+  using ("id" = any(array(select better_supabase.member_organization_ids())));
 
 alter table "better_supabase"."memberships" add constraint "memberships_organization_fkey"
   foreign key ("organization_id") references "better_supabase"."organizations" ("id") on delete cascade;
@@ -1021,7 +1021,7 @@ grant select on "better_supabase"."organization_profiles" to authenticated;
 grant all on "better_supabase"."organization_profiles" to service_role;
 create policy bsb_organization_profiles_read on "better_supabase"."organization_profiles"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 create table "better_supabase"."organization_payment_accounts" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1042,7 +1042,7 @@ grant select on "better_supabase"."organization_payment_accounts" to authenticat
 grant all on "better_supabase"."organization_payment_accounts" to service_role;
 create policy bsb_organization_payment_accounts_read on "better_supabase"."organization_payment_accounts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The organization's VAT, registration, default rate, currency and payment
 -- accounts. An IBAN matches on a repeat import. A missing value leaves the

@@ -1,6 +1,6 @@
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:c5b91b9c23dd0c3b141dc30d8722ca9b68fb07d37a95f5c81713587b432cf229
+-- @bsb-hash sha256:25555a48935c3c5a3cb3f77a96346deff0bd50e05935838caae8bf7fa5552ce2
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12,7 +12,7 @@ grant select on "centrakit"."teams" to authenticated;
 grant all on "centrakit"."teams" to service_role;
 create policy bsb_teams_select on "centrakit"."teams"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('teams.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('teams.read'))));
 
 -- centrakit.team_members is the app's table, and it has every column this block needs.
 create index if not exists team_members_user_idx on "centrakit"."team_members" ("user_id");
@@ -22,7 +22,7 @@ grant select on "centrakit"."team_members" to authenticated;
 grant all on "centrakit"."team_members" to service_role;
 create policy bsb_team_members_select on "centrakit"."team_members"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('teams.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('teams.read'))));
 create index if not exists team_members_tenant_team_idx on "centrakit"."team_members" ("tenant_id", "team_id");
 
 
@@ -638,32 +638,32 @@ grant execute on function "better_supabase"."get_team"(uuid) to authenticated, s
 create policy bsb_tenant_scope_select on "centrakit"."teams" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('teams.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('teams.read'))))
   );
 create policy bsb_tenant_scope_insert on "centrakit"."teams" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "centrakit"."teams" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "centrakit"."teams" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "centrakit"."team_members" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('teams.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('teams.read'))))
   );
 create policy bsb_tenant_scope_insert on "centrakit"."team_members" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "centrakit"."team_members" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "centrakit"."team_members" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));

@@ -159,7 +159,7 @@ ${entitlementValueCheck(source.idType, source.memberCheck)}
 
 -- Every tenant of the caller with \`key\`, for one set check per query instead of
 -- one call per row:
---   using (organization_id in (select better_supabase.tenant_ids_with_entitlement('exports')))
+--   using (organization_id = any(array(select better_supabase.tenant_ids_with_entitlement('exports'))))
 create or replace function better_supabase.tenant_ids_with_entitlement(key text)
 returns setof ${source.idType}
 language sql

@@ -8,7 +8,6 @@ import type { BlockSqlLayout, BlockSqlDefinition } from "../module-types.ts";
 import type { AuditInsert } from "./audit-metadata.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
-import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   batchFunction,
   defaultPartition,
@@ -22,7 +21,7 @@ import {
 import { listEntries, reveal } from "./audit-api.ts";
 import { appendOnly } from "./audit-append-only.ts";
 import { chainSql, partitionedOn } from "./audit-chain.ts";
-import { hasColumn, impersonators } from "./audit-columns.ts";
+import { hasColumn } from "./audit-columns.ts";
 import { castId, entrySql, tenantFallbackSql } from "./audit-entry.ts";
 import { AUDIT_CONTRACT, EVENT_ARGS, EVENT_KEYS } from "./audit-event-args.ts";
 import {
@@ -31,6 +30,7 @@ import {
   storedMetadata,
 } from "./audit-metadata.ts";
 import { convertSql } from "./audit-partition.ts";
+import { readPolicy } from "./audit-read.ts";
 import { REGISTRY_TABLE, forgetDropped, register } from "./audit-register.ts";
 import {
   correlationIdSql,
@@ -60,7 +60,6 @@ import {
   memoizedTenantLabel,
   tenantLabel,
 } from "./audit-values.ts";
-import { OPERATIONS, modulePermission } from "./permissions-model.ts";
 
 const EVENTS: BlockSqlEvents<AuditEvents> = {
   "audit.revealed": {
@@ -911,83 +910,6 @@ ${create("audit_event_trusted", true)}revoke execute on function better_supabase
 grant execute on function better_supabase.audit_event_trusted(${EVENT_ARGS(id)}) to ${["service_role", ...ctx.list("trustedRoles", [])].map(sqlIdent).join(", ")};`;
 }
 
-function readPolicy(ctx: BlockSqlContext): string {
-  const log = ctx.table("log");
-
-  if (!ctx.flag("readPolicy", false)) {
-    return ctx.owns("log")
-      ? `drop policy if exists bsb_audit_read on ${log};
-drop function if exists ${ctx.fn("audit_read_tenants")}();
-drop function if exists ${ctx.fn("audit_reads_all")}();`
-      : "";
-  }
-
-  const c = (logical: string) => ctx.col("log", logical);
-  const view = ctx.permission("read", OPERATIONS["audit.read"]);
-  const viewAll = modulePermission(ctx, "readAll", OPERATIONS["audit.readAll"]);
-
-  const hidden = new Set(
-    impersonators(ctx) === "hide"
-      ? ["impersonatedBy", "impersonationReason", "supportSession"]
-      : [],
-  );
-
-  const readable = [
-    ...Object.keys(NAMES.tables["log"]!.columns)
-      .filter(
-        (logical) => hasColumn(ctx, "log", logical) && !hidden.has(logical),
-      )
-      .map(c),
-    ...metadataColumns(ctx).map(([column]) => sqlIdent(column)),
-  ];
-
-  return `-- Members read their tenant's entries with the ${ctx.permissionKey("read", OPERATIONS["audit.read"])} permission;
--- platform staff read every entry. PL/pgSQL resolves tenant_ids_with and
--- is_platform when it runs, so this file installs before the access module's.
-create or replace function ${ctx.fn("audit_read_tenants")}()
-returns setof ${ctx.idType}
-language plpgsql
-stable
-set search_path = ''
-as $$
-begin
-  return query select t::${ctx.idType} from ${ctx.scope.ids(view)} t;
-end;
-$$;
-create or replace function ${ctx.fn("audit_reads_all")}()
-returns boolean
-language plpgsql
-stable
-set search_path = ''
-as $$
-begin
-  return ${ctx.scope.platform(viewAll)};
-end;
-$$;
-revoke execute on function ${ctx.fn("audit_read_tenants")}() from public, anon;
-revoke execute on function ${ctx.fn("audit_reads_all")}() from public, anon;
-grant execute on function ${ctx.fn("audit_read_tenants")}() to authenticated, service_role;
-grant execute on function ${ctx.fn("audit_reads_all")}() to authenticated, service_role;
-${renderPolicy(
-  makePolicy({
-    table: log,
-    name: "bsb_audit_read",
-    command: "select",
-    roles: ["authenticated"],
-    using: `${c("tenant")} in (select ${ctx.fn("audit_read_tenants")}())
-    or (select ${ctx.fn("audit_reads_all")}())`,
-  }),
-  { target: log },
-)}
-${
-  hidden.size > 0
-    ? `revoke select on ${log} from authenticated;
--- impersonators: "hide" leaves out who acted as the user.
-grant select (${readable.join(", ")}) on ${log} to authenticated;`
-    : `grant select on ${log} to authenticated;`
-}`;
-}
-
 function auditSql(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   const restricted = restrictedOn(ctx);
 
@@ -1008,7 +930,7 @@ function auditSql(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     tagSql(ctx),
     chainSql(ctx),
     convertSql(ctx),
-    readPolicy(ctx),
+    readPolicy(ctx, Object.keys(NAMES.tables["log"]!.columns)),
     retention(ctx),
     retentionJob(ctx),
     listEntries(ctx, restricted, metadataColumns(ctx)),

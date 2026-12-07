@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@1 managed
--- @bsb-hash sha256:9ed7fd4519aa3141d44e44b1c0b093b5c6725aca082dc7e52ec52687aa3cd775
+-- @bsb-hash sha256:a79b3e9cc6a60755ffdc1d5e693b0aff87b5a4733e0920aba3af2f8eb09ac9e0
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -47,7 +47,7 @@ grant select on "better_supabase"."content_entries" to authenticated;
 grant all on "better_supabase"."content_entries" to service_role;
 create policy bsb_content_entries_read on "better_supabase"."content_entries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('content.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('content.read'))));
 
 -- An entry the caller writes: attrs is { type, locale, slug, title, summary,
 -- body, coverAttachmentId, translationOf }. It starts as a draft. translationOf
@@ -930,19 +930,19 @@ grant execute on function "better_supabase"."public_content_entries"(uuid, text,
 create policy bsb_tenant_scope_select on "better_supabase"."content_entries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('content.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('content.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."content_entries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."content_entries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."content_entries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_142_content.sql
 -- better-supabase module: content
@@ -961,7 +961,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@1 managed
--- @bsb-hash sha256:037d136f61269bc1fe90656a7947b70538ea50ede3326185abb2328ee608b277
+-- @bsb-hash sha256:8128885dedb2e746984f18d322518b480e5cf5f91b557fca2fd9da590a24b609
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1007,7 +1007,7 @@ grant select on "better_supabase"."content_entries" to authenticated;
 grant all on "better_supabase"."content_entries" to service_role;
 create policy bsb_content_entries_read on "better_supabase"."content_entries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('content.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('content.read'))));
 
 -- An entry the caller writes: attrs is { type, locale, slug, title, summary,
 -- body, coverAttachmentId, translationOf }. It starts as a draft. translationOf
@@ -1964,19 +1964,19 @@ grant execute on function "better_supabase"."public_content_entries"(uuid, text,
 create policy bsb_tenant_scope_select on "better_supabase"."content_entries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('content.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('content.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."content_entries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."content_entries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."content_entries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.content_entries deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"content_entry","event_prefix":"content_entry"}');
@@ -1998,7 +1998,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@1 managed
--- @bsb-hash sha256:4c3cfc9243aa31359b9e197ad569b59bdf74c80191a683f134ef357faca4e96a
+-- @bsb-hash sha256:0695ab7bfc5d814d28b949053ef043617e4dd5f1c237776d63bcf63fad74eb83
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2049,7 +2049,7 @@ grant select on "app_private"."content_entries" to authenticated;
 grant all on "app_private"."content_entries" to service_role;
 create policy bsb_content_entries_read on "app_private"."content_entries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('content.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('content.read'))));
 
 -- An entry the caller writes: attrs is { type, locale, slug, title, summary,
 -- body, coverAttachmentId, translationOf }. It starts as a draft. translationOf
@@ -2932,19 +2932,19 @@ grant execute on function "app_private"."public_content_entries"(uuid, text, tex
 create policy bsb_tenant_scope_select on "app_private"."content_entries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('content.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('content.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."content_entries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."content_entries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."content_entries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_142_content.sql
 -- better-supabase module: content
@@ -2963,7 +2963,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@1 managed
--- @bsb-hash sha256:06316c0f54209a58f792b8de3bde45528c2c3227c816c7d96598fdaa80d1ab90
+-- @bsb-hash sha256:ad6045323d5ac33201d8233a7ff759cf89dbbbb17e2ef118fe23e9f6b010c8f3
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3009,7 +3009,7 @@ grant select on "better_supabase"."content_entries" to authenticated;
 grant all on "better_supabase"."content_entries" to service_role;
 create policy bsb_content_entries_read on "better_supabase"."content_entries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('content.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('content.read'))));
 
 -- An entry the caller writes: attrs is { type, locale, slug, title, summary,
 -- body, coverAttachmentId, translationOf }. It starts as a draft. translationOf
@@ -3892,19 +3892,19 @@ grant execute on function "better_supabase"."public_content_entries"(uuid, text,
 create policy bsb_tenant_scope_select on "better_supabase"."content_entries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('content.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('content.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."content_entries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."content_entries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."content_entries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.content.api: entry points for the Data API.
 create schema if not exists "api";
@@ -4030,7 +4030,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@1 managed
--- @bsb-hash sha256:d8b394eec88a7a0679e835d9aa81eed30ef919f4947031c14b45859601761c4b
+-- @bsb-hash sha256:96652d403707315cbad9b46a4007ff2c24e2b13bccdfb2dd968674a8681d7409
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4067,7 +4067,7 @@ grant select on "better_supabase"."content_entries" to authenticated;
 grant all on "better_supabase"."content_entries" to service_role;
 create policy bsb_content_entries_select on "better_supabase"."content_entries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('content.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('content.read'))));
 
 -- An entry the caller writes: attrs is { type, locale, slug, title, summary,
 -- body, coverAttachmentId, translationOf }. It starts as a draft. translationOf
@@ -4950,19 +4950,19 @@ grant execute on function "better_supabase"."public_content_entries"(uuid, text,
 create policy bsb_tenant_scope_select on "better_supabase"."content_entries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('content.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('content.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."content_entries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."content_entries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."content_entries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_142_content.sql
 -- better-supabase module: content
@@ -4981,7 +4981,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block content@1 managed
--- @bsb-hash sha256:5ada2e10f1e1ed61b8f837dd030ef26d66f33f6029ebfee83389d052c9e7c22e
+-- @bsb-hash sha256:56ad9887b1b8bd1ffd4296a1009e895ddc09cdddaf41fc12c455d109addb2399
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5027,7 +5027,7 @@ grant select on "better_supabase"."content_entries" to authenticated;
 grant all on "better_supabase"."content_entries" to service_role;
 create policy bsb_content_entries_read on "better_supabase"."content_entries"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('content.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('content.read'))));
 
 -- An entry the caller writes: attrs is { type, locale, slug, title, summary,
 -- body, coverAttachmentId, translationOf }. It starts as a draft. translationOf
@@ -5910,19 +5910,19 @@ grant execute on function "better_supabase"."public_content_entries"(uuid, text,
 create policy bsb_tenant_scope_select on "better_supabase"."content_entries" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('content.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('content.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."content_entries" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."content_entries" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."content_entries" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_142_content.sql
 -- better-supabase module: content

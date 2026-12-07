@@ -30,7 +30,7 @@ describe("moduleScope", () => {
       "better_supabase.tenant_ids_with('tags.read')",
     );
     expect(tenant.check("org", "'tags.read'")).toBe(
-      "org in (select better_supabase.tenant_ids_with('tags.read'))",
+      "org = any(array(select better_supabase.tenant_ids_with('tags.read')))",
     );
     expect(tenant.canUser("u", "t.org", "'x'")).toBe(
       "coalesce(better_supabase.can_user(u, 'tenant', t.org, 'x'), false)",

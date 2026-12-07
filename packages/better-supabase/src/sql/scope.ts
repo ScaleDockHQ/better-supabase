@@ -40,7 +40,9 @@ export interface BlockSqlScope {
   value(param: string): string;
   /**
    * A set-returning call of the scope ids the caller holds `permission` in,
-   * usable as `select ...`, `x in (select ...)` and `from ... x`.
+   * usable as `select ...`, `x = any(array(select ...))` and `from ... x`. In a
+   * policy, write `x = any(array(select ...))`: `x in (select ...)` can't use
+   * an index on `x` (ADR 1301).
    */
   ids(permission: string): string;
   /** A row policy check: `column` is a scope the caller holds `permission` in. */
@@ -97,7 +99,8 @@ export function moduleScope(source: BlockSqlScopeSource): BlockSqlScope {
   const guests = kind === "tenant" && source.guests === true;
 
   // The row form lets Postgres hash the set once per statement (a hashed
-  // SubPlan), so a policy doesn't call the function per row.
+  // SubPlan), so a policy doesn't call the function per row. A row value can't
+  // be an index condition either way, so this stays an `in`.
   const guest = (
     tenant: string,
     type: string,
@@ -133,8 +136,11 @@ export function moduleScope(source: BlockSqlScopeSource): BlockSqlScope {
         bind: () => "",
         value: (param) => param,
         ids: (permission) => `better_supabase.tenant_ids_with(${permission})`,
+        // An InitPlan whose array is an index condition on the column; `in
+        // (select ...)` would stay a hashed SubPlan that filters every row the
+        // scan reads (ADR 1301).
         check: (column, permission) =>
-          `${column} in (select better_supabase.tenant_ids_with(${permission}))`,
+          `${column} = any(array(select better_supabase.tenant_ids_with(${permission})))`,
         eq: (a, b) => `${a} = ${b}`,
         platform,
         members: () => `${source.members()}()`,

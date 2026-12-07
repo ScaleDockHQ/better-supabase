@@ -1,6 +1,6 @@
 -- better-supabase module: audit
 -- @bsb-block audit@17 managed
--- @bsb-hash sha256:2d342166c67e00aa30762c3723061f8bc353c10cd8d239125fc2b20a6d6ca326
+-- @bsb-hash sha256:31e6d6e7f64cb627c243d7afe76f60a276dbfdf4c16118131e36f22de67ce212
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1565,13 +1565,28 @@ grant execute on function better_supabase.record_chain_checkpoint(regclass, text
 -- Members read their tenant's entries with the audit.read permission;
 -- platform staff read every entry. PL/pgSQL resolves tenant_ids_with and
 -- is_platform when it runs, so this file installs before the access module's.
+-- Platform staff get every tenant that has entries, listed by a skip scan
+-- over the tenant index, so the read policy stays one index condition on the
+-- tenant column for everyone (ADR 1301). Security definer: the scan reads the
+-- log, which a policy helper can't do under its own policy.
 create or replace function "better_supabase"."audit_read_tenants"()
 returns setof uuid
 language plpgsql
 stable
+security definer
 set search_path = ''
 as $$
 begin
+  if (select coalesce(better_supabase.is_platform('audit.read'), false)) then
+    return query with recursive t (id) as (
+      (select l."tenant_id" from "better_supabase"."audit_events" l where l."tenant_id" is not null order by l."tenant_id" limit 1)
+      union all
+      select (select l."tenant_id" from "better_supabase"."audit_events" l where l."tenant_id" > t.id order by l."tenant_id" limit 1)
+      from t where t.id is not null
+    )
+    select t.id from t where t.id is not null;
+    return;
+  end if;
   return query select t::uuid from better_supabase.tenant_ids_with('audit.read') t;
 end;
 $$;
@@ -1591,8 +1606,8 @@ grant execute on function "better_supabase"."audit_read_tenants"() to authentica
 grant execute on function "better_supabase"."audit_reads_all"() to authenticated, service_role;
 create policy bsb_audit_read on "better_supabase"."audit_events"
   for select to authenticated
-  using ("tenant_id" in (select "better_supabase"."audit_read_tenants"())
-    or (select "better_supabase"."audit_reads_all"()));
+  using ("tenant_id" = any(array(select "better_supabase"."audit_read_tenants"()))
+    or ("tenant_id" is null and (select "better_supabase"."audit_reads_all"())));
 grant select on "better_supabase"."audit_events" to authenticated;
 
 -- Deletes up to batch entries older than older_than and returns how many.
@@ -2121,20 +2136,20 @@ grant execute on function "better_supabase"."revert_audit_entries"(text[]) to au
 create policy bsb_tenant_scope_select on "better_supabase"."audit_events" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select "better_supabase"."audit_read_tenants"())
-    or (select "better_supabase"."audit_reads_all"()))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select "better_supabase"."audit_read_tenants"()))
+    or ("tenant_id" is null and (select "better_supabase"."audit_reads_all"())))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."audit_events" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."audit_events" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."audit_events" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.audit.api: entry points for the Data API.
 create schema if not exists "api";

@@ -1,6 +1,6 @@
 -- better-supabase module: assets
 -- @bsb-block assets@1 managed
--- @bsb-hash sha256:91f19d308ab0b7964e515402373c4ff8b32e62109c5ab7f54cfddce7251b75a2
+-- @bsb-hash sha256:60ea03274e930aef7f8863aebffa5f81e6c0f771ad5d2d567e6d472d6558ae04
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -89,14 +89,14 @@ grant select on "better_supabase"."asset_locations" to authenticated;
 grant all on "better_supabase"."asset_locations" to service_role;
 create policy bsb_asset_locations_read on "better_supabase"."asset_locations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('assets.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))));
 alter table "better_supabase"."assets" enable row level security;
 revoke all on "better_supabase"."assets" from public, anon, authenticated;
 grant select on "better_supabase"."assets" to authenticated;
 grant all on "better_supabase"."assets" to service_role;
 create policy bsb_assets_read on "better_supabase"."assets"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('assets.read'))
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read')))
     or ("assignee_type" = 'member' and "assignee_id" = (select auth.uid())::text));
 alter table "better_supabase"."asset_assignments" enable row level security;
 revoke all on "better_supabase"."asset_assignments" from public, anon, authenticated;
@@ -170,7 +170,7 @@ grant select on "better_supabase"."asset_depreciations" to authenticated;
 grant all on "better_supabase"."asset_depreciations" to service_role;
 create policy bsb_asset_depreciations_read on "better_supabase"."asset_depreciations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('assets.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))));
 
 alter table "better_supabase"."booking_resources" add column asset_id uuid references "better_supabase"."assets" ("id") on delete set null;
 create index "booking_resources_asset_idx" on "better_supabase"."booking_resources" (asset_id) where asset_id is not null;
@@ -1398,7 +1398,7 @@ grant select on "better_supabase".asset_due_checks to authenticated;
 grant all on "better_supabase".asset_due_checks to service_role;
 create policy bsb_asset_due_checks_read on "better_supabase".asset_due_checks
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('assets.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))));
 
 -- Next due is the last completion plus the service-plan interval.
 create or replace function "better_supabase"."fill_asset_due_check"()
@@ -1834,68 +1834,68 @@ revoke execute on function "better_supabase"."accounting_asset_disposal_lines"(t
 create policy bsb_tenant_scope_select on "better_supabase"."asset_locations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('assets.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."asset_locations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."asset_locations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."asset_locations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."assets" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('assets.read'))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read')))
     or ("assignee_type" = 'member' and "assignee_id" = (select auth.uid())::text))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."assets" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."assets" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."assets" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."asset_assignments" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("asset_id" in (select y."id" from "better_supabase"."assets" y))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."asset_assignments" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."asset_assignments" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."asset_assignments" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."asset_depreciations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('assets.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('assets.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."asset_depreciations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."asset_depreciations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."asset_depreciations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.

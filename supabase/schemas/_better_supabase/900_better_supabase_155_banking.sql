@@ -1,6 +1,6 @@
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:fd6412b3583e0f1ac03d707e7f8bb36143cc58d67443bc27a2e9584b0ab20001
+-- @bsb-hash sha256:f654b19951aecfe02930456d6d8074c1cc03243b82162c6185f580fa06345e66
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -40,7 +40,7 @@ grant select on "better_supabase"."bank_accounts" to authenticated;
 grant all on "better_supabase"."bank_accounts" to service_role;
 create policy bsb_bank_accounts_read on "better_supabase"."bank_accounts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('banking.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))));
 
 create table "better_supabase"."bank_rules" (
   "id" uuid primary key default gen_random_uuid(),
@@ -70,7 +70,7 @@ grant select on "better_supabase"."bank_rules" to authenticated;
 grant all on "better_supabase"."bank_rules" to service_role;
 create policy bsb_bank_rules_read on "better_supabase"."bank_rules"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('banking.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))));
 
 create table "better_supabase"."bank_statements" (
   "id" uuid primary key default gen_random_uuid(),
@@ -101,7 +101,7 @@ grant select on "better_supabase"."bank_statements" to authenticated;
 grant all on "better_supabase"."bank_statements" to service_role;
 create policy bsb_bank_statements_read on "better_supabase"."bank_statements"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('banking.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))));
 
 create table "better_supabase"."bank_transactions" (
   "id" uuid primary key default gen_random_uuid(),
@@ -147,7 +147,7 @@ grant select on "better_supabase"."bank_transactions" to authenticated;
 grant all on "better_supabase"."bank_transactions" to service_role;
 create policy bsb_bank_transactions_read on "better_supabase"."bank_transactions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('banking.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))));
 
 create table "better_supabase"."bank_matches" (
   "id" uuid primary key default gen_random_uuid(),
@@ -171,7 +171,7 @@ grant select on "better_supabase"."bank_matches" to authenticated;
 grant all on "better_supabase"."bank_matches" to service_role;
 create policy bsb_bank_matches_read on "better_supabase"."bank_matches"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('banking.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))));
 
 
 create table "better_supabase"."payment_batches" (
@@ -208,7 +208,7 @@ grant select on "better_supabase"."payment_batches" to authenticated;
 grant all on "better_supabase"."payment_batches" to service_role;
 create policy bsb_payment_batches_read on "better_supabase"."payment_batches"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('banking.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))));
 
 create table "better_supabase"."payment_batch_items" (
   "id" uuid primary key default gen_random_uuid(),
@@ -240,7 +240,7 @@ grant select on "better_supabase"."payment_batch_items" to authenticated;
 grant all on "better_supabase"."payment_batch_items" to service_role;
 create policy bsb_payment_batch_items_read on "better_supabase"."payment_batch_items"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('banking.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))));
 
 
 -- The ISO 7064 MOD 97-10 remainder of letters and digits, letters counting as
@@ -2266,115 +2266,115 @@ revoke execute on function "better_supabase"."accounting_bank_transaction_lines"
 create policy bsb_tenant_scope_select on "better_supabase"."bank_accounts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('banking.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."bank_accounts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."bank_accounts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."bank_accounts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."bank_rules" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('banking.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."bank_rules" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."bank_rules" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."bank_rules" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."bank_statements" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('banking.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."bank_statements" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."bank_statements" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."bank_statements" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."bank_transactions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('banking.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."bank_transactions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."bank_transactions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."bank_transactions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."bank_matches" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('banking.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."bank_matches" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."bank_matches" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."bank_matches" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."payment_batches" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('banking.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."payment_batches" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."payment_batches" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."payment_batches" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."payment_batch_items" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('banking.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('banking.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."payment_batch_items" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."payment_batch_items" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."payment_batch_items" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create trigger "bsb_search_bank_account_index"
   after insert or delete on "better_supabase"."bank_accounts"
   for each row execute function "better_supabase"."search_index_row"('bank_account', 'id');

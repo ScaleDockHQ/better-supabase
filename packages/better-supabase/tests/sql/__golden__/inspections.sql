@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
--- @bsb-hash sha256:6e83898ed69cfebbdf29dac426bf18e40bdacce1218ef6d68150bcae7097fb94
+-- @bsb-hash sha256:c2735acbbb08c48c381b061f3d0a9da9ebf1c606dff6eb76e556c94cfcf66138
 -- Audit programmes, inspections numbered AUD-2026-001 with a team and a checklist form, findings typed as nonconformities, observations or opportunities, and cases opened from nonconformities before an inspection closes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -32,7 +32,7 @@ grant select on "better_supabase"."inspection_programs" to authenticated;
 grant all on "better_supabase"."inspection_programs" to service_role;
 create policy bsb_inspection_programs_read on "better_supabase"."inspection_programs"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read'))));
 
 create table "better_supabase"."inspections" (
   "id" uuid primary key default gen_random_uuid(),
@@ -115,10 +115,10 @@ revoke execute on function "better_supabase"."inspection_role"(uuid) from public
 grant execute on function "better_supabase"."inspection_role"(uuid) to authenticated, service_role;
 create policy bsb_inspections_read on "better_supabase"."inspections"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("id") is not null);
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("id") is not null);
 create policy bsb_inspection_members_read on "better_supabase"."inspection_members"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("inspection_id") is not null);
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null);
 
 create table "better_supabase"."inspection_findings" (
   "id" uuid primary key default gen_random_uuid(),
@@ -149,7 +149,7 @@ grant select on "better_supabase"."inspection_findings" to authenticated;
 grant all on "better_supabase"."inspection_findings" to service_role;
 create policy bsb_inspection_findings_read on "better_supabase"."inspection_findings"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("inspection_id") is not null);
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null);
 
 
 -- Creates an audit programme for a period or, with program_id, changes one.
@@ -1423,67 +1423,67 @@ grant execute on function "better_supabase"."notify_overdue_inspections"() to se
 create policy bsb_tenant_scope_select on "better_supabase"."inspection_programs" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inspection_programs" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inspection_programs" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inspection_programs" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inspections" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("id") is not null)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("id") is not null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inspections" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inspections" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inspections" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inspection_members" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("inspection_id") is not null)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inspection_members" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inspection_members" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inspection_members" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inspection_findings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("inspection_id") is not null)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inspection_findings" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inspection_findings" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inspection_findings" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
@@ -1502,7 +1502,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
--- @bsb-hash sha256:67a4066a61ee92ea3db9c3fb2a704affddcb009ede04894d270a4f83496f4c16
+-- @bsb-hash sha256:deef64ff778f0e441992405af514024e35d4ca6260c1a57f05cda29bbd474046
 -- Audit programmes, inspections numbered AUD-2026-001 with a team and a checklist form, findings typed as nonconformities, observations or opportunities, and cases opened from nonconformities before an inspection closes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1533,7 +1533,7 @@ grant select on "better_supabase"."inspection_programs" to authenticated;
 grant all on "better_supabase"."inspection_programs" to service_role;
 create policy bsb_inspection_programs_read on "better_supabase"."inspection_programs"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read'))));
 
 create table "better_supabase"."inspections" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1616,10 +1616,10 @@ revoke execute on function "better_supabase"."inspection_role"(uuid) from public
 grant execute on function "better_supabase"."inspection_role"(uuid) to authenticated, service_role;
 create policy bsb_inspections_read on "better_supabase"."inspections"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("id") is not null);
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("id") is not null);
 create policy bsb_inspection_members_read on "better_supabase"."inspection_members"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("inspection_id") is not null);
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null);
 
 create table "better_supabase"."inspection_findings" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1650,7 +1650,7 @@ grant select on "better_supabase"."inspection_findings" to authenticated;
 grant all on "better_supabase"."inspection_findings" to service_role;
 create policy bsb_inspection_findings_read on "better_supabase"."inspection_findings"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("inspection_id") is not null);
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null);
 
 
 -- Creates an audit programme for a period or, with program_id, changes one.
@@ -3230,67 +3230,67 @@ grant execute on function "better_supabase"."notify_overdue_inspections"() to se
 create policy bsb_tenant_scope_select on "better_supabase"."inspection_programs" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inspection_programs" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inspection_programs" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inspection_programs" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inspections" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("id") is not null)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("id") is not null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inspections" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inspections" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inspections" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inspection_members" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("inspection_id") is not null)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inspection_members" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inspection_members" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inspection_members" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inspection_findings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("inspection_id") is not null)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inspection_findings" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inspection_findings" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inspection_findings" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.inspections deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inspection","event_prefix":"inspection"}');
@@ -3315,7 +3315,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
--- @bsb-hash sha256:fcf2fcb1be5399119de8eba11f5e3dfb28f8c92b2475ec195218b3ed04fdad83
+-- @bsb-hash sha256:adde34e4269e2a9672b906427159924cb02f6e032fba4f60c53465fbfe7b2187
 -- Audit programmes, inspections numbered AUD-2026-001 with a team and a checklist form, findings typed as nonconformities, observations or opportunities, and cases opened from nonconformities before an inspection closes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3351,7 +3351,7 @@ grant select on "app_private"."inspection_programs" to authenticated;
 grant all on "app_private"."inspection_programs" to service_role;
 create policy bsb_inspection_programs_read on "app_private"."inspection_programs"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read'))));
 
 create table "app_private"."inspections" (
   "id" uuid primary key default gen_random_uuid(),
@@ -3434,10 +3434,10 @@ revoke execute on function "app_private"."inspection_role"(uuid) from public, an
 grant execute on function "app_private"."inspection_role"(uuid) to authenticated, service_role;
 create policy bsb_inspections_read on "app_private"."inspections"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "app_private"."inspection_role"("id") is not null);
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "app_private"."inspection_role"("id") is not null);
 create policy bsb_inspection_members_read on "app_private"."inspection_members"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "app_private"."inspection_role"("inspection_id") is not null);
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "app_private"."inspection_role"("inspection_id") is not null);
 
 create table "app_private"."inspection_findings" (
   "id" uuid primary key default gen_random_uuid(),
@@ -3468,7 +3468,7 @@ grant select on "app_private"."inspection_findings" to authenticated;
 grant all on "app_private"."inspection_findings" to service_role;
 create policy bsb_inspection_findings_read on "app_private"."inspection_findings"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "app_private"."inspection_role"("inspection_id") is not null);
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "app_private"."inspection_role"("inspection_id") is not null);
 
 
 -- Creates an audit programme for a period or, with program_id, changes one.
@@ -4742,67 +4742,67 @@ grant execute on function "app_private"."notify_overdue_inspections"() to servic
 create policy bsb_tenant_scope_select on "app_private"."inspection_programs" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."inspection_programs" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."inspection_programs" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."inspection_programs" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."inspections" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "app_private"."inspection_role"("id") is not null)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "app_private"."inspection_role"("id") is not null)
   );
 create policy bsb_tenant_scope_insert on "app_private"."inspections" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."inspections" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."inspections" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."inspection_members" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "app_private"."inspection_role"("inspection_id") is not null)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "app_private"."inspection_role"("inspection_id") is not null)
   );
 create policy bsb_tenant_scope_insert on "app_private"."inspection_members" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."inspection_members" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."inspection_members" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."inspection_findings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "app_private"."inspection_role"("inspection_id") is not null)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "app_private"."inspection_role"("inspection_id") is not null)
   );
 create policy bsb_tenant_scope_insert on "app_private"."inspection_findings" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."inspection_findings" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."inspection_findings" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
@@ -4821,7 +4821,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
--- @bsb-hash sha256:ed5cd4d7a5c98183eac3b0d6f32d60f40fe05b2a39f270eced3d51ee2adf416e
+-- @bsb-hash sha256:2e4d99b3cf2fa8c67910eedcb6a973ed5fbb9948a1fb3f496f2946f89da22e41
 -- Audit programmes, inspections numbered AUD-2026-001 with a team and a checklist form, findings typed as nonconformities, observations or opportunities, and cases opened from nonconformities before an inspection closes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4852,7 +4852,7 @@ grant select on "better_supabase"."inspection_programs" to authenticated;
 grant all on "better_supabase"."inspection_programs" to service_role;
 create policy bsb_inspection_programs_read on "better_supabase"."inspection_programs"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read'))));
 
 create table "better_supabase"."inspections" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4935,10 +4935,10 @@ revoke execute on function "better_supabase"."inspection_role"(uuid) from public
 grant execute on function "better_supabase"."inspection_role"(uuid) to authenticated, service_role;
 create policy bsb_inspections_read on "better_supabase"."inspections"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("id") is not null);
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("id") is not null);
 create policy bsb_inspection_members_read on "better_supabase"."inspection_members"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("inspection_id") is not null);
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null);
 
 create table "better_supabase"."inspection_findings" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4969,7 +4969,7 @@ grant select on "better_supabase"."inspection_findings" to authenticated;
 grant all on "better_supabase"."inspection_findings" to service_role;
 create policy bsb_inspection_findings_read on "better_supabase"."inspection_findings"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("inspection_id") is not null);
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null);
 
 
 -- Creates an audit programme for a period or, with program_id, changes one.
@@ -6243,67 +6243,67 @@ grant execute on function "better_supabase"."notify_overdue_inspections"() to se
 create policy bsb_tenant_scope_select on "better_supabase"."inspection_programs" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inspection_programs" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inspection_programs" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inspection_programs" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inspections" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("id") is not null)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("id") is not null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inspections" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inspections" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inspections" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inspection_members" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("inspection_id") is not null)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inspection_members" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inspection_members" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inspection_members" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inspection_findings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("inspection_id") is not null)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inspection_findings" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inspection_findings" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inspection_findings" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.inspections.api: entry points for the Data API.
 create schema if not exists "api";
@@ -6526,7 +6526,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
--- @bsb-hash sha256:2d313cc5e9c22f2e8c49fe1186d661d17bd0b62cc58eed26d3fbceffc26cefc6
+-- @bsb-hash sha256:d0b50c83b9710619274e700bbefab1a752a16d96e2d659ef4be9671e55925f53
 -- Audit programmes, inspections numbered AUD-2026-001 with a team and a checklist form, findings typed as nonconformities, observations or opportunities, and cases opened from nonconformities before an inspection closes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6554,7 +6554,7 @@ grant select on "better_supabase"."inspection_programs" to authenticated;
 grant all on "better_supabase"."inspection_programs" to service_role;
 create policy bsb_inspection_programs_read on "better_supabase"."inspection_programs"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read'))));
 
 -- better_supabase.inspections is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."inspections" add column if not exists "id" uuid default gen_random_uuid();
@@ -6626,10 +6626,10 @@ revoke execute on function "better_supabase"."inspection_role"(uuid) from public
 grant execute on function "better_supabase"."inspection_role"(uuid) to authenticated, service_role;
 create policy bsb_inspections_read on "better_supabase"."inspections"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("id") is not null);
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("id") is not null);
 create policy bsb_inspection_members_read on "better_supabase"."inspection_members"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("inspection_id") is not null);
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null);
 
 -- better_supabase.inspection_findings is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."inspection_findings" add column if not exists "id" uuid default gen_random_uuid();
@@ -6655,7 +6655,7 @@ grant select on "better_supabase"."inspection_findings" to authenticated;
 grant all on "better_supabase"."inspection_findings" to service_role;
 create policy bsb_inspection_findings_read on "better_supabase"."inspection_findings"
   for select to authenticated
-  using (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("inspection_id") is not null);
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null);
 
 
 -- Creates an audit programme for a period or, with program_id, changes one.
@@ -7929,67 +7929,67 @@ grant execute on function "better_supabase"."notify_overdue_inspections"() to se
 create policy bsb_tenant_scope_select on "better_supabase"."inspection_programs" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inspection_programs" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inspection_programs" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inspection_programs" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inspections" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("id") is not null)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("id") is not null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inspections" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inspections" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inspections" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inspection_members" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("inspection_id") is not null)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inspection_members" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inspection_members" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inspection_members" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inspection_findings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or (("tenant_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("inspection_id") is not null)
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inspection_findings" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inspection_findings" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inspection_findings" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
@@ -8008,7 +8008,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
--- @bsb-hash sha256:d181571d1a8d01e34f5502ff8bc0d2f9ed20d6dc01158e84b9b41d7277813972
+-- @bsb-hash sha256:e88a63708a775c2a53078d7dd70f60d44569ba67c7b79aebec470620ec32152a
 -- Audit programmes, inspections numbered AUD-2026-001 with a team and a checklist form, findings typed as nonconformities, observations or opportunities, and cases opened from nonconformities before an inspection closes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8039,7 +8039,7 @@ grant select on "better_supabase"."inspection_programs" to authenticated;
 grant all on "better_supabase"."inspection_programs" to service_role;
 create policy bsb_inspection_programs_read on "better_supabase"."inspection_programs"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('inspections.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('inspections.read'))));
 
 create table "better_supabase"."inspections" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8122,10 +8122,10 @@ revoke execute on function "better_supabase"."inspection_role"(uuid) from public
 grant execute on function "better_supabase"."inspection_role"(uuid) to authenticated, service_role;
 create policy bsb_inspections_read on "better_supabase"."inspections"
   for select to authenticated
-  using (("org_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("id") is not null);
+  using (("org_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("id") is not null);
 create policy bsb_inspection_members_read on "better_supabase"."inspection_members"
   for select to authenticated
-  using (("org_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("inspection_id") is not null);
+  using (("org_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null);
 
 create table "better_supabase"."inspection_findings" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8156,7 +8156,7 @@ grant select on "better_supabase"."inspection_findings" to authenticated;
 grant all on "better_supabase"."inspection_findings" to service_role;
 create policy bsb_inspection_findings_read on "better_supabase"."inspection_findings"
   for select to authenticated
-  using (("org_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("inspection_id") is not null);
+  using (("org_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null);
 
 
 -- Creates an audit programme for a period or, with program_id, changes one.
@@ -9430,67 +9430,67 @@ grant execute on function "better_supabase"."notify_overdue_inspections"() to se
 create policy bsb_tenant_scope_select on "better_supabase"."inspection_programs" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('inspections.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('inspections.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inspection_programs" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inspection_programs" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inspection_programs" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inspections" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or (("org_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("id") is not null)
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("org_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("id") is not null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inspections" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inspections" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inspections" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inspection_members" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or (("org_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("inspection_id") is not null)
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("org_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inspection_members" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inspection_members" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inspection_members" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."inspection_findings" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or (("org_id" in (select better_supabase.tenant_ids_with('inspections.read'))) or "better_supabase"."inspection_role"("inspection_id") is not null)
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or (("org_id" = any(array(select better_supabase.tenant_ids_with('inspections.read')))) or "better_supabase"."inspection_role"("inspection_id") is not null)
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."inspection_findings" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."inspection_findings" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."inspection_findings" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_153_inspections.sql
 -- better-supabase module: inspections

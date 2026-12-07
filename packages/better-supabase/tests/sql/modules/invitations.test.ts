@@ -86,7 +86,7 @@ describe("invitations module", () => {
     expect(sql).toContain(
       `create policy bsb_invitations_read on "public"."organization_invitations"
   for select to authenticated
-  using ("tenant_id" in (select "better_supabase"."invitation_tenant_ids"()) or (select "better_supabase"."platform_invitations_readable"()));`,
+  using ("tenant_id" = any(array(select "better_supabase"."invitation_tenant_ids"())) or (select "better_supabase"."platform_invitations_readable"()));`,
     );
     expect(sql).toContain(
       "using errcode = '23505', hint = 'INVITATION_ALREADY_MEMBER'",

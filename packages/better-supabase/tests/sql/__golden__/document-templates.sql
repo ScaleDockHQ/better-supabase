@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@1 managed
--- @bsb-hash sha256:7e0b6c81fd0afd3252c82533df9d2753c04712d42f09da065b3061a06b88b4da
+-- @bsb-hash sha256:835c551bd73e95adf4908617bfeb5ce823af4b492ce69a30cd904b0e95ac30ba
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -187,7 +187,7 @@ grant select on "better_supabase"."document_templates" to authenticated;
 grant all on "better_supabase"."document_templates" to service_role;
 create policy bsb_document_templates_read on "better_supabase"."document_templates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))));
 
 -- Reusable texts, read in a template as texts.<key>.
 create table "better_supabase"."document_text_blocks" (
@@ -212,7 +212,7 @@ grant select on "better_supabase"."document_text_blocks" to authenticated;
 grant all on "better_supabase"."document_text_blocks" to service_role;
 create policy bsb_document_text_blocks_read on "better_supabase"."document_text_blocks"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))));
 
 -- What a document looked like when it was frozen: its variables, the template
 -- and the text blocks it used. A snapshot never changes. The template column
@@ -243,7 +243,7 @@ grant all on "better_supabase"."rendered_documents" to service_role;
 -- has no row of its own, so it shows to the template managers.
 create policy bsb_rendered_documents_read on "better_supabase"."rendered_documents"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')) and (case when "document_type" = 'statement' then "tenant_id" in (select better_supabase.tenant_ids_with('document_templates.manage')) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end));
 
 
 -- The variable contract of a document type: its version and the paths and
@@ -1341,51 +1341,51 @@ grant execute on function "better_supabase"."seed_document_templates_defaults"(u
 create policy bsb_tenant_scope_select on "better_supabase"."document_templates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."document_templates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."document_templates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."document_templates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."document_text_blocks" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."document_text_blocks" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."document_text_blocks" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."document_text_blocks" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."rendered_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')) and (case when "document_type" = 'statement' then "tenant_id" in (select better_supabase.tenant_ids_with('document_templates.manage')) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."rendered_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."rendered_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."rendered_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
@@ -1404,7 +1404,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@1 managed
--- @bsb-hash sha256:b5a8661d15460080891c7a6a65ea47686261dfea63bc26651d1455d4df3a5a4e
+-- @bsb-hash sha256:c6c17a6b5d82eb1f9506fb735ff8da5707893ebe46c2bcc7ef5724091b21c68f
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2044,7 +2044,7 @@ grant select on "better_supabase"."document_templates" to authenticated;
 grant all on "better_supabase"."document_templates" to service_role;
 create policy bsb_document_templates_read on "better_supabase"."document_templates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))));
 
 -- Reusable texts, read in a template as texts.<key>.
 create table "better_supabase"."document_text_blocks" (
@@ -2069,7 +2069,7 @@ grant select on "better_supabase"."document_text_blocks" to authenticated;
 grant all on "better_supabase"."document_text_blocks" to service_role;
 create policy bsb_document_text_blocks_read on "better_supabase"."document_text_blocks"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))));
 
 -- What a document looked like when it was frozen: its variables, the template
 -- and the text blocks it used. A snapshot never changes. The template column
@@ -2100,7 +2100,7 @@ grant all on "better_supabase"."rendered_documents" to service_role;
 -- has no row of its own, so it shows to the template managers.
 create policy bsb_rendered_documents_read on "better_supabase"."rendered_documents"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')) and (case when "document_type" = 'statement' then "tenant_id" in (select better_supabase.tenant_ids_with('document_templates.manage')) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end));
 
 
 -- The variable contract of a document type: its version and the paths and
@@ -3278,51 +3278,51 @@ grant execute on function "better_supabase"."seed_document_templates_defaults"(u
 create policy bsb_tenant_scope_select on "better_supabase"."document_templates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."document_templates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."document_templates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."document_templates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."document_text_blocks" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."document_text_blocks" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."document_text_blocks" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."document_text_blocks" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."rendered_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')) and (case when "document_type" = 'statement' then "tenant_id" in (select better_supabase.tenant_ids_with('document_templates.manage')) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."rendered_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."rendered_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."rendered_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.document_templates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_template","event_prefix":"document_template"}');
@@ -3346,7 +3346,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@1 managed
--- @bsb-hash sha256:10c477b1dd5d52072e7cdcef9db95f6e63e9af175f577999f20bbc581bd8e5fa
+-- @bsb-hash sha256:5db6c6f41aaeb000c1ccde6f328c4b26d993145f284a305528dc1651298ac885
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3537,7 +3537,7 @@ grant select on "app_private"."document_templates" to authenticated;
 grant all on "app_private"."document_templates" to service_role;
 create policy bsb_document_templates_read on "app_private"."document_templates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))));
 
 -- Reusable texts, read in a template as texts.<key>.
 create table "app_private"."document_text_blocks" (
@@ -3562,7 +3562,7 @@ grant select on "app_private"."document_text_blocks" to authenticated;
 grant all on "app_private"."document_text_blocks" to service_role;
 create policy bsb_document_text_blocks_read on "app_private"."document_text_blocks"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))));
 
 -- What a document looked like when it was frozen: its variables, the template
 -- and the text blocks it used. A snapshot never changes. The template column
@@ -3593,7 +3593,7 @@ grant all on "app_private"."rendered_documents" to service_role;
 -- has no row of its own, so it shows to the template managers.
 create policy bsb_rendered_documents_read on "app_private"."rendered_documents"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')) and (case when "document_type" = 'statement' then "tenant_id" in (select better_supabase.tenant_ids_with('document_templates.manage')) else "app_private"."document_visible"("tenant_id", "document_type", "document_id") end));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "app_private"."document_visible"("tenant_id", "document_type", "document_id") end));
 
 
 -- The variable contract of a document type: its version and the paths and
@@ -4691,51 +4691,51 @@ grant execute on function "app_private"."seed_document_templates_defaults"(uuid,
 create policy bsb_tenant_scope_select on "app_private"."document_templates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."document_templates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."document_templates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."document_templates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."document_text_blocks" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."document_text_blocks" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."document_text_blocks" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."document_text_blocks" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."rendered_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')) and (case when "document_type" = 'statement' then "tenant_id" in (select better_supabase.tenant_ids_with('document_templates.manage')) else "app_private"."document_visible"("tenant_id", "document_type", "document_id") end))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "app_private"."document_visible"("tenant_id", "document_type", "document_id") end))
   );
 create policy bsb_tenant_scope_insert on "app_private"."rendered_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."rendered_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."rendered_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
@@ -4754,7 +4754,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@1 managed
--- @bsb-hash sha256:ce0c42b5b6ed29b21d3ed0db257b1888e606d5629f5f8cacf645ad93fb3e7883
+-- @bsb-hash sha256:78646c0f3518cb899234d6f426b5387360e05cd27b7ea2bf6d5bfaf21b6ca41c
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4940,7 +4940,7 @@ grant select on "better_supabase"."document_templates" to authenticated;
 grant all on "better_supabase"."document_templates" to service_role;
 create policy bsb_document_templates_read on "better_supabase"."document_templates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))));
 
 -- Reusable texts, read in a template as texts.<key>.
 create table "better_supabase"."document_text_blocks" (
@@ -4965,7 +4965,7 @@ grant select on "better_supabase"."document_text_blocks" to authenticated;
 grant all on "better_supabase"."document_text_blocks" to service_role;
 create policy bsb_document_text_blocks_read on "better_supabase"."document_text_blocks"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))));
 
 -- What a document looked like when it was frozen: its variables, the template
 -- and the text blocks it used. A snapshot never changes. The template column
@@ -4996,7 +4996,7 @@ grant all on "better_supabase"."rendered_documents" to service_role;
 -- has no row of its own, so it shows to the template managers.
 create policy bsb_rendered_documents_read on "better_supabase"."rendered_documents"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')) and (case when "document_type" = 'statement' then "tenant_id" in (select better_supabase.tenant_ids_with('document_templates.manage')) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end));
 
 
 -- The variable contract of a document type: its version and the paths and
@@ -6094,51 +6094,51 @@ grant execute on function "better_supabase"."seed_document_templates_defaults"(u
 create policy bsb_tenant_scope_select on "better_supabase"."document_templates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."document_templates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."document_templates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."document_templates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."document_text_blocks" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."document_text_blocks" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."document_text_blocks" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."document_text_blocks" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."rendered_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')) and (case when "document_type" = 'statement' then "tenant_id" in (select better_supabase.tenant_ids_with('document_templates.manage')) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."rendered_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."rendered_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."rendered_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.document-templates.api: entry points for the Data API.
 create schema if not exists "api";
@@ -6414,7 +6414,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@1 managed
--- @bsb-hash sha256:06b2e173e8f0045bf3bcd9ec5f4ed4610257bf4dffbac288b1b289ec9ce86873
+-- @bsb-hash sha256:277373a8f4f86922ef21ebb45a9a63e1c63c702eee17daecddbb8cc897dda17b
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6595,7 +6595,7 @@ grant select on "better_supabase"."document_templates" to authenticated;
 grant all on "better_supabase"."document_templates" to service_role;
 create policy bsb_document_templates_read on "better_supabase"."document_templates"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))));
 
 -- Reusable texts, read in a template as texts.<key>.
 -- better_supabase.document_text_blocks is the app's table: this block adds only the columns it needs.
@@ -6616,7 +6616,7 @@ grant select on "better_supabase"."document_text_blocks" to authenticated;
 grant all on "better_supabase"."document_text_blocks" to service_role;
 create policy bsb_document_text_blocks_read on "better_supabase"."document_text_blocks"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))));
 
 -- What a document looked like when it was frozen: its variables, the template
 -- and the text blocks it used. A snapshot never changes. The template column
@@ -6644,7 +6644,7 @@ grant all on "better_supabase"."rendered_documents" to service_role;
 -- has no row of its own, so it shows to the template managers.
 create policy bsb_rendered_documents_read on "better_supabase"."rendered_documents"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')) and (case when "document_type" = 'statement' then "tenant_id" in (select better_supabase.tenant_ids_with('document_templates.manage')) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end));
 
 
 -- The variable contract of a document type: its version and the paths and
@@ -7742,51 +7742,51 @@ grant execute on function "better_supabase"."seed_document_templates_defaults"(u
 create policy bsb_tenant_scope_select on "better_supabase"."document_templates" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."document_templates" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."document_templates" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."document_templates" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."document_text_blocks" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."document_text_blocks" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."document_text_blocks" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."document_text_blocks" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."rendered_documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('document_templates.read')) and (case when "document_type" = 'statement' then "tenant_id" in (select better_supabase.tenant_ids_with('document_templates.manage')) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."rendered_documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."rendered_documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."rendered_documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
@@ -7805,7 +7805,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@1 managed
--- @bsb-hash sha256:623aa432a840e48c0b2b2768e25327c43459a59aeb8ba8d8573fc447762c2d9c
+-- @bsb-hash sha256:405593c1111f72f57dc41402308765377d63f56cb4989cd96706eb7205a55474
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7991,7 +7991,7 @@ grant select on "better_supabase"."document_templates" to authenticated;
 grant all on "better_supabase"."document_templates" to service_role;
 create policy bsb_document_templates_read on "better_supabase"."document_templates"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('document_templates.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))));
 
 -- Reusable texts, read in a template as texts.<key>.
 create table "better_supabase"."document_text_blocks" (
@@ -8016,7 +8016,7 @@ grant select on "better_supabase"."document_text_blocks" to authenticated;
 grant all on "better_supabase"."document_text_blocks" to service_role;
 create policy bsb_document_text_blocks_read on "better_supabase"."document_text_blocks"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('document_templates.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))));
 
 -- What a document looked like when it was frozen: its variables, the template
 -- and the text blocks it used. A snapshot never changes. The template column
@@ -8047,7 +8047,7 @@ grant all on "better_supabase"."rendered_documents" to service_role;
 -- has no row of its own, so it shows to the template managers.
 create policy bsb_rendered_documents_read on "better_supabase"."rendered_documents"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('document_templates.read')) and (case when "document_type" = 'statement' then "org_id" in (select better_supabase.tenant_ids_with('document_templates.manage')) else "better_supabase"."document_visible"("org_id", "document_type", "document_id") end));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "org_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "better_supabase"."document_visible"("org_id", "document_type", "document_id") end));
 
 
 -- The variable contract of a document type: its version and the paths and
@@ -9145,51 +9145,51 @@ grant execute on function "better_supabase"."seed_document_templates_defaults"(u
 create policy bsb_tenant_scope_select on "better_supabase"."document_templates" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('document_templates.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."document_templates" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."document_templates" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."document_templates" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."document_text_blocks" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('document_templates.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."document_text_blocks" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."document_text_blocks" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."document_text_blocks" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."rendered_documents" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('document_templates.read')) and (case when "document_type" = 'statement' then "org_id" in (select better_supabase.tenant_ids_with('document_templates.manage')) else "better_supabase"."document_visible"("org_id", "document_type", "document_id") end))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "org_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "better_supabase"."document_visible"("org_id", "document_type", "document_id") end))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."rendered_documents" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."rendered_documents" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."rendered_documents" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates

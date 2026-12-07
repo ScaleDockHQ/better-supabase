@@ -1,6 +1,6 @@
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:b7fa94c6d0681268cf43c270b6271bf012e09912575319d157d6efb1e94b6d93
+-- @bsb-hash sha256:59694b50acd1413429b2a57c9d1cbbe52544914935b732edee93bb42e7433866
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -410,8 +410,9 @@ $$;
 
 -- The access contract. Policies and SQL modules call these, never a model's
 -- tables, so the model can change without touching them. In a policy, use
--- the set, which runs once per statement and can use the tenant index:
---   using (organization_id in (select better_supabase.tenant_ids_with('invoices.read')))
+-- the set as an array, which runs once per statement and can use the tenant
+-- index (`in (select ...)` can't):
+--   using (organization_id = any(array(select better_supabase.tenant_ids_with('invoices.read'))))
 -- can() with a column argument runs once per row, even inside (select ...);
 -- keep it for checks on one row and inside functions.
 create or replace function better_supabase.can(scope text, scope_id uuid, permission text)

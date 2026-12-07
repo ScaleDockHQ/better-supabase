@@ -1,6 +1,6 @@
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:e9a7fe2d9c0f9e54442d1b7dd2533f8cccda57db34b72c71501183f1ecd787b9
+-- @bsb-hash sha256:2d92c906e1f623821ca1175e5b41a7a8949f097f7d2fde91bb0ab0fc54e9d5ac
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -52,7 +52,7 @@ grant select on "better_supabase"."prescriptions" to authenticated;
 grant all on "better_supabase"."prescriptions" to service_role;
 create policy bsb_prescriptions_read on "better_supabase"."prescriptions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('e_prescribing.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('e_prescribing.read'))));
 
 -- What a signed prescription freezes: the order's dose, schedule and bounds with
 -- the medication's name and code, so later edits of the order do not change it.
@@ -653,19 +653,19 @@ grant execute on function "better_supabase"."list_prescriptions"(uuid, jsonb) to
 create policy bsb_tenant_scope_select on "better_supabase"."prescriptions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('e_prescribing.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('e_prescribing.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."prescriptions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."prescriptions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."prescriptions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.prescriptions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"prescription","event_prefix":"prescription"}');

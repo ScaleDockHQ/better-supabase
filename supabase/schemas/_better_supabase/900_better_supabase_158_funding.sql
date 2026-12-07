@@ -1,6 +1,6 @@
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:aef4729556a9268cea7d4a09df196ca08e73267bb71822851565d93151d695a8
+-- @bsb-hash sha256:130f08d28268d878ca4b21f2654fe7df6ad80fc2b7e56a320fdeb030b3ea712c
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -33,7 +33,7 @@ grant select on "better_supabase"."funding_products" to authenticated;
 grant all on "better_supabase"."funding_products" to service_role;
 create policy bsb_funding_products_read on "better_supabase"."funding_products"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('funding.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))));
 
 create table "better_supabase"."funding_awards" (
   "id" uuid primary key default gen_random_uuid(),
@@ -129,8 +129,8 @@ begin
     when 'incident' then return coalesce(exists (select 1 from "better_supabase"."incidents" s where s."id" = (funding_subject_readable.subject_id)::uuid and s."tenant_id" = funding_subject_readable.tenant), false);
     when 'content_entry' then return coalesce(exists (select 1 from "better_supabase"."content_entries" s where s."id" = (funding_subject_readable.subject_id)::uuid and s."tenant_id" = funding_subject_readable.tenant), false);
     when 'document' then return coalesce(exists (select 1 from "better_supabase"."documents" s where s."id" = (funding_subject_readable.subject_id)::uuid and s."tenant_id" = funding_subject_readable.tenant), false);
-    when 'customer' then return coalesce(exists (select 1 from "public"."customers" s where s."id" = (funding_subject_readable.subject_id)::uuid and s."organization_id" = funding_subject_readable.tenant) and (funding_subject_readable.tenant in (select better_supabase.tenant_ids_with('customers.read')) or "better_supabase"."is_subject_member"('customer', funding_subject_readable.subject_id)), false);
-    when 'drive_node' then return coalesce(exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (funding_subject_readable.subject_id)::uuid and s."tenant_id" = funding_subject_readable.tenant and ((funding_subject_readable.tenant in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', funding_subject_readable.subject_id))), false);
+    when 'customer' then return coalesce(exists (select 1 from "public"."customers" s where s."id" = (funding_subject_readable.subject_id)::uuid and s."organization_id" = funding_subject_readable.tenant) and (funding_subject_readable.tenant = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', funding_subject_readable.subject_id)), false);
+    when 'drive_node' then return coalesce(exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (funding_subject_readable.subject_id)::uuid and s."tenant_id" = funding_subject_readable.tenant and ((funding_subject_readable.tenant = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', funding_subject_readable.subject_id))), false);
     when 'organization' then return coalesce(exists (select 1 from "public"."organizations" s where s."id" = (funding_subject_readable.subject_id)::uuid and s."id" = funding_subject_readable.tenant), false);
     when 'application' then return coalesce(exists (select 1 from "better_supabase"."applications" s where s."id" = (funding_subject_readable.subject_id)::uuid and s."tenant_id" = funding_subject_readable.tenant), false);
     when 'change_request' then return coalesce(exists (select 1 from "public"."change_requests" s where s."id" = (funding_subject_readable.subject_id)::uuid and s."organization_id" = funding_subject_readable.tenant), false);
@@ -144,9 +144,9 @@ revoke execute on function "better_supabase"."funding_subject_readable"(text, te
 grant execute on function "better_supabase"."funding_subject_readable"(text, text, uuid) to authenticated, service_role;
 create policy bsb_funding_awards_read on "better_supabase"."funding_awards"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('funding.read')) and case "better_supabase"."funding_awards"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."organization_id" = "better_supabase"."funding_awards"."tenant_id") and ("better_supabase"."funding_awards"."tenant_id" in (select better_supabase.tenant_ids_with('customers.read')) or "better_supabase"."is_subject_member"('customer', "better_supabase"."funding_awards"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."tenant_id" = "better_supabase"."funding_awards"."tenant_id" and (("better_supabase"."funding_awards"."tenant_id" in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."funding_awards"."subject_id")))
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))) and case "better_supabase"."funding_awards"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."organization_id" = "better_supabase"."funding_awards"."tenant_id") and ("better_supabase"."funding_awards"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."funding_awards"."subject_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."tenant_id" = "better_supabase"."funding_awards"."tenant_id" and (("better_supabase"."funding_awards"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."funding_awards"."subject_id")))
     when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."id" = "better_supabase"."funding_awards"."tenant_id")
     when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."organization_id" = "better_supabase"."funding_awards"."tenant_id")
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."organization_id" = "better_supabase"."funding_awards"."tenant_id")
@@ -189,7 +189,7 @@ grant select on "better_supabase"."funding_claims" to authenticated;
 grant all on "better_supabase"."funding_claims" to service_role;
 create policy bsb_funding_claims_read on "better_supabase"."funding_claims"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('funding.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))));
 
 create table "better_supabase"."funding_claim_lines" (
   "id" uuid primary key default gen_random_uuid(),
@@ -216,7 +216,7 @@ grant select on "better_supabase"."funding_claim_lines" to authenticated;
 grant all on "better_supabase"."funding_claim_lines" to service_role;
 create policy bsb_funding_claim_lines_read on "better_supabase"."funding_claim_lines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('funding.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))));
 
 create table "better_supabase"."funding_deliveries" (
   "id" uuid primary key default gen_random_uuid(),
@@ -247,7 +247,7 @@ grant select on "better_supabase"."funding_deliveries" to authenticated;
 grant all on "better_supabase"."funding_deliveries" to service_role;
 create policy bsb_funding_deliveries_read on "better_supabase"."funding_deliveries"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('funding.read')) and exists (select 1 from "better_supabase"."funding_awards" x where x."tenant_id" = "better_supabase"."funding_deliveries"."tenant_id" and x."id" = "better_supabase"."funding_deliveries"."award_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))) and exists (select 1 from "better_supabase"."funding_awards" x where x."tenant_id" = "better_supabase"."funding_deliveries"."tenant_id" and x."id" = "better_supabase"."funding_deliveries"."award_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)));
 
 -- Adds a product a funder pays for, or changes one (product_id): its code,
 -- unit and rate in minor units. The code is unique in the organization.
@@ -1594,26 +1594,26 @@ comment on function "better_supabase"."funding_subject_merge"(text, text, text) 
 create policy bsb_tenant_scope_select on "better_supabase"."funding_products" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('funding.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."funding_products" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."funding_products" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."funding_products" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."funding_awards" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('funding.read')) and case "better_supabase"."funding_awards"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."organization_id" = "better_supabase"."funding_awards"."tenant_id") and ("better_supabase"."funding_awards"."tenant_id" in (select better_supabase.tenant_ids_with('customers.read')) or "better_supabase"."is_subject_member"('customer', "better_supabase"."funding_awards"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."tenant_id" = "better_supabase"."funding_awards"."tenant_id" and (("better_supabase"."funding_awards"."tenant_id" in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."funding_awards"."subject_id")))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))) and case "better_supabase"."funding_awards"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."organization_id" = "better_supabase"."funding_awards"."tenant_id") and ("better_supabase"."funding_awards"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."funding_awards"."subject_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."tenant_id" = "better_supabase"."funding_awards"."tenant_id" and (("better_supabase"."funding_awards"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."funding_awards"."subject_id")))
     when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."id" = "better_supabase"."funding_awards"."tenant_id")
     when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."organization_id" = "better_supabase"."funding_awards"."tenant_id")
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."funding_awards"."subject_id")::uuid and s."organization_id" = "better_supabase"."funding_awards"."tenant_id")
@@ -1623,62 +1623,62 @@ create policy bsb_tenant_scope_select on "better_supabase"."funding_awards" as r
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."funding_awards" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."funding_awards" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."funding_awards" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."funding_deliveries" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('funding.read')) and exists (select 1 from "better_supabase"."funding_awards" x where x."tenant_id" = "better_supabase"."funding_deliveries"."tenant_id" and x."id" = "better_supabase"."funding_deliveries"."award_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))) and exists (select 1 from "better_supabase"."funding_awards" x where x."tenant_id" = "better_supabase"."funding_deliveries"."tenant_id" and x."id" = "better_supabase"."funding_deliveries"."award_id" and coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."funding_deliveries" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."funding_deliveries" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."funding_deliveries" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."funding_claims" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('funding.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."funding_claims" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."funding_claims" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."funding_claims" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."funding_claim_lines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('funding.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('funding.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."funding_claim_lines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."funding_claim_lines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."funding_claim_lines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.funding_products deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"funding_product","event_prefix":"funding_product"}');

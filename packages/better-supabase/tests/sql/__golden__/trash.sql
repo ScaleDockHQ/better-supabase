@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
--- @bsb-hash sha256:dca336b30269bb6ad0a9712f55f72bc7dc24290e0244264ea387a2bfae92a206
+-- @bsb-hash sha256:a73d0642da33d7eda47066fc8cdd5eb743df7edf214647f098cab0b8d03ffcb0
 -- Soft delete through each subject's deletedAt column: trash with children in one batch, restore with unique checks, a list per organization, and purge after a retention period, skipped for subjects under a legal hold.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -27,7 +27,7 @@ grant select on "better_supabase"."trash_items" to authenticated;
 grant all on "better_supabase"."trash_items" to service_role;
 create policy bsb_trash_items_read on "better_supabase"."trash_items"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('trash.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('trash.read'))));
 
 -- Marks one subject row trashed, records it, then trashes the rows the
 -- subject's children options point at, in the same batch.
@@ -608,19 +608,19 @@ grant execute on function "better_supabase"."is_trashed"(text, text) to authenti
 create policy bsb_tenant_scope_select on "better_supabase"."trash_items" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('trash.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('trash.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."trash_items" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."trash_items" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."trash_items" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
@@ -639,7 +639,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
--- @bsb-hash sha256:2a309230a25bcd0fdc9640711d288b2bdb0e3bbbc40d128fe053b63fea91b9b1
+-- @bsb-hash sha256:f637d21458c6b318897f567f261e83f57f3683b85e70911b73b37bf9ba235766
 -- Soft delete through each subject's deletedAt column: trash with children in one batch, restore with unique checks, a list per organization, and purge after a retention period, skipped for subjects under a legal hold.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -665,7 +665,7 @@ grant select on "better_supabase"."trash_items" to authenticated;
 grant all on "better_supabase"."trash_items" to service_role;
 create policy bsb_trash_items_read on "better_supabase"."trash_items"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('trash.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('trash.read'))));
 
 -- Marks one subject row trashed, records it, then trashes the rows the
 -- subject's children options point at, in the same batch.
@@ -1273,19 +1273,19 @@ grant execute on function "better_supabase"."is_trashed"(text, text) to authenti
 create policy bsb_tenant_scope_select on "better_supabase"."trash_items" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('trash.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('trash.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."trash_items" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."trash_items" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."trash_items" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
@@ -1304,7 +1304,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
--- @bsb-hash sha256:f227ff59daa790bbd420e8799d4aef73fd0d138ffe4abc3bb4fb999a8fab73fb
+-- @bsb-hash sha256:3bc850507eee36bb9e35a861ef8fd9044ab187a0b86bfe8f0450458aaf553074
 -- Soft delete through each subject's deletedAt column: trash with children in one batch, restore with unique checks, a list per organization, and purge after a retention period, skipped for subjects under a legal hold.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1335,7 +1335,7 @@ grant select on "app_private"."trash_items" to authenticated;
 grant all on "app_private"."trash_items" to service_role;
 create policy bsb_trash_items_read on "app_private"."trash_items"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('trash.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('trash.read'))));
 
 -- Marks one subject row trashed, records it, then trashes the rows the
 -- subject's children options point at, in the same batch.
@@ -1916,19 +1916,19 @@ grant execute on function "app_private"."is_trashed"(text, text) to authenticate
 create policy bsb_tenant_scope_select on "app_private"."trash_items" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('trash.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('trash.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."trash_items" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."trash_items" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."trash_items" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
@@ -1947,7 +1947,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
--- @bsb-hash sha256:4f52ed05769014e104d0eeb7154c28e4eaa3f341c92277546a97bbff66c791ae
+-- @bsb-hash sha256:991f0287e316a0d8662f24ea898797705de3421b235b018d1f383976dfcec697
 -- Soft delete through each subject's deletedAt column: trash with children in one batch, restore with unique checks, a list per organization, and purge after a retention period, skipped for subjects under a legal hold.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1973,7 +1973,7 @@ grant select on "better_supabase"."trash_items" to authenticated;
 grant all on "better_supabase"."trash_items" to service_role;
 create policy bsb_trash_items_read on "better_supabase"."trash_items"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('trash.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('trash.read'))));
 
 -- Marks one subject row trashed, records it, then trashes the rows the
 -- subject's children options point at, in the same batch.
@@ -2554,19 +2554,19 @@ grant execute on function "better_supabase"."is_trashed"(text, text) to authenti
 create policy bsb_tenant_scope_select on "better_supabase"."trash_items" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('trash.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('trash.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."trash_items" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."trash_items" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."trash_items" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.trash.api: entry points for the Data API.
 create schema if not exists "api";
@@ -2665,7 +2665,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
--- @bsb-hash sha256:e0b0363fe25c37b3b8aca4011d95bf55fd2b94451432fcf8244608f64e594433
+-- @bsb-hash sha256:979e84fe4a83e0ab1dbd04416886930cbe6bdcb7d1377792183f34306ca92b5b
 -- Soft delete through each subject's deletedAt column: trash with children in one batch, restore with unique checks, a list per organization, and purge after a retention period, skipped for subjects under a legal hold.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2688,7 +2688,7 @@ grant select on "better_supabase"."trash_items" to authenticated;
 grant all on "better_supabase"."trash_items" to service_role;
 create policy bsb_trash_items_select on "better_supabase"."trash_items"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('trash.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('trash.read'))));
 
 -- Marks one subject row trashed, records it, then trashes the rows the
 -- subject's children options point at, in the same batch.
@@ -3269,19 +3269,19 @@ grant execute on function "better_supabase"."is_trashed"(text, text) to authenti
 create policy bsb_tenant_scope_select on "better_supabase"."trash_items" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('trash.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('trash.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."trash_items" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."trash_items" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."trash_items" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
@@ -3300,7 +3300,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
--- @bsb-hash sha256:b0e74dc9e6fa6760db0b085e51d00a19efd5382b4d95cf63b7d282457d01547b
+-- @bsb-hash sha256:85677d385b246841b8c62b20be19ad9bb490d958f1ac31cb6a4d5f73c49e41e1
 -- Soft delete through each subject's deletedAt column: trash with children in one batch, restore with unique checks, a list per organization, and purge after a retention period, skipped for subjects under a legal hold.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3326,7 +3326,7 @@ grant select on "better_supabase"."trash_items" to authenticated;
 grant all on "better_supabase"."trash_items" to service_role;
 create policy bsb_trash_items_read on "better_supabase"."trash_items"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('trash.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('trash.read'))));
 
 -- Marks one subject row trashed, records it, then trashes the rows the
 -- subject's children options point at, in the same batch.
@@ -3907,19 +3907,19 @@ grant execute on function "better_supabase"."is_trashed"(text, text) to authenti
 create policy bsb_tenant_scope_select on "better_supabase"."trash_items" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('trash.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('trash.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."trash_items" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."trash_items" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."trash_items" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_075_trash.sql
 -- better-supabase module: trash

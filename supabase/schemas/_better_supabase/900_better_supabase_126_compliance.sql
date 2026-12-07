@@ -1,6 +1,6 @@
 -- better-supabase module: compliance
 -- @bsb-block compliance@4 managed
--- @bsb-hash sha256:890ed2e08796b8d311592d87b6aca12cd63c87192ec112fe71af3453fa471b01
+-- @bsb-hash sha256:72d29557eb028b6c78ddc3fb8e99c6662cd645e170198b479c7fb87542a3de88
 -- Compliance frameworks and their controls, evidence linked to controls (attachments or notes, with a validity date), recurring evidence tasks with assignees and an overdue state, a status rollup per framework, and policies published as frozen versions that members acknowledge through the acknowledgements block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -28,7 +28,7 @@ grant select on "better_supabase"."control_frameworks" to authenticated;
 grant all on "better_supabase"."control_frameworks" to service_role;
 create policy bsb_control_frameworks_read on "better_supabase"."control_frameworks"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('compliance.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))));
 
 create table "better_supabase"."controls" (
   "id" uuid primary key default gen_random_uuid(),
@@ -56,7 +56,7 @@ grant select on "better_supabase"."controls" to authenticated;
 grant all on "better_supabase"."controls" to service_role;
 create policy bsb_controls_read on "better_supabase"."controls"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('compliance.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))));
 
 create table "better_supabase"."evidence_tasks" (
   "id" uuid primary key default gen_random_uuid(),
@@ -85,7 +85,7 @@ grant select on "better_supabase"."evidence_tasks" to authenticated;
 grant all on "better_supabase"."evidence_tasks" to service_role;
 create policy bsb_evidence_tasks_read on "better_supabase"."evidence_tasks"
   for select to authenticated
-  using ("assignee_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('compliance.read')));
+  using ("assignee_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))));
 
 create table "better_supabase"."control_evidence" (
   "id" uuid primary key default gen_random_uuid(),
@@ -112,7 +112,7 @@ grant select on "better_supabase"."control_evidence" to authenticated;
 grant all on "better_supabase"."control_evidence" to service_role;
 create policy bsb_control_evidence_read on "better_supabase"."control_evidence"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('compliance.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))));
 
 create table "better_supabase"."compliance_policies" (
   "id" uuid primary key default gen_random_uuid(),
@@ -138,7 +138,7 @@ grant select on "better_supabase"."compliance_policies" to authenticated;
 grant all on "better_supabase"."compliance_policies" to service_role;
 create policy bsb_compliance_policies_read on "better_supabase"."compliance_policies"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('compliance.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))));
 
 -- Creates or updates a framework (SOC 2, ISO 27001, an internal one) by key.
 -- kind is standard, legal (a register of legal obligations), internal or
@@ -1775,83 +1775,83 @@ grant execute on function "better_supabase"."export_oscal_assessment_results"(uu
 create policy bsb_tenant_scope_select on "better_supabase"."control_frameworks" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('compliance.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."control_frameworks" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."control_frameworks" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."control_frameworks" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."controls" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('compliance.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."controls" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."controls" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."controls" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."control_evidence" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('compliance.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."control_evidence" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."control_evidence" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."control_evidence" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."evidence_tasks" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("assignee_id" = (select auth.uid()) or "tenant_id" in (select better_supabase.tenant_ids_with('compliance.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("assignee_id" = (select auth.uid()) or "tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."evidence_tasks" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."evidence_tasks" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."evidence_tasks" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."compliance_policies" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('compliance.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('compliance.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."compliance_policies" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."compliance_policies" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."compliance_policies" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create trigger "bsb_search_control_index"
   after insert or delete on "better_supabase"."controls"
   for each row execute function "better_supabase"."search_index_row"('control', 'id');

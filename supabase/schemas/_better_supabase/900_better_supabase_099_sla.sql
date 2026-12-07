@@ -1,6 +1,6 @@
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:8963ffe9bb42b18feb191a7cbbd89c22cf3eadd790e1be731cd7065a684d5afc
+-- @bsb-hash sha256:358ca3cf61a8714a0e52a5e97279ad2a525138c27290d17ccdeb9a4262c20796
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type and priority, business hours, pauses while the record waits, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -31,7 +31,7 @@ grant select on "better_supabase"."sla_policies" to authenticated;
 grant all on "better_supabase"."sla_policies" to service_role;
 create policy bsb_sla_policies_read on "better_supabase"."sla_policies"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('sla.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))));
 
 create table "better_supabase"."sla_clocks" (
   "id" uuid primary key default gen_random_uuid(),
@@ -75,7 +75,7 @@ grant select on "better_supabase"."sla_escalations" to authenticated;
 grant all on "better_supabase"."sla_escalations" to service_role;
 create policy bsb_sla_escalations_read on "better_supabase"."sla_escalations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('sla.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))));
 
 -- Whether the caller may read the subject a row of sla names, apart from
 -- the permission of the types in the gate (ADR 1232): the subject row has to be
@@ -109,8 +109,8 @@ begin
     when 'case' then return coalesce(exists (select 1 from "better_supabase"."cases" s where s."id" = (sla_subject_readable.subject_id)::uuid and s."tenant_id" = sla_subject_readable.tenant), false);
     when 'form' then return coalesce(exists (select 1 from "better_supabase"."forms" s where s."id" = (sla_subject_readable.subject_id)::uuid and s."tenant_id" = sla_subject_readable.tenant), false);
     when 'document' then return coalesce(exists (select 1 from "better_supabase"."documents" s where s."id" = (sla_subject_readable.subject_id)::uuid and s."tenant_id" = sla_subject_readable.tenant), false);
-    when 'customer' then return coalesce(exists (select 1 from "public"."customers" s where s."id" = (sla_subject_readable.subject_id)::uuid and s."organization_id" = sla_subject_readable.tenant) and (sla_subject_readable.tenant in (select better_supabase.tenant_ids_with('customers.read')) or "better_supabase"."is_subject_member"('customer', sla_subject_readable.subject_id)), false);
-    when 'drive_node' then return coalesce(exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (sla_subject_readable.subject_id)::uuid and s."tenant_id" = sla_subject_readable.tenant and ((sla_subject_readable.tenant in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', sla_subject_readable.subject_id))), false);
+    when 'customer' then return coalesce(exists (select 1 from "public"."customers" s where s."id" = (sla_subject_readable.subject_id)::uuid and s."organization_id" = sla_subject_readable.tenant) and (sla_subject_readable.tenant = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', sla_subject_readable.subject_id)), false);
+    when 'drive_node' then return coalesce(exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (sla_subject_readable.subject_id)::uuid and s."tenant_id" = sla_subject_readable.tenant and ((sla_subject_readable.tenant = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', sla_subject_readable.subject_id))), false);
     when 'organization' then return coalesce(exists (select 1 from "public"."organizations" s where s."id" = (sla_subject_readable.subject_id)::uuid and s."id" = sla_subject_readable.tenant), false);
     when 'application' then return coalesce(exists (select 1 from "better_supabase"."applications" s where s."id" = (sla_subject_readable.subject_id)::uuid and s."tenant_id" = sla_subject_readable.tenant), false);
     when 'change_request' then return coalesce(exists (select 1 from "public"."change_requests" s where s."id" = (sla_subject_readable.subject_id)::uuid and s."organization_id" = sla_subject_readable.tenant), false);
@@ -124,9 +124,9 @@ revoke execute on function "better_supabase"."sla_subject_readable"(text, text, 
 grant execute on function "better_supabase"."sla_subject_readable"(text, text, uuid) to authenticated, service_role;
 create policy bsb_sla_clocks_read on "better_supabase"."sla_clocks"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('sla.read')) and case "better_supabase"."sla_clocks"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."organization_id" = "better_supabase"."sla_clocks"."tenant_id") and ("better_supabase"."sla_clocks"."tenant_id" in (select better_supabase.tenant_ids_with('customers.read')) or "better_supabase"."is_subject_member"('customer', "better_supabase"."sla_clocks"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."tenant_id" = "better_supabase"."sla_clocks"."tenant_id" and (("better_supabase"."sla_clocks"."tenant_id" in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."sla_clocks"."subject_id")))
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))) and case "better_supabase"."sla_clocks"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."organization_id" = "better_supabase"."sla_clocks"."tenant_id") and ("better_supabase"."sla_clocks"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."sla_clocks"."subject_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."tenant_id" = "better_supabase"."sla_clocks"."tenant_id" and (("better_supabase"."sla_clocks"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."sla_clocks"."subject_id")))
     when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."id" = "better_supabase"."sla_clocks"."tenant_id")
     when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."organization_id" = "better_supabase"."sla_clocks"."tenant_id")
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."organization_id" = "better_supabase"."sla_clocks"."tenant_id")
@@ -771,42 +771,42 @@ grant execute on function "better_supabase"."check_sla_clocks"() to service_role
 create policy bsb_tenant_scope_select on "better_supabase"."sla_policies" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('sla.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."sla_policies" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."sla_policies" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."sla_policies" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."sla_escalations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('sla.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."sla_escalations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."sla_escalations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."sla_escalations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."sla_clocks" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('sla.read')) and case "better_supabase"."sla_clocks"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."organization_id" = "better_supabase"."sla_clocks"."tenant_id") and ("better_supabase"."sla_clocks"."tenant_id" in (select better_supabase.tenant_ids_with('customers.read')) or "better_supabase"."is_subject_member"('customer', "better_supabase"."sla_clocks"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."tenant_id" = "better_supabase"."sla_clocks"."tenant_id" and (("better_supabase"."sla_clocks"."tenant_id" in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."sla_clocks"."subject_id")))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))) and case "better_supabase"."sla_clocks"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."organization_id" = "better_supabase"."sla_clocks"."tenant_id") and ("better_supabase"."sla_clocks"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."sla_clocks"."subject_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."tenant_id" = "better_supabase"."sla_clocks"."tenant_id" and (("better_supabase"."sla_clocks"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."sla_clocks"."subject_id")))
     when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."id" = "better_supabase"."sla_clocks"."tenant_id")
     when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."organization_id" = "better_supabase"."sla_clocks"."tenant_id")
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."sla_clocks"."subject_id")::uuid and s."organization_id" = "better_supabase"."sla_clocks"."tenant_id")
@@ -816,14 +816,14 @@ create policy bsb_tenant_scope_select on "better_supabase"."sla_clocks" as restr
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."sla_clocks" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."sla_clocks" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."sla_clocks" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.

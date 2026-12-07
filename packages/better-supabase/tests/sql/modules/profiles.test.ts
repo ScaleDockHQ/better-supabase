@@ -229,7 +229,7 @@ describe("profiles module", () => {
     );
     expect(sql).toContain('"locale", "updated_at") on');
     expect(sql).toContain(
-      '"id" in (select "better_supabase"."profile_peer_ids"())',
+      '"id" = any(array(select "better_supabase"."profile_peer_ids"()))',
     );
     expect(sql).toContain(
       'revoke select on "better_supabase"."profiles" from authenticated;',

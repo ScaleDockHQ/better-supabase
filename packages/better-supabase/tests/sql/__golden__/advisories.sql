@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:fd36d3031252073321dc08cace245ba0e69ffe464ec06fc179e8a9cd2f996f0f
+-- @bsb-hash sha256:c0067d38dbf4b68198d3d92086916e796f6d7256938055fc344db22f38bddc97
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -30,7 +30,7 @@ grant select on "better_supabase"."advisory_products" to authenticated;
 grant all on "better_supabase"."advisory_products" to service_role;
 create policy bsb_advisory_products_read on "better_supabase"."advisory_products"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."advisory_product_versions" (
   "id" uuid primary key default gen_random_uuid(),
@@ -53,7 +53,7 @@ grant select on "better_supabase"."advisory_product_versions" to authenticated;
 grant all on "better_supabase"."advisory_product_versions" to service_role;
 create policy bsb_advisory_product_versions_read on "better_supabase"."advisory_product_versions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."sbom_components" (
   "id" uuid primary key default gen_random_uuid(),
@@ -79,7 +79,7 @@ grant select on "better_supabase"."sbom_components" to authenticated;
 grant all on "better_supabase"."sbom_components" to service_role;
 create policy bsb_sbom_components_read on "better_supabase"."sbom_components"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."vulnerabilities" (
   "id" uuid primary key default gen_random_uuid(),
@@ -117,7 +117,7 @@ grant select on "better_supabase"."vulnerabilities" to authenticated;
 grant all on "better_supabase"."vulnerabilities" to service_role;
 create policy bsb_vulnerabilities_read on "better_supabase"."vulnerabilities"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."vex_statements" (
   "id" uuid primary key default gen_random_uuid(),
@@ -141,7 +141,7 @@ grant select on "better_supabase"."vex_statements" to authenticated;
 grant all on "better_supabase"."vex_statements" to service_role;
 create policy bsb_vex_statements_read on "better_supabase"."vex_statements"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."advisories" (
   "id" uuid primary key default gen_random_uuid(),
@@ -171,7 +171,7 @@ grant select on "better_supabase"."advisories" to authenticated;
 grant all on "better_supabase"."advisories" to service_role;
 create policy bsb_advisories_read on "better_supabase"."advisories"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."advisory_vulnerabilities" (
   "tenant_id" uuid not null,
@@ -187,7 +187,7 @@ grant select on "better_supabase"."advisory_vulnerabilities" to authenticated;
 grant all on "better_supabase"."advisory_vulnerabilities" to service_role;
 create policy bsb_advisory_vulnerabilities_read on "better_supabase"."advisory_vulnerabilities"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 
 -- The organization's products, the newest first.
@@ -1577,115 +1577,115 @@ grant execute on function "better_supabase"."page_vulnerabilities"(uuid, jsonb) 
 create policy bsb_tenant_scope_select on "better_supabase"."advisory_products" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."advisory_products" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."advisory_products" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."advisory_products" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."advisory_product_versions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."advisory_product_versions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."advisory_product_versions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."advisory_product_versions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."sbom_components" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."sbom_components" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."sbom_components" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."sbom_components" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."vulnerabilities" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."vulnerabilities" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."vulnerabilities" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."vulnerabilities" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."vex_statements" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."vex_statements" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."vex_statements" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."vex_statements" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."advisories" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."advisories" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."advisories" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."advisories" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."advisory_vulnerabilities" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."advisory_vulnerabilities" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."advisory_vulnerabilities" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."advisory_vulnerabilities" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
@@ -1704,7 +1704,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:017b764a2ade932aaf366d6f71e30e9aa5e665c7dc6f35311f1cf6d702cc65c9
+-- @bsb-hash sha256:5d4c657148b4f435ba5946c480fa2b9b8fadef4edbeacbaad76a92bb096147d8
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1733,7 +1733,7 @@ grant select on "better_supabase"."advisory_products" to authenticated;
 grant all on "better_supabase"."advisory_products" to service_role;
 create policy bsb_advisory_products_read on "better_supabase"."advisory_products"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."advisory_product_versions" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1756,7 +1756,7 @@ grant select on "better_supabase"."advisory_product_versions" to authenticated;
 grant all on "better_supabase"."advisory_product_versions" to service_role;
 create policy bsb_advisory_product_versions_read on "better_supabase"."advisory_product_versions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."sbom_components" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1782,7 +1782,7 @@ grant select on "better_supabase"."sbom_components" to authenticated;
 grant all on "better_supabase"."sbom_components" to service_role;
 create policy bsb_sbom_components_read on "better_supabase"."sbom_components"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."vulnerabilities" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1820,7 +1820,7 @@ grant select on "better_supabase"."vulnerabilities" to authenticated;
 grant all on "better_supabase"."vulnerabilities" to service_role;
 create policy bsb_vulnerabilities_read on "better_supabase"."vulnerabilities"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."vex_statements" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1844,7 +1844,7 @@ grant select on "better_supabase"."vex_statements" to authenticated;
 grant all on "better_supabase"."vex_statements" to service_role;
 create policy bsb_vex_statements_read on "better_supabase"."vex_statements"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."advisories" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1874,7 +1874,7 @@ grant select on "better_supabase"."advisories" to authenticated;
 grant all on "better_supabase"."advisories" to service_role;
 create policy bsb_advisories_read on "better_supabase"."advisories"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."advisory_vulnerabilities" (
   "tenant_id" uuid not null,
@@ -1890,7 +1890,7 @@ grant select on "better_supabase"."advisory_vulnerabilities" to authenticated;
 grant all on "better_supabase"."advisory_vulnerabilities" to service_role;
 create policy bsb_advisory_vulnerabilities_read on "better_supabase"."advisory_vulnerabilities"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 
 -- The organization's products, the newest first.
@@ -3380,115 +3380,115 @@ grant execute on function "better_supabase"."page_vulnerabilities"(uuid, jsonb) 
 create policy bsb_tenant_scope_select on "better_supabase"."advisory_products" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."advisory_products" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."advisory_products" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."advisory_products" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."advisory_product_versions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."advisory_product_versions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."advisory_product_versions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."advisory_product_versions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."sbom_components" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."sbom_components" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."sbom_components" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."sbom_components" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."vulnerabilities" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."vulnerabilities" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."vulnerabilities" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."vulnerabilities" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."vex_statements" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."vex_statements" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."vex_statements" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."vex_statements" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."advisories" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."advisories" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."advisories" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."advisories" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."advisory_vulnerabilities" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."advisory_vulnerabilities" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."advisory_vulnerabilities" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."advisory_vulnerabilities" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.advisories deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"advisory","event_prefix":"advisory"}');
@@ -3516,7 +3516,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:0a623c6a79aa6c383cd410ec0371490b9a3c40ed1539bd4cb8186723280ba79c
+-- @bsb-hash sha256:1854f0decf00a04509ca65e94b89c9d117569836cd3f6db6412ba57dbdd12a88
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3550,7 +3550,7 @@ grant select on "app_private"."advisory_products" to authenticated;
 grant all on "app_private"."advisory_products" to service_role;
 create policy bsb_advisory_products_read on "app_private"."advisory_products"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "app_private"."advisory_product_versions" (
   "id" uuid primary key default gen_random_uuid(),
@@ -3573,7 +3573,7 @@ grant select on "app_private"."advisory_product_versions" to authenticated;
 grant all on "app_private"."advisory_product_versions" to service_role;
 create policy bsb_advisory_product_versions_read on "app_private"."advisory_product_versions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "app_private"."sbom_components" (
   "id" uuid primary key default gen_random_uuid(),
@@ -3599,7 +3599,7 @@ grant select on "app_private"."sbom_components" to authenticated;
 grant all on "app_private"."sbom_components" to service_role;
 create policy bsb_sbom_components_read on "app_private"."sbom_components"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "app_private"."vulnerabilities" (
   "id" uuid primary key default gen_random_uuid(),
@@ -3637,7 +3637,7 @@ grant select on "app_private"."vulnerabilities" to authenticated;
 grant all on "app_private"."vulnerabilities" to service_role;
 create policy bsb_vulnerabilities_read on "app_private"."vulnerabilities"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "app_private"."vex_statements" (
   "id" uuid primary key default gen_random_uuid(),
@@ -3661,7 +3661,7 @@ grant select on "app_private"."vex_statements" to authenticated;
 grant all on "app_private"."vex_statements" to service_role;
 create policy bsb_vex_statements_read on "app_private"."vex_statements"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "app_private"."advisories" (
   "id" uuid primary key default gen_random_uuid(),
@@ -3691,7 +3691,7 @@ grant select on "app_private"."advisories" to authenticated;
 grant all on "app_private"."advisories" to service_role;
 create policy bsb_advisories_read on "app_private"."advisories"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "app_private"."advisory_vulnerabilities" (
   "tenant_id" uuid not null,
@@ -3707,7 +3707,7 @@ grant select on "app_private"."advisory_vulnerabilities" to authenticated;
 grant all on "app_private"."advisory_vulnerabilities" to service_role;
 create policy bsb_advisory_vulnerabilities_read on "app_private"."advisory_vulnerabilities"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 
 -- The organization's products, the newest first.
@@ -5097,115 +5097,115 @@ grant execute on function "app_private"."page_vulnerabilities"(uuid, jsonb) to a
 create policy bsb_tenant_scope_select on "app_private"."advisory_products" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."advisory_products" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."advisory_products" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."advisory_products" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."advisory_product_versions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."advisory_product_versions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."advisory_product_versions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."advisory_product_versions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."sbom_components" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."sbom_components" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."sbom_components" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."sbom_components" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."vulnerabilities" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."vulnerabilities" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."vulnerabilities" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."vulnerabilities" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."vex_statements" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."vex_statements" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."vex_statements" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."vex_statements" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."advisories" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."advisories" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."advisories" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."advisories" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."advisory_vulnerabilities" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."advisory_vulnerabilities" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."advisory_vulnerabilities" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."advisory_vulnerabilities" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
@@ -5224,7 +5224,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:0ac9684b6af0ff286e5e1d1e78de0bb2b4996801184ab12f8ae3583b3595d8fb
+-- @bsb-hash sha256:3e0696c0e7baf3b6b4e04b8e550a46bcc6390a4e8d3846660c56621152c8d6ed
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5253,7 +5253,7 @@ grant select on "better_supabase"."advisory_products" to authenticated;
 grant all on "better_supabase"."advisory_products" to service_role;
 create policy bsb_advisory_products_read on "better_supabase"."advisory_products"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."advisory_product_versions" (
   "id" uuid primary key default gen_random_uuid(),
@@ -5276,7 +5276,7 @@ grant select on "better_supabase"."advisory_product_versions" to authenticated;
 grant all on "better_supabase"."advisory_product_versions" to service_role;
 create policy bsb_advisory_product_versions_read on "better_supabase"."advisory_product_versions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."sbom_components" (
   "id" uuid primary key default gen_random_uuid(),
@@ -5302,7 +5302,7 @@ grant select on "better_supabase"."sbom_components" to authenticated;
 grant all on "better_supabase"."sbom_components" to service_role;
 create policy bsb_sbom_components_read on "better_supabase"."sbom_components"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."vulnerabilities" (
   "id" uuid primary key default gen_random_uuid(),
@@ -5340,7 +5340,7 @@ grant select on "better_supabase"."vulnerabilities" to authenticated;
 grant all on "better_supabase"."vulnerabilities" to service_role;
 create policy bsb_vulnerabilities_read on "better_supabase"."vulnerabilities"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."vex_statements" (
   "id" uuid primary key default gen_random_uuid(),
@@ -5364,7 +5364,7 @@ grant select on "better_supabase"."vex_statements" to authenticated;
 grant all on "better_supabase"."vex_statements" to service_role;
 create policy bsb_vex_statements_read on "better_supabase"."vex_statements"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."advisories" (
   "id" uuid primary key default gen_random_uuid(),
@@ -5394,7 +5394,7 @@ grant select on "better_supabase"."advisories" to authenticated;
 grant all on "better_supabase"."advisories" to service_role;
 create policy bsb_advisories_read on "better_supabase"."advisories"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."advisory_vulnerabilities" (
   "tenant_id" uuid not null,
@@ -5410,7 +5410,7 @@ grant select on "better_supabase"."advisory_vulnerabilities" to authenticated;
 grant all on "better_supabase"."advisory_vulnerabilities" to service_role;
 create policy bsb_advisory_vulnerabilities_read on "better_supabase"."advisory_vulnerabilities"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 
 -- The organization's products, the newest first.
@@ -6800,115 +6800,115 @@ grant execute on function "better_supabase"."page_vulnerabilities"(uuid, jsonb) 
 create policy bsb_tenant_scope_select on "better_supabase"."advisory_products" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."advisory_products" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."advisory_products" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."advisory_products" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."advisory_product_versions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."advisory_product_versions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."advisory_product_versions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."advisory_product_versions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."sbom_components" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."sbom_components" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."sbom_components" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."sbom_components" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."vulnerabilities" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."vulnerabilities" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."vulnerabilities" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."vulnerabilities" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."vex_statements" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."vex_statements" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."vex_statements" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."vex_statements" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."advisories" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."advisories" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."advisories" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."advisories" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."advisory_vulnerabilities" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."advisory_vulnerabilities" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."advisory_vulnerabilities" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."advisory_vulnerabilities" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.advisories.api: entry points for the Data API.
 create schema if not exists "api";
@@ -7122,7 +7122,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:6b1d61de8f7466b00cbdba6372bf3c5a400a68c39393ee75e6cf59e4572d4b0f
+-- @bsb-hash sha256:07db7a5004592686cc9ef89dd04f2f53f7715ce94648acfa7ac796ec9b372d2b
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7148,7 +7148,7 @@ grant select on "better_supabase"."advisory_products" to authenticated;
 grant all on "better_supabase"."advisory_products" to service_role;
 create policy bsb_advisory_products_read on "better_supabase"."advisory_products"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 -- better_supabase.advisory_product_versions is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."advisory_product_versions" add column if not exists "id" uuid default gen_random_uuid();
@@ -7168,7 +7168,7 @@ grant select on "better_supabase"."advisory_product_versions" to authenticated;
 grant all on "better_supabase"."advisory_product_versions" to service_role;
 create policy bsb_advisory_product_versions_read on "better_supabase"."advisory_product_versions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 -- better_supabase.sbom_components is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."sbom_components" add column if not exists "id" uuid default gen_random_uuid();
@@ -7191,7 +7191,7 @@ grant select on "better_supabase"."sbom_components" to authenticated;
 grant all on "better_supabase"."sbom_components" to service_role;
 create policy bsb_sbom_components_read on "better_supabase"."sbom_components"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 -- better_supabase.vulnerabilities is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."vulnerabilities" add column if not exists "id" uuid default gen_random_uuid();
@@ -7226,7 +7226,7 @@ grant select on "better_supabase"."vulnerabilities" to authenticated;
 grant all on "better_supabase"."vulnerabilities" to service_role;
 create policy bsb_vulnerabilities_read on "better_supabase"."vulnerabilities"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 -- better_supabase.vex_statements is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."vex_statements" add column if not exists "id" uuid default gen_random_uuid();
@@ -7247,7 +7247,7 @@ grant select on "better_supabase"."vex_statements" to authenticated;
 grant all on "better_supabase"."vex_statements" to service_role;
 create policy bsb_vex_statements_read on "better_supabase"."vex_statements"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 -- better_supabase.advisories is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."advisories" add column if not exists "id" uuid default gen_random_uuid();
@@ -7272,7 +7272,7 @@ grant select on "better_supabase"."advisories" to authenticated;
 grant all on "better_supabase"."advisories" to service_role;
 create policy bsb_advisories_read on "better_supabase"."advisories"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 -- better_supabase.advisory_vulnerabilities is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."advisory_vulnerabilities" add column if not exists "tenant_id" uuid;
@@ -7285,7 +7285,7 @@ grant select on "better_supabase"."advisory_vulnerabilities" to authenticated;
 grant all on "better_supabase"."advisory_vulnerabilities" to service_role;
 create policy bsb_advisory_vulnerabilities_read on "better_supabase"."advisory_vulnerabilities"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 
 -- The organization's products, the newest first.
@@ -8675,115 +8675,115 @@ grant execute on function "better_supabase"."page_vulnerabilities"(uuid, jsonb) 
 create policy bsb_tenant_scope_select on "better_supabase"."advisory_products" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."advisory_products" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."advisory_products" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."advisory_products" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."advisory_product_versions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."advisory_product_versions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."advisory_product_versions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."advisory_product_versions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."sbom_components" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."sbom_components" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."sbom_components" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."sbom_components" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."vulnerabilities" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."vulnerabilities" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."vulnerabilities" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."vulnerabilities" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."vex_statements" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."vex_statements" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."vex_statements" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."vex_statements" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."advisories" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."advisories" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."advisories" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."advisories" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."advisory_vulnerabilities" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."advisory_vulnerabilities" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."advisory_vulnerabilities" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."advisory_vulnerabilities" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
@@ -8802,7 +8802,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:3decffaa96f53ed610c72d436b16d8594b8da45387890c8c7214876fe9ff1b06
+-- @bsb-hash sha256:003983a1c5ef3449ed32b42375b68bc4e9b36ab0fedd28220e9e7987d52af76e
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8831,7 +8831,7 @@ grant select on "better_supabase"."advisory_products" to authenticated;
 grant all on "better_supabase"."advisory_products" to service_role;
 create policy bsb_advisory_products_read on "better_supabase"."advisory_products"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."advisory_product_versions" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8854,7 +8854,7 @@ grant select on "better_supabase"."advisory_product_versions" to authenticated;
 grant all on "better_supabase"."advisory_product_versions" to service_role;
 create policy bsb_advisory_product_versions_read on "better_supabase"."advisory_product_versions"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."sbom_components" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8880,7 +8880,7 @@ grant select on "better_supabase"."sbom_components" to authenticated;
 grant all on "better_supabase"."sbom_components" to service_role;
 create policy bsb_sbom_components_read on "better_supabase"."sbom_components"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."vulnerabilities" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8918,7 +8918,7 @@ grant select on "better_supabase"."vulnerabilities" to authenticated;
 grant all on "better_supabase"."vulnerabilities" to service_role;
 create policy bsb_vulnerabilities_read on "better_supabase"."vulnerabilities"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."vex_statements" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8942,7 +8942,7 @@ grant select on "better_supabase"."vex_statements" to authenticated;
 grant all on "better_supabase"."vex_statements" to service_role;
 create policy bsb_vex_statements_read on "better_supabase"."vex_statements"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."advisories" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8972,7 +8972,7 @@ grant select on "better_supabase"."advisories" to authenticated;
 grant all on "better_supabase"."advisories" to service_role;
 create policy bsb_advisories_read on "better_supabase"."advisories"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 create table "better_supabase"."advisory_vulnerabilities" (
   "org_id" uuid not null,
@@ -8988,7 +8988,7 @@ grant select on "better_supabase"."advisory_vulnerabilities" to authenticated;
 grant all on "better_supabase"."advisory_vulnerabilities" to service_role;
 create policy bsb_advisory_vulnerabilities_read on "better_supabase"."advisory_vulnerabilities"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('advisories.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
 
 -- The organization's products, the newest first.
@@ -10378,115 +10378,115 @@ grant execute on function "better_supabase"."page_vulnerabilities"(uuid, jsonb) 
 create policy bsb_tenant_scope_select on "better_supabase"."advisory_products" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."advisory_products" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."advisory_products" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."advisory_products" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."advisory_product_versions" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."advisory_product_versions" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."advisory_product_versions" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."advisory_product_versions" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."sbom_components" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."sbom_components" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."sbom_components" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."sbom_components" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."vulnerabilities" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."vulnerabilities" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."vulnerabilities" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."vulnerabilities" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."vex_statements" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."vex_statements" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."vex_statements" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."vex_statements" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."advisories" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."advisories" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."advisories" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."advisories" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."advisory_vulnerabilities" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('advisories.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."advisory_vulnerabilities" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."advisory_vulnerabilities" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."advisory_vulnerabilities" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_180_advisories.sql
 -- better-supabase module: advisories

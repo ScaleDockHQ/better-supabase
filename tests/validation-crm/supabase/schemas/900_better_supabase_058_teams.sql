@@ -1,6 +1,6 @@
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:ef656e2c2d0f21eb231972d38061538f71a7b961590ed08a8c8b40d80f853b82
+-- @bsb-hash sha256:ca833156034b307578ee6bb5e449214ec2657dae3d76e345e44ffa4c0bd11c02
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12,7 +12,7 @@ grant select on "public"."teams" to authenticated;
 grant all on "public"."teams" to service_role;
 create policy bsb_teams_select on "public"."teams"
   for select to authenticated
-  using ("organization_id" in (select better_supabase.tenant_ids_with('teams.read')));
+  using ("organization_id" = any(array(select better_supabase.tenant_ids_with('teams.read'))));
 
 -- public.team_members is the app's table, and it has every column this block needs.
 -- public.team_members already has an index on (user_id), so this block adds none.
@@ -22,7 +22,7 @@ grant select on "public"."team_members" to authenticated;
 grant all on "public"."team_members" to service_role;
 create policy bsb_team_members_select on "public"."team_members"
   for select to authenticated
-  using ("organization_id" in (select better_supabase.tenant_ids_with('teams.read')));
+  using ("organization_id" = any(array(select better_supabase.tenant_ids_with('teams.read'))));
 create index if not exists team_members_tenant_team_idx on "public"."team_members" ("organization_id", "team_id");
 
 
@@ -590,32 +590,32 @@ grant execute on function "better_supabase"."get_team"(uuid) to authenticated, s
 create policy bsb_tenant_scope_select on "public"."teams" as restrictive
   for select to public
   using (
-    "organization_id" in (select better_supabase.member_organization_ids())
-    or ("organization_id" in (select better_supabase.tenant_ids_with('teams.read')))
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("organization_id" = any(array(select better_supabase.tenant_ids_with('teams.read'))))
   );
 create policy bsb_tenant_scope_insert on "public"."teams" as restrictive
   for insert to public
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "public"."teams" as restrictive
   for update to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()))
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "public"."teams" as restrictive
   for delete to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "public"."team_members" as restrictive
   for select to public
   using (
-    "organization_id" in (select better_supabase.member_organization_ids())
-    or ("organization_id" in (select better_supabase.tenant_ids_with('teams.read')))
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("organization_id" = any(array(select better_supabase.tenant_ids_with('teams.read'))))
   );
 create policy bsb_tenant_scope_insert on "public"."team_members" as restrictive
   for insert to public
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "public"."team_members" as restrictive
   for update to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()))
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "public"."team_members" as restrictive
   for delete to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));

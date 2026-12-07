@@ -1,6 +1,6 @@
 -- better-supabase module: maintenance
 -- @bsb-block maintenance@1 managed
--- @bsb-hash sha256:f98dc55e8b99e6880f8fc34e7ea616f177af86dbc812e32d79be6289fe9a4a64
+-- @bsb-hash sha256:eaa86d9b77bc6f0612f5cbbcf365dca2a7c11e01eeabf495bf319321971ed744
 -- Preventive maintenance plans that fall due by time, by a meter or by an RRULE, meter readings, calibration records, and the dispatch work orders the plans open with their spare parts. Technicians and calibrations can require qualifications.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -28,7 +28,7 @@ grant select on "better_supabase"."maintenance_meters" to authenticated;
 grant all on "better_supabase"."maintenance_meters" to service_role;
 create policy bsb_maintenance_meters_read on "better_supabase"."maintenance_meters"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('maintenance.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))));
 
 create table "better_supabase"."maintenance_meter_readings" (
   "id" uuid primary key default gen_random_uuid(),
@@ -46,7 +46,7 @@ grant select on "better_supabase"."maintenance_meter_readings" to authenticated;
 grant all on "better_supabase"."maintenance_meter_readings" to service_role;
 create policy bsb_maintenance_meter_readings_read on "better_supabase"."maintenance_meter_readings"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('maintenance.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))));
 
 create table "better_supabase"."maintenance_plans" (
   "id" uuid primary key default gen_random_uuid(),
@@ -97,7 +97,7 @@ grant select on "better_supabase"."maintenance_plans" to authenticated;
 grant all on "better_supabase"."maintenance_plans" to service_role;
 create policy bsb_maintenance_plans_read on "better_supabase"."maintenance_plans"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('maintenance.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))));
 
 -- The spare parts a plan's work order carries, copied to it when it opens.
 create table "better_supabase"."maintenance_plan_parts" (
@@ -117,7 +117,7 @@ grant select on "better_supabase"."maintenance_plan_parts" to authenticated;
 grant all on "better_supabase"."maintenance_plan_parts" to service_role;
 create policy bsb_maintenance_plan_parts_read on "better_supabase"."maintenance_plan_parts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('maintenance.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))));
 
 create table "better_supabase"."maintenance_calibrations" (
   "id" uuid primary key default gen_random_uuid(),
@@ -142,7 +142,7 @@ grant select on "better_supabase"."maintenance_calibrations" to authenticated;
 grant all on "better_supabase"."maintenance_calibrations" to service_role;
 create policy bsb_maintenance_calibrations_read on "better_supabase"."maintenance_calibrations"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('maintenance.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))));
 
 
 -- The first occurrence of an RRULE strictly after an instant, or null when
@@ -1909,83 +1909,83 @@ create trigger bsb_maintenance_work_order after update of "status" on "better_su
 create policy bsb_tenant_scope_select on "better_supabase"."maintenance_plans" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('maintenance.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_plans" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."maintenance_plans" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_plans" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."maintenance_plan_parts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('maintenance.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_plan_parts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."maintenance_plan_parts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_plan_parts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."maintenance_meters" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('maintenance.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_meters" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."maintenance_meters" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_meters" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."maintenance_meter_readings" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('maintenance.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_meter_readings" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."maintenance_meter_readings" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_meter_readings" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."maintenance_calibrations" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('maintenance.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('maintenance.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."maintenance_calibrations" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."maintenance_calibrations" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."maintenance_calibrations" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create trigger "bsb_search_maintenance_plan_index"
   after insert or delete on "better_supabase"."maintenance_plans"
   for each row execute function "better_supabase"."search_index_row"('maintenance_plan', 'id');

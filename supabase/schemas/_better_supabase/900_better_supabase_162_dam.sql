@@ -1,6 +1,6 @@
 -- better-supabase module: dam
 -- @bsb-block dam@1 managed
--- @bsb-hash sha256:800700ea3e72d1a35aafa59b9d2168eb365d13950183713c68af0d878cbe60ea
+-- @bsb-hash sha256:a3c27bf928d1079ec826bcbf2274a83d8d28ae02d7442d646484ef2c91357eeb
 -- Renditions of drive files (thumbnails and web sizes made through the drive's preview renderers) and usage rights with a territory, a channel and an expiry date, with a reminder before a right ends.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -32,7 +32,7 @@ grant select on "better_supabase"."dam_renditions" to authenticated;
 grant all on "better_supabase"."dam_renditions" to service_role;
 create policy bsb_dam_renditions_read on "better_supabase"."dam_renditions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('dam.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dam.read'))));
 
 -- Who may use a file, where and until when. A row without territory or channel
 -- covers all of them; one without expires_on never ends. A revoked right stays.
@@ -62,7 +62,7 @@ grant select on "better_supabase"."dam_usage_rights" to authenticated;
 grant all on "better_supabase"."dam_usage_rights" to service_role;
 create policy bsb_dam_usage_rights_read on "better_supabase"."dam_usage_rights"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('dam.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dam.read'))));
 
 
 -- Records one rendition of a file, replacing the one of the same kind. input
@@ -592,35 +592,35 @@ grant execute on function "better_supabase"."notify_expiring_usage_rights"(integ
 create policy bsb_tenant_scope_select on "better_supabase"."dam_usage_rights" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('dam.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dam.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."dam_usage_rights" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."dam_usage_rights" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."dam_usage_rights" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."dam_renditions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('dam.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('dam.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."dam_renditions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."dam_renditions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."dam_renditions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create trigger "bsb_search_dam_usage_right_index"
   after insert or delete on "better_supabase"."dam_usage_rights"
   for each row execute function "better_supabase"."search_index_row"('dam_usage_right', 'id');

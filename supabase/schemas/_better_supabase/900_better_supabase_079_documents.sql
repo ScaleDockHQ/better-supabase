@@ -1,6 +1,6 @@
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
--- @bsb-hash sha256:f2c1f4464c9b85f226528e42bef3aa7d53523bddb6ddcf845c8215469eb3d2ab
+-- @bsb-hash sha256:54e05df7188904125bc06b527d8c1bfb059a9b156121b4eaabaa333149d4cba2
 -- Yjs documents attached to any subject: an update log, a compacted snapshot, a private realtime topic per document for updates and presence, suggestions that editors accept into the log, and named versions through the versions module.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -23,7 +23,7 @@ grant select on "better_supabase"."documents" to authenticated;
 grant all on "better_supabase"."documents" to service_role;
 create policy bsb_documents_read on "better_supabase"."documents"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('documents.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('documents.read'))));
 
 create table "better_supabase"."document_updates" (
   "seq" bigint generated always as identity primary key,
@@ -2506,19 +2506,19 @@ create trigger "bsb_documents_product_variant_cascade"
 create policy bsb_tenant_scope_select on "better_supabase"."documents" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('documents.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('documents.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."documents" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."documents" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."documents" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create trigger "bsb_search_document_index"
   after insert or delete on "better_supabase"."documents"
   for each row execute function "better_supabase"."search_index_row"('document', 'id');

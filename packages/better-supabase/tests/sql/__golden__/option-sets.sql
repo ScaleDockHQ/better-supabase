@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
--- @bsb-hash sha256:2590e61ce93468505b7619c4a599df2f0f05ebe0225395a815dd1685e7f0e37b
+-- @bsb-hash sha256:d0226e9e8f82bce0737ae1cf7ad9d340edf9edaf73cd6d952ef452b3cc6c0faf
 -- Tenant-editable items for a field such as priority or severity: ordered items with a label, color, icon and a level written to the record's own column, replacement when an item is removed, and starter items per brand.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -32,7 +32,7 @@ grant select on "better_supabase"."option_sets" to authenticated;
 grant all on "better_supabase"."option_sets" to service_role;
 create policy bsb_option_sets_read on "better_supabase"."option_sets"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('option_sets.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))));
 
 create table "better_supabase"."option_set_items" (
   "id" uuid primary key default gen_random_uuid(),
@@ -59,7 +59,7 @@ grant select on "better_supabase"."option_set_items" to authenticated;
 grant all on "better_supabase"."option_set_items" to service_role;
 create policy bsb_option_set_items_read on "better_supabase"."option_set_items"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('option_sets.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))));
 
 -- The column that holds the chosen item, on each bound table.
 
@@ -708,35 +708,35 @@ grant execute on function "better_supabase"."restore_option_set_item"(uuid) to a
 create policy bsb_tenant_scope_select on "better_supabase"."option_sets" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('option_sets.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."option_sets" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."option_sets" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."option_sets" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."option_set_items" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('option_sets.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."option_set_items" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."option_set_items" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."option_set_items" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -759,7 +759,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
--- @bsb-hash sha256:42ca72166e0059c511281886f37a1bfccebf91044de85761a2a27605b56b65d5
+-- @bsb-hash sha256:d12f657c14007ef3237b51dd0a62f8ac736ff4eaa54d1d3d2c51db42c7a9c1a0
 -- Tenant-editable items for a field such as priority or severity: ordered items with a label, color, icon and a level written to the record's own column, replacement when an item is removed, and starter items per brand.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -790,7 +790,7 @@ grant select on "better_supabase"."option_sets" to authenticated;
 grant all on "better_supabase"."option_sets" to service_role;
 create policy bsb_option_sets_read on "better_supabase"."option_sets"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('option_sets.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))));
 
 create table "better_supabase"."option_set_items" (
   "id" uuid primary key default gen_random_uuid(),
@@ -817,7 +817,7 @@ grant select on "better_supabase"."option_set_items" to authenticated;
 grant all on "better_supabase"."option_set_items" to service_role;
 create policy bsb_option_set_items_read on "better_supabase"."option_set_items"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('option_sets.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))));
 
 -- The column that holds the chosen item, on each bound table.
 alter table "better_supabase"."tasks" add column "priority_option_id" uuid references "better_supabase"."option_set_items" ("id") on delete set null;
@@ -1612,35 +1612,35 @@ grant execute on function "better_supabase"."restore_option_set_item"(uuid) to a
 create policy bsb_tenant_scope_select on "better_supabase"."option_sets" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('option_sets.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."option_sets" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."option_sets" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."option_sets" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."option_set_items" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('option_sets.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."option_set_items" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."option_set_items" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."option_set_items" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -1666,7 +1666,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
--- @bsb-hash sha256:6676862da86a9371e60d32cba16d1d629498aa2a68adb2555db272f473d16656
+-- @bsb-hash sha256:7721ef89639cbecb13a69d0b34ea7ac9d19e579f1e0eca5043c155bd77b15acd
 -- Tenant-editable items for a field such as priority or severity: ordered items with a label, color, icon and a level written to the record's own column, replacement when an item is removed, and starter items per brand.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1702,7 +1702,7 @@ grant select on "app_private"."option_sets" to authenticated;
 grant all on "app_private"."option_sets" to service_role;
 create policy bsb_option_sets_read on "app_private"."option_sets"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('option_sets.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))));
 
 create table "app_private"."option_set_items" (
   "id" uuid primary key default gen_random_uuid(),
@@ -1729,7 +1729,7 @@ grant select on "app_private"."option_set_items" to authenticated;
 grant all on "app_private"."option_set_items" to service_role;
 create policy bsb_option_set_items_read on "app_private"."option_set_items"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('option_sets.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))));
 
 -- The column that holds the chosen item, on each bound table.
 
@@ -2378,35 +2378,35 @@ grant execute on function "app_private"."restore_option_set_item"(uuid) to authe
 create policy bsb_tenant_scope_select on "app_private"."option_sets" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('option_sets.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."option_sets" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."option_sets" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."option_sets" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."option_set_items" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('option_sets.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."option_set_items" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "app_private"."option_set_items" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "app_private"."option_set_items" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -2429,7 +2429,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
--- @bsb-hash sha256:f515dae6b135c32e9c49c83e4339de4dfb2b5838727df7a3690f9f85db925255
+-- @bsb-hash sha256:286a9875a2ea7b6d39c165fe80dddc217f894b930fdd85693686bb9e04dc22f2
 -- Tenant-editable items for a field such as priority or severity: ordered items with a label, color, icon and a level written to the record's own column, replacement when an item is removed, and starter items per brand.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2460,7 +2460,7 @@ grant select on "better_supabase"."option_sets" to authenticated;
 grant all on "better_supabase"."option_sets" to service_role;
 create policy bsb_option_sets_read on "better_supabase"."option_sets"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('option_sets.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))));
 
 create table "better_supabase"."option_set_items" (
   "id" uuid primary key default gen_random_uuid(),
@@ -2487,7 +2487,7 @@ grant select on "better_supabase"."option_set_items" to authenticated;
 grant all on "better_supabase"."option_set_items" to service_role;
 create policy bsb_option_set_items_read on "better_supabase"."option_set_items"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('option_sets.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))));
 
 -- The column that holds the chosen item, on each bound table.
 
@@ -3136,35 +3136,35 @@ grant execute on function "better_supabase"."restore_option_set_item"(uuid) to a
 create policy bsb_tenant_scope_select on "better_supabase"."option_sets" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('option_sets.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."option_sets" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."option_sets" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."option_sets" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."option_set_items" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('option_sets.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."option_set_items" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."option_set_items" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."option_set_items" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -3284,7 +3284,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
--- @bsb-hash sha256:1077361800fcf3818db795596d7a9bff0bd4391f67c464bddbcf612eb4d1d80a
+-- @bsb-hash sha256:5e69304bcbcb427aea8f4ddfe5ef97d9feffc1c22192075344986fca69332528
 -- Tenant-editable items for a field such as priority or severity: ordered items with a label, color, icon and a level written to the record's own column, replacement when an item is removed, and starter items per brand.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3313,7 +3313,7 @@ grant select on "better_supabase"."option_sets" to authenticated;
 grant all on "better_supabase"."option_sets" to service_role;
 create policy bsb_option_sets_select on "better_supabase"."option_sets"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('option_sets.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))));
 
 -- better_supabase.option_set_items is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."option_set_items" add column if not exists "id" uuid default gen_random_uuid();
@@ -3338,7 +3338,7 @@ grant select on "better_supabase"."option_set_items" to authenticated;
 grant all on "better_supabase"."option_set_items" to service_role;
 create policy bsb_option_set_items_select on "better_supabase"."option_set_items"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('option_sets.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))));
 
 -- The column that holds the chosen item, on each bound table.
 
@@ -3987,35 +3987,35 @@ grant execute on function "better_supabase"."restore_option_set_item"(uuid) to a
 create policy bsb_tenant_scope_select on "better_supabase"."option_sets" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('option_sets.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."option_sets" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."option_sets" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."option_sets" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."option_set_items" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('option_sets.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."option_set_items" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."option_set_items" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."option_set_items" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
@@ -4038,7 +4038,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_184_option_sets.sql
 -- better-supabase module: option-sets
 -- @bsb-block option-sets@1 managed
--- @bsb-hash sha256:3d51b0fa689047a2c400ed6258dbe9c12f9a6b348f797c0b25a82384b3929cd1
+-- @bsb-hash sha256:1ad253ceafc76c70c0a43b743e4e4092943f5e626db2f289adbef95940a03946
 -- Tenant-editable items for a field such as priority or severity: ordered items with a label, color, icon and a level written to the record's own column, replacement when an item is removed, and starter items per brand.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4069,7 +4069,7 @@ grant select on "better_supabase"."option_sets" to authenticated;
 grant all on "better_supabase"."option_sets" to service_role;
 create policy bsb_option_sets_read on "better_supabase"."option_sets"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('option_sets.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))));
 
 create table "better_supabase"."option_set_items" (
   "id" uuid primary key default gen_random_uuid(),
@@ -4096,7 +4096,7 @@ grant select on "better_supabase"."option_set_items" to authenticated;
 grant all on "better_supabase"."option_set_items" to service_role;
 create policy bsb_option_set_items_read on "better_supabase"."option_set_items"
   for select to authenticated
-  using ("org_id" in (select better_supabase.tenant_ids_with('option_sets.read')));
+  using ("org_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))));
 
 -- The column that holds the chosen item, on each bound table.
 
@@ -4745,35 +4745,35 @@ grant execute on function "better_supabase"."restore_option_set_item"(uuid) to a
 create policy bsb_tenant_scope_select on "better_supabase"."option_sets" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('option_sets.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."option_sets" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."option_sets" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."option_sets" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."option_set_items" as restrictive
   for select to public
   using (
-    "org_id" in (select better_supabase.member_organization_ids())
-    or ("org_id" in (select better_supabase.tenant_ids_with('option_sets.read')))
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('option_sets.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."option_set_items" as restrictive
   for insert to public
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."option_set_items" as restrictive
   for update to public
-  using ("org_id" in (select better_supabase.member_organization_ids()))
-  with check ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."option_set_items" as restrictive
   for delete to public
-  using ("org_id" in (select better_supabase.member_organization_ids()));
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.

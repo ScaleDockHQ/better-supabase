@@ -1,6 +1,6 @@
 -- better-supabase module: queue
--- @bsb-block queue@16 managed
--- @bsb-hash sha256:ef5aeb6ed470ed0ac091920c28ec226d14f415581008f952a56347084bcc0fcb
+-- @bsb-block queue@17 managed
+-- @bsb-hash sha256:4a3860323f14fcbda0fd88f10483ca71e53bf008f57e61044e1f2471d2e5ad77
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -27,7 +27,8 @@ revoke all on function better_supabase.job_queue_notify() from public;
 -- Deduplicated enqueues look the key up under an advisory lock, so each
 -- queue table and its archive (enqueue_job_once) get a partial index on it.
 -- Each queue table also gets the statement trigger that notifies
--- better_supabase_work.
+-- better_supabase_work, and autovacuum settings for a table whose rows all
+-- turn over.
 create or replace function better_supabase.index_job_queue(queue text)
 returns void
 language plpgsql
@@ -39,6 +40,12 @@ begin
     'create or replace trigger bsb_notify_work after insert on pgmq.%I referencing new table as new_rows for each statement execute function better_supabase.job_queue_notify(%L)',
     'q_' || queue,
     queue
+  );
+  -- pgmq sets no storage options. Every claim and archive leaves a dead row,
+  -- so vacuum after 1,000 of them instead of after 20% of the table.
+  execute format(
+    'alter table pgmq.%I set (autovacuum_vacuum_scale_factor = 0, autovacuum_vacuum_threshold = 1000, autovacuum_analyze_scale_factor = 0, autovacuum_analyze_threshold = 1000)',
+    'q_' || queue
   );
   execute format(
     'create index if not exists %I on pgmq.%I ((message ->> ''dedupe_key'')) where message ? ''dedupe_key''',
@@ -157,6 +164,13 @@ $$;
 
 -- A message read past max_attempts lost its worker on the last attempt
 -- (fail_job archives it otherwise), so the claim archives it as dead.
+-- The claim goes through pgmq.read, the official Queues API. pgmq.read orders
+-- by msg_id, so delayed and backed-off messages at the head make each claim
+-- walk past them (5.9 ms against 0.010 ms with 100,000 delayed messages ahead);
+-- pgmq/pgmq#606 tracks a (vt, msg_id) order and index in pgmq itself, which
+-- this claim picks up without a change. Call it once per transaction, since
+-- claims that pile up in one transaction get slower with each one (720 against
+-- 78 microseconds per message at 10,000), and claim a batch for cheap handlers.
 create or replace function better_supabase.claim_jobs(queue text, lease integer default 300, batch integer default 1)
 returns table (id bigint, attempts integer, enqueued_at timestamptz, visible_until timestamptz, message jsonb)
 language plpgsql

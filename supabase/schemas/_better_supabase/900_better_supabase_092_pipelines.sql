@@ -1,6 +1,6 @@
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:036eb9cbb91d1c83de7e228113bc012fe9e21c610b664df50b6168ac86c14e32
+-- @bsb-hash sha256:a915490050f2de9486e1ee60b329f5aab60c4a52148310a8424da8a1b536a687
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -30,7 +30,7 @@ grant select on "better_supabase"."pipelines" to authenticated;
 grant all on "better_supabase"."pipelines" to service_role;
 create policy bsb_pipelines_read on "better_supabase"."pipelines"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('pipelines.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))));
 
 create table "better_supabase"."pipeline_stages" (
   "id" uuid primary key default gen_random_uuid(),
@@ -59,7 +59,7 @@ grant select on "better_supabase"."pipeline_stages" to authenticated;
 grant all on "better_supabase"."pipeline_stages" to service_role;
 create policy bsb_pipeline_stages_read on "better_supabase"."pipeline_stages"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('pipelines.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))));
 
 create table "better_supabase"."pipeline_transitions" (
   "tenant_id" uuid not null,
@@ -76,7 +76,7 @@ grant select on "better_supabase"."pipeline_transitions" to authenticated;
 grant all on "better_supabase"."pipeline_transitions" to service_role;
 create policy bsb_pipeline_transitions_read on "better_supabase"."pipeline_transitions"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('pipelines.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))));
 
 create table "better_supabase"."pipeline_stage_history" (
   "id" uuid primary key default gen_random_uuid(),
@@ -130,8 +130,8 @@ begin
     when 'case' then return coalesce(exists (select 1 from "better_supabase"."cases" s where s."id" = (pipeline_subject_readable.subject_id)::uuid and s."tenant_id" = pipeline_subject_readable.tenant), false);
     when 'form' then return coalesce(exists (select 1 from "better_supabase"."forms" s where s."id" = (pipeline_subject_readable.subject_id)::uuid and s."tenant_id" = pipeline_subject_readable.tenant), false);
     when 'document' then return coalesce(exists (select 1 from "better_supabase"."documents" s where s."id" = (pipeline_subject_readable.subject_id)::uuid and s."tenant_id" = pipeline_subject_readable.tenant), false);
-    when 'customer' then return coalesce(exists (select 1 from "public"."customers" s where s."id" = (pipeline_subject_readable.subject_id)::uuid and s."organization_id" = pipeline_subject_readable.tenant) and (pipeline_subject_readable.tenant in (select better_supabase.tenant_ids_with('customers.read')) or "better_supabase"."is_subject_member"('customer', pipeline_subject_readable.subject_id)), false);
-    when 'drive_node' then return coalesce(exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (pipeline_subject_readable.subject_id)::uuid and s."tenant_id" = pipeline_subject_readable.tenant and ((pipeline_subject_readable.tenant in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', pipeline_subject_readable.subject_id))), false);
+    when 'customer' then return coalesce(exists (select 1 from "public"."customers" s where s."id" = (pipeline_subject_readable.subject_id)::uuid and s."organization_id" = pipeline_subject_readable.tenant) and (pipeline_subject_readable.tenant = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', pipeline_subject_readable.subject_id)), false);
+    when 'drive_node' then return coalesce(exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (pipeline_subject_readable.subject_id)::uuid and s."tenant_id" = pipeline_subject_readable.tenant and ((pipeline_subject_readable.tenant = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', pipeline_subject_readable.subject_id))), false);
     when 'organization' then return coalesce(exists (select 1 from "public"."organizations" s where s."id" = (pipeline_subject_readable.subject_id)::uuid and s."id" = pipeline_subject_readable.tenant), false);
     when 'application' then return coalesce(exists (select 1 from "better_supabase"."applications" s where s."id" = (pipeline_subject_readable.subject_id)::uuid and s."tenant_id" = pipeline_subject_readable.tenant), false);
     when 'change_request' then return coalesce(exists (select 1 from "public"."change_requests" s where s."id" = (pipeline_subject_readable.subject_id)::uuid and s."organization_id" = pipeline_subject_readable.tenant), false);
@@ -145,9 +145,9 @@ revoke execute on function "better_supabase"."pipeline_subject_readable"(text, t
 grant execute on function "better_supabase"."pipeline_subject_readable"(text, text, uuid) to authenticated, service_role;
 create policy bsb_pipeline_stage_history_read on "better_supabase"."pipeline_stage_history"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('pipelines.read')) and case "better_supabase"."pipeline_stage_history"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."organization_id" = "better_supabase"."pipeline_stage_history"."tenant_id") and ("better_supabase"."pipeline_stage_history"."tenant_id" in (select better_supabase.tenant_ids_with('customers.read')) or "better_supabase"."is_subject_member"('customer', "better_supabase"."pipeline_stage_history"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."tenant_id" = "better_supabase"."pipeline_stage_history"."tenant_id" and (("better_supabase"."pipeline_stage_history"."tenant_id" in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."pipeline_stage_history"."subject_id")))
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))) and case "better_supabase"."pipeline_stage_history"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."organization_id" = "better_supabase"."pipeline_stage_history"."tenant_id") and ("better_supabase"."pipeline_stage_history"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."pipeline_stage_history"."subject_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."tenant_id" = "better_supabase"."pipeline_stage_history"."tenant_id" and (("better_supabase"."pipeline_stage_history"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."pipeline_stage_history"."subject_id")))
     when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."id" = "better_supabase"."pipeline_stage_history"."tenant_id")
     when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."organization_id" = "better_supabase"."pipeline_stage_history"."tenant_id")
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."organization_id" = "better_supabase"."pipeline_stage_history"."tenant_id")
@@ -2134,58 +2134,58 @@ grant execute on function "better_supabase"."seed_pipelines_defaults"(uuid, text
 create policy bsb_tenant_scope_select on "better_supabase"."pipelines" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('pipelines.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pipelines" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."pipelines" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."pipelines" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."pipeline_stages" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('pipelines.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pipeline_stages" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."pipeline_stages" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."pipeline_stages" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."pipeline_transitions" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('pipelines.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pipeline_transitions" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."pipeline_transitions" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."pipeline_transitions" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."pipeline_stage_history" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('pipelines.read')) and case "better_supabase"."pipeline_stage_history"."subject_type"
-    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."organization_id" = "better_supabase"."pipeline_stage_history"."tenant_id") and ("better_supabase"."pipeline_stage_history"."tenant_id" in (select better_supabase.tenant_ids_with('customers.read')) or "better_supabase"."is_subject_member"('customer', "better_supabase"."pipeline_stage_history"."subject_id"))
-    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."tenant_id" = "better_supabase"."pipeline_stage_history"."tenant_id" and (("better_supabase"."pipeline_stage_history"."tenant_id" in (select better_supabase.tenant_ids_with('drive.read')) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."pipeline_stage_history"."subject_id")))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('pipelines.read'))) and case "better_supabase"."pipeline_stage_history"."subject_type"
+    when 'customer' then exists (select 1 from "public"."customers" s where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."organization_id" = "better_supabase"."pipeline_stage_history"."tenant_id") and ("better_supabase"."pipeline_stage_history"."tenant_id" = any(array(select better_supabase.tenant_ids_with('customers.read'))) or "better_supabase"."is_subject_member"('customer', "better_supabase"."pipeline_stage_history"."subject_id"))
+    when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."tenant_id" = "better_supabase"."pipeline_stage_history"."tenant_id" and (("better_supabase"."pipeline_stage_history"."tenant_id" = any(array(select better_supabase.tenant_ids_with('drive.read'))) and coalesce("better_supabase"."drive_node_readable"(s."id"), false)) or "better_supabase"."is_subject_member"('drive_node', "better_supabase"."pipeline_stage_history"."subject_id")))
     when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."id" = "better_supabase"."pipeline_stage_history"."tenant_id")
     when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."organization_id" = "better_supabase"."pipeline_stage_history"."tenant_id")
     when 'project' then exists (select 1 from "public"."projects" s where s."id" = ("better_supabase"."pipeline_stage_history"."subject_id")::uuid and s."organization_id" = "better_supabase"."pipeline_stage_history"."tenant_id")
@@ -2195,14 +2195,14 @@ create policy bsb_tenant_scope_select on "better_supabase"."pipeline_stage_histo
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."pipeline_stage_history" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."pipeline_stage_history" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."pipeline_stage_history" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.

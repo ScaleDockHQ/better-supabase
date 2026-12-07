@@ -1,6 +1,6 @@
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
--- @bsb-hash sha256:ed5f9475b0eabed563b4a330ecee437544978f8bc7ef5d638ff0769311490185
+-- @bsb-hash sha256:a461cb2061ed792207ffce8a53ed715554846a5395715af94f9baa1f9a9b8031
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -52,17 +52,17 @@ grant select on "better_supabase"."post_boards" to authenticated;
 grant all on "better_supabase"."post_boards" to service_role;
 create policy bsb_post_boards_read on "better_supabase"."post_boards"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('posts.read')));
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))));
 alter table "better_supabase"."posts" enable row level security;
 revoke all on "better_supabase"."posts" from public, anon, authenticated;
 grant select on "better_supabase"."posts" to authenticated;
 grant all on "better_supabase"."posts" to service_role;
 create policy bsb_posts_read on "better_supabase"."posts"
   for select to authenticated
-  using ("tenant_id" in (select better_supabase.tenant_ids_with('posts.read')) and (
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))) and (
     "moderation_status" = 'visible'
     or "author_id" = (select auth.uid())
-    or "tenant_id" in (select better_supabase.tenant_ids_with('posts.moderate'))
+    or "tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.moderate')))
   ));
 
 -- Creates or changes a board. board is { id?, key, name, description, kind,
@@ -1334,39 +1334,39 @@ create trigger "bsb_posts_replied"
 create policy bsb_tenant_scope_select on "better_supabase"."post_boards" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('posts.read')))
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."post_boards" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."post_boards" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."post_boards" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."posts" as restrictive
   for select to public
   using (
-    "tenant_id" in (select better_supabase.member_organization_ids())
-    or ("tenant_id" in (select better_supabase.tenant_ids_with('posts.read')) and (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))) and (
     "moderation_status" = 'visible'
     or "author_id" = (select auth.uid())
-    or "tenant_id" in (select better_supabase.tenant_ids_with('posts.moderate'))
+    or "tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.moderate')))
   ))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."posts" as restrictive
   for insert to public
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "better_supabase"."posts" as restrictive
   for update to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()))
-  with check ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."posts" as restrictive
   for delete to public
-  using ("tenant_id" in (select better_supabase.member_organization_ids()));
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create trigger "bsb_search_post_index"
   after insert or delete on "better_supabase"."posts"
   for each row execute function "better_supabase"."search_index_row"('post', 'id');
