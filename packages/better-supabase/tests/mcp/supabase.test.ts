@@ -2,6 +2,7 @@ import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
+import { CURRENT_FEATURE_GROUPS } from "@supabase/mcp-server-supabase";
 import { describe, expect, it, vi } from "vitest";
 
 import type { SupabaseMcpModule } from "../../src/core/supabase-mcp.ts";
@@ -11,6 +12,7 @@ import { createSupabase } from "../../src/core/define.ts";
 import { dbError } from "../../src/core/errors.ts";
 import { AsyncResult, err, ok } from "../../src/core/result.ts";
 import {
+  DEFAULT_SUPABASE_MCP_FEATURES,
   getSupabaseMcp,
   getSupabaseMcpPlatform,
 } from "../../src/core/supabase-mcp.ts";
@@ -295,5 +297,15 @@ describe("supabaseMcpHandler", () => {
     await client.close();
     expect(result.isError).not.toBe(true);
     expect(deleted).toEqual(["branch-of-another-project"]);
+  });
+});
+
+describe("DEFAULT_SUPABASE_MCP_FEATURES", () => {
+  it("names only feature groups the installed server offers", () => {
+    const offered: readonly string[] = CURRENT_FEATURE_GROUPS;
+
+    expect(
+      DEFAULT_SUPABASE_MCP_FEATURES.filter((group) => !offered.includes(group)),
+    ).toStrictEqual([]);
   });
 });
