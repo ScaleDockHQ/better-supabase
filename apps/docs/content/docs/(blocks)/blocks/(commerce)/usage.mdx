@@ -505,48 +505,63 @@ import { stripeFromKey } from "better-supabase/stripe";
 const stripe = stripeFromKey({ secretKey: env.STRIPE_SECRET_KEY });
 
 export async function GET() {
-  const { reported, skipped } = await reportUsageToStripe({
+  const { reported, skipped, skippedMeters } = await reportUsageToStripe({
     transport: sqlTransport(postgres),
     stripe,
-    eventName: (meter) => (meter === "api_calls" ? "api_requests" : undefined),
+    eventNames: { api_calls: "api_requests" },
   });
-  return Response.json({ reported, skipped });
+  return Response.json({ reported, skipped, skippedMeters });
 }
 ```
 
 The event identifier is the tenant, meter, day and new total, so a run that
 fails between sending and marking sends the same event again and Stripe drops
-the duplicate. The Stripe customer comes from `tenant_stripe_customer()` in
-the `entitlements` module unless you pass `customer`, which reads it from
-anywhere, such as your own customers table:
+the duplicate. `eventNames` maps each meter to its Stripe meter's
+`event_name`; only the meters it lists are sent, and without it every meter
+is sent under its own name.
+
+The Stripe customer comes from `tenant_stripe_customer()` in the
+`entitlements` module, which `reportable_usage` reads in the database, so a
+run makes the same few calls however many tenants have usage. Without that
+module, or to read the customer from anywhere else, pass `customers`, which
+gets every tenant with unreported usage in one call:
 
 ```ts
-customer: async (organizationId) =>
-  (
-    await db.billingCustomers
-      .get({ where: { organizationId } }, { optional: true })
-      .orThrow()
-  )?.stripeCustomerId,
+customers: async (organizationIds) => {
+  const rows = await postgres`
+    select organization_id, stripe_customer_id from app.billing_customers
+    where organization_id = any(${organizationIds})`;
+  return new Map(
+    rows.map((row) => [row.organization_id, row.stripe_customer_id]),
+  );
+},
 ```
+
+The older `eventName` and `customer` callbacks still work and are
+deprecated: with them the run first asks `unreported_usage_scope()` for the
+meters and tenants with unreported usage, calls them once per meter and tenant,
+and passes the result to `reportable_usage`.
 
 When a plan includes an allowance and Stripe bills only what goes over it,
 pass `overage: true`: in each quota window, usage up to the tenant's quota
 is marked reported without an event, and only the units above it are sent.
 A meter without a quota sends everything, and a meter with an unlimited quota
-sends nothing. `unreported_usage` returns each
+sends nothing. `reportable_usage` returns each
 counter's `included` quota and `window_before` (the earlier days' usage in
 that window) for the calculation; usage that arrives late on an earlier day
 is counted with that day.
 
-Counters without a
-customer or an event name are skipped and stay unreported. They don't hold up
-the rest: once a run meets a meter without an event name or a tenant without
-a customer, it asks `unreported_usage` again with that meter in `skip_meters`
-or that tenant in `skip_tenants`, so `batch` still fills with counters it can
-send. The `stripe`
-option takes the same sources as in the [billing](/docs/blocks/billing#setup)
-block: `stripeFromKey()` in a bundled app, `{ secretKey }` in plain Node, or a
-Stripe client of your own.
+Counters without a customer or an event name are skipped and stay
+unreported. The database leaves them out before it applies `batch`, so they
+never fill a run, and counts them in `skipped`, with the meters in
+`skippedMeters` and the number of tenants without a customer in
+`skippedTenants`. Stripe takes meter events up to 35 days old, so only the
+last `maxAgeDays` days (default 34) are reported. Events go to Stripe in
+chunks of 50, and each chunk's successes are marked in one
+`mark_usage_reported_batch` call, which never moves a counter back. The
+`stripe` option takes the same sources as in the
+[billing](/docs/blocks/billing#setup) block: `stripeFromKey()` in a bundled
+app, `{ secretKey }` in plain Node, or a Stripe client of your own.
 
 ## Functions
 
@@ -566,7 +581,10 @@ Stripe client of your own.
 | `set_usage_price(meter, currency, unit_amount, included, label)`           | `service_role`                  | the price, with `options.history` and `invoices`                                                                        |
 | `bill_usage_period(tenant, period_start, period_end, currency, attrs)`     | `service_role`                  | `{ invoice_id, created, lines }`, with `options.history` and `invoices`                                                 |
 | `usage_window(tenant, period)`                                             | `service_role`                  | the current window's `starts_at` and `ends_at`                                                                          |
-| `unreported_usage(max_rows, skip_meters, skip_tenants)`                    | `service_role`                  | counters with `value > reported_value`                                                                                  |
+| `reportable_usage(max_rows, meters, tenants, max_age_days)`                | `service_role`                  | `{ rows, skipped, skippedMeters, skippedTenants }`: counters with `value > reported_value` and a customer               |
+| `unreported_usage_scope(max_age_days)`                                     | `service_role`                  | `{ meters, tenants }` with unreported usage                                                                             |
+| `mark_usage_reported_batch(entries)`                                       | `service_role`                  | how many counters it marked                                                                                             |
+| `unreported_usage(max_rows, skip_meters, skip_tenants)`                    | `service_role`                  | deprecated, removed in 0.101: counters with `value > reported_value`                                                    |
 | `mark_usage_reported(tenant, meter, day, value)`                           | `service_role`                  | whether the counter exists                                                                                              |
 
 ## Plan limits and meters declared by blocks

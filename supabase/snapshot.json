@@ -243920,6 +243920,34 @@
         }
       },
       {
+        "id": 90055268585154,
+        "schema": "better_supabase",
+        "name": "mark_usage_reported_batch",
+        "language": "sql",
+        "definition": "\n  with e as (\n    select x.organization_id as tenant, x.meter, x.day, max(x.value) as value\n    from jsonb_to_recordset(\n      case when jsonb_typeof(mark_usage_reported_batch.entries) = 'string'\n        then (mark_usage_reported_batch.entries #>> '{}')::jsonb\n        else mark_usage_reported_batch.entries\n      end\n    ) as x(organization_id uuid, meter text, day date, value numeric)\n    group by x.organization_id, x.meter, x.day\n  ),\n  updated as (\n    update \"better_supabase\".\"usage_counters\" c set \"reported_value\" = greatest(c.\"reported_value\", e.value)\n    from e\n    where c.\"tenant_id\" = e.tenant\n      and c.\"meter\" = e.meter\n      and c.\"day\" = e.day\n    returning 1\n  )\n  select count(*)::integer from updated\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.mark_usage_reported_batch(entries jsonb)\n RETURNS integer\n LANGUAGE sql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n  with e as (\n    select x.organization_id as tenant, x.meter, x.day, max(x.value) as value\n    from jsonb_to_recordset(\n      case when jsonb_typeof(mark_usage_reported_batch.entries) = 'string'\n        then (mark_usage_reported_batch.entries #>> '{}')::jsonb\n        else mark_usage_reported_batch.entries\n      end\n    ) as x(organization_id uuid, meter text, day date, value numeric)\n    group by x.organization_id, x.meter, x.day\n  ),\n  updated as (\n    update \"better_supabase\".\"usage_counters\" c set \"reported_value\" = greatest(c.\"reported_value\", e.value)\n    from e\n    where c.\"tenant_id\" = e.tenant\n      and c.\"meter\" = e.meter\n      and c.\"day\" = e.day\n    returning 1\n  )\n  select count(*)::integer from updated\n$function$\n",
+        "args": [
+          {
+            "mode": "in",
+            "name": "entries",
+            "type_id": 8227894881689444,
+            "has_default": false
+          }
+        ],
+        "argument_types": "entries jsonb",
+        "identity_argument_types": "entries jsonb",
+        "return_type_id": 1135353274569209,
+        "return_type": "integer",
+        "return_type_relation_id": null,
+        "is_set_returning_function": false,
+        "prorows": null,
+        "behavior": "VOLATILE",
+        "security_definer": true,
+        "config_params": {
+          "search_path": "\"\""
+        }
+      },
+      {
         "id": 2472139101336849,
         "schema": "better_supabase",
         "name": "mark_used",
@@ -268996,6 +269024,52 @@
         }
       },
       {
+        "id": 6227003928084535,
+        "schema": "better_supabase",
+        "name": "reportable_usage",
+        "language": "plpgsql",
+        "definition": "\ndeclare\n  oldest date := current_date - greatest(coalesce(reportable_usage.max_age_days, 34), 0);\n  report jsonb;\nbegin\n  if reportable_usage.tenants is null then\n    raise exception 'Without the entitlements customer source, pass the tenants to report' using errcode = '22023', hint = 'USAGE_TENANTS_REQUIRED';\n  end if;\n  with pending as materialized (\n    select c.\"tenant_id\" as tenant, c.\"meter\" as meter\n    from \"better_supabase\".\"usage_counters\" c\n    where c.\"value\" > c.\"reported_value\"\n      and c.\"day\" >= oldest\n  ),\n  payer as materialized (\n    select p.tenant, null::text as customer\n    from (select distinct pending.tenant from pending) p\n  ),\n  eligible as materialized (\n    select payer.tenant, payer.customer\n    from payer\n    where case\n      when reportable_usage.tenants is null then payer.customer is not null\n      else payer.tenant = any (reportable_usage.tenants)\n    end\n  ),\n  c as materialized (\n    select c.*, e.customer as stripe_customer\n    from \"better_supabase\".\"usage_counters\" c\n    join eligible e on e.tenant = c.\"tenant_id\"\n    where c.\"value\" > c.\"reported_value\"\n      and c.\"day\" >= oldest\n      and (reportable_usage.meters is null or c.\"meter\" = any (reportable_usage.meters))\n    order by c.\"day\"\n    limit greatest(coalesce(reportable_usage.max_rows, 500), 0)\n  ),\n  billed as materialized (\n    select b.tenant, better_supabase.tenant_entitlements(b.tenant)::text[] as entitled, better_supabase.tenant_plans(b.tenant)::text[] as plans\n    from (select distinct c.\"tenant_id\" as tenant from c) b\n  ),\n  quota as materialized (\n    select distinct on (p.tenant, p.meter) p.tenant, p.meter, q.\"limit\" as quota_limit, q.\"period\" as period\n    from (select distinct c.\"tenant_id\" as tenant, c.\"meter\" as meter from c) p\n    join billed t on t.tenant = p.tenant\n    join \"better_supabase\".\"usage_quotas\" q on q.\"meter\" = p.meter\n      and (q.\"tenant_id\" = p.tenant or (q.\"tenant_id\" is null and (q.\"plan\" = '*' or q.\"plan\" = any (t.entitled) or q.\"plan\" = any (t.plans))))\n    order by p.tenant, p.meter, (q.\"tenant_id\" is not null) desc, q.\"limit\" desc nulls first\n  ),\n  win as materialized (\n    select d.tenant, d.period, d.day, \"better_supabase\".\"usage_window_start\"(d.tenant, d.period, d.day) as since\n    from (\n      select distinct c.\"tenant_id\" as tenant, q.period, c.\"day\" as day\n      from c\n      left join quota q on q.tenant = c.\"tenant_id\" and q.meter = c.\"meter\"\n    ) d\n  ),\n  verdict as materialized (\n    select p.tenant, p.meter,\n      (reportable_usage.meters is null or p.meter = any (reportable_usage.meters)) as meter_ok,\n      exists (select 1 from eligible e where e.tenant = p.tenant) as tenant_ok\n    from pending p\n  )\n  select jsonb_build_object(\n    'rows', (\n      select coalesce(jsonb_agg(jsonb_build_object(\n        'organization_id', c.\"tenant_id\",\n        'meter', c.\"meter\",\n        'day', c.\"day\",\n        'value', c.\"value\",\n        'reported_value', c.\"reported_value\",\n        'customer', c.stripe_customer,\n        'included', q.quota_limit,\n        'unlimited', q.period is not null and q.quota_limit is null,\n        'window_before', (\n          select coalesce(sum(o.\"value\"), 0)\n          from \"better_supabase\".\"usage_counters\" o\n          where o.\"tenant_id\" = c.\"tenant_id\" and o.\"meter\" = c.\"meter\"\n            and o.\"day\" < c.\"day\"\n            and o.\"day\" >= w.since\n        )\n      ) order by c.\"day\", c.\"meter\"), '[]'::jsonb)\n      from c\n      left join quota q on q.tenant = c.\"tenant_id\" and q.meter = c.\"meter\"\n      join win w on w.tenant = c.\"tenant_id\" and w.period is not distinct from q.period and w.day = c.\"day\"\n    ),\n    'skipped', (select count(*) from verdict v where not (v.meter_ok and v.tenant_ok)),\n    'skippedMeters', (select coalesce(jsonb_agg(distinct v.meter), '[]'::jsonb) from verdict v where not v.meter_ok),\n    'skippedTenants', (select count(distinct v.tenant) from verdict v where v.meter_ok and not v.tenant_ok)\n  )\n  into report;\n  return report;\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.reportable_usage(max_rows integer DEFAULT 500, meters text[] DEFAULT NULL::text[], tenants uuid[] DEFAULT NULL::uuid[], max_age_days integer DEFAULT 34)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare\n  oldest date := current_date - greatest(coalesce(reportable_usage.max_age_days, 34), 0);\n  report jsonb;\nbegin\n  if reportable_usage.tenants is null then\n    raise exception 'Without the entitlements customer source, pass the tenants to report' using errcode = '22023', hint = 'USAGE_TENANTS_REQUIRED';\n  end if;\n  with pending as materialized (\n    select c.\"tenant_id\" as tenant, c.\"meter\" as meter\n    from \"better_supabase\".\"usage_counters\" c\n    where c.\"value\" > c.\"reported_value\"\n      and c.\"day\" >= oldest\n  ),\n  payer as materialized (\n    select p.tenant, null::text as customer\n    from (select distinct pending.tenant from pending) p\n  ),\n  eligible as materialized (\n    select payer.tenant, payer.customer\n    from payer\n    where case\n      when reportable_usage.tenants is null then payer.customer is not null\n      else payer.tenant = any (reportable_usage.tenants)\n    end\n  ),\n  c as materialized (\n    select c.*, e.customer as stripe_customer\n    from \"better_supabase\".\"usage_counters\" c\n    join eligible e on e.tenant = c.\"tenant_id\"\n    where c.\"value\" > c.\"reported_value\"\n      and c.\"day\" >= oldest\n      and (reportable_usage.meters is null or c.\"meter\" = any (reportable_usage.meters))\n    order by c.\"day\"\n    limit greatest(coalesce(reportable_usage.max_rows, 500), 0)\n  ),\n  billed as materialized (\n    select b.tenant, better_supabase.tenant_entitlements(b.tenant)::text[] as entitled, better_supabase.tenant_plans(b.tenant)::text[] as plans\n    from (select distinct c.\"tenant_id\" as tenant from c) b\n  ),\n  quota as materialized (\n    select distinct on (p.tenant, p.meter) p.tenant, p.meter, q.\"limit\" as quota_limit, q.\"period\" as period\n    from (select distinct c.\"tenant_id\" as tenant, c.\"meter\" as meter from c) p\n    join billed t on t.tenant = p.tenant\n    join \"better_supabase\".\"usage_quotas\" q on q.\"meter\" = p.meter\n      and (q.\"tenant_id\" = p.tenant or (q.\"tenant_id\" is null and (q.\"plan\" = '*' or q.\"plan\" = any (t.entitled) or q.\"plan\" = any (t.plans))))\n    order by p.tenant, p.meter, (q.\"tenant_id\" is not null) desc, q.\"limit\" desc nulls first\n  ),\n  win as materialized (\n    select d.tenant, d.period, d.day, \"better_supabase\".\"usage_window_start\"(d.tenant, d.period, d.day) as since\n    from (\n      select distinct c.\"tenant_id\" as tenant, q.period, c.\"day\" as day\n      from c\n      left join quota q on q.tenant = c.\"tenant_id\" and q.meter = c.\"meter\"\n    ) d\n  ),\n  verdict as materialized (\n    select p.tenant, p.meter,\n      (reportable_usage.meters is null or p.meter = any (reportable_usage.meters)) as meter_ok,\n      exists (select 1 from eligible e where e.tenant = p.tenant) as tenant_ok\n    from pending p\n  )\n  select jsonb_build_object(\n    'rows', (\n      select coalesce(jsonb_agg(jsonb_build_object(\n        'organization_id', c.\"tenant_id\",\n        'meter', c.\"meter\",\n        'day', c.\"day\",\n        'value', c.\"value\",\n        'reported_value', c.\"reported_value\",\n        'customer', c.stripe_customer,\n        'included', q.quota_limit,\n        'unlimited', q.period is not null and q.quota_limit is null,\n        'window_before', (\n          select coalesce(sum(o.\"value\"), 0)\n          from \"better_supabase\".\"usage_counters\" o\n          where o.\"tenant_id\" = c.\"tenant_id\" and o.\"meter\" = c.\"meter\"\n            and o.\"day\" < c.\"day\"\n            and o.\"day\" >= w.since\n        )\n      ) order by c.\"day\", c.\"meter\"), '[]'::jsonb)\n      from c\n      left join quota q on q.tenant = c.\"tenant_id\" and q.meter = c.\"meter\"\n      join win w on w.tenant = c.\"tenant_id\" and w.period is not distinct from q.period and w.day = c.\"day\"\n    ),\n    'skipped', (select count(*) from verdict v where not (v.meter_ok and v.tenant_ok)),\n    'skippedMeters', (select coalesce(jsonb_agg(distinct v.meter), '[]'::jsonb) from verdict v where not v.meter_ok),\n    'skippedTenants', (select count(distinct v.tenant) from verdict v where v.meter_ok and not v.tenant_ok)\n  )\n  into report;\n  return report;\nend;\n$function$\n",
+        "args": [
+          {
+            "mode": "in",
+            "name": "max_age_days",
+            "type_id": 1135353274569209,
+            "has_default": true
+          },
+          {
+            "mode": "in",
+            "name": "max_rows",
+            "type_id": 1135353274569209,
+            "has_default": true
+          },
+          {
+            "mode": "in",
+            "name": "meters",
+            "type_id": 7543997482493834,
+            "has_default": true
+          },
+          {
+            "mode": "in",
+            "name": "tenants",
+            "type_id": 7341023387411694,
+            "has_default": true
+          }
+        ],
+        "argument_types": "max_rows integer DEFAULT 500, meters text[] DEFAULT NULL::text[], tenants uuid[] DEFAULT NULL::uuid[], max_age_days integer DEFAULT 34",
+        "identity_argument_types": "max_rows integer, meters text[], tenants uuid[], max_age_days integer",
+        "return_type_id": 8227894881689444,
+        "return_type": "jsonb",
+        "return_type_relation_id": null,
+        "is_set_returning_function": false,
+        "prorows": null,
+        "behavior": "STABLE",
+        "security_definer": true,
+        "config_params": {
+          "search_path": "\"\""
+        }
+      },
+      {
         "id": 8882612511288151,
         "schema": "better_supabase",
         "name": "reports_of",
@@ -290685,6 +290759,34 @@
         ],
         "argument_types": "max_rows integer DEFAULT 500, skip_meters text[] DEFAULT '{}'::text[], skip_tenants uuid[] DEFAULT '{}'::uuid[]",
         "identity_argument_types": "max_rows integer, skip_meters text[], skip_tenants uuid[]",
+        "return_type_id": 8227894881689444,
+        "return_type": "jsonb",
+        "return_type_relation_id": null,
+        "is_set_returning_function": false,
+        "prorows": null,
+        "behavior": "STABLE",
+        "security_definer": true,
+        "config_params": {
+          "search_path": "\"\""
+        }
+      },
+      {
+        "id": 6133970456811067,
+        "schema": "better_supabase",
+        "name": "unreported_usage_scope",
+        "language": "sql",
+        "definition": "\n  select jsonb_build_object(\n    'meters', coalesce(jsonb_agg(distinct c.\"meter\"), '[]'::jsonb),\n    'tenants', coalesce(jsonb_agg(distinct c.\"tenant_id\"), '[]'::jsonb)\n  )\n  from \"better_supabase\".\"usage_counters\" c\n  where c.\"value\" > c.\"reported_value\"\n    and c.\"day\" >= current_date - greatest(coalesce(unreported_usage_scope.max_age_days, 34), 0)\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.unreported_usage_scope(max_age_days integer DEFAULT 34)\n RETURNS jsonb\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n  select jsonb_build_object(\n    'meters', coalesce(jsonb_agg(distinct c.\"meter\"), '[]'::jsonb),\n    'tenants', coalesce(jsonb_agg(distinct c.\"tenant_id\"), '[]'::jsonb)\n  )\n  from \"better_supabase\".\"usage_counters\" c\n  where c.\"value\" > c.\"reported_value\"\n    and c.\"day\" >= current_date - greatest(coalesce(unreported_usage_scope.max_age_days, 34), 0)\n$function$\n",
+        "args": [
+          {
+            "mode": "in",
+            "name": "max_age_days",
+            "type_id": 1135353274569209,
+            "has_default": true
+          }
+        ],
+        "argument_types": "max_age_days integer DEFAULT 34",
+        "identity_argument_types": "max_age_days integer",
         "return_type_id": 8227894881689444,
         "return_type": "jsonb",
         "return_type_relation_id": null,
@@ -399493,6 +399595,38 @@
       },
       {
         "schema": "better_supabase",
+        "name": "mark_usage_reported_batch",
+        "overloads": [
+          {
+            "function_id": 90055268585154,
+            "args": [
+              {
+                "name": "entries",
+                "mode": "in",
+                "type_id": 8227894881689444,
+                "format": "jsonb",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1135353274569209,
+              "format": "int4",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
         "name": "mark_used",
         "overloads": [
           {
@@ -430418,6 +430552,65 @@
       },
       {
         "schema": "better_supabase",
+        "name": "reportable_usage",
+        "overloads": [
+          {
+            "function_id": 6227003928084535,
+            "args": [
+              {
+                "name": "max_age_days",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "max_rows",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "meters",
+                "mode": "in",
+                "type_id": 7543997482493834,
+                "format": "_text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "tenants",
+                "mode": "in",
+                "type_id": 7341023387411694,
+                "format": "_uuid",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 8227894881689444,
+              "format": "jsonb",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
         "name": "reports_of",
         "overloads": [
           {
@@ -457088,6 +457281,38 @@
                 "mode": "in",
                 "type_id": 7341023387411694,
                 "format": "_uuid",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 8227894881689444,
+              "format": "jsonb",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "unreported_usage_scope",
+        "overloads": [
+          {
+            "function_id": 6133970456811067,
+            "args": [
+              {
+                "name": "max_age_days",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
                 "type_schema": "pg_catalog",
                 "has_default": true,
                 "relation_id": null
@@ -612176,6 +612401,18 @@
       },
       {
         "schema": "better_supabase",
+        "name": "mark_usage_reported_batch",
+        "signature": "entries jsonb",
+        "language": "sql",
+        "volatility": "volatile",
+        "securityDefiner": true,
+        "settings": {
+          "search_path": "\"\""
+        },
+        "execute": []
+      },
+      {
+        "schema": "better_supabase",
         "name": "mark_used",
         "signature": "organization uuid",
         "language": "plpgsql",
@@ -619034,6 +619271,18 @@
       },
       {
         "schema": "better_supabase",
+        "name": "reportable_usage",
+        "signature": "max_rows integer, meters text[], tenants uuid[], max_age_days integer",
+        "language": "plpgsql",
+        "volatility": "stable",
+        "securityDefiner": true,
+        "settings": {
+          "search_path": "\"\""
+        },
+        "execute": []
+      },
+      {
+        "schema": "better_supabase",
         "name": "reports_of",
         "signature": "manager uuid, indirect boolean",
         "language": "plpgsql",
@@ -625316,6 +625565,18 @@
         "schema": "better_supabase",
         "name": "unreported_usage",
         "signature": "max_rows integer, skip_meters text[], skip_tenants uuid[]",
+        "language": "sql",
+        "volatility": "stable",
+        "securityDefiner": true,
+        "settings": {
+          "search_path": "\"\""
+        },
+        "execute": []
+      },
+      {
+        "schema": "better_supabase",
+        "name": "unreported_usage_scope",
+        "signature": "max_age_days integer",
         "language": "sql",
         "volatility": "stable",
         "securityDefiner": true,
@@ -648761,6 +649022,16 @@
       },
       {
         "schema": "better_supabase",
+        "name": "mark_usage_reported_batch",
+        "signature": "entries jsonb",
+        "execute": [
+          "service_role"
+        ],
+        "policy": false,
+        "trigger": false
+      },
+      {
+        "schema": "better_supabase",
         "name": "mark_used",
         "signature": "organization uuid",
         "execute": [
@@ -656104,6 +656375,16 @@
       },
       {
         "schema": "better_supabase",
+        "name": "reportable_usage",
+        "signature": "max_rows integer, meters text[], tenants uuid[], max_age_days integer",
+        "execute": [
+          "service_role"
+        ],
+        "policy": false,
+        "trigger": false
+      },
+      {
+        "schema": "better_supabase",
         "name": "reports_of",
         "signature": "manager uuid, indirect boolean",
         "execute": [
@@ -662436,6 +662717,16 @@
         "schema": "better_supabase",
         "name": "unreported_usage",
         "signature": "max_rows integer, skip_meters text[], skip_tenants uuid[]",
+        "execute": [
+          "service_role"
+        ],
+        "policy": false,
+        "trigger": false
+      },
+      {
+        "schema": "better_supabase",
+        "name": "unreported_usage_scope",
+        "signature": "max_age_days integer",
         "execute": [
           "service_role"
         ],

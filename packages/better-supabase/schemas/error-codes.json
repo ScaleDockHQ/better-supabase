@@ -6033,6 +6033,10 @@
     "message": "subject is required"
   },
   {
+    "code": "USAGE_TENANTS_REQUIRED",
+    "message": "Without the entitlements customer source, pass the tenants to report"
+  },
+  {
     "code": "VALUE_UNSUPPORTED"
   },
   {

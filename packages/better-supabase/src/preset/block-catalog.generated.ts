@@ -658,7 +658,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "name": "usage",
       "title": "Usage metering and quotas",
       "category": "Billing & commerce",
-      "description": "Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. unreported_usage() feeds reportUsageToStripe.",
+      "description": "Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.",
       "requires": [
         "memberships",
         "permissions",

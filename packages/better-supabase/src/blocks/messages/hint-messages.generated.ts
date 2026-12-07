@@ -1736,6 +1736,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "USAGE_FORBIDDEN": "Not allowed to read usage in this tenant.",
   "USAGE_QUANTITY": "Quantity must be zero or more.",
   "USAGE_QUOTA_TARGET": "Set_usage_quota needs a tenant or a plan, not both.",
+  "USAGE_TENANTS_REQUIRED": "Without the entitlements customer source, pass the tenants to report.",
   "VERSION_CONTENT_REQUIRED": "Pass content or a storage path, or list the subject's columns.",
   "VERSION_FIELDS_EMPTY": "List at least one field to restore, or pass null to restore the whole version.",
   "VERSION_FIELD_UNKNOWN": "A field to restore is not in this version.",
