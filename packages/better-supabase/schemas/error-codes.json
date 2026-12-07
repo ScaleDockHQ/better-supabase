@@ -6113,7 +6113,7 @@
   },
   {
     "code": "USAGE_TENANTS_REQUIRED",
-    "message": "Without the entitlements customer source, pass the tenants to report"
+    "message": "Without the entitlements customer source or the billing block, pass the tenants to report"
   },
   {
     "code": "VALUE_UNSUPPORTED"

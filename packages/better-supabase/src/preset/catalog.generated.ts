@@ -621,6 +621,7 @@ export const PRESET_CATALOG: PresetCatalog = {
       ],
       "integrates": [
         "entitlements",
+        "billing",
         "data-lifecycle",
         "invoices",
         "housekeeping"
