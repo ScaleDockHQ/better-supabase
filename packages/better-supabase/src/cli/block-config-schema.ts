@@ -6,6 +6,7 @@ import * as v from "valibot";
  */
 export const authorizationVersionsSchema: v.GenericSchema<{
   function: string;
+  bump?: string | undefined;
 }> = v.strictObject({
   function: v.pipe(
     v.string(),
@@ -14,6 +15,7 @@ export const authorizationVersionsSchema: v.GenericSchema<{
       "Use schema.function, e.g. permissions.authz_version_for",
     ),
   ),
+  bump: v.optional(v.string()),
 });
 
 /** `tenantScope` in `database.sql` or on a block: roles the scope lets through. */

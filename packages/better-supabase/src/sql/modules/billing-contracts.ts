@@ -2,7 +2,14 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { isRecord } from "../../core/guards.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
-import { fail, SERVICE_CALLER, serviceGrant, userGrant } from "../shared.ts";
+import {
+  columnRef,
+  fail,
+  SERVICE_CALLER,
+  serviceGrant,
+  userGrant,
+} from "../shared.ts";
+import { partnerPermission } from "./partners-manage.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 interface DiscountCaps {
@@ -15,6 +22,22 @@ interface ContractsConfig {
   readonly offerPermission: string;
   readonly acceptPermission: string;
   readonly metered: "auto" | "mixed" | "separate";
+}
+
+function offerAsPartner(ctx: BlockSqlContext): string {
+  const tenantKey = ctx.of("partners").option("tenantKey");
+
+  const tenant = columnRef(
+    "blocks.partners.options.tenantKey",
+    typeof tenantKey === "string" ? tenantKey : "public.organizations.id",
+  );
+
+  return `exists (
+    select 1 from ${tenant.table} t
+    where t.${tenant.column} = offer_billing_contract.tenant
+      and t.partner_id is not null
+      and ${ctx.of("partners").fn("partner_can")}(t.partner_id, ${partnerPermission(ctx.of("partners"), "contractOffer")})
+  )`;
 }
 
 function bps(value: unknown, where: string): number | null {
@@ -107,9 +130,7 @@ export function billingContractsSql(ctx: BlockSqlContext): string {
   const accept = sqlString(config.acceptPermission);
   const partners = ctx.installed("partners");
 
-  const partnerCheck = partners
-    ? `assign_tenant_partner.tenant::text in (select t.id::text from ${ctx.of("partners").fn("partner_tenant_ids")}('billing.contracts.offer') as t(id))`
-    : "false";
+  const partnerCheck = partners ? offerAsPartner(ctx) : "false";
 
   const commission = partners && ctx.option("partnerCommission") !== undefined;
 
@@ -423,6 +444,25 @@ drop trigger if exists partner_commission_entries_guard on ${entries};
 create trigger partner_commission_entries_guard
   before update or delete on ${entries}
   for each row execute function ${schema}.partner_commission_entries_guard();
+
+create or replace function ${schema}.partner_commission_entries_for(partner uuid)
+returns setof ${entries}
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (${SERVICE_CALLER} or ${ctx.of("partners").fn("partner_can")}(partner, ${partnerPermission(ctx.of("partners"), "commissionRead")})) then
+    ${fail("BILLING_FORBIDDEN", "Not allowed to read this partner's commission")}
+  end if;
+  return query
+    select * from ${entries} e
+    where e.partner_id = partner_commission_entries_for.partner;
+end;
+$$;
+
+${userGrant(`${schema}.partner_commission_entries_for(uuid)`)}
 
 create or replace function ${schema}.set_partner_commission_status(id uuid, status text)
 returns void

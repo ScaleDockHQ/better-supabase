@@ -396,6 +396,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "invitations",
         "approvals",
         "memberships",
+        "partners",
         "housekeeping"
       ],
       "modes": [
@@ -465,7 +466,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "integrates": [
         "impersonation",
         "audit",
-        "outbox"
+        "outbox",
+        "sessions",
+        "billing"
       ],
       "modes": [
         "managed"
@@ -473,7 +476,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [
         "partner.assigned",
         "partner.detached",
-        "partner.disabled"
+        "partner.disabled",
+        "partner.member_added",
+        "partner.member_removed",
+        "partner.member_role_changed",
+        "partner.tenant_created"
       ],
       "subpath": "better-supabase/blocks/partners",
       "react": null,
@@ -7622,6 +7629,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "permissions",
         "impersonation",
         "organizations",
+        "partners",
         "profiles",
         "outbox",
         "notifications",

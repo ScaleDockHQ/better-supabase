@@ -108,6 +108,7 @@ const ADDED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   log: [
     "actorKind",
     "supportKind",
+    "grantRef",
     "actorLabel",
     "tenantLabel",
     "targetLabel",

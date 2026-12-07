@@ -14,25 +14,25 @@ export const isScopeName = (name: string): boolean => SCOPE.test(name);
 export const TEMPLATE_PLACEHOLDERS: Readonly<
   Record<keyof AuthorizationFunctions, readonly string[]>
 > = {
-  idsWith: ["permission", "scope"],
-  isPlatform: ["permission"],
-  idsReaching: ["permission", "scope"],
-  idsWithFor: ["user", "permission", "scope"],
-  isPlatformFor: ["user", "permission"],
+  idsWith: ["permission", "scope", "sessionKind"],
+  isPlatform: ["permission", "sessionKind"],
+  idsReaching: ["permission", "scope", "sessionKind"],
+  idsWithFor: ["user", "permission", "scope", "sessionKind"],
+  isPlatformFor: ["user", "permission", "sessionKind"],
   memberIds: ["scope"],
   memberIdsFor: ["user", "scope"],
   teamIdsOf: ["user"],
-  canAssign: ["role", "roles", "tenant", "scope"],
-  canAssignFor: ["user", "role", "roles", "tenant", "scope"],
-  roleIn: ["role", "tenant", "scope"],
-  permissionsFor: ["user", "tenant", "scope"],
+  canAssign: ["role", "roles", "tenant", "scope", "sessionKind"],
+  canAssignFor: ["user", "role", "roles", "tenant", "scope", "sessionKind"],
+  roleIn: ["role", "tenant", "scope", "sessionKind"],
+  permissionsFor: ["user", "tenant", "scope", "sessionKind"],
   isApprover: ["kind", "subject", "tenant", "requester", "approvers", "scope"],
   isApproverMany: ["requests", "scope"],
-  holdersOf: ["permission", "tenant", "scope"],
+  holdersOf: ["permission", "tenant", "scope", "sessionKind"],
   actorMayWrite: [],
-  permitted: ["permission", "id", "tenant", "resource", "scope"],
-  rowsWith: ["permission", "resource", "ids"],
-  rowsWithFor: ["user", "permission", "resource", "ids"],
+  permitted: ["permission", "id", "tenant", "resource", "scope", "sessionKind"],
+  rowsWith: ["permission", "resource", "ids", "sessionKind"],
+  rowsWithFor: ["user", "permission", "resource", "ids", "sessionKind"],
   roleOn: ["user", "resource", "id"],
   portalSubjects: ["action"],
   portalParties: [],
@@ -41,7 +41,7 @@ export const TEMPLATE_PLACEHOLDERS: Readonly<
   bootstrapPermissions: ["tenant", "scope"],
   approverFor: ["kind", "id", "requester", "tenant"],
   managedUsers: ["tenant"],
-  canIn: ["permission", "tenant", "scope"],
+  canIn: ["permission", "tenant", "scope", "sessionKind"],
 };
 
 /**
@@ -312,7 +312,11 @@ export function fillTemplate(
   }
 
   return template.replaceAll(/\{(\w+)\}/g, (match, name: string) => {
-    const value = values[name];
+    const value =
+      values[name] ??
+      (name === "sessionKind"
+        ? "better_supabase.support_session_kind()"
+        : undefined);
 
     if (value === undefined) {
       throw new TypeError(

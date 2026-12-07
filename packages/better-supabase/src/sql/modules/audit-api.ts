@@ -30,6 +30,7 @@ const ENTRY_KEYS: readonly (readonly [string, string])[] = [
   ["impersonationReason", "impersonationReason"],
   ["supportSession", "supportSession"],
   ["supportKind", "supportKind"],
+  ["grantRef", "grantRef"],
   ["eventType", "eventType"],
   ["category", "category"],
   ["outcome", "outcome"],

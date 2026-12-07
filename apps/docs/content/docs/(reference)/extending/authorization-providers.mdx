@@ -251,6 +251,13 @@ puts the result into a policy or a module function:
 | `managedUsers`         | `{tenant}` (optional)                                                      | the user ids the caller manages in `{tenant}`. Leave, expenses and time entries count them as the caller's reports when they read or list requests                        |
 | `canIn`                | `{permission}`, `{tenant}`, `{scope}`                                      | `boolean`: the caller holds `{permission}` in `{tenant}`; the `@bsb access` tag puts it into its policies                                                                 |
 
+The permission templates also accept `{sessionKind}`. When the caller does
+not pass it, the placeholder is `better_supabase.support_session_kind()`.
+`support_tenant_id()` is the tenant of a live support session, and
+`support_kind_allows_permission(permission)` is false for a key that kind
+denies. A provider calls those three, so it narrows a scoped session by the
+same rule as better-supabase.
+
 `rowsWith` answers a `config.recordTypes.<type>.permissions.<action>` entry with
 `rows` ([Actions granted per row](/docs/blocks/sql#actions-granted-per-row)).
 `{resource}` is that entry's `rows`, unquoted, so it can be part of a
@@ -967,7 +974,11 @@ versions: { function: "authz.user_version" },
 ```
 
 The function takes the user id and returns a `bigint`, 0 before the first
-change. It can be closed to client roles. The provider then broadcasts
+change. It can be closed to client roles. `versions.bump` is a SQL expression
+that takes `{users}` (a `uuid[]`). Partner member and tenant changes run it
+for the affected members. Without `bump`, and with the sessions module
+installed, those changes call `better_supabase.bump_authz_versions`. The
+provider then broadcasts
 `{ user_id, version }` as `changed` on `authz:<uid>` (and `AUTHZ_TOPIC` for
 servers, if it wants server eviction), ships the `realtime.messages` policy
 that lets each user receive their own topic, and has its token hook write

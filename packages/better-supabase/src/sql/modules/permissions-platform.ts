@@ -1,6 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
-import { sqlIdent } from "../../core/template.ts";
+import { sqlIdent, sqlString } from "../../core/template.ts";
 import { accessModel } from "./permissions-model.ts";
 
 /**
@@ -127,6 +127,30 @@ export function providerPlatformRoles(
       ? { canAssignFor: value["canAssignFor"] }
       : {}),
   };
+}
+
+/**
+ * The caller holds `permission` on the platform claim. The claim may sit on the
+ * token or under `app_metadata`, under the configured name.
+ */
+export function platformClaim(
+  ctx: BlockSqlContext,
+  member: string,
+  permission: string,
+): string {
+  const claim = sqlString(
+    ctx.modules.permissions?.platformClaim ?? "platform_permissions",
+  );
+
+  return `(${member} = auth.uid() and exists (
+    select 1
+    from jsonb_array_elements_text(
+      case when jsonb_typeof(coalesce(auth.jwt() -> ${claim}, auth.jwt() -> 'app_metadata' -> ${claim})) = 'array'
+        then coalesce(auth.jwt() -> ${claim}, auth.jwt() -> 'app_metadata' -> ${claim})
+        else '[]'::jsonb end
+    ) g(key)
+    where better_supabase.permission_matches(g.key, ${permission})
+  ))`;
 }
 
 /** Whether the catalog has platform roles, and so platform invitations. */

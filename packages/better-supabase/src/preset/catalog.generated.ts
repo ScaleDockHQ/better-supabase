@@ -253,6 +253,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "invitations",
         "approvals",
         "memberships",
+        "partners",
         "housekeeping"
       ],
       "manifest": "impersonation",
@@ -345,7 +346,9 @@ export const PRESET_CATALOG: PresetCatalog = {
       "integrates": [
         "impersonation",
         "audit",
-        "outbox"
+        "outbox",
+        "sessions",
+        "billing"
       ],
       "manifest": "partners",
       "scopes": [

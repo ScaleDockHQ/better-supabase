@@ -490,6 +490,7 @@ export function supportClaims(
     | "kind"
     | "tenant"
     | "tenantScoped"
+    | "grantRef"
   >,
   target: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> {
@@ -508,6 +509,9 @@ export function supportClaims(
       session_kind: session.kind ?? "support",
       ...(session.tenantScoped && session.tenant !== undefined
         ? { tenant_id: session.tenant }
+        : {}),
+      ...(session.grantRef !== undefined && session.grantRef !== ""
+        ? { grant_ref: session.grantRef }
         : {}),
     },
   };

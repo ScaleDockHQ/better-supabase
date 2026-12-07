@@ -656,3 +656,46 @@ describe("policies without a role (BS117)", () => {
     ]);
   });
 });
+
+describe("partner checks on a tenant table (BS119)", () => {
+  it("flags partner_tenant_ids and partner_can outside the partner tables", async () => {
+    const snap = snapshot((tables) => {
+      table(tables, "notes").policies = [
+        policy({
+          name: "notes_partner",
+          using:
+            "id in (select better_supabase.partner_tenant_ids('partner.organization.read'))",
+        }),
+      ];
+      table(tables, "tags").policies = [
+        policy({
+          name: "tags_partner",
+          using:
+            "better_supabase.partner_can(partner_id, 'partner.organization.read')",
+        }),
+      ];
+    });
+
+    const findings = await run(context(snap), "BS119");
+
+    expect(
+      findings
+        .map((finding) => finding.target)
+        .toSorted((left, right) => left!.localeCompare(right!)),
+    ).toEqual(["public.notes.notes_partner", "public.tags.tags_partner"]);
+  });
+
+  it("allows the same calls on the partner tables", async () => {
+    const snap = snapshot((tables) => {
+      const notes = table(tables, "notes");
+      notes.name = "partners";
+      notes.policies = [
+        policy({
+          using: "better_supabase.partner_can(id, 'partner.organization.read')",
+        }),
+      ];
+    });
+
+    expect(await run(context(snap), "BS119")).toEqual([]);
+  });
+});

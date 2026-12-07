@@ -2,6 +2,7 @@ import type { BlockSqlLayout } from "./module-types.ts";
 
 import { fillTemplate, templatePlaceholders } from "../core/access-sql.ts";
 import { sqlString } from "../core/template.ts";
+import { moduleContext } from "./module-context.ts";
 import {
   supportDenyDocument,
   supportDenyTables,
@@ -29,6 +30,149 @@ function denyDocument(layout: BlockSqlLayout): string {
 }
 
 /**
+ * Session liveness and the claim readers an authorization provider calls.
+ * `support_session_live` looks up the sessions table only when impersonation is
+ * installed. Otherwise it is true, so a layout without that module keeps
+ * today's write check. A token with no `act`, and an `act` that is not
+ * `support`, are live: this helper only ends a support session.
+ */
+export function supportSessionSql(
+  layout: BlockSqlLayout,
+  installed: readonly string[],
+): string {
+  const live = installed.includes("impersonation")
+    ? supportSessionLiveBody(layout, installed)
+    : "select true";
+
+  const permission = supportKindAllowsPermissionBody(layout);
+
+  return `
+create or replace function better_supabase.support_session_live()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  ${live}
+$$;
+revoke execute on function better_supabase.support_session_live() from public;
+grant execute on function better_supabase.support_session_live() to anon, authenticated, service_role;
+
+create or replace function better_supabase.support_tenant_id()
+returns text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select case
+    when auth.jwt() -> 'act' ->> 'kind' = 'support'
+      and (select better_supabase.support_session_live())
+    then nullif(auth.jwt() -> 'act' ->> 'tenant_id', '')
+    else null
+  end
+$$;
+revoke execute on function better_supabase.support_tenant_id() from public;
+grant execute on function better_supabase.support_tenant_id() to anon, authenticated, service_role;
+
+create or replace function better_supabase.support_session_kind()
+returns text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select case
+    when auth.jwt() -> 'act' ->> 'kind' = 'support'
+      and (select better_supabase.support_session_live())
+    then nullif(auth.jwt() -> 'act' ->> 'session_kind', '')
+    else null
+  end
+$$;
+revoke execute on function better_supabase.support_session_kind() from public;
+grant execute on function better_supabase.support_session_kind() to anon, authenticated, service_role;
+
+-- True when a support token must not use platform roles: the session has
+-- ended, or it is scoped to one tenant.
+create or replace function better_supabase.support_platform_suppressed()
+returns boolean
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select auth.jwt() -> 'act' ->> 'kind' = 'support'
+    and (
+      not (select better_supabase.support_session_live())
+      or nullif(auth.jwt() -> 'act' ->> 'tenant_id', '') is not null
+    )
+$$;
+revoke execute on function better_supabase.support_platform_suppressed() from public;
+grant execute on function better_supabase.support_platform_suppressed() to anon, authenticated, service_role;
+
+create or replace function better_supabase.support_kind_allows_permission(permission text)
+returns boolean
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  ${permission}
+$$;
+revoke execute on function better_supabase.support_kind_allows_permission(text) from public;
+grant execute on function better_supabase.support_kind_allows_permission(text) to anon, authenticated, service_role;`;
+}
+
+function supportSessionLiveBody(
+  layout: BlockSqlLayout,
+  installed: readonly string[],
+): string {
+  const ctx = moduleContext("impersonation", layout, installed);
+  const sessions = ctx.table("sessions");
+  const id = ctx.col("sessions", "id");
+  const ended = ctx.col("sessions", "endedAt");
+  const expires = ctx.col("sessions", "expiresAt");
+
+  return `select case
+    when auth.jwt() -> 'act' is null then true
+    when coalesce(auth.jwt() -> 'act' ->> 'kind', '') <> 'support' then true
+    else coalesce((
+      select s.${ended} is null and s.${expires} > now()
+      from ${sessions} s
+      where s.${id} = nullif(auth.jwt() -> 'act' ->> 'session_id', '')::uuid
+    ), false)
+  end`;
+}
+
+function supportKindAllowsPermissionBody(layout: BlockSqlLayout): string {
+  const document = denyDocument(layout);
+
+  if (!document.includes('"permissions"')) {
+    return "select true";
+  }
+
+  return `select case
+    when auth.jwt() -> 'act' ->> 'kind' = 'support'
+      and not (select better_supabase.support_session_live()) then false
+    else not coalesce(
+      (${sqlString(document)}::jsonb -> coalesce(auth.jwt() -> 'act' ->> 'session_kind', ''))
+        -> 'permissions' ? permission,
+      false)
+  end`;
+}
+
+/** True unless a scoped or ended support session is using platform roles. */
+export function supportPlatformOpen(): string {
+  return "not (select better_supabase.support_platform_suppressed())";
+}
+
+/** True unless the current support kind denies this permission key. */
+export function supportPermissionOpen(permissionSql: string): string {
+  return `(select better_supabase.support_kind_allows_permission(${permissionSql}))`;
+}
+
+/**
  * True unless `act.session_kind` denies this function, block or table. Created
  * only when a kind configures `deny`, so a default install never calls it.
  */
@@ -47,7 +191,12 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select not coalesce(
+  select case
+    when auth.jwt() -> 'act' ->> 'kind' = 'support'
+      then (select better_supabase.support_session_live())
+    else true
+  end
+  and not coalesce(
     (${sqlString(document)}::jsonb -> coalesce(auth.jwt() -> 'act' ->> 'session_kind', ''))
       -> 'functions' ? subject
     or (${sqlString(document)}::jsonb -> coalesce(auth.jwt() -> 'act' ->> 'session_kind', ''))
@@ -73,7 +222,8 @@ as $$
   select case
     when auth.jwt() is null then true
     when auth.jwt() -> 'act' ->> 'kind' = 'support'
-      then coalesce(auth.jwt() -> 'act' -> 'read_only' = 'false'::jsonb, false)
+      then (select better_supabase.support_session_live())
+        and coalesce(auth.jwt() -> 'act' -> 'read_only' = 'false'::jsonb, false)
     when auth.jwt() -> 'act' ->> 'kind' = 'agent'
       then coalesce(auth.jwt() -> 'act' -> 'read_only', 'false'::jsonb) = 'false'::jsonb
     when auth.jwt() -> 'act' ->> 'kind' is not null then false
@@ -137,7 +287,10 @@ function applyProviderCheck(sql: string, expression: string): string {
  * statement.
  */
 export function supportTenantMatch(columnSql: string): string {
-  return `${columnSql}::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), ${columnSql}::text)`;
+  return `(
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and ${columnSql}::text = coalesce((select better_supabase.support_tenant_id()), ${columnSql}::text)`;
 }
 
 const WRITE = /\b(insert\s+into|update\s+(?:only\s+)?["a-z_]|delete\s+from)\b/i;

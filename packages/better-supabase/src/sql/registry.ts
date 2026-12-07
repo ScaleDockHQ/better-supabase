@@ -315,7 +315,6 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(ACCESS),
       built(SUPPORT_SESSIONS),
       built(ORGANIZATIONS),
-      built(PARTNERS),
       built(PROFILES),
       built(OUTBOX),
       built(NOTIFICATIONS),
@@ -479,6 +478,8 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(AI_EVALS),
       built(AI_GUARDRAILS),
       built(OPTION_SETS),
+      // After the numbered modules. An earlier slot renumbers every later file.
+      built(PARTNERS),
       built(PROJECTS),
       built(ENSURE_RLS),
     ].map((module) => [module.name, module]),

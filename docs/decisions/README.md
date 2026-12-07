@@ -677,6 +677,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1296](1296-partners-block.md)                                                       | Partners are a block: tenant assignment, `partner_can`, and ending support sessions when a partner is disabled                                                                             |
 | [1297](1297-billing-contracts-and-commission.md)                                     | Billing contracts and an append-only partner commission ledger, both opt-in                                                                                                                |
 | [1298](1298-metered-billing-mode.md)                                                 | A yearly contract can bill metered usage monthly, in one flexible schedule or a separate subscription                                                                                      |
+| [1299](1299-support-session-liveness.md)                                             | A support token is live only while its session row is open and unexpired                                                                                                                   |
+| [1300](1300-metadata-only-partner-reads.md)                                          | Partners read a fixed tenant metadata set through `partner_tenants`, never a branch on a tenant table                                                                                      |
 
 ## Archive
 

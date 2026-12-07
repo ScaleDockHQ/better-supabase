@@ -349,7 +349,7 @@ export interface BlockNameRegistry {
   };
   readonly "audit": {
     readonly tables: {
-      readonly "log": "id" | "table" | "record" | "op" | "old" | "new" | "changed" | "actor" | "actorRole" | "tenant" | "occurredAt" | "impersonatedBy" | "impersonationReason" | "supportSession" | "supportKind" | "eventType" | "category" | "outcome" | "source" | "targetType" | "metadata" | "idempotencyKey" | "actorKind" | "actorLabel" | "tenantLabel" | "targetLabel" | "summary" | "summaryKey" | "summaryParams" | "requestId" | "correlationId" | "scope";
+      readonly "log": "id" | "table" | "record" | "op" | "old" | "new" | "changed" | "actor" | "actorRole" | "tenant" | "occurredAt" | "impersonatedBy" | "impersonationReason" | "supportSession" | "supportKind" | "grantRef" | "eventType" | "category" | "outcome" | "source" | "targetType" | "metadata" | "idempotencyKey" | "actorKind" | "actorLabel" | "tenantLabel" | "targetLabel" | "summary" | "summaryKey" | "summaryParams" | "requestId" | "correlationId" | "scope";
       readonly "restricted": "entry" | "old" | "new" | "ip" | "userAgent" | "metadata" | "sessionId" | "changedValues";
       readonly "registry": "target" | "ignore" | "keyColumns" | "redact" | "category" | "eventPrefix" | "targetType" | "tenantColumn" | "labelColumn";
     };
@@ -1774,7 +1774,7 @@ export interface BlockNameRegistry {
       readonly "members": "partner" | "user" | "role" | "disabledAt";
       readonly "scopes": "partner" | "scope" | "value";
     };
-    readonly functions: "assign_tenant_partner" | "detach_tenant_partner" | "disable_partner" | "disable_partner_member" | "is_partner_member" | "partner_can" | "partner_tenant_ids";
+    readonly functions: "add_partner_member" | "assign_tenant_partner" | "create_partner_tenant" | "detach_tenant_partner" | "disable_partner" | "disable_partner_member" | "is_partner_member" | "partner_can" | "partner_tenant_ids" | "partner_tenants" | "remove_partner_member" | "set_partner_member_role";
     readonly actions: "assign" | "read" | "disable";
     readonly hooks: never;
     readonly entities: {};

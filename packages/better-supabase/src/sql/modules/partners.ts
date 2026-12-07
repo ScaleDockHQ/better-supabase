@@ -16,6 +16,11 @@ import {
   serviceGrant,
   userGrant,
 } from "../shared.ts";
+import {
+  partnerChangedSql,
+  partnerManagementSql,
+  resellerPermission,
+} from "./partners-manage.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const EVENTS: BlockSqlEvents<PartnersEvents> = {
@@ -28,6 +33,22 @@ const EVENTS: BlockSqlEvents<PartnersEvents> = {
     payload: ["partnerId", "organizationId"],
   },
   "partner.disabled": { subject: "partners", payload: ["partnerId"] },
+  "partner.member_added": {
+    subject: "partners",
+    payload: ["partnerId", "userId", "role"],
+  },
+  "partner.member_role_changed": {
+    subject: "partners",
+    payload: ["partnerId", "userId", "role", "previousRole"],
+  },
+  "partner.member_removed": {
+    subject: "partners",
+    payload: ["partnerId", "userId", "role"],
+  },
+  "partner.tenant_created": {
+    subject: "partners",
+    payload: ["partnerId", "organizationId"],
+  },
 };
 
 const NAMES: BlockSqlNames = {
@@ -55,7 +76,14 @@ const NAMES: BlockSqlNames = {
       columns: { partner: "partner_id", scope: "scope", value: "value" },
     },
   },
-  options: ["tenantKey", "assignPermission", "roles"],
+  options: [
+    "tenantKey",
+    "assignPermission",
+    "roles",
+    "permissions",
+    "assigns",
+    "ownerRole",
+  ],
   events: EVENTS,
 };
 
@@ -145,12 +173,21 @@ function providerPartnerIds(
   });
 }
 
-function grantEnd(ctx: BlockSqlContext, grantSql: string): string {
+function grantEnd(
+  ctx: BlockSqlContext,
+  grantSql: string,
+  adminSql?: string,
+): string {
   if (!ctx.installed("impersonation")) {
     return "";
   }
 
-  return `perform ${ctx.of("impersonation").fn("apply_support_grant_end")}(${grantSql});`;
+  const call =
+    adminSql === undefined
+      ? `${ctx.of("impersonation").fn("apply_support_grant_end")}(${grantSql})`
+      : `${ctx.of("impersonation").fn("apply_support_grant_end")}(${grantSql}, ${adminSql})`;
+
+  return `perform ${call};`;
 }
 
 function resellerAuthorizer(ctx: BlockSqlContext): string {
@@ -208,7 +245,7 @@ begin
   if partner is null then
     return;
   end if;
-  if not ${ctx.fn("partner_can")}(partner, 'reseller.user.impersonate') then
+  if not ${ctx.fn("partner_can")}(partner, ${resellerPermission(ctx)}) then
     return;
   end if;
   if not exists (
@@ -304,7 +341,11 @@ security definer
 set search_path = ''
 as $$
 begin
-  if auth.jwt() -> 'act' is not null then
+  if ${
+    ids === undefined
+      ? "not better_supabase.interactive_session()"
+      : "better_supabase.interactive_only(partner_can.permission) and not better_supabase.interactive_session()"
+  } then
     return false;
   end if;
   if not exists (
@@ -327,11 +368,11 @@ security definer
 set search_path = ''
 as $$
 declare
-  slot text := coalesce(auth.uid()::text, '') || ':' || partner_tenant_ids.permission;
+  slot text := coalesce(auth.uid()::text, '') || ':' || partner_tenant_ids.permission || ':' || coalesce(better_supabase.memo_get('partner_tenants_gen'), '');
   cached text;
   found jsonb;
 begin
-  if auth.jwt() -> 'act' is not null then
+  if not better_supabase.interactive_session() then
     return;
   end if;
   cached := better_supabase.memo_slot_get(slot);
@@ -399,8 +440,18 @@ begin
     payload: `jsonb_build_object('partnerId', assign_tenant_partner.partner, 'organizationId', assign_tenant_partner.tenant)`,
     subject: "'partners/' || assign_tenant_partner.partner::text",
     tenant: "assign_tenant_partner.tenant",
-    audit: false,
+    audit: {
+      category: "configuration",
+      targetType: "organization",
+      recordId: "assign_tenant_partner.tenant::text",
+      metadata: `jsonb_build_object('partnerId', assign_tenant_partner.partner, 'previous', previous)`,
+    },
   })}
+  ${partnerChangedSql(
+    ctx,
+    layout,
+    `(select coalesce(array_agg(m.${mc("user")}), '{}'::uuid[]) from ${members} m where m.${mc("disabledAt")} is null and (m.${mc("partner")} = assign_tenant_partner.partner or m.${mc("partner")} = previous))`,
+  )}
 end;
 $$;
 
@@ -429,8 +480,18 @@ begin
     payload: `jsonb_build_object('partnerId', previous, 'organizationId', detach_tenant_partner.tenant)`,
     subject: "'partners/' || previous::text",
     tenant: "detach_tenant_partner.tenant",
-    audit: false,
+    audit: {
+      category: "configuration",
+      targetType: "organization",
+      recordId: "detach_tenant_partner.tenant::text",
+      metadata: `jsonb_build_object('partnerId', previous)`,
+    },
   })}
+  ${partnerChangedSql(
+    ctx,
+    layout,
+    `(select coalesce(array_agg(m.${mc("user")}), '{}'::uuid[]) from ${members} m where m.${mc("partner")} = previous and m.${mc("disabledAt")} is null)`,
+  )}
 end;
 $$;
 
@@ -457,8 +518,18 @@ begin
     type: "partner.disabled",
     payload: `jsonb_build_object('partnerId', disable_partner.partner)`,
     subject: "'partners/' || disable_partner.partner::text",
-    audit: false,
+    audit: {
+      category: "configuration",
+      targetType: "partner",
+      recordId: "disable_partner.partner::text",
+      metadata: `jsonb_build_object('partnerId', disable_partner.partner)`,
+    },
   })}
+  ${partnerChangedSql(
+    ctx,
+    layout,
+    `(select coalesce(array_agg(m.${mc("user")}), '{}'::uuid[]) from ${members} m where m.${mc("partner")} = disable_partner.partner and m.${mc("disabledAt")} is null)`,
+  )}
 end;
 $$;
 
@@ -480,7 +551,8 @@ begin
     and ${mc("user")} = disable_partner_member.subject
     and ${mc("disabledAt")} is null;
   if found then
-    ${grantEnd(ctx, "'partners/' || disable_partner_member.partner::text")}
+    ${grantEnd(ctx, "'partners/' || disable_partner_member.partner::text", "disable_partner_member.subject")}
+    ${partnerChangedSql(ctx, layout, `array[disable_partner_member.subject]::uuid[]`)}
   end if;
 end;
 $$;
@@ -488,6 +560,7 @@ $$;
 ${userGrant(`${ctx.fn("disable_partner_member")}(uuid, uuid)`)}
 
 ${resellerAuthorizer(ctx)}
+${partnerManagementSql(ctx, layout)}
 `;
 }
 
@@ -498,7 +571,7 @@ export const PARTNERS: BlockSqlDefinition = {
   description:
     "Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.",
   requires: ["permissions", "organizations"],
-  integrates: ["impersonation", "audit", "outbox"],
+  integrates: ["impersonation", "audit", "outbox", "sessions", "billing"],
   target: "schema",
   modes: ["managed"],
   version: 1,

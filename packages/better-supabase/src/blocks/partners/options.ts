@@ -10,6 +10,15 @@ export type PartnersSqlOptions = {
   readonly assignPermission?: unknown;
   /** Role to permission keys, used when no provider resolves the partner scope. */
   readonly roles?: unknown;
+  /** Overrides the default `partner.*` permission keys. */
+  readonly permissions?: unknown;
+  /** Without a provider, which roles may assign which role. */
+  readonly assigns?: unknown;
+  /**
+   * The role only a platform permission may assign or remove. Default
+   * `partner_owner`.
+   */
+  readonly ownerRole?: unknown;
 };
 
 export const partnersSqlOptions: BlockOptionsSchema<PartnersSqlOptions> =
@@ -17,4 +26,7 @@ export const partnersSqlOptions: BlockOptionsSchema<PartnersSqlOptions> =
     tenantKey: option.unknown(),
     assignPermission: option.unknown(),
     roles: option.unknown(),
+    permissions: option.unknown(),
+    assigns: option.unknown(),
+    ownerRole: option.unknown(),
   });

@@ -34,6 +34,8 @@ export interface PartnerEventData {
   readonly partnerId: string;
   readonly organizationId?: string;
   readonly userId?: string;
+  readonly role?: string;
+  readonly previousRole?: string;
 }
 
 /** `organization.*`: organizations and their members. */

@@ -5,6 +5,7 @@ import {
   ACTING_MEMBER,
   actorWriteFunctions,
   supportKindAllowsFunction,
+  supportSessionSql,
 } from "../actor-guard.ts";
 import { columnTypeFunctions } from "../column-type.ts";
 import { DECLARED_DEFAULTS } from "../declared-defaults.ts";
@@ -28,6 +29,11 @@ export const PRELUDE_MODULE = "prelude";
 export const PRELUDE_FUNCTIONS: ReadonlySet<string> = new Set([
   "acting_member",
   "actor_may_write",
+  "support_session_live",
+  "support_tenant_id",
+  "support_session_kind",
+  "support_platform_suppressed",
+  "support_kind_allows_permission",
   "as_column_type",
   "column_default",
   "declared_defaults_of",
@@ -115,6 +121,7 @@ grant usage on schema better_supabase to anon, authenticated, service_role;`,
     BLOCKS_TABLE,
     DECLARED_DEFAULTS,
     ACTING_MEMBER,
+    supportSessionSql(layout, installed).trim(),
     actorWriteFunctions().trim(),
     ...[supportKindAllowsFunction(layout).trim()].filter((part) => part !== ""),
     columnTypeFunctions(),

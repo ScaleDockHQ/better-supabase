@@ -6,7 +6,11 @@ import type {
 } from "../module-types.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { supportTenantMatch } from "../actor-guard.ts";
+import {
+  supportPermissionOpen,
+  supportPlatformOpen,
+  supportTenantMatch,
+} from "../actor-guard.ts";
 import { providerGuestFunctions } from "../guest-sql.ts";
 import {
   activeMembership,
@@ -38,7 +42,7 @@ import {
   tenantScope,
 } from "./permissions-model.ts";
 import { operationsSql } from "./permissions-operations.ts";
-import { hasPlatformRoles } from "./permissions-platform.ts";
+import { platformClaim, hasPlatformRoles } from "./permissions-platform.ts";
 import { providerOf, providerSql } from "./permissions-provider.ts";
 import { canReachSql } from "./permissions-reach.ts";
 import {
@@ -138,26 +142,6 @@ function grants(ctx: BlockSqlContext, n: Names, permission: string): string {
   }
 
   return `exists (select 1 from ${ctx.table("permissions")} p where p.${ctx.col("permissions", "key")} = ${permission} and ${catalogEffective(ctx, n)})`;
-}
-
-function platformClaim(
-  ctx: BlockSqlContext,
-  member: string,
-  permission: string,
-) {
-  const claim = sqlString(
-    ctx.modules.permissions?.platformClaim ?? "platform_permissions",
-  );
-
-  return `(${member} = auth.uid() and exists (
-    select 1
-    from jsonb_array_elements_text(
-      case when jsonb_typeof(coalesce(auth.jwt() -> ${claim}, auth.jwt() -> 'app_metadata' -> ${claim})) = 'array'
-        then coalesce(auth.jwt() -> ${claim}, auth.jwt() -> 'app_metadata' -> ${claim})
-        else '[]'::jsonb end
-    ) g(key)
-    where better_supabase.permission_matches(g.key, ${permission})
-  ))`;
 }
 
 function rolesFunctions(ctx: BlockSqlContext): string {
@@ -346,6 +330,7 @@ as $$
   select member is not null
     and not better_supabase.user_disabled(member)${disabled}
     and ${capFor("member", `${name}.permission`)}
+    and ${supportPermissionOpen(`${name}.permission`)}
     and exists (
       select 1 from ${n.m} m
       where m.${n.tenant} = ${name}.tenant and m.${n.user} = ${name}.member${active}
@@ -376,7 +361,9 @@ set search_path = ''
 as $$
   select member is not null
     and ${NOT_ACTING}
+    and ${supportPlatformOpen()}
     and not better_supabase.user_disabled(member)
+    and ${supportPermissionOpen("platform_can.permission")}
     and ${capFor("member", "platform_can.permission")}
     and (${platform})
 $$;
@@ -396,6 +383,7 @@ as $$
     and not better_supabase.tenant_disabled(m.${n.tenant})${active}
     and ${supportTenantMatch(`m.${n.tenant}`)}
     and better_supabase.cap_allows(tenant_ids_with.permission)
+    and ${supportPermissionOpen("tenant_ids_with.permission")}
     and ${grants(ctx, n, "tenant_ids_with.permission")}
 $$;
 
@@ -719,14 +707,15 @@ function providerFunctions(
     providerSql(provider, "idsWith", { permission });
 
   const platformOther = forUser.has
-    ? `when member is not null then ${NOT_ACTING} and not better_supabase.user_disabled(member) and coalesce((${providerSql(provider, "isPlatformFor", { user: "member", permission: "permission" })}), false)`
+    ? `when member is not null then ${NOT_ACTING} and ${supportPlatformOpen()} and not better_supabase.user_disabled(member) and ${supportPermissionOpen("permission")} and coalesce((${providerSql(provider, "isPlatformFor", { user: "member", permission: "permission" })}), false)`
     : "";
 
   const assignFor = assignAsFunction(ctx, layout);
 
   const memberCan = (name: string, disabled: boolean) => {
     const other = forUser.permitted
-      ? `return not better_supabase.user_disabled(member)${disabled ? "\n      and not better_supabase.tenant_disabled(tenant)" : ""}${notSuspended(ctx, "tenant", "member")}
+      ? `  return not better_supabase.user_disabled(member)${disabled ? "\n      and not better_supabase.tenant_disabled(tenant)" : ""}${notSuspended(ctx, "tenant", "member")}
+      and ${supportPermissionOpen("permission")}
       and tenant::text in (select t.id::text from ${providerSql(provider, "idsWithFor", { user: "member", permission: "permission" })} as t(id));`
       : CALLER_ONLY;
 
@@ -743,6 +732,7 @@ begin
   end if;
   return not better_supabase.user_disabled(member)${disabled ? "\n    and not better_supabase.tenant_disabled(tenant)" : ""}${notSuspended(ctx, "tenant", "member")}
     and better_supabase.cap_allows(permission)
+    and ${supportPermissionOpen("permission")}
     and tenant::text in (select t.id::text from ${idsWith("permission")} as t(id));
 end;
 $$;`;
@@ -765,7 +755,7 @@ security definer
 set search_path = ''
 as $$
   select case
-    when member = auth.uid() then ${NOT_ACTING} and not better_supabase.user_disabled(member) and better_supabase.cap_allows(permission) and coalesce((${providerSql(provider, "isPlatform", { permission: "permission" })}), false)
+    when member = auth.uid() then ${NOT_ACTING} and ${supportPlatformOpen()} and not better_supabase.user_disabled(member) and better_supabase.cap_allows(permission) and ${supportPermissionOpen("permission")} and coalesce((${providerSql(provider, "isPlatform", { permission: "permission" })}), false)
     ${platformOther}
     else false
   end
@@ -781,6 +771,7 @@ set search_path = ''
 as $$
   select t.id::${id} from ${idsWith("tenant_ids_with.permission")} as t(id)
   where better_supabase.cap_allows(tenant_ids_with.permission)
+    and ${supportPermissionOpen("tenant_ids_with.permission")}
     and not better_supabase.user_disabled(auth.uid())
     and not better_supabase.tenant_disabled(t.id::${id})
     and ${supportTenantMatch("t.id")}
@@ -832,9 +823,10 @@ security definer
 set search_path = ''
 as $$
   select case
-    when member is distinct from auth.uid() then ${functions.canUser ? `${membershipSuspended(ctx, "tenant", "member") === undefined ? "" : `not ${membershipSuspended(ctx, "tenant", "member")} and `}coalesce((${fill(functions.canUser, { user: "member", scope: sqlString(tenantScope(ctx)), id: "tenant", permission: "permission" })}), false)` : "null::boolean"}
+    when member is distinct from auth.uid() then ${supportPermissionOpen("permission")} and ${functions.canUser ? `${membershipSuspended(ctx, "tenant", "member") === undefined ? "" : `not ${membershipSuspended(ctx, "tenant", "member")} and `}coalesce((${fill(functions.canUser, { user: "member", scope: sqlString(tenantScope(ctx)), id: "tenant", permission: "permission" })}), false)` : "null::boolean"}
     else not better_supabase.user_disabled(member)${disabled ? "\n      and not better_supabase.tenant_disabled(tenant)" : ""}${notSuspended(ctx, "tenant", "member")}
       and better_supabase.cap_allows(permission)
+      and ${supportPermissionOpen("permission")}
       and coalesce((${can("member", "tenant", "permission")}), false)
   end
 $$;`;
@@ -860,8 +852,9 @@ stable
 security definer
 set search_path = ''
 as $$
-  select member = auth.uid() and ${NOT_ACTING} and not better_supabase.user_disabled(member)
+  select member = auth.uid() and ${NOT_ACTING} and ${supportPlatformOpen()} and not better_supabase.user_disabled(member)
     and better_supabase.cap_allows(permission)
+    and ${supportPermissionOpen("permission")}
     and coalesce((${fill(functions.isPlatform!, { permission: "permission", user: "member" })}), false)
 $$;
 
@@ -875,6 +868,7 @@ set search_path = ''
 as $$
   select t.id::${id} from ${fill(functions.tenantIdsWith!, { permission: "tenant_ids_with.permission" })} as t(id)
   where better_supabase.cap_allows(tenant_ids_with.permission)
+    and ${supportPermissionOpen("tenant_ids_with.permission")}
     and not better_supabase.user_disabled(auth.uid())
     and not better_supabase.tenant_disabled(t.id::${id})
     and ${supportTenantMatch("t.id")}

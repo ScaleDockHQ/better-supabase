@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:415beef6c583c3a177fba4588a44364ddb8b58c222408d62096c263aa6721b3a
+-- @bsb-hash sha256:8d06b8e24167a185c717efcbf55cf680babd44b85f0647d7c660c96e26004869
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -681,7 +681,7 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."apply_support_grant_end"(grant_ref text)
+create or replace function "better_supabase"."apply_support_grant_end"(grant_ref text, admin uuid default null)
 returns setof jsonb
 language plpgsql
 security definer
@@ -696,7 +696,9 @@ begin
   end if;
   for ended_id in
     select s."id" from "better_supabase"."support_sessions" s
-    where s."grant_ref" = apply_support_grant_end.grant_ref and s."ended_at" is null
+    where s."grant_ref" = apply_support_grant_end.grant_ref
+      and s."ended_at" is null
+      and (apply_support_grant_end.admin is null or s."admin_id" = apply_support_grant_end.admin)
     for update
   loop
     ended := "better_supabase"."end_support_session_internal"(ended_id, 'grant_revoked');
@@ -1211,6 +1213,7 @@ declare
   session_kind text;
   session_tenant uuid;
   session_scoped boolean;
+  session_grant text;
 begin
   select jsonb_build_object(
     'user_id', u.id,
@@ -1235,8 +1238,8 @@ begin
   end if;
   claims := base -> 'claims';
   if session_id is not null then
-    select s."kind", s."tenant_id", s."tenant_scoped"
-      into session_kind, session_tenant, session_scoped
+    select s."kind", s."tenant_id", s."tenant_scoped", s."grant_ref"
+      into session_kind, session_tenant, session_scoped, session_grant
     from "better_supabase"."support_sessions" s
     where s."id" = session_id and s."target_id" = target and s."ended_at" is null;
     if session_kind is null then
@@ -1245,6 +1248,9 @@ begin
     claims := claims || jsonb_build_object('session_kind', session_kind);
     if session_scoped then
       claims := claims || jsonb_build_object('tenant_id', session_tenant);
+    end if;
+    if session_grant is not null then
+      claims := claims || jsonb_build_object('grant_ref', session_grant);
     end if;
   end if;
   return claims;
@@ -1337,7 +1343,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:3742d88c46103260a53ef37dd6d1a218eaded6aae0b2e7d42c0f5b850fe371d1
+-- @bsb-hash sha256:980d6a333f5fd9848d69a84233d685c900edd04acfbf796e6d5d36654b9ad690
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2059,7 +2065,7 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."apply_support_grant_end"(grant_ref text)
+create or replace function "better_supabase"."apply_support_grant_end"(grant_ref text, admin uuid default null)
 returns setof jsonb
 language plpgsql
 security definer
@@ -2074,7 +2080,9 @@ begin
   end if;
   for ended_id in
     select s."id" from "better_supabase"."support_sessions" s
-    where s."grant_ref" = apply_support_grant_end.grant_ref and s."ended_at" is null
+    where s."grant_ref" = apply_support_grant_end.grant_ref
+      and s."ended_at" is null
+      and (apply_support_grant_end.admin is null or s."admin_id" = apply_support_grant_end.admin)
     for update
   loop
     ended := "better_supabase"."end_support_session_internal"(ended_id, 'grant_revoked');
@@ -2589,6 +2597,7 @@ declare
   session_kind text;
   session_tenant uuid;
   session_scoped boolean;
+  session_grant text;
 begin
   select jsonb_build_object(
     'user_id', u.id,
@@ -2613,8 +2622,8 @@ begin
   end if;
   claims := base -> 'claims';
   if session_id is not null then
-    select s."kind", s."tenant_id", s."tenant_scoped"
-      into session_kind, session_tenant, session_scoped
+    select s."kind", s."tenant_id", s."tenant_scoped", s."grant_ref"
+      into session_kind, session_tenant, session_scoped, session_grant
     from "better_supabase"."support_sessions" s
     where s."id" = session_id and s."target_id" = target and s."ended_at" is null;
     if session_kind is null then
@@ -2623,6 +2632,9 @@ begin
     claims := claims || jsonb_build_object('session_kind', session_kind);
     if session_scoped then
       claims := claims || jsonb_build_object('tenant_id', session_tenant);
+    end if;
+    if session_grant is not null then
+      claims := claims || jsonb_build_object('grant_ref', session_grant);
     end if;
   end if;
   return claims;
@@ -2715,7 +2727,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:3b4614eca8644a3974be4895c61b95dc4c425f682ea12d7c3352139620a802e0
+-- @bsb-hash sha256:1e9a44ae590b099be35df2234dc3dca8e295cd541457194fab2030bdd4463500
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3395,7 +3407,7 @@ begin
 end;
 $$;
 
-create or replace function "app_private"."apply_support_grant_end"(grant_ref text)
+create or replace function "app_private"."apply_support_grant_end"(grant_ref text, admin uuid default null)
 returns setof jsonb
 language plpgsql
 security definer
@@ -3410,7 +3422,9 @@ begin
   end if;
   for ended_id in
     select s."id" from "app_private"."support_sessions" s
-    where s."grant_ref" = apply_support_grant_end.grant_ref and s."ended_at" is null
+    where s."grant_ref" = apply_support_grant_end.grant_ref
+      and s."ended_at" is null
+      and (apply_support_grant_end.admin is null or s."admin_id" = apply_support_grant_end.admin)
     for update
   loop
     ended := "app_private"."end_support_session_internal"(ended_id, 'grant_revoked');
@@ -3925,6 +3939,7 @@ declare
   session_kind text;
   session_tenant uuid;
   session_scoped boolean;
+  session_grant text;
 begin
   select jsonb_build_object(
     'user_id', u.id,
@@ -3949,8 +3964,8 @@ begin
   end if;
   claims := base -> 'claims';
   if session_id is not null then
-    select s."kind", s."tenant_id", s."tenant_scoped"
-      into session_kind, session_tenant, session_scoped
+    select s."kind", s."tenant_id", s."tenant_scoped", s."grant_ref"
+      into session_kind, session_tenant, session_scoped, session_grant
     from "app_private"."support_sessions" s
     where s."id" = session_id and s."target_id" = target and s."ended_at" is null;
     if session_kind is null then
@@ -3959,6 +3974,9 @@ begin
     claims := claims || jsonb_build_object('session_kind', session_kind);
     if session_scoped then
       claims := claims || jsonb_build_object('tenant_id', session_tenant);
+    end if;
+    if session_grant is not null then
+      claims := claims || jsonb_build_object('grant_ref', session_grant);
     end if;
   end if;
   return claims;
@@ -4051,7 +4069,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:a82a8d50d3625b1737569f62b025e357af64ac720fd5cfea999027199e1ed78b
+-- @bsb-hash sha256:10d341243ac17dfa95fe84ab8fafe48dd9659ff8b502760c65adf7554ac5b010
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4731,7 +4749,7 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."apply_support_grant_end"(grant_ref text)
+create or replace function "better_supabase"."apply_support_grant_end"(grant_ref text, admin uuid default null)
 returns setof jsonb
 language plpgsql
 security definer
@@ -4746,7 +4764,9 @@ begin
   end if;
   for ended_id in
     select s."id" from "better_supabase"."support_sessions" s
-    where s."grant_ref" = apply_support_grant_end.grant_ref and s."ended_at" is null
+    where s."grant_ref" = apply_support_grant_end.grant_ref
+      and s."ended_at" is null
+      and (apply_support_grant_end.admin is null or s."admin_id" = apply_support_grant_end.admin)
     for update
   loop
     ended := "better_supabase"."end_support_session_internal"(ended_id, 'grant_revoked');
@@ -5261,6 +5281,7 @@ declare
   session_kind text;
   session_tenant uuid;
   session_scoped boolean;
+  session_grant text;
 begin
   select jsonb_build_object(
     'user_id', u.id,
@@ -5285,8 +5306,8 @@ begin
   end if;
   claims := base -> 'claims';
   if session_id is not null then
-    select s."kind", s."tenant_id", s."tenant_scoped"
-      into session_kind, session_tenant, session_scoped
+    select s."kind", s."tenant_id", s."tenant_scoped", s."grant_ref"
+      into session_kind, session_tenant, session_scoped, session_grant
     from "better_supabase"."support_sessions" s
     where s."id" = session_id and s."target_id" = target and s."ended_at" is null;
     if session_kind is null then
@@ -5295,6 +5316,9 @@ begin
     claims := claims || jsonb_build_object('session_kind', session_kind);
     if session_scoped then
       claims := claims || jsonb_build_object('tenant_id', session_tenant);
+    end if;
+    if session_grant is not null then
+      claims := claims || jsonb_build_object('grant_ref', session_grant);
     end if;
   end if;
   return claims;
@@ -5524,7 +5548,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:384e00769ef9bc12cff966d7db226854964eee3d7f22f966720918229417fd47
+-- @bsb-hash sha256:0581197950daa6ae552ff9c2528b89a3a259417faceda38083de719c76c8e817
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6190,7 +6214,7 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."apply_support_grant_end"(grant_ref text)
+create or replace function "better_supabase"."apply_support_grant_end"(grant_ref text, admin uuid default null)
 returns setof jsonb
 language plpgsql
 security definer
@@ -6205,7 +6229,9 @@ begin
   end if;
   for ended_id in
     select s."id" from "better_supabase"."support_sessions" s
-    where s."grant_ref" = apply_support_grant_end.grant_ref and s."ended_at" is null
+    where s."grant_ref" = apply_support_grant_end.grant_ref
+      and s."ended_at" is null
+      and (apply_support_grant_end.admin is null or s."admin_id" = apply_support_grant_end.admin)
     for update
   loop
     ended := "better_supabase"."end_support_session_internal"(ended_id, 'grant_revoked');
@@ -6720,6 +6746,7 @@ declare
   session_kind text;
   session_tenant uuid;
   session_scoped boolean;
+  session_grant text;
 begin
   select jsonb_build_object(
     'user_id', u.id,
@@ -6744,8 +6771,8 @@ begin
   end if;
   claims := base -> 'claims';
   if session_id is not null then
-    select s."kind", s."tenant_id", s."tenant_scoped"
-      into session_kind, session_tenant, session_scoped
+    select s."kind", s."tenant_id", s."tenant_scoped", s."grant_ref"
+      into session_kind, session_tenant, session_scoped, session_grant
     from "better_supabase"."support_sessions" s
     where s."id" = session_id and s."target_id" = target and s."ended_at" is null;
     if session_kind is null then
@@ -6754,6 +6781,9 @@ begin
     claims := claims || jsonb_build_object('session_kind', session_kind);
     if session_scoped then
       claims := claims || jsonb_build_object('tenant_id', session_tenant);
+    end if;
+    if session_grant is not null then
+      claims := claims || jsonb_build_object('grant_ref', session_grant);
     end if;
   end if;
   return claims;
@@ -6846,7 +6876,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:39ed903bd5bf30f0b3bd2bf3daedc2db0ee05eb332e568e94795a802293cc59a
+-- @bsb-hash sha256:77791a24ddc768a429e09ac9280c7784378559cbddd2857a14c2d2e1db7a94b1
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7526,7 +7556,7 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."apply_support_grant_end"(grant_ref text)
+create or replace function "better_supabase"."apply_support_grant_end"(grant_ref text, admin uuid default null)
 returns setof jsonb
 language plpgsql
 security definer
@@ -7541,7 +7571,9 @@ begin
   end if;
   for ended_id in
     select s."id" from "better_supabase"."support_sessions" s
-    where s."grant_ref" = apply_support_grant_end.grant_ref and s."ended_at" is null
+    where s."grant_ref" = apply_support_grant_end.grant_ref
+      and s."ended_at" is null
+      and (apply_support_grant_end.admin is null or s."admin_id" = apply_support_grant_end.admin)
     for update
   loop
     ended := "better_supabase"."end_support_session_internal"(ended_id, 'grant_revoked');
@@ -8056,6 +8088,7 @@ declare
   session_kind text;
   session_tenant uuid;
   session_scoped boolean;
+  session_grant text;
 begin
   select jsonb_build_object(
     'user_id', u.id,
@@ -8080,8 +8113,8 @@ begin
   end if;
   claims := base -> 'claims';
   if session_id is not null then
-    select s."kind", s."org_id", s."tenant_scoped"
-      into session_kind, session_tenant, session_scoped
+    select s."kind", s."org_id", s."tenant_scoped", s."grant_ref"
+      into session_kind, session_tenant, session_scoped, session_grant
     from "better_supabase"."support_sessions" s
     where s."id" = session_id and s."target_id" = target and s."ended_at" is null;
     if session_kind is null then
@@ -8090,6 +8123,9 @@ begin
     claims := claims || jsonb_build_object('session_kind', session_kind);
     if session_scoped then
       claims := claims || jsonb_build_object('tenant_id', session_tenant);
+    end if;
+    if session_grant is not null then
+      claims := claims || jsonb_build_object('grant_ref', session_grant);
     end if;
   end if;
   return claims;

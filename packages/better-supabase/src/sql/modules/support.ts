@@ -1089,8 +1089,8 @@ function claims(ctx: BlockSqlContext): string {
   const sessionFields = ctx.has("sessions", "kind")
     ? `
   if session_id is not null then
-    select s.${c("kind")}, s.${c("tenant")}, s.${c("tenantScoped")}
-      into session_kind, session_tenant, session_scoped
+    select s.${c("kind")}, s.${c("tenant")}, s.${c("tenantScoped")}, ${ctx.has("sessions", "grantRef") ? `s.${c("grantRef")}` : "null::text"}
+      into session_kind, session_tenant, session_scoped, session_grant
     from ${sessions} s
     where s.${c("id")} = session_id and s.${c("target")} = target and s.${c("endedAt")} is null;
     if session_kind is null then
@@ -1099,6 +1099,9 @@ function claims(ctx: BlockSqlContext): string {
     claims := claims || jsonb_build_object('session_kind', session_kind);
     if session_scoped then
       claims := claims || jsonb_build_object('tenant_id', session_tenant);
+    end if;
+    if session_grant is not null then
+      claims := claims || jsonb_build_object('grant_ref', session_grant);
     end if;
   end if;`
     : "";
@@ -1118,6 +1121,7 @@ declare
   session_kind text;
   session_tenant ${ctx.idType};
   session_scoped boolean;
+  session_grant text;
 begin
   select jsonb_build_object(
     'user_id', u.id,
@@ -1202,7 +1206,9 @@ begin
 end;
 $$;
 
-create or replace function ${ctx.fn("apply_support_grant_end")}(grant_ref text)
+drop function if exists ${ctx.fn("apply_support_grant_end")}(text);
+
+create or replace function ${ctx.fn("apply_support_grant_end")}(grant_ref text, admin uuid default null)
 returns setof jsonb
 language plpgsql
 security definer
@@ -1219,7 +1225,9 @@ begin
     ctx.has("sessions", "grantRef")
       ? `for ended_id in
     select s.${c("id")} from ${sessions} s
-    where s.${c("grantRef")} = apply_support_grant_end.grant_ref and s.${c("endedAt")} is null
+    where s.${c("grantRef")} = apply_support_grant_end.grant_ref
+      and s.${c("endedAt")} is null
+      and (apply_support_grant_end.admin is null or s.${c("admin")} = apply_support_grant_end.admin)
     for update
   loop`
       : "for ended_id in select null::uuid where false loop"
@@ -1379,7 +1387,7 @@ export const SUPPORT_SESSIONS: BlockSqlDefinition = {
   description:
     "Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.",
   requires: ["permissions", "audit", "housekeeping"],
-  integrates: ["invitations", "approvals", "memberships"],
+  integrates: ["invitations", "approvals", "memberships", "partners"],
   target: "schema",
   modes: ["managed", "custom"],
   version: 4,

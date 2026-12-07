@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:e8b32dc12d9338fcef98dc2de8ebf8ee838f7c1611c3eb4252a106ac6fd09d1f
+-- @bsb-hash sha256:089ba64e59f5c7fb14d3b0bc4bd4a88d8a3665d9337d9aa8622d2e400b776191
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -209,6 +209,7 @@ as $$
     and not better_supabase.user_disabled(member)
     and not better_supabase.tenant_disabled(tenant)
     and (member is distinct from auth.uid() or better_supabase.cap_allows(member_can.permission))
+    and (select better_supabase.support_kind_allows_permission(member_can.permission))
     and exists (
       select 1 from "better_supabase"."memberships" m
       where m."organization_id" = member_can.tenant and m."user_id" = member_can.member and m."disabled_at" is null
@@ -230,6 +231,7 @@ as $$
   select member is not null
     and not better_supabase.user_disabled(member)
     and (member is distinct from auth.uid() or better_supabase.cap_allows(member_can_while_deleting.permission))
+    and (select better_supabase.support_kind_allows_permission(member_can_while_deleting.permission))
     and exists (
       select 1 from "better_supabase"."memberships" m
       where m."organization_id" = member_can_while_deleting.tenant and m."user_id" = member_can_while_deleting.member and m."disabled_at" is null
@@ -260,7 +262,9 @@ set search_path = ''
 as $$
   select member is not null
     and (platform_can.member is distinct from auth.uid() or auth.jwt() -> 'act' is null)
+    and not (select better_supabase.support_platform_suppressed())
     and not better_supabase.user_disabled(member)
+    and (select better_supabase.support_kind_allows_permission(platform_can.permission))
     and (member is distinct from auth.uid() or better_supabase.cap_allows(platform_can.permission))
     and ((platform_can.member = auth.uid() and exists (
     select 1
@@ -286,8 +290,12 @@ as $$
   where m."user_id" = (select auth.uid())
     and not better_supabase.user_disabled(auth.uid())
     and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
-    and m."organization_id"::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), m."organization_id"::text)
+    and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and m."organization_id"::text = coalesce((select better_supabase.support_tenant_id()), m."organization_id"::text)
     and better_supabase.cap_allows(tenant_ids_with.permission)
+    and (select better_supabase.support_kind_allows_permission(tenant_ids_with.permission))
     and better_supabase.role_grants(m."role", tenant_ids_with.permission)
 $$;
 
@@ -409,7 +417,10 @@ as $$
   select case
     when can.scope = 'platform' then coalesce(better_supabase.platform_can(auth.uid(), can.permission), false)
     when can.scope in ('organization', 'tenant') then coalesce(better_supabase.member_can(auth.uid(), can.scope_id, can.permission), false)
-      and can.scope_id::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), can.scope_id::text)
+      and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and can.scope_id::text = coalesce((select better_supabase.support_tenant_id()), can.scope_id::text)
     else false
   end
 $$;
@@ -641,7 +652,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:b45eaa6125ce3873f6dae9ac12591412ecf95703d523df651d6a7505e81abb35
+-- @bsb-hash sha256:e6a557df55385b2f98894d5212d9f1b7a2b47d009209838a842c30fbcdf8a082
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1278,6 +1289,7 @@ as $$
     and not better_supabase.user_disabled(member)
     and not better_supabase.tenant_disabled(tenant)
     and (member is distinct from auth.uid() or better_supabase.cap_allows(member_can.permission))
+    and (select better_supabase.support_kind_allows_permission(member_can.permission))
     and exists (
       select 1 from "better_supabase"."memberships" m
       where m."organization_id" = member_can.tenant and m."user_id" = member_can.member and m."disabled_at" is null
@@ -1299,6 +1311,7 @@ as $$
   select member is not null
     and not better_supabase.user_disabled(member)
     and (member is distinct from auth.uid() or better_supabase.cap_allows(member_can_while_deleting.permission))
+    and (select better_supabase.support_kind_allows_permission(member_can_while_deleting.permission))
     and exists (
       select 1 from "better_supabase"."memberships" m
       where m."organization_id" = member_can_while_deleting.tenant and m."user_id" = member_can_while_deleting.member and m."disabled_at" is null
@@ -1329,7 +1342,9 @@ set search_path = ''
 as $$
   select member is not null
     and (platform_can.member is distinct from auth.uid() or auth.jwt() -> 'act' is null)
+    and not (select better_supabase.support_platform_suppressed())
     and not better_supabase.user_disabled(member)
+    and (select better_supabase.support_kind_allows_permission(platform_can.permission))
     and (member is distinct from auth.uid() or better_supabase.cap_allows(platform_can.permission))
     and ((platform_can.member = auth.uid() and exists (
     select 1
@@ -1355,8 +1370,12 @@ as $$
   where m."user_id" = (select auth.uid())
     and not better_supabase.user_disabled(auth.uid())
     and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
-    and m."organization_id"::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), m."organization_id"::text)
+    and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and m."organization_id"::text = coalesce((select better_supabase.support_tenant_id()), m."organization_id"::text)
     and better_supabase.cap_allows(tenant_ids_with.permission)
+    and (select better_supabase.support_kind_allows_permission(tenant_ids_with.permission))
     and better_supabase.role_grants(m."role", tenant_ids_with.permission)
 $$;
 
@@ -1478,7 +1497,10 @@ as $$
   select case
     when can.scope = 'platform' then coalesce(better_supabase.platform_can(auth.uid(), can.permission), false)
     when can.scope in ('organization', 'tenant') then coalesce(better_supabase.member_can(auth.uid(), can.scope_id, can.permission), false)
-      and can.scope_id::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), can.scope_id::text)
+      and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and can.scope_id::text = coalesce((select better_supabase.support_tenant_id()), can.scope_id::text)
     else false
   end
 $$;
@@ -1710,7 +1732,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:33ab56769b9eac0aa7176a8df6fee0506c7a56f8589736fd7cf2232f185fdf47
+-- @bsb-hash sha256:e3685d0fd4694d3730ee18ee751e3f6626438ebf770c9ac8360acfbd5bce65a0
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1923,6 +1945,7 @@ as $$
     and not better_supabase.user_disabled(member)
     and not better_supabase.tenant_disabled(tenant)
     and (member is distinct from auth.uid() or better_supabase.cap_allows(member_can.permission))
+    and (select better_supabase.support_kind_allows_permission(member_can.permission))
     and exists (
       select 1 from "better_supabase"."memberships" m
       where m."organization_id" = member_can.tenant and m."user_id" = member_can.member and m."disabled_at" is null
@@ -1944,6 +1967,7 @@ as $$
   select member is not null
     and not better_supabase.user_disabled(member)
     and (member is distinct from auth.uid() or better_supabase.cap_allows(member_can_while_deleting.permission))
+    and (select better_supabase.support_kind_allows_permission(member_can_while_deleting.permission))
     and exists (
       select 1 from "better_supabase"."memberships" m
       where m."organization_id" = member_can_while_deleting.tenant and m."user_id" = member_can_while_deleting.member and m."disabled_at" is null
@@ -1974,7 +1998,9 @@ set search_path = ''
 as $$
   select member is not null
     and (platform_can.member is distinct from auth.uid() or auth.jwt() -> 'act' is null)
+    and not (select better_supabase.support_platform_suppressed())
     and not better_supabase.user_disabled(member)
+    and (select better_supabase.support_kind_allows_permission(platform_can.permission))
     and (member is distinct from auth.uid() or better_supabase.cap_allows(platform_can.permission))
     and ((platform_can.member = auth.uid() and exists (
     select 1
@@ -2000,8 +2026,12 @@ as $$
   where m."user_id" = (select auth.uid())
     and not better_supabase.user_disabled(auth.uid())
     and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
-    and m."organization_id"::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), m."organization_id"::text)
+    and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and m."organization_id"::text = coalesce((select better_supabase.support_tenant_id()), m."organization_id"::text)
     and better_supabase.cap_allows(tenant_ids_with.permission)
+    and (select better_supabase.support_kind_allows_permission(tenant_ids_with.permission))
     and better_supabase.role_grants(m."role", tenant_ids_with.permission)
 $$;
 
@@ -2123,7 +2153,10 @@ as $$
   select case
     when can.scope = 'platform' then coalesce(better_supabase.platform_can(auth.uid(), can.permission), false)
     when can.scope in ('organization', 'tenant') then coalesce(better_supabase.member_can(auth.uid(), can.scope_id, can.permission), false)
-      and can.scope_id::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), can.scope_id::text)
+      and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and can.scope_id::text = coalesce((select better_supabase.support_tenant_id()), can.scope_id::text)
     else false
   end
 $$;
@@ -2355,7 +2388,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:e9d2cf568c21ace2f6d26c2f6e7de68a3109a2d7584f9e39e8cb4b68a177b03d
+-- @bsb-hash sha256:b575705800e12997350d8fbead60d6356495411f5683c85e6a952c88b0edb57d
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2563,6 +2596,7 @@ as $$
     and not better_supabase.user_disabled(member)
     and not better_supabase.tenant_disabled(tenant)
     and (member is distinct from auth.uid() or better_supabase.cap_allows(member_can.permission))
+    and (select better_supabase.support_kind_allows_permission(member_can.permission))
     and exists (
       select 1 from "better_supabase"."memberships" m
       where m."organization_id" = member_can.tenant and m."user_id" = member_can.member and m."disabled_at" is null
@@ -2584,6 +2618,7 @@ as $$
   select member is not null
     and not better_supabase.user_disabled(member)
     and (member is distinct from auth.uid() or better_supabase.cap_allows(member_can_while_deleting.permission))
+    and (select better_supabase.support_kind_allows_permission(member_can_while_deleting.permission))
     and exists (
       select 1 from "better_supabase"."memberships" m
       where m."organization_id" = member_can_while_deleting.tenant and m."user_id" = member_can_while_deleting.member and m."disabled_at" is null
@@ -2614,7 +2649,9 @@ set search_path = ''
 as $$
   select member is not null
     and (platform_can.member is distinct from auth.uid() or auth.jwt() -> 'act' is null)
+    and not (select better_supabase.support_platform_suppressed())
     and not better_supabase.user_disabled(member)
+    and (select better_supabase.support_kind_allows_permission(platform_can.permission))
     and (member is distinct from auth.uid() or better_supabase.cap_allows(platform_can.permission))
     and ((platform_can.member = auth.uid() and exists (
     select 1
@@ -2640,8 +2677,12 @@ as $$
   where m."user_id" = (select auth.uid())
     and not better_supabase.user_disabled(auth.uid())
     and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
-    and m."organization_id"::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), m."organization_id"::text)
+    and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and m."organization_id"::text = coalesce((select better_supabase.support_tenant_id()), m."organization_id"::text)
     and better_supabase.cap_allows(tenant_ids_with.permission)
+    and (select better_supabase.support_kind_allows_permission(tenant_ids_with.permission))
     and better_supabase.role_grants(m."role", tenant_ids_with.permission)
 $$;
 
@@ -2763,7 +2804,10 @@ as $$
   select case
     when can.scope = 'platform' then coalesce(better_supabase.platform_can(auth.uid(), can.permission), false)
     when can.scope in ('organization', 'tenant') then coalesce(better_supabase.member_can(auth.uid(), can.scope_id, can.permission), false)
-      and can.scope_id::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), can.scope_id::text)
+      and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and can.scope_id::text = coalesce((select better_supabase.support_tenant_id()), can.scope_id::text)
     else false
   end
 $$;
@@ -3269,7 +3313,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:e8b32dc12d9338fcef98dc2de8ebf8ee838f7c1611c3eb4252a106ac6fd09d1f
+-- @bsb-hash sha256:089ba64e59f5c7fb14d3b0bc4bd4a88d8a3665d9337d9aa8622d2e400b776191
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3477,6 +3521,7 @@ as $$
     and not better_supabase.user_disabled(member)
     and not better_supabase.tenant_disabled(tenant)
     and (member is distinct from auth.uid() or better_supabase.cap_allows(member_can.permission))
+    and (select better_supabase.support_kind_allows_permission(member_can.permission))
     and exists (
       select 1 from "better_supabase"."memberships" m
       where m."organization_id" = member_can.tenant and m."user_id" = member_can.member and m."disabled_at" is null
@@ -3498,6 +3543,7 @@ as $$
   select member is not null
     and not better_supabase.user_disabled(member)
     and (member is distinct from auth.uid() or better_supabase.cap_allows(member_can_while_deleting.permission))
+    and (select better_supabase.support_kind_allows_permission(member_can_while_deleting.permission))
     and exists (
       select 1 from "better_supabase"."memberships" m
       where m."organization_id" = member_can_while_deleting.tenant and m."user_id" = member_can_while_deleting.member and m."disabled_at" is null
@@ -3528,7 +3574,9 @@ set search_path = ''
 as $$
   select member is not null
     and (platform_can.member is distinct from auth.uid() or auth.jwt() -> 'act' is null)
+    and not (select better_supabase.support_platform_suppressed())
     and not better_supabase.user_disabled(member)
+    and (select better_supabase.support_kind_allows_permission(platform_can.permission))
     and (member is distinct from auth.uid() or better_supabase.cap_allows(platform_can.permission))
     and ((platform_can.member = auth.uid() and exists (
     select 1
@@ -3554,8 +3602,12 @@ as $$
   where m."user_id" = (select auth.uid())
     and not better_supabase.user_disabled(auth.uid())
     and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
-    and m."organization_id"::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), m."organization_id"::text)
+    and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and m."organization_id"::text = coalesce((select better_supabase.support_tenant_id()), m."organization_id"::text)
     and better_supabase.cap_allows(tenant_ids_with.permission)
+    and (select better_supabase.support_kind_allows_permission(tenant_ids_with.permission))
     and better_supabase.role_grants(m."role", tenant_ids_with.permission)
 $$;
 
@@ -3677,7 +3729,10 @@ as $$
   select case
     when can.scope = 'platform' then coalesce(better_supabase.platform_can(auth.uid(), can.permission), false)
     when can.scope in ('organization', 'tenant') then coalesce(better_supabase.member_can(auth.uid(), can.scope_id, can.permission), false)
-      and can.scope_id::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), can.scope_id::text)
+      and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and can.scope_id::text = coalesce((select better_supabase.support_tenant_id()), can.scope_id::text)
     else false
   end
 $$;
@@ -3909,7 +3964,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_019_permissions.sql
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:0fc59b2d44e9f35ae68e7c959a5447d6e16f428070c2283703d94d24b40c82da
+-- @bsb-hash sha256:397cbeadff7a6d5291b8c4b0160ce0263eb5a5efaf991160dc609080dbf147a1
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4117,6 +4172,7 @@ as $$
     and not better_supabase.user_disabled(member)
     and not better_supabase.tenant_disabled(tenant)
     and (member is distinct from auth.uid() or better_supabase.cap_allows(member_can.permission))
+    and (select better_supabase.support_kind_allows_permission(member_can.permission))
     and exists (
       select 1 from "better_supabase"."memberships" m
       where m."org_id" = member_can.tenant and m."user_id" = member_can.member and m."disabled_at" is null
@@ -4138,6 +4194,7 @@ as $$
   select member is not null
     and not better_supabase.user_disabled(member)
     and (member is distinct from auth.uid() or better_supabase.cap_allows(member_can_while_deleting.permission))
+    and (select better_supabase.support_kind_allows_permission(member_can_while_deleting.permission))
     and exists (
       select 1 from "better_supabase"."memberships" m
       where m."org_id" = member_can_while_deleting.tenant and m."user_id" = member_can_while_deleting.member and m."disabled_at" is null
@@ -4168,7 +4225,9 @@ set search_path = ''
 as $$
   select member is not null
     and (platform_can.member is distinct from auth.uid() or auth.jwt() -> 'act' is null)
+    and not (select better_supabase.support_platform_suppressed())
     and not better_supabase.user_disabled(member)
+    and (select better_supabase.support_kind_allows_permission(platform_can.permission))
     and (member is distinct from auth.uid() or better_supabase.cap_allows(platform_can.permission))
     and ((platform_can.member = auth.uid() and exists (
     select 1
@@ -4194,8 +4253,12 @@ as $$
   where m."user_id" = (select auth.uid())
     and not better_supabase.user_disabled(auth.uid())
     and not better_supabase.tenant_disabled(m."org_id") and m."disabled_at" is null
-    and m."org_id"::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), m."org_id"::text)
+    and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and m."org_id"::text = coalesce((select better_supabase.support_tenant_id()), m."org_id"::text)
     and better_supabase.cap_allows(tenant_ids_with.permission)
+    and (select better_supabase.support_kind_allows_permission(tenant_ids_with.permission))
     and better_supabase.role_grants(m."role", tenant_ids_with.permission)
 $$;
 
@@ -4317,7 +4380,10 @@ as $$
   select case
     when can.scope = 'platform' then coalesce(better_supabase.platform_can(auth.uid(), can.permission), false)
     when can.scope in ('organization', 'tenant') then coalesce(better_supabase.member_can(auth.uid(), can.scope_id, can.permission), false)
-      and can.scope_id::text = coalesce((select auth.jwt() -> 'act' ->> 'tenant_id'), can.scope_id::text)
+      and (
+    coalesce((select auth.jwt() -> 'act' ->> 'kind'), '') is distinct from 'support'
+    or (select better_supabase.support_session_live())
+  ) and can.scope_id::text = coalesce((select better_supabase.support_tenant_id()), can.scope_id::text)
     else false
   end
 $$;

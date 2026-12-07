@@ -735,4 +735,15 @@ describe("catalog roles", () => {
       dataOf({ model: "provider" }, { accessProvider: PROVIDER }),
     ).not.toContain("'owner'");
   });
+
+  it("keeps ownership transfer interactive-only, so a support session cannot run it", () => {
+    const sql = renderBlocks(["permissions", "organizations"], {})
+      .map((file) => file.contents)
+      .join("\n");
+
+    expect(sql).toContain("'organization.transfer_ownership'");
+    expect(sql).toContain(
+      "when better_supabase.interactive_only(cap_allows.permission)\n      and not better_supabase.interactive_session() then false",
+    );
+  });
 });

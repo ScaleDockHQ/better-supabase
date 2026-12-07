@@ -18,12 +18,19 @@ export interface SupportKindDeny {
   readonly blocks: readonly string[];
   readonly functions: readonly string[];
   readonly tables: readonly string[];
+  /** Permission keys this kind cannot use, including reads. */
+  readonly permissions: readonly string[];
 }
 
 export interface SupportKindSpec {
   readonly name: string;
   readonly scoped: boolean;
   readonly maxTtl: string | undefined;
+  /**
+   * The permission the partner authorizer requires. Only `reseller_support`
+   * reads it. The default is `partner.user.impersonate`.
+   */
+  readonly permission: string | undefined;
   readonly deny: SupportKindDeny;
 }
 
@@ -36,7 +43,14 @@ export interface SupportKinds {
   readonly platformAuthorizer: string;
 }
 
-const EMPTY_DENY: SupportKindDeny = { blocks: [], functions: [], tables: [] };
+const EMPTY_DENY: SupportKindDeny = {
+  blocks: [],
+  functions: [],
+  tables: [],
+  permissions: [],
+};
+
+const PERMISSION_KEY = /^[a-z][a-zA-Z0-9_.]*$/;
 
 function qualifiedList(value: unknown, where: string): readonly string[] {
   if (value === undefined) {
@@ -85,10 +99,21 @@ function denyOf(value: unknown, where: string): SupportKindDeny {
     throw new TypeError(`${where} must be an object`);
   }
 
+  const permissions = stringList(value["permissions"], `${where}.permissions`);
+
+  for (const key of permissions) {
+    if (!PERMISSION_KEY.test(key)) {
+      throw new TypeError(
+        `${where}.permissions keys must match ${PERMISSION_KEY.source}, not "${key}"`,
+      );
+    }
+  }
+
   return {
     blocks: stringList(value["blocks"], `${where}.blocks`),
     functions: stringList(value["functions"], `${where}.functions`),
     tables: stringList(value["tables"], `${where}.tables`),
+    permissions,
   };
 }
 
@@ -124,10 +149,22 @@ function kindOf(name: string, value: unknown): SupportKindSpec {
     );
   }
 
+  const permission = value["permission"];
+
+  if (
+    permission !== undefined &&
+    (typeof permission !== "string" || !PERMISSION_KEY.test(permission))
+  ) {
+    throw new TypeError(
+      `blocks.impersonation.options.kinds.${name}.permission must be a permission key`,
+    );
+  }
+
   return {
     name,
     scoped: scoped === true,
     maxTtl: typeof maxTtl === "string" ? maxTtl : undefined,
+    permission: typeof permission === "string" ? permission : undefined,
     deny: denyOf(
       value["deny"],
       `blocks.impersonation.options.kinds.${name}.deny`,
@@ -179,12 +216,38 @@ export function supportKinds(ctx: BlockSqlContext): SupportKinds {
   return {
     authorizers,
     kinds,
-    excludeTargets: qualifiedList(
-      ctx.option("excludeTargets"),
-      "blocks.impersonation.options.excludeTargets",
-    ),
+    excludeTargets: excludeTargetsOf(ctx, kinds),
     platformAuthorizer,
   };
+}
+
+/**
+ * `excludeTargets` when set, including an empty list. A configured
+ * `reseller_support` kind otherwise refuses partner staff, so one partner
+ * cannot open a session as another partner's member.
+ */
+function excludeTargetsOf(
+  ctx: BlockSqlContext,
+  kinds: readonly SupportKindSpec[],
+): readonly string[] {
+  const configured = ctx.option("excludeTargets");
+
+  if (configured !== undefined) {
+    return qualifiedList(
+      configured,
+      "blocks.impersonation.options.excludeTargets",
+    );
+  }
+
+  const reseller = kinds.some((kind) => kind.name === "reseller_support");
+
+  if (!reseller || !ctx.installed("partners")) {
+    return [];
+  }
+
+  const partners = ctx.of("partners");
+
+  return [`${partners.schemaName}.${partners.fnName("is_partner_member")}`];
 }
 
 /** Whether any kind denies functions, tables or whole blocks. */
@@ -193,7 +256,8 @@ export function supportDenyActive(kinds: SupportKinds): boolean {
     (kind) =>
       kind.deny.blocks.length > 0 ||
       kind.deny.functions.length > 0 ||
-      kind.deny.tables.length > 0,
+      kind.deny.tables.length > 0 ||
+      kind.deny.permissions.length > 0,
   );
 }
 
@@ -447,7 +511,8 @@ export function supportDenyJson(kinds: SupportKinds): string {
     if (
       kind.deny.blocks.length > 0 ||
       kind.deny.functions.length > 0 ||
-      kind.deny.tables.length > 0
+      kind.deny.tables.length > 0 ||
+      kind.deny.permissions.length > 0
     ) {
       body[kind.name] = kind.deny;
     }
@@ -469,5 +534,6 @@ create index if not exists support_sessions_grant_idx on ${sessions} (${c("grant
 alter table ${sessions} drop constraint if exists support_sessions_ended_by_check;
 alter table ${sessions} add constraint support_sessions_ended_by_check check (${c("endedBy")} in ('admin', 'expired', 'revoked', 'grant_revoked'));
 drop function if exists ${ctx.fn("start_support_session")}(uuid, text, interval, boolean, jsonb, ${id}, uuid);
-drop function if exists ${ctx.fn("support_target_claims")}(uuid);`;
+drop function if exists ${ctx.fn("support_target_claims")}(uuid);
+drop function if exists ${ctx.fn("apply_support_grant_end")}(text);`;
 }

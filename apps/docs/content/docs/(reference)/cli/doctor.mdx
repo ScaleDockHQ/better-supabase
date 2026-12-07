@@ -423,6 +423,14 @@ A grant by name, a `grant ... on all tables in schema` and the project's own
 `alter default privileges ... grant` all count. Trigger functions are skipped,
 and so is a project without SQL files.
 
+### BS119
+
+**Warning: partner check in a tenant table policy.** `partner_tenant_ids` and
+`partner_can` belong on `partners`, `partner_members` and `partner_scopes`. A
+policy on any other table that calls either one is true for the whole row, so
+the partner can read every column that policy can see. Read tenant metadata
+through `better_supabase.partner_tenants()`.
+
 ## Performance
 
 ### BS204
