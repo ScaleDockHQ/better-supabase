@@ -1,5 +1,4 @@
 import { extractCredentials } from "@supabase/server/core";
-import { createClient, isAuthSessionMissingError } from "@supabase/supabase-js";
 
 import type { CookieOptions } from "./session.ts";
 
@@ -69,35 +68,64 @@ export async function sessionStatus(
 
   const baseFetch = options.fetch ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  let response: Response;
 
-  // Workaround for supabase/supabase-js#2942: pass a signal to getUser
-  // instead of wrapping fetch once auth-js takes one per call.
-  const client = createClient(options.url, options.publishableKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: {
-      fetch: (input, init) =>
-        baseFetch(input, { ...init, signal: AbortSignal.timeout(timeoutMs) }),
-    },
-  });
+  try {
+    response = await baseFetch(endpointFor(options.url, token), {
+      headers: {
+        apikey: options.publishableKey,
+        authorization: `Bearer ${token}`,
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch {
+    return "unknown";
+  }
 
-  const { error } = await client.auth.getUser(token);
+  if (response.ok) {
+    await response.body?.cancel();
 
-  if (!error) {
     return "active";
   }
 
-  // auth-js reports Auth's 403 `session_not_found` as a missing session.
-  // Workaround for supabase/supabase-js#2892: check the code once auth-js
-  // keeps it.
-  if (isAuthSessionMissingError(error)) {
-    return "ended";
+  if (response.status !== 401 && response.status !== 403) {
+    await response.body?.cancel();
+
+    return "unknown";
   }
 
-  if (error.status === 401 || error.status === 403) {
-    return error.code === "user_banned" ? "banned" : "ended";
+  let body: unknown;
+
+  try {
+    body = await response.json();
+  } catch {
+    // Not Auth's JSON error: a proxy or gateway answered.
+    return "unknown";
   }
 
-  return "unknown";
+  // Auth answers an ended session with 403 `session_not_found` and a deleted
+  // user with 403 `user_not_found`; a ban has its own code.
+  return typeof body === "object" &&
+    body !== null &&
+    "error_code" in body &&
+    body.error_code === "user_banned"
+    ? "banned"
+    : "ended";
+}
+
+/**
+ * Where Auth checks `token`'s session. A token Auth issued to an OAuth client
+ * (it carries `client_id`) goes to `GET /oauth/userinfo`, which accepts OAuth
+ * client tokens; `GET /user` accepts them only for now, as Auth marks it
+ * temporary. Every other token goes to `GET /user`.
+ */
+function endpointFor(url: string, token: string): string {
+  const base = url.replace(/\/+$/, "");
+  const clientId = decodeJwtPayload(token)?.["client_id"];
+
+  return typeof clientId === "string" && clientId !== ""
+    ? `${base}/auth/v1/oauth/userinfo`
+    : `${base}/auth/v1/user`;
 }
 
 /**

@@ -74,6 +74,40 @@ describe("sessionStatus", () => {
     ).resolves.toBe("unknown");
   });
 
+  it("checks an OAuth client token at /oauth/userinfo", async () => {
+    const oauth = token({
+      sub: "u",
+      client_id: "client-1",
+      exp: Math.floor(Date.now() / 1000) + 3600,
+    });
+
+    const ask = answering(200);
+
+    await expect(
+      sessionStatus(oauth, {
+        url: `${PROJECT}/`,
+        publishableKey: "pk",
+        fetch: ask,
+      }),
+    ).resolves.toBe("active");
+    expect(String(ask.mock.calls[0]![0])).toBe(
+      `${PROJECT}/auth/v1/oauth/userinfo`,
+    );
+
+    await expect(
+      sessionStatus(oauth, {
+        url: PROJECT,
+        publishableKey: "pk",
+        fetch: vi.fn<typeof fetch>(async () =>
+          Response.json(
+            { code: 403, error_code: "session_not_found", msg: "" },
+            { status: 403 },
+          ),
+        ),
+      }),
+    ).resolves.toBe("ended");
+  });
+
   it("keeps the session on server errors, timeouts and network failures", async () => {
     const options = { url: PROJECT, publishableKey: "pk" };
     await expect(
