@@ -57,37 +57,37 @@ alter table public.user_signups enable row level security;
 
 create policy jobs_member_select on public.jobs
   for select to authenticated
-  using (organization_id in (select better_supabase.member_organization_ids()));
+  using (organization_id = any(array(select better_supabase.member_organization_ids())));
 
 create policy jobs_member_insert on public.jobs
   for insert to authenticated
-  with check (organization_id in (select better_supabase.member_organization_ids()));
+  with check (organization_id = any(array(select better_supabase.member_organization_ids())));
 
 create policy jobs_member_update on public.jobs
   for update to authenticated
-  using (organization_id in (select better_supabase.member_organization_ids()))
-  with check (organization_id in (select better_supabase.member_organization_ids()));
+  using (organization_id = any(array(select better_supabase.member_organization_ids())))
+  with check (organization_id = any(array(select better_supabase.member_organization_ids())));
 
 create policy job_parties_member_select on public.job_parties
   for select to authenticated
-  using (organization_id in (select better_supabase.member_organization_ids()));
+  using (organization_id = any(array(select better_supabase.member_organization_ids())));
 
 create policy job_parties_member_insert on public.job_parties
   for insert to authenticated
-  with check (organization_id in (select better_supabase.member_organization_ids()));
+  with check (organization_id = any(array(select better_supabase.member_organization_ids())));
 
 create policy job_parties_member_update on public.job_parties
   for update to authenticated
-  using (organization_id in (select better_supabase.member_organization_ids()))
-  with check (organization_id in (select better_supabase.member_organization_ids()));
+  using (organization_id = any(array(select better_supabase.member_organization_ids())))
+  with check (organization_id = any(array(select better_supabase.member_organization_ids())));
 
 create policy job_parties_member_delete on public.job_parties
   for delete to authenticated
-  using (organization_id in (select better_supabase.member_organization_ids()));
+  using (organization_id = any(array(select better_supabase.member_organization_ids())));
 
 create policy job_audit_member_select on public.job_audit
   for select to authenticated
-  using (organization_id in (select better_supabase.member_organization_ids()));
+  using (organization_id = any(array(select better_supabase.member_organization_ids())));
 
 create policy jobs_no_delete on public.jobs
   as restrictive for delete to authenticated

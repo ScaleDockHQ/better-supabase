@@ -145,7 +145,7 @@ describe("doctor on the lienlink fixture", () => {
       expect(
         await seeded({
           "010_app.sql":
-            "create policy jobs_member_select_again on public.jobs for select to authenticated using (organization_id in (select better_supabase.member_organization_ids()));",
+            "create policy jobs_member_select_again on public.jobs for select to authenticated using (organization_id = any(array(select better_supabase.member_organization_ids())));",
         }),
       ).toStrictEqual({ code: 1, codes: ["BS375"] });
     },
