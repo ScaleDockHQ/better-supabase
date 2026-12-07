@@ -998,7 +998,7 @@ describe("defineResource request fields", () => {
     ]);
   });
 
-  it("passes the context's request id and memo to the authorizer", async () => {
+  it("passes the context's request id, memo and sessionKey to the authorizer", async () => {
     const memo = requestMemo();
     const runtimes: unknown[] = [];
     const requests: AuthorizationRequest[] = [];
@@ -1020,6 +1020,7 @@ describe("defineResource request fields", () => {
       requestId: "req_1",
       approval: "apr_1",
       memo,
+      sessionKey: "u1:sess-1:2",
     });
 
     const customers = defineResource(
@@ -1035,7 +1036,7 @@ describe("defineResource request fields", () => {
       requestId: "req_1",
       approval: "apr_1",
     });
-    expect(runtimes[0]).toEqual({ memo });
+    expect(runtimes[0]).toEqual({ memo, sessionKey: "u1:sess-1:2" });
   });
 });
 

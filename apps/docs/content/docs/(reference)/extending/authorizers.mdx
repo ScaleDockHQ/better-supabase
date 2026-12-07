@@ -119,6 +119,7 @@ Every `context` field is optional:
 | `enforcement` | How the guarded write is enforced: `rls` or `definer` (see [Enforcement](#enforcement))    |
 | `requestId`   | The server's request id, the same for every check in one request scope                     |
 | `approval`    | The approval id the client resumes with (see [Approvals](#approvals))                      |
+| `untrusted`   | `true` when an AI agent run has read content from outside the app; unset everywhere else   |
 
 A route is a read for `GET` and `HEAD` and a write for every other method. An
 action is a write. An MCP tool is a read when its `readOnlyHint` annotation is
@@ -142,6 +143,7 @@ Nothing the client sends ends up in the subject.
 | A resource operation             | `type` is the table; `id` and the row as `properties` (the body for `create`) |
 | A resource action                | the table, plus the key and the row for an item action                        |
 | An MCP tool                      | `{ type: "mcp_tool", id: <tool name>, properties: <arguments> }`              |
+| An AI agent tool                 | `{ type: "ai_tool", id: <tool name>, properties: <arguments> }`               |
 | A route guard                    | `{ type: "route" }`                                                           |
 | A server or block action         | `{ type: "action", properties: <the validated input> }`                       |
 
@@ -227,6 +229,12 @@ tenant, say) once through `runtime.memo.once(key, load)` instead of keying a
 module-level cache on `requestId`: each `use cache` scope gets its own memo,
 so nothing request-specific lives in module state.
 
+When the caller has a verified user session, `runtime.sessionKey` holds
+`sessionCacheKey(snapshot)` (`userId:sessionId:authzVersion`). It is unset
+when the caller has no session snapshot, such as an API key, an anonymous
+caller or a support session. Key per-caller state on `runtime.sessionKey`
+instead of serialising `subject.properties.claims` on every check.
+
 ### Typed versions
 
 A library that caches grants across requests passes its own version cache to
@@ -295,6 +303,13 @@ the subject. An MCP tool call that needs approval returns a tool error with
 client resumes with `_meta.approval` on the next `tools/call` (or the header).
 The tool stays in `tools/list`, since the caller may call it once approved.
 
+In an AI agent run (`better-supabase/ai-sdk/agents`), `context.untrusted` is
+`true` when the run's `untrusted` check reports that the run has read content
+from outside the app (such as an email or a web page). An authorizer can
+answer `approval-required` for a tool call that follows untrusted content, and
+`createAgentRuntime` turns that outcome into `user-approval` so the run pauses
+for the user. Every other call site leaves `context.untrusted` unset.
+
 ## Fail closed
 
 Every way an answer can go wrong denies:
@@ -328,6 +343,7 @@ const bsb = createHono(betterSupabase, { authorizer });
 | `createServer` (`better-supabase/server`)                               | `authorizer`                               |
 | `createHono`, `createEdge`, `createNext`, `createMcp`                   | `authorizer`                               |
 | The standalone route guards (Express, Fastify, Koa, h3, Elysia, NestJS) | `authorizer` on the guard                  |
+| `createAgentRuntime` (`better-supabase/ai-sdk/agents`)                  | `authorizer`, `context` and `untrusted`    |
 | `defineApi`                                                             | `authorizer`, for the keys in the document |
 
 Give `defineApi` the same authorizer so the document shows each operation's

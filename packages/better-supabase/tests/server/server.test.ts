@@ -9,6 +9,7 @@ import type {
   SqlClaims,
 } from "../../src/postgres/pool.ts";
 
+import { sessionCacheKey, snapshotOf } from "../../src/auth/snapshot.ts";
 import { requestOf } from "../../src/core/authorizer.ts";
 import { createSupabase } from "../../src/core/define.ts";
 import { postgresExecutor } from "../../src/postgres/executor.ts";
@@ -662,6 +663,95 @@ describe("createServer approval", () => {
     const explicit = await on.context(await request(), { approval: "apr_2" });
 
     expect(explicit.approval).toBe("apr_2");
+  });
+
+  it("sets sessionKey from sessionCacheKey for users, and leaves it unset for API keys, anonymous and support contexts", async () => {
+    const server = createServer(createSupabase(schema), {
+      env,
+      postgres: fakePostgres().postgres,
+      auth: {
+        jwks: signer.jwks,
+        resolvers: [
+          {
+            name: "test-api-key",
+            resolve: (req) =>
+              req.headers.get("authorization") === "Bearer bsb_test_secret"
+                ? {
+                    kind: "apiKey" as const,
+                    keyId: "key_1",
+                    name: "CI",
+                    organizationId: "o1",
+                    scopes: ["read"],
+                    claims: {
+                      sub: "",
+                      role: "authenticated",
+                      aud: "authenticated",
+                      api_key: { id: "key_1" },
+                    },
+                  }
+                : undefined,
+          },
+        ],
+      },
+    });
+
+    const userCtx = await server.context(
+      new Request("https://app.test/", {
+        headers: {
+          authorization: `Bearer ${await signer.sign({
+            sub: USER_ID,
+            session_id: "sess_9",
+            authz_ver: 5,
+          })}`,
+        },
+      }),
+    );
+
+    const expected = sessionCacheKey(snapshotOf(userCtx.auth)!);
+    expect(expected).toBe(`${USER_ID}:sess_9:5`);
+    expect(userCtx.sessionKey).toBe(expected);
+    expect(userCtx.db.$context.sessionKey).toBe(expected);
+    expect("sessionKey" in requestOf(userCtx.db.$context).context).toBe(false);
+
+    const anonCtx = await server.context(new Request("https://app.test/"));
+    expect(anonCtx.sessionKey).toBeUndefined();
+    expect(anonCtx.db.$context.sessionKey).toBeUndefined();
+
+    const apiKeyCtx = await server.context(
+      new Request("https://app.test/", {
+        headers: { authorization: "Bearer bsb_test_secret" },
+      }),
+    );
+
+    expect(apiKeyCtx.auth.kind).toBe("apiKey");
+    expect(apiKeyCtx.sessionKey).toBeUndefined();
+    expect(apiKeyCtx.db.$context.sessionKey).toBeUndefined();
+
+    const supportCtx = server.contextFromResolution(
+      userCtx.resolution,
+      new Request("https://app.test/"),
+      {
+        support: {
+          session: {
+            id: "sup_1",
+            kind: "support",
+            adminId: "admin-1",
+            targetUserId: USER_ID,
+            reason: "ticket",
+            readOnly: true,
+            tenant: "o1",
+            startedAt: Temporal.Instant.from("2026-01-01T00:00:00Z"),
+            expiresAt: Temporal.Instant.from("2099-01-01T00:00:00Z"),
+            metadata: {},
+          },
+          admin: { id: "admin-1" },
+          claims: { sub: USER_ID, role: "authenticated" },
+        },
+      },
+    );
+
+    expect(supportCtx.sessionKey).toBeUndefined();
+    expect(supportCtx.db.$context.sessionKey).toBeUndefined();
   });
 });
 

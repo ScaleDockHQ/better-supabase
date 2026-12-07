@@ -2,9 +2,13 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 
 import { describe, expect, it } from "vitest";
 
-import type { AuthorizationRequest } from "../../src/core/authorizer.ts";
+import type {
+  AuthorizationRequest,
+  AuthorizerRuntime,
+} from "../../src/core/authorizer.ts";
 
-import { defineAuthorizer } from "../../src/core/authorizer.ts";
+import { sessionCacheKey, snapshotOf } from "../../src/auth/snapshot.ts";
+import { defineAuthorizer, requestMemo } from "../../src/core/authorizer.ts";
 import { DbException, dbError } from "../../src/core/errors.ts";
 import { err, ok } from "../../src/core/result.ts";
 import {
@@ -483,5 +487,63 @@ describe("resource", () => {
 
     expect(caller).toMatchObject({ session: expect.anything() });
     expect(loaded).toBe(0);
+  });
+
+  it("passes sessionKey from the scope or verified auth snapshot to the authorizer runtime, and omits it for anon and support", async () => {
+    const runtimes: (AuthorizerRuntime | undefined)[] = [];
+
+    const authorizer = defineAuthorizer({
+      name: "probe",
+      key: (ref: string) => ref,
+      evaluate: (_request, runtime) => {
+        runtimes.push(runtime);
+
+        return { outcome: "granted" };
+      },
+    });
+
+    const user = await authAs({
+      role: "member",
+      session_id: "sess_kit",
+      authz_ver: 2,
+    });
+
+    const expected = sessionCacheKey(snapshotOf(user)!);
+    const memo = requestMemo();
+
+    await requireCaller(
+      user,
+      { permission: "projects.read" },
+      undefined,
+      authorizer,
+      { memo },
+    );
+    await requireCaller(
+      user,
+      { permission: "projects.read" },
+      undefined,
+      authorizer,
+      { memo, sessionKey: "explicit:key:9" },
+    );
+    await requireCaller(
+      user,
+      { permission: "projects.read" },
+      undefined,
+      authorizer,
+      { memo, support: { session: { id: "sup_1" } } },
+    );
+    await requireCaller(
+      { kind: "none", reason: "none" },
+      { allow: ["none"], permission: "projects.read" },
+      undefined,
+      authorizer,
+    );
+
+    expect(runtimes).toEqual([
+      { memo, sessionKey: expected },
+      { memo, sessionKey: "explicit:key:9" },
+      { memo },
+      undefined,
+    ]);
   });
 });

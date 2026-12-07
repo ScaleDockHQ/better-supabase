@@ -105,6 +105,12 @@ export interface AuthorizationContext extends AuthorizationPurpose {
   readonly requestId?: string;
   /** The approval id the client resumes with (`ServerOptions.approval`). */
   readonly approval?: string;
+  /**
+   * `true` when the run has read content from outside the app (such as an email
+   * or a web page). Unset at every other call site. An authorizer may answer
+   * `approval-required` for a tool call that follows untrusted content.
+   */
+  readonly untrusted?: boolean;
 }
 
 /**
@@ -266,6 +272,35 @@ export interface AuthorizerRuntime<
    * skip loading its own subject when `version` is still the one it would see.
    */
   readonly seed?: AuthzSubjectSeed;
+  /**
+   * `sessionCacheKey(snapshot)` of the verified user session, or unset when the
+   * caller has no session snapshot (an API key, an anonymous caller or a
+   * support session). Safe to key per-caller state on instead of serialising
+   * the verified claims on every check.
+   */
+  readonly sessionKey?: string;
+}
+
+/**
+ * The authorizer runtime carried on a request context (`memo` and
+ * `sessionKey`), or `undefined` when neither is set.
+ */
+export function runtimeOfContext(
+  context: RequestContext | undefined,
+): AuthorizerRuntime | undefined {
+  const memo = isRequestMemo(context?.memo) ? context.memo : undefined;
+
+  const sessionKey =
+    typeof context?.sessionKey === "string" ? context.sessionKey : undefined;
+
+  if (memo === undefined && sessionKey === undefined) {
+    return undefined;
+  }
+
+  return {
+    ...(memo === undefined ? {} : { memo }),
+    ...(sessionKey === undefined ? {} : { sessionKey }),
+  };
 }
 
 /**
@@ -295,7 +330,10 @@ export function bindAuthorizer<
 >(authorizer: A, runtime: AuthorizerRuntime<V>): A {
   if (
     !authorizer ||
-    (runtime.versions === undefined && runtime.seed === undefined)
+    (runtime.versions === undefined &&
+      runtime.memo === undefined &&
+      runtime.seed === undefined &&
+      runtime.sessionKey === undefined)
   ) {
     return authorizer;
   }
@@ -396,6 +434,7 @@ function subjectOf(context: RequestContext | undefined): AuthorizationSubject {
 function contextOf(
   context: RequestContext | undefined,
   purpose: AuthorizationPurpose,
+  extra?: { readonly untrusted?: boolean },
 ): AuthorizationContext & JsonObject {
   const claims = context?.claims;
   const aal = claims?.["aal"];
@@ -417,6 +456,7 @@ function contextOf(
     ...(typeof context?.approval === "string"
       ? { approval: context.approval }
       : {}),
+    ...(extra?.untrusted === true ? { untrusted: true } : {}),
   };
 }
 
@@ -424,11 +464,15 @@ function contextOf(
 export function requestOf(
   context: RequestContext | undefined,
   purpose: AuthorizationPurpose = {},
+  extra?: { readonly untrusted?: boolean },
 ): {
   readonly subject: AuthorizationSubject;
   readonly context: AuthorizationContext & JsonObject;
 } {
-  return { subject: subjectOf(context), context: contextOf(context, purpose) };
+  return {
+    subject: subjectOf(context),
+    context: contextOf(context, purpose, extra),
+  };
 }
 
 function isOutcome(value: unknown): value is AuthorizationOutcome {
@@ -493,6 +537,8 @@ export interface CheckOptions<Ref> extends AuthorizationPurpose {
   readonly resource: AuthorizationResource;
   readonly context: RequestContext | undefined;
   readonly runtime?: AuthorizerRuntime;
+  /** `true` when the run has read content from outside the app. */
+  readonly untrusted?: boolean;
 }
 
 function purposeOf(options: AuthorizationPurpose): AuthorizationPurpose {
@@ -536,7 +582,11 @@ export async function checkPermission<Ref>(
     );
   }
 
-  const { subject, context } = requestOf(options.context, purposeOf(options));
+  const { subject, context } = requestOf(
+    options.context,
+    purposeOf(options),
+    options.untrusted === true ? { untrusted: true } : undefined,
+  );
 
   try {
     const outcome = await evaluateWith(
@@ -587,6 +637,8 @@ export interface AuthorizationCheck<Ref> {
   readonly permission: Ref;
   readonly resource: AuthorizationResource;
   readonly purpose?: AuthorizationPurpose;
+  /** `true` when the run has read content from outside the app. */
+  readonly untrusted?: boolean;
 }
 
 /**
@@ -610,12 +662,18 @@ export async function outcomesOfMany<Ref>(
   // doesn't depend on a check's purpose.
   const subject = subjectOf(context);
 
-  const requests = checks.map(({ permission, resource, purpose }) => ({
-    subject,
-    action: permission,
-    resource,
-    context: contextOf(context, purposeOf(purpose ?? {})),
-  }));
+  const requests = checks.map(
+    ({ permission, resource, purpose, untrusted }) => ({
+      subject,
+      action: permission,
+      resource,
+      context: contextOf(
+        context,
+        purposeOf(purpose ?? {}),
+        untrusted === true ? { untrusted: true } : undefined,
+      ),
+    }),
+  );
 
   try {
     const outcomes = authorizer.evaluations

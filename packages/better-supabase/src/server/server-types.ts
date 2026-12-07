@@ -338,6 +338,12 @@ export interface ServerContext<
   readonly approval?: string;
   /** Work this context's permission checks share (`AuthorizerRuntime.memo`). */
   readonly memo?: RequestMemo;
+  /**
+   * `sessionCacheKey` of the verified user session
+   * (`AuthorizerRuntime.sessionKey`). Unset for API keys, anonymous callers and
+   * support sessions.
+   */
+  readonly sessionKey?: string;
 }
 
 export interface ContextOptions {

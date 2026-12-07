@@ -6,7 +6,7 @@ import type { RequestContext } from "../core/plugin.ts";
 import type { Condition, Operation, Selection } from "../ir/types.ts";
 import type { SchemaMeta } from "../schema/types.ts";
 
-import { requestOf } from "../core/authorizer.ts";
+import { requestOf, runtimeOfContext } from "../core/authorizer.ts";
 import { rewrapDb } from "../core/define-runtime.ts";
 import { dbError } from "../core/errors.ts";
 import { AsyncResult, err } from "../core/result.ts";
@@ -153,8 +153,10 @@ export function tenantShareFor(
   tenant: string | undefined,
   functions?: readonly string[],
 ) => Promise<TenantShare> {
-  return (ctx, tables, tenant, functions) =>
-    tenantShareOf({
+  return (ctx, tables, tenant, functions) => {
+    const contextRuntime = runtimeOfContext(ctx.db.$context);
+
+    return tenantShareOf({
       meta: source.meta,
       tables,
       ...(functions ? { functions } : {}),
@@ -164,9 +166,11 @@ export function tenantShareFor(
       context: ctx.db.$context,
       runtime: {
         ...(source.versions ? { versions: source.versions } : {}),
+        ...contextRuntime,
         ...(ctx.memo ? { memo: ctx.memo } : {}),
       },
     });
+  };
 }
 
 /**

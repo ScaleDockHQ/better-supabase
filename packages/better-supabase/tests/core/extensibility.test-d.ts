@@ -47,6 +47,7 @@ import type {
   Generator,
 } from "../../src/config/index.ts";
 import type {
+  AuthorizationContext,
   AuthorizationOutcome,
   AuthorizationRequest,
   Authorizer,
@@ -338,6 +339,15 @@ describe("Authorizer", () => {
 
     expectTypeOf(bindAuthorizer(withRuntime, { versions })).toEqualTypeOf<
       Authorizer<"read">
+    >();
+    expectTypeOf(
+      bindAuthorizer(withRuntime, { sessionKey: "u1:s1:0" }),
+    ).toEqualTypeOf<Authorizer<"read">>();
+    expectTypeOf<AuthorizerRuntime["sessionKey"]>().toEqualTypeOf<
+      string | undefined
+    >();
+    expectTypeOf<AuthorizationContext["untrusted"]>().toEqualTypeOf<
+      boolean | undefined
     >();
     expectTypeOf(seen).toEqualTypeOf<(AuthorizerRuntime | undefined)[]>();
   });

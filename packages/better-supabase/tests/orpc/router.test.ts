@@ -4,10 +4,12 @@ import { os } from "@orpc/server";
 import { describe, expect, it } from "vitest";
 
 import type { BlockContext } from "../../src/blocks/index.ts";
+import type { AuthorizerRuntime } from "../../src/core/authorizer.ts";
 import type { Result } from "../../src/core/result.ts";
 import type { OrpcRequestContext } from "../../src/orpc/index.ts";
 
 import { defineBlock, defineBlocks } from "../../src/blocks/index.ts";
+import { defineAuthorizer } from "../../src/core/authorizer.ts";
 import { createSupabase } from "../../src/core/define.ts";
 import { dbError } from "../../src/core/errors.ts";
 import { err, ok } from "../../src/core/result.ts";
@@ -205,5 +207,65 @@ describe("bsb.router", () => {
         .map((operation) => operation.id)
         .filter((id) => !served.has(id)),
     ).toEqual([]);
+  });
+
+  it("passes memo and sessionKey in the authorizer runtime for block verbs", async () => {
+    const runtimes: (AuthorizerRuntime | undefined)[] = [];
+
+    const authorizer = defineAuthorizer({
+      name: "probe",
+      key: (ref: string) => ref,
+      evaluate: (_request, runtime) => {
+        runtimes.push(runtime);
+
+        return { outcome: "granted" };
+      },
+    });
+
+    const authedBsb = createOrpc(betterSupabase, {
+      env,
+      auth: { jwks: signer.jwks },
+      fetch: postgrest,
+      authorizer,
+    });
+
+    const authedApi = defineApi(betterSupabase, {
+      info: { title: "Test", version: "1.0.0" },
+      basePath: "/api",
+      blocks: { invoicing: { permissions: { create: "invoicing.create" } } },
+    });
+
+    const { procedures: authedProcedures } = authedBsb.router(authedApi, {
+      guard: { allow: ["user"] },
+      meta: openapi,
+    });
+
+    const authedHandle = authedBsb.fetchHandler(
+      new OpenAPIHandler(
+        os.$context<OrpcRequestContext>().router(authedProcedures),
+      ),
+    );
+
+    const token = await signer.sign({
+      sub: "u1",
+      session_id: "sess_orpc",
+      authz_ver: 3,
+    });
+
+    const res = await authedHandle(
+      new Request("https://app.test/api/invoicing/create", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ total: 5 }),
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(runtimes).toHaveLength(1);
+    expect(runtimes[0]?.sessionKey).toBe("u1:sess_orpc:3");
+    expect(runtimes[0]?.memo).toBeDefined();
   });
 });

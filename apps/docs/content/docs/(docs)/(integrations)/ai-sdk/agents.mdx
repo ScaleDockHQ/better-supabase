@@ -170,6 +170,63 @@ operations, permissions)` returns the operation, its permission and the
 provider's `risk`, `effects` and `title`, for a settings page or an audit
 entry.
 
+### Authorizer, untrusted content and tool lists
+
+When your server uses an [`Authorizer`](/docs/extending/authorizers), pass
+`authorizer`, `context: ctx.db.$context` and an optional `untrusted` check to
+`createAgentRuntime`. Each tool call is evaluated against the authorizer with
+`resource: { type: "ai_tool", id: toolName, properties: input, source: "input" }`
+and the runtime carried on `context` (`memo` and `sessionKey`). An
+`approval-required` answer becomes `user-approval`, and any other non-grant
+denies the call.
+
+`untrusted` takes the run context and returns whether the run has read content
+from outside the app (such as an email or a web page). When it returns `true`
+or throws, `AuthorizationContext.untrusted` is set to `true` on the request so
+the authorizer can require approval after untrusted content.
+
+To hide tools the caller cannot use before the model sees them, call
+`agentPermittedTools`. It checks every tool in one `evaluations` batch through
+`outcomesOfMany` and returns a boolean array in `names` order, keeping public
+tools (`permission: false`) and tools that need approval:
+
+```ts
+import {
+  agentPermittedTools,
+  agentRunContext,
+  createAgentRuntime,
+} from "better-supabase/ai-sdk/agents";
+
+const names = Object.keys(tools);
+const run = agentRunContext(agent, caller, names, session.actor);
+const permitted = await agentPermittedTools(authorizer, names, {
+  run,
+  context: ctx.db.$context,
+  operations: config.authorization?.operations,
+  permissions,
+  untrusted: () => runState.hasExternalContent,
+});
+
+const visibleTools = Object.fromEntries(
+  names.flatMap((name, index) =>
+    permitted[index] ? [[name, tools[name]]] : [],
+  ),
+);
+
+const runtime = createAgentRuntime({
+  agent,
+  model,
+  tools: visibleTools,
+  caller,
+  actor: session.actor,
+  operations: config.authorization?.operations,
+  permissions,
+  authorizer,
+  context: ctx.db.$context,
+  untrusted: () => runState.hasExternalContent,
+});
+```
+
 ## Search results
 
 `results` drops knowledge hits the caller may not read. It gets the hits

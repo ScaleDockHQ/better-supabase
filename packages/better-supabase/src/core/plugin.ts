@@ -42,6 +42,12 @@ export interface RequestContext {
   /** The scope's memo, passed to the authorizer as `runtime.memo`. */
   readonly memo?: RequestMemo;
   /**
+   * `sessionCacheKey` of the verified user session, passed to the authorizer as
+   * `runtime.sessionKey`. Unset for API keys, anonymous callers and support
+   * sessions.
+   */
+  readonly sessionKey?: string;
+  /**
    * The approval id the client resumes with, read from the header in
    * `ServerOptions.approval`. Never part of the subject.
    */

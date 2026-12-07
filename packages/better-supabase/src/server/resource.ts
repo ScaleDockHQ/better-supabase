@@ -6,7 +6,6 @@ import type {
   AuthorizationResource,
   AuthorizationResourceSource,
   Authorizer,
-  AuthorizerRuntime,
 } from "../core/authorizer.ts";
 import type { BetterSupabase } from "../core/define.ts";
 import type { RequestContext } from "../core/plugin.ts";
@@ -27,7 +26,7 @@ import type { RespondOptions } from "./respond.ts";
 import {
   checkEach,
   checkPermission,
-  isRequestMemo,
+  runtimeOfContext,
 } from "../core/authorizer.ts";
 import { dbError } from "../core/errors.ts";
 import { isRecord } from "../core/guards.ts";
@@ -73,11 +72,6 @@ function enforcedFor(
   const { enforcement: _, ...rest } = purpose;
 
   return rest;
-}
-
-/** The scope's memo as the authorizer runtime, when the context has one. */
-function runtimeOf(context: RequestContext): AuthorizerRuntime | undefined {
-  return isRequestMemo(context.memo) ? { memo: context.memo } : undefined;
 }
 
 /**
@@ -158,7 +152,7 @@ export function defineResource<
     }
 
     const context = contextOf(db);
-    const runtime = runtimeOf(context);
+    const runtime = runtimeOfContext(context);
 
     return checkPermission({
       authorizer,
@@ -279,7 +273,7 @@ export function defineResource<
         ),
       ),
       context,
-      runtimeOf(context),
+      runtimeOfContext(context),
       { operation: "list", ...READ },
     );
 

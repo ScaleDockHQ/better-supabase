@@ -10,16 +10,23 @@ import type {
   Knowledge,
   KnowledgeHit,
 } from "../../../src/blocks/knowledge/index.ts";
+import type {
+  AuthorizationRequest,
+  AuthorizerRuntime,
+} from "../../../src/core/authorizer.ts";
 
 import { toolPermitted } from "../../../src/ai-sdk/agents/authorization.ts";
 import {
   agentClaims,
+  agentPermittedTools,
   agentRunContext,
   agentToolOperation,
   assertToolDelegated,
+  authorizedToolOutcome,
   createAgentRuntime,
   toolDelegated,
 } from "../../../src/ai-sdk/agents/index.ts";
+import { defineAuthorizer, requestMemo } from "../../../src/core/authorizer.ts";
 import { DbException } from "../../../src/core/errors.ts";
 import { AsyncResult } from "../../../src/core/result.ts";
 
@@ -534,5 +541,297 @@ describe("delegated tools", () => {
       ),
     ).toBe(false);
     expect(authorize).not.toHaveBeenCalled();
+  });
+});
+
+describe("createAgentRuntime authorizer and untrusted", () => {
+  const memo = requestMemo();
+
+  const baseContext = {
+    actor: { kind: "user" as const, id: "u1", role: "authenticated" },
+    tenant: "o2",
+    memo,
+    sessionKey: "u1:sess-1:3",
+  };
+
+  it("passes untrusted: true and runtime to the authorizer, and maps approval-required to user-approval", async () => {
+    const requests: AuthorizationRequest[] = [];
+    const runtimes: (AuthorizerRuntime | undefined)[] = [];
+
+    const authorizer = defineAuthorizer({
+      name: "test",
+      key: (ref: string) => ref,
+      evaluate: (request, rt) => {
+        requests.push(request);
+        runtimes.push(rt);
+
+        return request.context.untrusted === true
+          ? { outcome: "approval-required", approval: { id: "apr_1" } }
+          : { outcome: "granted" };
+      },
+    });
+
+    const clean = runtime({
+      permissions: { a: "email.send" },
+      authorizer,
+      context: baseContext,
+      untrusted: () => false,
+    });
+
+    await clean.agent.generate({ prompt: "Hi" });
+    expect(clean.execute).toHaveBeenCalledOnce();
+    expect("untrusted" in (requests[0]?.context ?? {})).toBe(false);
+    expect(requests[0]?.context).toMatchObject({
+      operation: "tool",
+      intent: "write",
+      tenant: "o2",
+    });
+    expect(requests[0]?.resource).toEqual({
+      type: "ai_tool",
+      id: "a",
+      properties: {},
+      source: "input",
+    });
+    expect(runtimes[0]).toEqual({ memo, sessionKey: "u1:sess-1:3" });
+
+    const tainted = runtime({
+      permissions: { a: "email.send" },
+      authorizer,
+      context: baseContext,
+      untrusted: () => true,
+    });
+
+    const result = await tainted.agent.generate({ prompt: "Hi" });
+    expect(tainted.execute).not.toHaveBeenCalled();
+    expect(result.content.map((part) => part.type)).toContain(
+      "tool-approval-request",
+    );
+    expect(requests[1]?.context.untrusted).toBe(true);
+  });
+
+  it("treats a throwing untrusted check as untrusted (fail closed)", async () => {
+    const requests: AuthorizationRequest[] = [];
+
+    const authorizer = defineAuthorizer({
+      name: "test",
+      key: (ref: string) => ref,
+      evaluate: (request) => {
+        requests.push(request);
+
+        return request.context.untrusted === true
+          ? { outcome: "approval-required" }
+          : { outcome: "granted" };
+      },
+    });
+
+    const outcome = await authorizedToolOutcome(
+      authorizer,
+      {
+        operation: "ai.tool.search",
+        permission: "docs.read",
+        effects: ["read"],
+      },
+      {
+        ...agentRunContext(agent(), { userId: "u1", organizationId: "o2" }, [
+          "search",
+        ]),
+        toolName: "search",
+        operation: "ai.tool.search",
+        input: { q: "hello" },
+      },
+      baseContext,
+      () => {
+        throw new Error("detector failed");
+      },
+    );
+
+    expect(outcome).toBe("approval-required");
+    expect(requests[0]?.context).toMatchObject({
+      operation: "tool",
+      intent: "read",
+      untrusted: true,
+    });
+  });
+
+  it("denies on authorizer denied, undeclared permission or undelegated tool, and allows public tools", async () => {
+    const evaluate = vi.fn(() => ({ outcome: "denied" as const }));
+
+    const authorizer = defineAuthorizer({
+      name: "test",
+      key: (ref: string) => ref,
+      evaluate,
+    });
+
+    const deniedRun = runtime({
+      permissions: { a: "email.send" },
+      authorizer,
+      context: baseContext,
+    });
+
+    const deniedResult = await deniedRun.agent.generate({ prompt: "Hi" });
+    expect(deniedRun.execute).not.toHaveBeenCalled();
+    expect(
+      deniedResult.steps
+        .flatMap((step) => step.content)
+        .filter((part) => part.type === "tool-approval-response"),
+    ).toEqual([expect.objectContaining({ approved: false })]);
+
+    evaluate.mockClear();
+
+    const publicRun = runtime({
+      permissions: { a: false },
+      authorizer,
+      context: baseContext,
+    });
+
+    await publicRun.agent.generate({ prompt: "Hi" });
+    expect(publicRun.execute).toHaveBeenCalledOnce();
+    expect(evaluate).not.toHaveBeenCalled();
+  });
+});
+
+describe("agentPermittedTools", () => {
+  it("uses one evaluations batch, keeps order, and hides undelegated, undeclared and unknown tools", async () => {
+    const memo = requestMemo();
+    const batches: (readonly AuthorizationRequest[])[] = [];
+    const runtimes: (AuthorizerRuntime | undefined)[] = [];
+
+    const authorizer = defineAuthorizer({
+      name: "batch",
+      key: (ref: string) => {
+        if (ref === "unknown.perm") {
+          throw new Error("unknown");
+        }
+
+        return ref;
+      },
+      evaluate: () => {
+        throw new Error("should use evaluations");
+      },
+      evaluations: (requests, rt) => {
+        batches.push(requests);
+        runtimes.push(rt);
+
+        return Promise.resolve(
+          requests.map((req) => {
+            if (req.action === "docs.read") {
+              return { outcome: "granted" as const };
+            }
+
+            if (req.action === "email.send") {
+              return { outcome: "approval-required" as const };
+            }
+
+            return { outcome: "denied" as const };
+          }),
+        );
+      },
+    });
+
+    const run = agentRunContext(
+      agent(),
+      { userId: "u1", organizationId: "o2" },
+      [
+        "public_tool",
+        "read_docs",
+        "send_email",
+        "delete_all",
+        "undeclared",
+        "bad_key",
+      ],
+    );
+
+    const result = await agentPermittedTools(
+      authorizer,
+      [
+        "public_tool",
+        "read_docs",
+        "send_email",
+        "delete_all",
+        "not_delegated",
+        "undeclared",
+        "bad_key",
+      ],
+      {
+        run,
+        context: {
+          actor: { kind: "user", id: "u1" },
+          memo,
+          sessionKey: "u1:sess-1:3",
+        },
+        operations: {
+          "ai.tool.read_docs": {
+            permission: "docs.read",
+            meta: { effects: ["read"] },
+          },
+        },
+        permissions: {
+          public_tool: false,
+          send_email: "email.send",
+          delete_all: "admin.delete",
+          not_delegated: "docs.read",
+          bad_key: "unknown.perm",
+        },
+        untrusted: () => true,
+      },
+    );
+
+    expect(result).toEqual([true, true, true, false, false, false, false]);
+    expect(batches).toHaveLength(1);
+    expect(batches[0]).toHaveLength(3);
+    expect(
+      batches[0]?.map((req) => ({
+        action: req.action,
+        resource: req.resource,
+        intent: req.context.intent,
+        untrusted: req.context.untrusted,
+        tenant: req.context.tenant,
+      })),
+    ).toEqual([
+      {
+        action: "docs.read",
+        resource: { type: "ai_tool", id: "read_docs" },
+        intent: "read",
+        untrusted: true,
+        tenant: "o2",
+      },
+      {
+        action: "email.send",
+        resource: { type: "ai_tool", id: "send_email" },
+        intent: "write",
+        untrusted: true,
+        tenant: "o2",
+      },
+      {
+        action: "admin.delete",
+        resource: { type: "ai_tool", id: "delete_all" },
+        intent: "write",
+        untrusted: true,
+        tenant: "o2",
+      },
+    ]);
+    expect(runtimes).toEqual([{ memo, sessionKey: "u1:sess-1:3" }]);
+  });
+
+  it("skips evaluations when only public or hidden tools are present", async () => {
+    const evaluations = vi.fn(() => Promise.resolve([]));
+
+    const authorizer = defineAuthorizer({
+      name: "batch",
+      key: (ref: string) => ref,
+      evaluate: () => ({ outcome: "granted" }),
+      evaluations,
+    });
+
+    const run = agentRunContext(agent(), { userId: "u1" }, ["pub", "none"]);
+
+    expect(
+      await agentPermittedTools(authorizer, ["pub", "none"], {
+        run,
+        context: undefined,
+        permissions: { pub: false },
+      }),
+    ).toEqual([true, false]);
+    expect(evaluations).not.toHaveBeenCalled();
   });
 });

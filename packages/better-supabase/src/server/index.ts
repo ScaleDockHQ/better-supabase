@@ -268,6 +268,7 @@ export {
   bindAuthorizer,
   defineAuthorizer,
   requestMemo,
+  runtimeOfContext,
 } from "../core/authorizer.ts";
 
 export type {
