@@ -111,4 +111,34 @@ create policy block_read on "better_supabase"."tags" for select to authenticated
       ),
     ).not.toContain(" in (select");
   });
+
+  it("counts the index behind a primary key or unique constraint", () => {
+    const keyed = (schema: string) =>
+      withoutUnindexedArrays(SQL, ["public.notes"], {}, schema);
+
+    expect(
+      keyed(`create table public.notes (
+  id uuid primary key,
+  tenant_id uuid not null,
+  constraint notes_tenant_key unique (tenant_id, id)
+);`),
+    ).toBe(SQL);
+    expect(
+      keyed(`create table public.notes (
+  tenant_id uuid primary key
+);`),
+    ).toBe(SQL);
+    expect(
+      keyed(
+        "alter table only public.notes add constraint notes_pkey primary key (tenant_id, id);",
+      ),
+    ).toBe(SQL);
+    expect(
+      keyed(`create table public.notes (
+  id uuid primary key,
+  tenant_id uuid not null,
+  constraint notes_key unique (id, tenant_id)
+);`),
+    ).toContain(`"tenant_id" in (select`);
+  });
 });

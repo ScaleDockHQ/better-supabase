@@ -656,13 +656,14 @@ function holds(
  * Whether every permissive policy that lets `role` run `command` holds `column`
  * to a tenant the caller acts in: equal to `current_tenant_id()`, passed to
  * `can('tenant', column, ...)`, or in `(select tenant_ids_with(...))`, `(select
- * member_<tenant>_ids())` or the provider's `idsWith` and `memberIds` helpers.
- * A write can't name a tenant the caller isn't in then. An `or` holds when each
- * branch does, and a branch that writes a null tenant under a platform check
- * (`is_platform(...)` or the provider's `isPlatform`) holds too: only a
- * platform role writes those rows. The guest branch `ctx.scope.guest` adds (`or
- * (column, ...) in (select g.tenant ... portal_subjects(...) g)`) pins it to a
- * tenant the caller is a guest of.
+ * member_<tenant>_ids())` or the provider's `idsWith` and `memberIds` helpers,
+ * as `in (select ...)` or `= any(array(select ...))`. A write can't name a
+ * tenant the caller isn't in then. An `or` holds when each branch does, and a
+ * branch that writes a null tenant under a platform check (`is_platform(...)`
+ * or the provider's `isPlatform`) holds too: only a platform role writes those
+ * rows. The guest branch `ctx.scope.guest` adds (`or (column, ...) in (select
+ * g.tenant ... portal_subjects(...) g)`) pins it to a tenant the caller is a
+ * guest of.
  */
 export function pinnedToTenant(
   table: CatalogTable,
@@ -687,6 +688,7 @@ export function pinnedToTenant(
       `(?<![\\w."])${col}\\s*=\\s*\\(?\\s*(?:select\\s+)?better_supabase\\.current_tenant_id\\(\\)`,
       `better_supabase\\.can\\(\\s*'tenant'(?:::text)?\\s*,\\s*${col}\\s*,`,
       `(?<![\\w."])${col}\\s+in\\s+\\(\\s*select\\s+(?:${sets.join("|")})\\(`,
+      `(?<![\\w."])${col}\\s*=\\s*any\\s*\\(\\s*array\\s*\\(\\s*select\\s+(?:${sets.join("|")})\\(`,
     ].join("|"),
     "i",
   );

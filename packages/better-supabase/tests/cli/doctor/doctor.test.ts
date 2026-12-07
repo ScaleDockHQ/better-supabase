@@ -530,6 +530,8 @@ describe("doctor rules", () => {
       "COALESCE(better_supabase.can('tenant'::text, org_id, 'members.manage'::text), false)",
       "(org_id IN ( SELECT better_supabase.tenant_ids_with('members.manage'::text) AS tenant_ids_with))",
       "(org_id IN ( SELECT better_supabase.member_organization_ids() AS member_organization_ids))",
+      "(org_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids)))",
+      "(org_id = ANY (ARRAY( SELECT better_supabase.tenant_ids_with('members.manage'::text) AS tenant_ids_with)))",
     ])(
       "leaves out a tenant column a permission check pins: %s",
       async (pinned) => {

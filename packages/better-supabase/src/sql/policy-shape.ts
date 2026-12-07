@@ -113,6 +113,43 @@ const POLICY = /\bcreate\s+policy\s+\S+\s+on\s+([\w."$]+)[\s\S]*?;/gi;
 const INDEX =
   /\bcreate\s+(?:unique\s+)?index\s+(?:concurrently\s+)?(?:if\s+not\s+exists\s+)?\S+\s+on\s+(?:only\s+)?([\w."$]+)\s+(?:using\s+btree\s*)?\(\s*("(?:[^"]|"")+"|[\w$]+)\s*[,)]/gi;
 
+const CREATE_TABLE =
+  /\bcreate\s+(?:unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?([\w."$]+)\s*\(([^;]*)\)\s*;/gi;
+
+const TABLE_KEY =
+  /\b(?:primary\s+key|unique(?:\s+nulls\s+(?:not\s+)?distinct)?)\s*\(\s*("(?:[^"]|"")+"|[\w$]+)/gi;
+
+const COLUMN_KEY =
+  /^\s*("(?:[^"]|"")+"|[\w$]+)\s+[^,\n]*?\b(?:primary\s+key|unique)\b(?!\s*\()/gim;
+
+const ALTER_KEY =
+  /\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?([\w."$]+)\s+add\s+(?:constraint\s+\S+\s+)?(?:primary\s+key|unique(?:\s+nulls\s+(?:not\s+)?distinct)?)\s*\(\s*("(?:[^"]|"")+"|[\w$]+)/gi;
+
+/**
+ * The first column of each primary key and unique constraint in `sql`, as
+ * `[table, column]`. Postgres backs each with a btree index that leads with
+ * that column.
+ */
+function keyColumns(sql: string): [string, string][] {
+  const found: [string, string][] = [];
+
+  for (const [, table, body] of sql.matchAll(CREATE_TABLE)) {
+    for (const [, column] of body!.matchAll(TABLE_KEY)) {
+      found.push([table!, column!]);
+    }
+
+    for (const [, column] of body!.matchAll(COLUMN_KEY)) {
+      found.push([table!, column!]);
+    }
+  }
+
+  for (const [, table, column] of sql.matchAll(ALTER_KEY)) {
+    found.push([table!, column!]);
+  }
+
+  return found;
+}
+
 /**
  * `sql` with each `col = any(array(select fn()))` on an app table written back
  * as `col in (select fn())` when no index leads with `col`: neither one in
@@ -149,6 +186,10 @@ export function withoutUnindexedArrays(
 
   for (const match of indexSql.matchAll(INDEX)) {
     leads.add(`${tableKey(match[1]!)}:${unquoted(match[2]!).toLowerCase()}`);
+  }
+
+  for (const [table, column] of keyColumns(indexSql)) {
+    leads.add(`${tableKey(table)}:${unquoted(column).toLowerCase()}`);
   }
 
   return sql.replaceAll(POLICY, (statement, target: string) => {

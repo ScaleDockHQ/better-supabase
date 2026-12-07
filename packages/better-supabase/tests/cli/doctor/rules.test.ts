@@ -2686,6 +2686,22 @@ describe("attachments subject on block-wide keys (BS345)", () => {
     ).toEqual([]);
   });
 
+  it.each([
+    "(organization_id = ANY (ARRAY( SELECT better_supabase.member_organization_ids() AS member_organization_ids)))",
+    "(organization_id = ANY (ARRAY( SELECT better_supabase.tenant_ids_with('attachments.upload'::text) AS tenant_ids_with)))",
+  ])("passes the array form of a tenant-only policy: %s", async (arrayForm) => {
+    expect(
+      await run(
+        "BS345",
+        context(
+          withPolicies(arrayForm, arrayForm),
+          {},
+          config({ note: { table: "notes" } }),
+        ),
+      ),
+    ).toEqual([]);
+  });
+
   it("passes a write policy that adds the support-session actor guard", async () => {
     const guarded = `(${tenantOnly} AND ( SELECT better_supabase.actor_may_write() AS actor_may_write))`;
 
