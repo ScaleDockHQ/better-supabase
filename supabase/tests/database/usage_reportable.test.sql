@@ -19,8 +19,8 @@ select is(
 
 select is(
   better_supabase.reportable_usage(10, array['api_calls'], array['00000000-0000-4000-8000-000000000001']::uuid[]) - 'rows',
-  '{"skipped": 2, "skippedMeters": ["internal"], "skippedTenants": 1}'::jsonb,
-  'the counters left out are counted by meter and tenant'
+  '{"skipped": 2, "skippedMeters": ["internal"], "skippedTenants": 1, "expired": 1}'::jsonb,
+  'the counters left out are counted by meter and tenant, and the ones past the age bound as expired'
 );
 
 select is(

@@ -540,7 +540,10 @@ customers: async (organizationIds) => {
 The older `eventName` and `customer` callbacks still work and are
 deprecated: with them the run first asks `unreported_usage_scope()` for the
 meters and tenants with unreported usage, calls them once per meter and tenant,
-and passes the result to `reportable_usage`.
+and passes the result to `reportable_usage`. `customer` is asked for the
+tenants with the oldest usage first, 8 at a time, until `batch` tenants have a
+customer. A tenant whose lookup throws is left for a later run and counted in
+`customerErrors`; the run goes on.
 
 When a plan includes an allowance and Stripe bills only what goes over it,
 pass `overage: true`: in each quota window, usage up to the tenant's quota
@@ -556,12 +559,21 @@ unreported. The database leaves them out before it applies `batch`, so they
 never fill a run, and counts them in `skipped`, with the meters in
 `skippedMeters` and the number of tenants without a customer in
 `skippedTenants`. Stripe takes meter events up to 35 days old, so only the
-last `maxAgeDays` days (default 34) are reported. Events go to Stripe in
-chunks of 50, and each chunk's successes are marked in one
-`mark_usage_reported_batch` call, which never moves a counter back. The
+last `maxAgeDays` days (default 34) are reported; `expired` counts the older
+counters that still have unreported usage, which no run sends. Events go to
+Stripe 8 at a time, and each wave's successes are marked in one
+`mark_usage_reported_batch` call, which never moves a counter back, before
+the next wave goes out. A run that stops between sending and marking leaves at
+most one wave sent and unmarked; when one of those counters grows before the
+next run, its new total makes a new event identifier, so keep runs from
+overlapping with the queue's leases or a single cron. The
 `stripe` option takes the same sources as in the
 [billing](/docs/blocks/billing#setup) block: `stripeFromKey()` in a bundled
 app, `{ secretKey }` in plain Node, or a Stripe client of your own.
+
+Apply the migration that `better-supabase upgrade` and your schema diff write
+before you deploy this version's code: the client calls `reportable_usage` and
+`mark_usage_reported_batch`, and has no fallback to the older functions.
 
 ## Functions
 

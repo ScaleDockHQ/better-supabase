@@ -1204,13 +1204,18 @@ begin${
     ),
     'skipped', (select count(*) from verdict v where not (v.meter_ok and v.tenant_ok)),
     'skippedMeters', (select coalesce(jsonb_agg(distinct v.meter), '[]'::jsonb) from verdict v where not v.meter_ok),
-    'skippedTenants', (select count(distinct v.tenant) from verdict v where v.meter_ok and not v.tenant_ok)
+    'skippedTenants', (select count(distinct v.tenant) from verdict v where v.meter_ok and not v.tenant_ok),
+    'expired', (
+      select count(*) from ${counters} c
+      where c.${cc("value")} > c.${cc("reported")}
+        and c.${cc("day")} < oldest
+    )
   )
   into report;
   return report;
 end;`
     : `begin
-  return jsonb_build_object('rows', '[]'::jsonb, 'skipped', 0, 'skippedMeters', '[]'::jsonb, 'skippedTenants', 0);
+  return jsonb_build_object('rows', '[]'::jsonb, 'skipped', 0, 'skippedMeters', '[]'::jsonb, 'skippedTenants', 0, 'expired', 0);
 end;`
 }
 $$;
@@ -1224,13 +1229,19 @@ set search_path = ''
 as $$
 ${
   hasCounter("reported")
-    ? `  select jsonb_build_object(
-    'meters', coalesce(jsonb_agg(distinct c.${cc("meter")}), '[]'::jsonb),
-    'tenants', coalesce(jsonb_agg(distinct c.${cc("tenant")}), '[]'::jsonb)
+    ? `  with pending as materialized (
+    select c.${cc("tenant")} as tenant, c.${cc("meter")} as meter, c.${cc("day")} as day
+    from ${counters} c
+    where c.${cc("value")} > c.${cc("reported")}
+      and c.${cc("day")} >= current_date - greatest(coalesce(unreported_usage_scope.max_age_days, ${REPORT_MAX_AGE_DAYS}), 0)
   )
-  from ${counters} c
-  where c.${cc("value")} > c.${cc("reported")}
-    and c.${cc("day")} >= current_date - greatest(coalesce(unreported_usage_scope.max_age_days, ${REPORT_MAX_AGE_DAYS}), 0)`
+  select jsonb_build_object(
+    'meters', (select coalesce(jsonb_agg(distinct p.meter), '[]'::jsonb) from pending p),
+    'tenants', (
+      select coalesce(jsonb_agg(t.tenant order by t.first, t.tenant), '[]'::jsonb)
+      from (select p.tenant, min(p.day) as first from pending p group by p.tenant) t
+    )
+  )`
     : "  select jsonb_build_object('meters', '[]'::jsonb, 'tenants', '[]'::jsonb)"
 }
 $$;

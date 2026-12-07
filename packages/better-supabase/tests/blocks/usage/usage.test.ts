@@ -434,6 +434,8 @@ describe("reportUsageToStripe", () => {
       skipped: 0,
       skippedMeters: [],
       skippedTenants: 0,
+      expired: 0,
+      customerErrors: 0,
     });
     expect(
       sent.map(
@@ -505,6 +507,8 @@ describe("reportUsageToStripe", () => {
       skipped: 2,
       skippedMeters: ["internal"],
       skippedTenants: 1,
+      expired: 0,
+      customerErrors: 0,
     });
     expect(lookups).toEqual([["org-1", "org-2"]]);
     expect(sent).toEqual([
@@ -589,6 +593,8 @@ describe("reportUsageToStripe", () => {
       skipped: 4,
       skippedMeters: ["internal"],
       skippedTenants: 1,
+      expired: 0,
+      customerErrors: 0,
     });
     expect(asked.toSorted()).toEqual(["org-1", "org-2", "org-3"]);
     expect(
@@ -604,7 +610,7 @@ describe("reportUsageToStripe", () => {
     });
   });
 
-  it("makes the same number of calls however many tenants have usage", async () => {
+  it("reads the counters once however many tenants have usage, and marks each wave of 8 events", async () => {
     const rows = Array.from({ length: 120 }, (_, index) => ({
       organization_id: `org-${String(index % 60)}`,
       meter: "api_calls",
@@ -623,15 +629,97 @@ describe("reportUsageToStripe", () => {
     expect(
       await reportUsageToStripe({ transport, stripe: recordingStripe(sent) }),
     ).toMatchObject({ reported: 90, skipped: 0 });
-    expect(calls.map(([, fn]) => fn)).toEqual([
-      "reportable_usage",
-      "mark_usage_reported_batch",
-      "mark_usage_reported_batch",
-      "mark_usage_reported_batch",
-    ]);
+    expect(calls.filter(([, fn]) => fn === "reportable_usage")).toHaveLength(1);
     expect(markedEntries(calls).map((entries) => entries.length)).toEqual([
-      30, 50, 40,
+      30,
+      ...Array.from({ length: 11 }, () => 8),
+      2,
     ]);
+  });
+
+  it("marks a wave before it sends the next, so a failure leaves at most one wave sent and unmarked", async () => {
+    const rows = Array.from({ length: 20 }, (_, index) => ({
+      organization_id: "org-1",
+      meter: "api_calls",
+      day: "2026-10-01",
+      value: index + 1,
+      reported_value: 0,
+      customer: "cus_1",
+    }));
+
+    const order: string[] = [];
+
+    const { transport } = fakeTransport((fn, args) => {
+      if (fn === "reportable_usage") {
+        return report(rows);
+      }
+
+      order.push(`mark ${String(JSON.parse(String(args["entries"])).length)}`);
+
+      return 8;
+    });
+
+    const stripe = {
+      billing: {
+        meterEvents: {
+          create: async (params: { payload: { value: string } }) => {
+            if (params.payload.value === "12") {
+              throw new Error("stripe down");
+            }
+
+            order.push("send");
+
+            return {};
+          },
+        },
+      },
+    } as unknown as StripeClient;
+
+    await expect(reportUsageToStripe({ transport, stripe })).rejects.toThrow(
+      "stripe down",
+    );
+    expect(order).toEqual([
+      ...Array.from({ length: 8 }, () => "send"),
+      "mark 8",
+      ...Array.from({ length: 7 }, () => "send"),
+      "mark 7",
+    ]);
+  });
+
+  it("asks the deprecated customer callback only until the batch is full, and counts its errors", async () => {
+    const tenants = Array.from(
+      { length: 30 },
+      (_, index) => `org-${String(index)}`,
+    );
+
+    const { transport, calls } = fakeTransport((fn) =>
+      fn === "unreported_usage_scope"
+        ? { meters: ["api_calls"], tenants }
+        : fn === "reportable_usage"
+          ? report([], { expired: 3 })
+          : 0,
+    );
+
+    const asked: string[] = [];
+
+    const result = await reportUsageToStripe({
+      transport,
+      stripe: recordingStripe([]),
+      batch: 4,
+      customer: async (id) => {
+        asked.push(id);
+
+        if (id === "org-1") {
+          throw new Error("lookup failed");
+        }
+
+        return `cus_${id}`;
+      },
+    });
+
+    expect(asked).toHaveLength(8);
+    expect(result).toMatchObject({ expired: 3, customerErrors: 1 });
+    expect(calls[1]?.[2]["tenants"]).toHaveLength(7);
   });
 
   it("marks the events Stripe took before it throws for the one it refused", async () => {
@@ -696,6 +784,8 @@ describe("reportUsageToStripe", () => {
       skipped: 1,
       skippedMeters: [],
       skippedTenants: 0,
+      expired: 0,
+      customerErrors: 0,
     });
     expect(calls.map(([, fn]) => fn)).toEqual(["reportable_usage"]);
   });
@@ -881,7 +971,14 @@ describe("reportUsageToStripe under sql.tenantColumn", () => {
     } as unknown as StripeClient;
 
     expect(await reportUsageToStripe({ transport, stripe, batch: 10 })).toEqual(
-      { reported: 1, skipped: 0, skippedMeters: [], skippedTenants: 0 },
+      {
+        reported: 1,
+        skipped: 0,
+        skippedMeters: [],
+        skippedTenants: 0,
+        expired: 0,
+        customerErrors: 0,
+      },
     );
     expect(JSON.stringify(sent)).toContain("org-1:api_calls");
   });

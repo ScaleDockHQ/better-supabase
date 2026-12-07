@@ -683,8 +683,6 @@ export interface ReportUsageOptions {
 
 const REPORT_CONCURRENCY = 8;
 
-const REPORT_CHUNK = 50;
-
 interface PendingReport {
   readonly organizationId: string;
   readonly meter: string;
@@ -709,6 +707,8 @@ export interface ReportUsageResult {
   readonly skipped: number;
   readonly skippedMeters: string[];
   readonly skippedTenants: number;
+  readonly expired: number;
+  readonly customerErrors: number;
 }
 
 interface UsageScope {
@@ -743,6 +743,7 @@ export async function reportUsageToStripe(
     options.customers !== undefined || options.customer !== undefined;
 
   const resolved = new Map<string, string>();
+  let customerErrors = 0;
 
   let meters = options.eventNames ? Object.keys(options.eventNames) : undefined;
   let tenants: string[] | undefined;
@@ -767,13 +768,27 @@ export async function reportUsageToStripe(
     } else if (options.customer !== undefined) {
       const customerOf = options.customer;
 
-      await eachLimit(scope.tenants, REPORT_CONCURRENCY, async (id) => {
-        const customer = await customerOf(id);
+      const limit = options.batch ?? 500;
 
-        if (customer !== undefined) {
-          resolved.set(id, customer);
+      for (
+        let start = 0;
+        start < scope.tenants.length && resolved.size < limit;
+        start += REPORT_CONCURRENCY
+      ) {
+        const wave = scope.tenants.slice(start, start + REPORT_CONCURRENCY);
+
+        const found = await Promise.allSettled(
+          wave.map(async (id) => customerOf(id)),
+        );
+
+        for (const [index, outcome] of found.entries()) {
+          if (outcome.status === "rejected") {
+            customerErrors += 1;
+          } else if (outcome.value !== undefined) {
+            resolved.set(wave[index]!, outcome.value);
+          }
         }
-      });
+      }
     }
 
     if (lookup) {
@@ -861,8 +876,8 @@ export async function reportUsageToStripe(
 
   let reported = 0;
 
-  for (let start = 0; start < sends.length; start += REPORT_CHUNK) {
-    const chunk = sends.slice(start, start + REPORT_CHUNK);
+  for (let start = 0; start < sends.length; start += REPORT_CONCURRENCY) {
+    const chunk = sends.slice(start, start + REPORT_CONCURRENCY);
     const done: Record<string, unknown>[] = [];
     let failure: { cause: unknown } | undefined;
 
@@ -907,5 +922,7 @@ export async function reportUsageToStripe(
     skipped,
     skippedMeters: textsOf(report["skippedMeters"]),
     skippedTenants: numberOf(report["skippedTenants"] ?? 0),
+    expired: numberOf(report["expired"] ?? 0),
+    customerErrors,
   };
 }

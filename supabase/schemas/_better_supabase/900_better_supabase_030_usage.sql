@@ -1,6 +1,6 @@
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:cb78af54f418a2cbb98e21d3ed154552a858693b0c253effd73eefe2af5ecb16
+-- @bsb-hash sha256:ea9e962c5a2b00abf520c72308e4b80fdef59d460359da17dbd369b3d393aea6
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -826,7 +826,12 @@ begin
     ),
     'skipped', (select count(*) from verdict v where not (v.meter_ok and v.tenant_ok)),
     'skippedMeters', (select coalesce(jsonb_agg(distinct v.meter), '[]'::jsonb) from verdict v where not v.meter_ok),
-    'skippedTenants', (select count(distinct v.tenant) from verdict v where v.meter_ok and not v.tenant_ok)
+    'skippedTenants', (select count(distinct v.tenant) from verdict v where v.meter_ok and not v.tenant_ok),
+    'expired', (
+      select count(*) from "better_supabase"."usage_counters" c
+      where c."value" > c."reported_value"
+        and c."day" < oldest
+    )
   )
   into report;
   return report;
@@ -840,13 +845,19 @@ stable
 security definer
 set search_path = ''
 as $$
-  select jsonb_build_object(
-    'meters', coalesce(jsonb_agg(distinct c."meter"), '[]'::jsonb),
-    'tenants', coalesce(jsonb_agg(distinct c."tenant_id"), '[]'::jsonb)
+  with pending as materialized (
+    select c."tenant_id" as tenant, c."meter" as meter, c."day" as day
+    from "better_supabase"."usage_counters" c
+    where c."value" > c."reported_value"
+      and c."day" >= current_date - greatest(coalesce(unreported_usage_scope.max_age_days, 34), 0)
   )
-  from "better_supabase"."usage_counters" c
-  where c."value" > c."reported_value"
-    and c."day" >= current_date - greatest(coalesce(unreported_usage_scope.max_age_days, 34), 0)
+  select jsonb_build_object(
+    'meters', (select coalesce(jsonb_agg(distinct p.meter), '[]'::jsonb) from pending p),
+    'tenants', (
+      select coalesce(jsonb_agg(t.tenant order by t.first, t.tenant), '[]'::jsonb)
+      from (select p.tenant, min(p.day) as first from pending p group by p.tenant) t
+    )
+  )
 $$;
 
 create or replace function "better_supabase"."mark_usage_reported_batch"(entries jsonb)

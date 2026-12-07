@@ -209,6 +209,8 @@ describe.skipIf(!live)("usage", () => {
         skipped: 0,
         skippedMeters: [],
         skippedTenants: 0,
+        expired: 0,
+        customerErrors: 0,
       });
       expect(sent).toMatchObject([
         {
@@ -224,6 +226,8 @@ describe.skipIf(!live)("usage", () => {
         skipped: 0,
         skippedMeters: [],
         skippedTenants: 0,
+        expired: 0,
+        customerErrors: 0,
       });
     } finally {
       await s.close();
@@ -335,6 +339,8 @@ describe.skipIf(!live)("usage", () => {
         skipped: 2,
         skippedMeters: ["internal"],
         skippedTenants: 1,
+        expired: 0,
+        customerErrors: 0,
       });
       expect(sent).toMatchObject([
         { event_name: "api_calls", payload: { value: "2" } },
@@ -344,6 +350,8 @@ describe.skipIf(!live)("usage", () => {
         skipped: 2,
         skippedMeters: ["internal"],
         skippedTenants: 1,
+        expired: 0,
+        customerErrors: 0,
       });
       expect(
         await s.rows(
@@ -396,6 +404,7 @@ describe.skipIf(!live)("usage", () => {
         skipped: 2,
         skippedMeters: ["internal"],
         skippedTenants: 1,
+        expired: 1,
       });
       expect(listed.rows).toMatchObject([
         {
@@ -415,10 +424,7 @@ describe.skipIf(!live)("usage", () => {
         "USAGE_TENANTS_REQUIRED",
       );
       expect(await s.value("better_supabase.unreported_usage_scope()")).toEqual(
-        {
-          meters: ["api_calls", "internal"],
-          tenants: [billed, unbilled].toSorted(),
-        },
+        { meters: ["api_calls", "internal"], tenants: [billed, unbilled] },
       );
 
       const marks = (entries: unknown[]) =>
@@ -509,6 +515,8 @@ describe.skipIf(!live)("usage", () => {
         skipped: 2,
         skippedMeters: ["internal"],
         skippedTenants: 1,
+        expired: 0,
+        customerErrors: 0,
       });
       expect(sent).toMatchObject([
         {
