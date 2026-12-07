@@ -78,7 +78,7 @@ interface SettingRow {
 }
 
 /** Reads what a clone has to get back by hand: owner, grants, settings, comment. */
-export async function readDatabaseProperties(
+export async function getDatabaseProperties(
   client: PgQueryable,
   name: string,
 ): Promise<DatabaseProperties | undefined> {
@@ -379,7 +379,7 @@ export async function swapDatabase(
   template: string,
   target: string = MAIN_DATABASE,
 ): Promise<SwapResult> {
-  const properties = await readDatabaseProperties(client, target);
+  const properties = await getDatabaseProperties(client, target);
 
   if (properties === undefined) {
     throw new Error(`database ${target} does not exist`);

@@ -13,7 +13,7 @@ import {
   cloneDatabase,
   dropDatabase,
   listDatabases,
-  readDatabaseProperties,
+  getDatabaseProperties,
   reopenDatabase,
 } from "../database-template.ts";
 import { localTarget, templateKey } from "../db-reset.ts";
@@ -386,7 +386,7 @@ export async function runPgtap(
       await reopenDatabase(connection.client);
       await dropStaleClones(connection);
 
-      const properties = await readDatabaseProperties(
+      const properties = await getDatabaseProperties(
         connection.client,
         MAIN_DATABASE,
       );
