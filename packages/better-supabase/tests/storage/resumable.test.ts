@@ -80,7 +80,11 @@ describe("BucketClient.reserveResumable", () => {
       tusEndpoint: "https://storage.test/storage/v1/upload/resumable/sign",
       expiresAt: "1970-01-01T02:00:00.000Z",
       headers: { "x-signature": "token-o1/u1/a.txt", "x-upsert": "false" },
-      metadata: { bucketName: "docs", objectName: "o1/u1/a.txt" },
+      metadata: {
+        bucketName: "docs",
+        objectName: "o1/u1/a.txt",
+        contentType: "application/octet-stream",
+      },
     });
 
     await bucket.reserveResumable(A, { upsert: true });
@@ -88,6 +92,33 @@ describe("BucketClient.reserveResumable", () => {
       undefined,
       { upsert: true },
     ]);
+  });
+
+  it("sends the content type as TUS metadata and checks it first", async () => {
+    const images = defineBucket({
+      id: "images",
+      path: "{organizationId}/{file}",
+      allowedMimeTypes: ["image/png"],
+    });
+
+    const { client, calls } = fakeStorage();
+    const bucket = images.connect(client);
+    const target = { organizationId: "o1", file: "a.png" };
+
+    expect(
+      await bucket.reserveResumable(target, { contentType: "image/png" }),
+    ).toMatchObject({
+      ok: true,
+      data: { metadata: { contentType: "image/png" } },
+    });
+    expect(await bucket.reserveResumable(target)).toMatchObject({
+      ok: false,
+      error: { kind: "invalid_input", status: 415 },
+    });
+    expect(
+      await bucket.reserveResumable(target, { contentType: "text/html" }),
+    ).toMatchObject({ ok: false, error: { status: 415 } });
+    expect(calls).toHaveLength(1);
   });
 
   it("reads the expiry from the token and keeps the refusal", async () => {

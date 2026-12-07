@@ -649,6 +649,12 @@ export const COMMANDS: readonly CommandSpec[] = [
             description:
               "Also writes one pgTAP access test per persona to supabase/tests/database",
           },
+          {
+            command:
+              "better-supabase db verify --write-tests --tenant 7f1c4c52-0a43-4a43-9a8e-2b8f3f8b9d11",
+            description:
+              "Also writes one file per role persona of the authorization provider, with memberships in that tenant",
+          },
         ],
         effects: [
           { kind: "database", access: "read" },

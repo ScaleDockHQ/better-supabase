@@ -5,7 +5,10 @@ import type {
   SupabaseMcpScope,
 } from "../../core/supabase-mcp.ts";
 
-import { getSupabaseMcp } from "../../core/supabase-mcp.ts";
+import {
+  DEFAULT_SUPABASE_MCP_FEATURES,
+  getSupabaseMcp,
+} from "../../core/supabase-mcp.ts";
 
 /**
  * Input and output schemas by tool name, as `MCPClient.tools({ schemas })`
@@ -60,9 +63,8 @@ export async function supabaseMcp(
     url.searchParams.set("read_only", "true");
   }
 
-  if (options.features !== undefined) {
-    url.searchParams.set("features", options.features.join(","));
-  }
+  const features = options.features ?? DEFAULT_SUPABASE_MCP_FEATURES;
+  url.searchParams.set("features", features.join(","));
 
   const module = await load();
 
@@ -70,7 +72,7 @@ export async function supabaseMcp(
   // The cast stays: SupabaseMcpModule lives in the core, which imports no AI SDK types, so it can't
   // name McpToolSchemas, and upstream's own return type is only known once the optional peer loads.
   const schemas = module.createToolSchemas({
-    ...(options.features === undefined ? {} : { features: options.features }),
+    features,
     projectScoped: options.projectRef !== undefined,
     readOnly,
   }) as McpToolSchemas;

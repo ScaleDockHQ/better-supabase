@@ -1,3 +1,8 @@
+import type {
+  PostgrestError,
+  PostgrestResponseSuccess,
+} from "@supabase/postgrest-js";
+
 /** A request the fake client recorded, in PostgREST terms. */
 export interface FakeRequest {
   readonly method: "GET" | "POST" | "PATCH" | "DELETE";
@@ -12,17 +17,35 @@ export interface FakeRequest {
    * `resolution=merge-duplicates`.
    */
   readonly prefer: readonly string[];
+  /**
+   * Every query parameter in order, repeats included (two filters on one
+   * column, such as `gte` and `lte`, share a key). Set by
+   * `createFakePostgrest`, which sees the wire.
+   */
+  readonly params?: URLSearchParams;
+  /** The request headers, lower case. Set by `createFakePostgrest`. */
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
+/**
+ * A reply's error: postgrest-js's `PostgrestError` fields, with only `message`
+ * required.
+ */
+type FakeReplyError = Readonly<
+  Pick<PostgrestError, "message"> &
+    Partial<Pick<PostgrestError, "code" | "details" | "hint">>
+>;
+
 export interface FakeReply {
-  readonly data?: unknown;
-  readonly error?: {
-    readonly message: string;
-    readonly code?: string;
-    readonly details?: string;
-    readonly hint?: string;
-  };
-  readonly count?: number;
+  readonly data?: PostgrestResponseSuccess<unknown>["data"];
+  readonly error?: FakeReplyError;
+  readonly count?: PostgrestResponseSuccess<unknown>["count"];
+  /**
+   * The HTTP status to answer with: 400 by default for an `error`, otherwise
+   * what PostgREST would send (200, 201 or 204). Set it to answer 401, 403, 409
+   * or a 5xx.
+   */
+  readonly status?: number;
 }
 
 export type FakeHandler = (
@@ -404,8 +427,8 @@ class FakeQuery implements PromiseLike<Settled> {
         data: null,
         error: reply.error,
         count: null,
-        status: 400,
-        statusText: "Bad Request",
+        status: reply.status ?? 400,
+        statusText: reply.status === undefined ? "Bad Request" : "",
       };
     }
 
@@ -450,8 +473,8 @@ class FakeQuery implements PromiseLike<Settled> {
       data: data ?? null,
       error: null,
       count: reply.count ?? null,
-      status: 200,
-      statusText: "OK",
+      status: reply.status ?? 200,
+      statusText: reply.status === undefined ? "OK" : "",
     };
   }
 

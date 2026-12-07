@@ -152,6 +152,50 @@ const bsb = createEdge(betterSupabase, {
 });
 ```
 
+Under the `per_worker` policy, the only one that keeps `waitUntil` promises,
+a worker stops taking requests at half of `workerTimeoutMs` and is terminated
+at the full limit, whether or not a request or a `waitUntil` task is still
+running. A request that arrives just before the first half ends gets only
+half the limit. Finish background work inside half the wall clock limit, and
+move anything longer to the [queue block](/docs/blocks/queue) or a [job](/docs/guides/without-a-session). The
+`per_request` and `oneshot` policies drop `waitUntil` work when the response
+ends.
+
+## Runtime budgets
+
+These numbers come from edge-runtime v1.80.0 under `per_worker`, the version
+the Supabase CLI ships today. Treat them as orders of magnitude for planning.
+
+**Deploy and test from an eszip bundle.** A worker created from a TypeScript
+source folder transpiles it on every worker start, with no emit cache. The
+cost grows faster than the source:
+
+| Source size | TypeScript folder | JavaScript folder | Eszip        |
+| ----------- | ----------------- | ----------------- | ------------ |
+| 1 MB        | 160 ms            | 19 ms             | 19 ms        |
+| 5 MB        | 2.2 s             | 56 ms             | 59 ms        |
+| 20 MB       | 30 s              | not measured      | not measured |
+
+`supabase functions deploy` uploads a bundle, so deployed functions boot from
+an eszip. `supabase functions serve` and a self-hosted runtime that points at a
+source folder pay the transpile on every cold start, which makes local timing
+tests and load tests misleading. Build the bundle with
+`edge-runtime bundle --entrypoint supabase/functions/api/index.ts --output api.eszip`
+and serve that when you measure cold starts or self-host.
+
+**Budget about 23 MB per isolate with supabase-js.** A bare function holds
+10 MB per live isolate and starts cold in about 10 ms. One that imports
+supabase-js and runs one query holds 23 MB after its first request and starts
+cold in 35 to 60 ms. Keep the function's imports small, and don't add a second
+client library next to supabase-js. CPU time under `per_worker` counts over the
+worker's lifetime, so CPU-heavy code retires workers often and makes cold
+starts routine.
+
+**Test CPU limits on Linux.** On macOS the runtime has no CPU timer: a
+synchronous loop runs until the wall clock limit instead of the CPU limit, and
+it stalls the other workers that share its thread. A local stack on a Mac
+therefore never shows a CPU limit failure that Linux would.
+
 ## CORS
 
 `cors: true` answers preflights and adds the headers supabase-js sends

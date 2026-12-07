@@ -107,6 +107,7 @@ export type {
   ResumableReservation,
   StorageAdminClient,
   StoredObject,
+  ListOptions,
   SweepOptions,
   SweepResult,
   TransferOptions,

@@ -217,8 +217,10 @@
     "//#check:skills": {
       "inputs": [
         "scripts/check-skills.ts",
+        "scripts/check-shipped-skills.ts",
         "skills-lock.json",
-        ".agents/skills/**"
+        ".agents/skills/**",
+        "packages/better-supabase/skills/**"
       ]
     },
     "//#check:test-budget": {
@@ -375,7 +377,8 @@
         "apps/examples/expo-powersync/src/**",
         "apps/marketing/public/recipes/**",
         "apps/docs/content/docs/registry/ui-recipes/**",
-        "packages/better-supabase/skills/better-supabase/references/ui-recipes.md"
+        "packages/better-supabase/skills/better-supabase/references/ui-recipes.md",
+        "packages/better-supabase/skills/better-supabase/references/ui-recipes/**"
       ]
     },
     "//#skill-references:check": {

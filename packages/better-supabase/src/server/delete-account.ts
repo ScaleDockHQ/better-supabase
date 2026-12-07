@@ -177,9 +177,11 @@ export function deleteAccount<
       // A user's objects can sit under every tenant they belonged to.
       const storage = bucket.connect(client, { allTenants: true });
 
+      // The service client may walk from the bucket root when the owner is
+      // not the first path segment.
       const listed = await storage.list(
         { [param]: userId },
-        options.signal ? { signal: options.signal } : {},
+        { root: true, ...(options.signal ? { signal: options.signal } : {}) },
       );
 
       if (!listed.ok) {
