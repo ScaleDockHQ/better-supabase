@@ -310,6 +310,7 @@ const authorization = v.strictObject({
   functions: v.strictObject({
     idsWith: v.string(),
     isPlatform: v.string(),
+    idsReaching: v.optional(v.string()),
     idsWithFor: v.optional(v.string()),
     isPlatformFor: v.optional(v.string()),
     memberIds: v.optional(v.string()),

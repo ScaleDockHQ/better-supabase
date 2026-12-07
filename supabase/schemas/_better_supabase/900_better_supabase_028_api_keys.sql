@@ -1,6 +1,6 @@
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@5 managed
--- @bsb-hash sha256:2772f58aff619243429e6e8d16dbe9157d1b16a54a1d184d479331532eb1ff51
+-- @bsb-hash sha256:4aaa71aa6a3440a5da752b5e5de9d35b200b257446bd07050b84a03654a8781a
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -127,10 +127,10 @@ begin
         ) t(id)
         where not (case
           when s = '*' or right(s, 2) = '.*' then (
-            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)
             from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c where scope_key <> all ('{impersonation.start,organization.delete,organization.transfer_ownership,platform.invite,sso.manage}'::text[])) k where better_supabase.permission_matches(s, k.scope_key)
           )
-          else coalesce(better_supabase.can('tenant', t.id, s), false)
+          else coalesce(better_supabase.can_reach('tenant', t.id, s), false)
         end)
       )
   ) then
@@ -896,10 +896,10 @@ begin
         ) t(id)
         where not (case
           when s = '*' or right(s, 2) = '.*' then (
-            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)
             from (select scope_key from (select p."key"::text as scope_key from "better_supabase"."permissions" p) c where scope_key <> all ('{impersonation.start,organization.delete,organization.transfer_ownership,platform.invite,sso.manage}'::text[])) k where better_supabase.permission_matches(s, k.scope_key)
           )
-          else coalesce(better_supabase.can('tenant', t.id, s), false)
+          else coalesce(better_supabase.can_reach('tenant', t.id, s), false)
         end)
       )
   ) then

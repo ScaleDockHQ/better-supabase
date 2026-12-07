@@ -18,6 +18,15 @@ export interface AuthorizationFunctions {
   readonly idsWith: string;
   /** Whether the caller holds `{permission}` platform-wide. */
   readonly isPlatform: string;
+  /**
+   * The ids of the `{scope}` instances where the caller could hold
+   * `{permission}` on some row: `idsWith`, plus the instances where a grant on
+   * a row (a share, a relation or a row condition) would give it, as a set.
+   * `can_reach` answers with it, and the api-keys module checks a key's scopes
+   * against `can_reach`, so a key can carry a permission its creator holds only
+   * through shares. Without it `can_reach` answers as `can`.
+   */
+  readonly idsReaching?: string;
   /** `idsWith` for `{user}`, so `can_user` answers for another user. */
   readonly idsWithFor?: string;
   /** `isPlatform` for `{user}`. */
