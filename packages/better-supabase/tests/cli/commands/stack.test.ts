@@ -22,6 +22,7 @@ function stack(overrides: Partial<StackReport>): StackReport {
     worktreeExists: true,
     branchExists: true,
     current: false,
+    ownProject: true,
     segments: 1,
     ...overrides,
   };
@@ -45,6 +46,8 @@ function deps(calls: string[][] = [], code = 0, version = "3.3.0"): StackDeps {
         ],
       }),
     stacks: () => Promise.resolve(STACKS),
+    emptyFolders: () => [],
+    removeFolders: () => [],
     supabase: (args) => {
       if (args[0] === "--version") {
         return Promise.resolve({ code: 0, stdout: `${version}\n`, stderr: "" });
@@ -117,12 +120,12 @@ describe("stack prune", () => {
       },
     ]);
     expect(calls).toEqual([
-      ["stack", "prune", "--yes"],
+      ["stack", "destroy", "--stack", "gone", "--yes"],
       ["stack", "stop", "--stack", "idle"],
     ]);
   });
 
-  it("delegates missing directories to supabase stack prune and keeps destroy for deleted branches", async () => {
+  it("names every stack it destroys, and keeps other repositories' stacks", async () => {
     const calls: string[][] = [];
 
     await runStackPrune("/code/app", {}, env, () => {}, {
@@ -131,13 +134,72 @@ describe("stack prune", () => {
         Promise.resolve([
           stack({ id: "gone", worktreeExists: false, branchExists: undefined }),
           stack({ id: "deleted", branchExists: false }),
+          stack({ id: "theirs", worktreeExists: false, ownProject: false }),
         ]),
     });
 
     expect(calls).toEqual([
-      ["stack", "prune", "--yes"],
-      ["stack", "destroy", "--stack", "deleted", "--yes"],
+      ["stack", "destroy", "--stack", "gone", "--stack", "deleted", "--yes"],
     ]);
+  });
+
+  it("removes the empty folders that destroy leaves, and only reports them on a dry run", async () => {
+    const removed: string[][] = [];
+
+    const folders = {
+      emptyFolders: () => ["/home/.supabase/stacks/x"],
+      removeFolders: (list: readonly string[]) => {
+        removed.push([...list]);
+
+        return list;
+      },
+    };
+
+    const dry = await runStackPrune(
+      "/code/app",
+      { "dry-run": true },
+      env,
+      () => {},
+      { ...deps(), ...folders },
+    );
+
+    expect(removed).toEqual([]);
+    expect(dry.output).toContain("Would remove 1 empty stack folder(s)");
+
+    const result = await runStackPrune("/code/app", {}, env, () => {}, {
+      ...deps(),
+      ...folders,
+    });
+
+    expect(removed).toEqual([["/home/.supabase/stacks/x"]]);
+    expect(result.output).toContain("Removed 1 empty stack folder(s)");
+  });
+
+  it("destroys other repositories' stacks only with --all-projects", async () => {
+    const calls: string[][] = [];
+
+    const other = {
+      ...deps(calls),
+      stacks: () =>
+        Promise.resolve([
+          stack({ id: "theirs", worktreeExists: false, ownProject: false }),
+        ]),
+    };
+
+    const kept = await runStackPrune("/code/app", {}, env, () => {}, other);
+
+    expect(calls).toEqual([]);
+    expect(kept.output).toContain("pass --all-projects to destroy them");
+
+    await runStackPrune(
+      "/code/app",
+      { "all-projects": true },
+      env,
+      () => {},
+      other,
+    );
+
+    expect(calls).toEqual([["stack", "destroy", "--stack", "theirs", "--yes"]]);
   });
 
   it("fails with supabase_cli_too_old before it prunes on an older CLI", async () => {
@@ -149,7 +211,7 @@ describe("stack prune", () => {
     expect(calls).toEqual([]);
   });
 
-  it("passes --yes to supabase stack prune only after consent", async () => {
+  it("passes --yes to supabase stack destroy only after consent", async () => {
     const calls: string[][] = [];
 
     await expect(
@@ -166,7 +228,7 @@ describe("stack prune", () => {
     expect(calls).toEqual([]);
 
     await runStackPrune("/code/app", {}, env, () => {}, deps(calls));
-    expect(calls).toEqual([["stack", "prune", "--yes"]]);
+    expect(calls).toEqual([["stack", "destroy", "--stack", "gone", "--yes"]]);
   });
 
   it("stops nothing without --stop-idle and reports a failing destroy", async () => {
@@ -180,7 +242,7 @@ describe("stack prune", () => {
       deps(calls, 1),
     );
 
-    expect(calls).toEqual([["stack", "prune", "--yes"]]);
+    expect(calls).toEqual([["stack", "destroy", "--stack", "gone", "--yes"]]);
     expect(result).toMatchObject({ code: 1, errorCode: "supabase_cli_failed" });
   });
 });
@@ -206,6 +268,8 @@ describe("stack edge cases", () => {
     const result = await runStackLs("/code/app", env, {
       memory: () => Promise.resolve({ supported: false, segments: [] }),
       stacks: () => Promise.resolve([]),
+      emptyFolders: () => [],
+      removeFolders: () => [],
       supabase: supabase([]),
     });
 
@@ -221,6 +285,8 @@ describe("stack edge cases", () => {
         }),
       stacks: () =>
         Promise.resolve([stack({ id: "old", branchExists: false })]),
+      emptyFolders: () => [],
+      removeFolders: () => [],
       supabase: supabase([]),
     });
 
@@ -307,7 +373,13 @@ describe("stack commands through the CLI", () => {
   const io = { stdout: (): void => {}, stderr: (): void => {} };
 
   it("lists the stacks and prunes the one whose worktree is gone", async () => {
-    const env = { SUPABASE_BIN: await fakeSupabase(), BSB_AGENT: "no" };
+    const env = {
+      SUPABASE_BIN: await fakeSupabase(),
+      SUPABASE_HOME: join(dir, "home"),
+      BSB_AGENT: "no",
+      // A git hook exports GIT_DIR; point it nowhere so dir is the project.
+      GIT_DIR: join(dir, "no-git"),
+    };
 
     const ls = await run(["dev", "stack", "ls", "--json", "--cwd", dir], {
       env,
@@ -324,7 +396,7 @@ describe("stack commands through the CLI", () => {
 
     expect(prune.code).toBe(0);
     expect(await readFile(join(dir, "calls.log"), "utf-8")).toBe(
-      "stack prune --yes\n",
+      "stack destroy --stack gone --yes\n",
     );
   });
 });

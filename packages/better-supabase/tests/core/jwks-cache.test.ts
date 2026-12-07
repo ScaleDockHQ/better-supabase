@@ -146,6 +146,25 @@ describe("sharedJwks", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("shares one refetch among concurrent unknown kids", async () => {
+    clearJwksCache();
+
+    let clock = 0;
+    const fetch = counting();
+    const options = { fetch, now: () => clock };
+
+    await sharedJwks(JWKS_URL, false, options);
+    clock = 31_000;
+    await Promise.all(
+      Array.from({ length: 50 }, () => sharedJwks(JWKS_URL, true, options)),
+    );
+    clock = 40_000;
+    await Promise.all(
+      Array.from({ length: 50 }, () => sharedJwks(JWKS_URL, true, options)),
+    );
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it("purges one key set so the next call fetches it again", async () => {
     clearJwksCache();
 

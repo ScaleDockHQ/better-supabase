@@ -139,7 +139,11 @@ hours. Months and years need a calendar; compute the cutoff instant yourself:
 const cutoff = Temporal.Now.zonedDateTimeISO("Europe/Amsterdam")
   .subtract({ months: 3 })
   .toInstant();
-await uploads.sweep({ olderThan: cutoff, referenced });
+await uploads.sweep({
+  within: { organizationId },
+  olderThan: cutoff,
+  referenced,
+});
 ```
 
 ## Tests

@@ -695,35 +695,26 @@ describe("statement helpers", () => {
     expect(statement).not.toContain("audit_event");
   });
 
-  it("casts the tenant to the audit id type and honours auditCategory", () => {
-    const legacy = createModuleContext(
-      "demo",
-      () => ({ ...names, options: [...names.options, "auditCategory"] }),
-      {
-        installed: ["demo", "audit"],
-        modules: {
-          audit: { idType: "text" },
-          demo: { options: { auditCategory: "org" } },
-        },
-      },
-    );
+  it("casts the tenant to the audit id type", () => {
+    const text = createModuleContext("demo", () => names, {
+      installed: ["demo", "audit"],
+      modules: { audit: { idType: "text" } },
+    });
 
-    const statement = legacy.record({ ...event, audit: { category: "data" } });
-    expect(statement).toContain("category => 'org'");
+    const statement = text.record({ ...event, audit: { category: "data" } });
+    expect(statement).toContain("category => 'data'");
     expect(statement).toContain("tenant => (organization)::text");
+  });
 
-    const invalid = createModuleContext(
-      "demo",
-      () => ({ ...names, options: [...names.options, "auditCategory"] }),
-      {
-        installed: ["demo", "audit"],
-        modules: { demo: { options: { auditCategory: 1 } } },
-      },
-    );
-
+  it("refuses the removed auditCategory option with the replacement", () => {
     expect(() =>
-      invalid.record({ ...event, audit: { category: "data" } }),
-    ).toThrow("blocks.demo.options.auditCategory must be a string");
+      createModuleContext("demo", () => names, {
+        installed: ["demo", "audit"],
+        modules: { demo: { options: { auditCategory: "org" } } },
+      }),
+    ).toThrow(
+      "blocks.demo.options.auditCategory was removed: map the module's audit categories in blocks.audit.options.values.category instead",
+    );
   });
 
   it("checks each recorded event against the module's catalog", () => {

@@ -230,9 +230,8 @@ blocks: { "flags": { audit: false } },
 ```
 
 `options.auditCategory` on `organizations`, `organizations-suspension` and
-`impersonation` still works and puts every entry of that module under one
-category, but it is deprecated: map the shared categories with `values`
-instead.
+`impersonation` is removed, and a config that still sets it fails with a
+message that points here: map the shared categories with `values` instead.
 
 ## Read audits
 

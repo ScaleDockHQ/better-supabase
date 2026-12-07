@@ -57,7 +57,6 @@ const NAMES: BlockSqlNames = {
     "assignmentGuard",
     "attributes",
     "attributesExclude",
-    "auditCategory",
     "deleteMode",
     "formerOwnerRole",
     "ownerInvariant",

@@ -472,9 +472,94 @@ export interface PostgrestExecutorOptions extends PostgrestCompileOptions {
    * above it, `capped` is true. Defaults to 1000, Supabase's setting.
    */
   readonly maxRows?: number;
+  /**
+   * The most requests this executor has in flight at once; later requests wait
+   * for a free slot. Use it to keep one request context (a server render, a
+   * job) from taking more than its share of the PostgREST pool. Off by
+   * default.
+   */
+  readonly concurrency?: number;
+  /**
+   * The base wait, in milliseconds, before a read is sent once more after
+   * PostgREST answered it with `PGRST003` (no pool connection free in time,
+   * HTTP 504), or with 503 from a client that does not retry itself. The wait
+   * is this plus a random share of it, so readers that failed together do not
+   * return together. Writes are never sent twice. `retry: false` turns it off.
+   * Defaults to 100.
+   */
+  readonly readRetryDelayMs?: number;
 }
 
 const DEFAULT_URL_LENGTH_LIMIT = 6000;
+const DEFAULT_READ_RETRY_DELAY_MS = 100;
+
+/** A counting semaphore: `run` waits for one of `size` slots. */
+function limiter(
+  size: number | undefined,
+): <T>(task: () => Promise<T>) => Promise<T> {
+  if (size === undefined || !Number.isFinite(size) || size < 1) {
+    return (task) => task();
+  }
+
+  let active = 0;
+  const waiting: (() => void)[] = [];
+
+  return async (task) => {
+    if (active >= size) {
+      await new Promise<void>((resolve) => {
+        waiting.push(resolve);
+      });
+    } else {
+      active += 1;
+    }
+
+    try {
+      return await task();
+    } finally {
+      const next = waiting.shift();
+
+      if (next) {
+        next();
+      } else {
+        active -= 1;
+      }
+    }
+  };
+}
+
+/**
+ * Whether a read that failed this way may be sent once more: the pool had no
+ * free connection in time (`PGRST003`), or the service was unavailable (503)
+ * and the builder has no retry of its own. postgrest-js already retries 503 and
+ * 520 on GET and HEAD, and never retries `PGRST003` (504).
+ */
+function transient(
+  error: RawDbError,
+  status: number | undefined,
+  selfRetrying: boolean,
+): boolean {
+  return error.code === "PGRST003" || (status === 503 && !selfRetrying);
+}
+
+/** Waits `ms`, or less when `signal` aborts first. */
+function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve) => {
+    if (ms <= 0 || signal?.aborted) {
+      resolve();
+
+      return;
+    }
+
+    const done = (): void => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    };
+
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener("abort", done, { once: true });
+  });
+}
 
 const PLANS_OFF_HINT =
   "PostgREST serves plans only with db-plan-enabled on. On a development database, run `alter role authenticator set pgrst.db_plan_enabled to 'true'; notify pgrst, 'reload config';`.";
@@ -534,6 +619,33 @@ export function postgrestExecutor(
 
   const timeout = isTimeout(options.timeout) ? options.timeout : undefined;
   const maxRows = options.maxRows ?? 1000;
+  const slot = limiter(options.concurrency);
+  const retryBase = options.readRetryDelayMs ?? DEFAULT_READ_RETRY_DELAY_MS;
+
+  /** Sends `attempt` once more after a transient failure of a read. */
+  const once = async (
+    attempt: () => PromiseLike<PostgrestResponseLike>,
+    read: boolean,
+    retry: boolean | undefined,
+    selfRetrying: boolean,
+    signal: AbortSignal | undefined,
+  ): Promise<PostgrestResponseLike> => {
+    const first = await slot(async () => attempt());
+
+    if (
+      !read ||
+      retry === false ||
+      !first.error ||
+      !transient(first.error, first.status, selfRetrying) ||
+      signal?.aborted
+    ) {
+      return first;
+    }
+
+    await pause(retryBase + Math.random() * retryBase, signal);
+
+    return signal?.aborted ? first : slot(async () => attempt());
+  };
 
   const execute = async (
     op: Operation,
@@ -647,24 +759,34 @@ export function postgrestExecutor(
     plan: PostgrestPlan,
     context: ExecuteContext,
   ): Promise<Result<ExecuteResult>> => {
-    let query: BuilderLike;
+    let first: BuilderLike | undefined;
 
     try {
-      query = build(client, op, plan, context.fetch);
+      first = build(client, op, plan, context.fetch);
     } catch (cause) {
       return err(toDbError(cause));
     }
 
     const limit = deadline(context.signal, timeout);
+    const retry = context.retry ?? options.retry;
+    const read = op.kind === "select";
+    const selfRetrying = typeof first.retry === "function";
 
     try {
-      query = tune(
-        query,
+      const response = await once(
+        () => {
+          // The retry builds the request again rather than resending a
+          // builder that already ran.
+          const built = first ?? build(client, op, plan, context.fetch);
+          first = undefined;
+
+          return tune(built, limit.signal, retry, read);
+        },
+        read,
+        retry,
+        selfRetrying,
         limit.signal,
-        context.retry ?? options.retry,
-        op.kind === "select",
       );
-      const response = await query;
 
       if (response.error) {
         if (limit.timedOut() && timeout !== undefined) {
@@ -753,14 +875,13 @@ export function postgrestExecutor(
     const limit = deadline(context.signal, timeout);
 
     try {
-      const response = await tune(
-        query.explain({
-          ...explainOptions,
-          format: explainOptions.format ?? "json",
-        }),
-        limit.signal,
-        context.retry ?? options.retry,
-        true,
+      const explained = query.explain({
+        ...explainOptions,
+        format: explainOptions.format ?? "json",
+      });
+
+      const response = await slot(async () =>
+        tune(explained, limit.signal, context.retry ?? options.retry, true),
       );
 
       if (response.error) {
@@ -817,30 +938,45 @@ export function postgrestExecutor(
       // The call's `fetch` does not reach rpc(), which has no per-request
       // options (supabase/supabase-js#2967).
 
-      // SAFETY: rpc() on a supabase-js or postgrest-js client returns a filter
-      // builder with these methods.
-      const called = (
-        context.get
-          ? scoped.rpc(name, queryArgs(encoded), { get: true })
-          : scoped.rpc(name, encoded)
-      ) as BuilderLike;
+      const columns = context.select
+        ?.map(({ column, cast }) => (cast ? `${column}::${cast}` : column))
+        .join(",");
 
-      const built = context.select
-        ? called.select(
-            context.select
-              .map(({ column, cast }) => (cast ? `${column}::${cast}` : column))
-              .join(","),
-          )
-        : called;
+      const rpc = scoped.rpc.bind(scoped);
 
+      const make = (): BuilderLike => {
+        // SAFETY: rpc() on a supabase-js or postgrest-js client returns a
+        // filter builder with these methods.
+        const called = (
+          context.get
+            ? rpc(name, queryArgs(encoded), { get: true })
+            : rpc(name, encoded)
+        ) as BuilderLike;
+
+        return columns === undefined ? called : called.select(columns);
+      };
+
+      const built = make();
       const limit = deadline(context.signal, timeout);
 
       try {
-        const response = await tune(
-          built,
+        const retry = context.retry ?? options.retry;
+        const read = context.get === true;
+        let pending: BuilderLike | undefined = built;
+
+        const response = await once(
+          () => {
+            // The retry builds the call again rather than resending a builder
+            // that already ran.
+            const query = pending ?? make();
+            pending = undefined;
+
+            return tune(query, limit.signal, retry, read);
+          },
+          read,
+          retry,
+          typeof built.retry === "function",
           limit.signal,
-          context.retry ?? options.retry,
-          context.get === true,
         );
 
         if (response.error) {

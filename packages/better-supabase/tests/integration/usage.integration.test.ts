@@ -201,7 +201,12 @@ describe.skipIf(!live)("usage", () => {
         reportUsageToStripe({
           transport: sqlTransport(s.sql),
           stripe,
-          customer: async (id) => (id === organization ? "cus_1" : undefined),
+          customers: async (ids) =>
+            new Map(
+              ids
+                .filter((id) => id === organization)
+                .map((id) => [id, "cus_1"]),
+            ),
         });
 
       expect(await report()).toEqual({
@@ -330,8 +335,11 @@ describe.skipIf(!live)("usage", () => {
           transport: sqlTransport(s.sql),
           stripe,
           batch: 1,
-          eventName: (meter) => (meter === "internal" ? undefined : meter),
-          customer: async (id) => (id === billed ? "cus_1" : undefined),
+          eventNames: { api_calls: "api_calls" },
+          customers: async (ids) =>
+            new Map(
+              ids.filter((id) => id === billed).map((id) => [id, "cus_1"]),
+            ),
         });
 
       expect(await report()).toEqual({

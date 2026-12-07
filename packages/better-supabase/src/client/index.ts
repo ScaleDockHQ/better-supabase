@@ -14,8 +14,10 @@ import type { BetterClient, BindClientOptions } from "./bind.ts";
 import type { ClientPorts } from "./ports.ts";
 
 import { parsePublicEnv } from "../env/public.ts";
+import { memoizeRealtimeToken } from "../realtime/auth.ts";
 import { bindClient } from "./bind.ts";
 import { storageUpload } from "./ports.ts";
+import { refreshRetryFetch } from "./refresh-retry.ts";
 import { webPorts } from "./web-ports.ts";
 
 export { bindClient } from "./bind.ts";
@@ -27,6 +29,10 @@ export { AUTHZ_EVENT, authzUserTopic } from "../core/authz-topic.ts";
 export type { AuthzVersionSource } from "../core/authz-topic.ts";
 
 export { functions } from "./functions.ts";
+
+export { refreshRetryFetch } from "./refresh-retry.ts";
+
+export type { RefreshRetryOptions } from "./refresh-retry.ts";
 
 export type {
   FunctionContract,
@@ -175,20 +181,41 @@ function clientFor(options: ClientOptions): SupabaseClient {
   const checked = parsePublicEnv(options.env);
 
   const userStorage = options.auth?.userStorage;
-  const auth = userStorage ? { auth: { userStorage } } : {};
 
-  if (options.storage === "local") {
-    // oxlint-disable-next-line typescript/no-unsafe-return -- supabase-js infers `any` for the schema name without a Database type.
-    return createSupabaseClient(checked.url, checked.publishableKey, auth);
-  }
+  // A PostgREST 401 for an expired or revoked token refreshes the session once
+  // and sends the request again.
+  const built: { client?: SupabaseClient } = {};
+
+  const fetch = refreshRetryFetch({
+    refresh: async () => {
+      const refreshed = await built.client?.auth.refreshSession();
+
+      return refreshed?.data.session?.access_token ?? null;
+    },
+  });
+
+  const auth = {
+    ...(userStorage ? { auth: { userStorage } } : {}),
+    global: { fetch },
+  };
 
   const encode = options.cookies?.encode;
 
-  // oxlint-disable-next-line typescript/no-unsafe-return -- supabase-js infers `any` for the schema name without a Database type.
-  return createBrowserClient(checked.url, checked.publishableKey, {
-    ...auth,
-    ...(encode ? { cookies: { encode } } : {}),
-  });
+  // oxlint-disable-next-line typescript/no-unsafe-assignment -- supabase-js infers `any` for the schema name without a Database type.
+  const client: SupabaseClient =
+    options.storage === "local"
+      ? createSupabaseClient(checked.url, checked.publishableKey, auth)
+      : createBrowserClient(checked.url, checked.publishableKey, {
+          ...auth,
+          ...(encode ? { cookies: { encode } } : {}),
+        });
+
+  built.client = client;
+
+  // N channel joins and a reconnect read the session once, not N + 1 times.
+  memoizeRealtimeToken(client);
+
+  return client;
 }
 
 /**

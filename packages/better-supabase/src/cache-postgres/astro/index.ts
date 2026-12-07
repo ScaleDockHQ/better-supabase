@@ -246,7 +246,11 @@ export default function astroPostgresCacheProvider(
     inner = astroPostgresCache({
       ...config,
       client: createClient(url, key, {
-        auth: { persistSession: false },
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false,
+        },
         global: { headers: {}, ...clientInfoOption() },
       }),
     });

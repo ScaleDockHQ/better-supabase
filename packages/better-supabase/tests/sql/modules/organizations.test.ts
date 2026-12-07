@@ -117,7 +117,7 @@ describe("organizations module", () => {
     );
   });
 
-  it("audits under the shared categories unless auditCategory overrides them", () => {
+  it("audits under the shared categories", () => {
     const audited = (options: Record<string, unknown>) =>
       renderBlocks(["organizations", "audit"], {
         modules: { organizations: { options } },
@@ -129,9 +129,6 @@ describe("organizations module", () => {
       "event_type => 'organization.deleted',\n    category => 'configuration',",
     );
     expect(audited({})).toContain("category => 'membership',");
-    const legacy = audited({ auditCategory: "tenancy" });
-    expect(legacy).toContain("category => 'tenancy',");
-    expect(legacy).not.toContain("category => 'membership',");
 
     const optedOut = renderBlocks(["organizations", "audit"], {
       modules: { organizations: { audit: false } },

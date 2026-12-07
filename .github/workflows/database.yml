@@ -117,20 +117,10 @@ jobs:
             || { echo "supabase/snapshot.json is stale. Run pnpm supabase:reset, then pnpm better-supabase gen --save-snapshot --cwd ."; exit 1; }
 
       - name: pgTAP
-        # supabase test db streams pg_prove over the stack owner's HTTP endpoint, which drops
-        # the request when a long test prints nothing, so pg_prove runs against the database.
-        run: |
-          pg_prove=$(find "$HOME/.supabase/cache/stack/slim-services/postgres" -path '*/linux-*/bin/pg_prove' -print -quit)
-          test -n "$pg_prove"
-          bin_dir=$(dirname "$pg_prove")
-          mapfile -t files < <(find supabase/tests/database -name '*.sql' | sort)
-          test "${#files[@]}" -gt 0
-          echo "Running ${#files[@]} files."
-          # SUPABASE_DB_URL comes from the dotenv file, so the inner shell expands it.
-          # shellcheck disable=SC2016
-          BIN_DIR="$bin_dir" pnpm exec dotenv -e .env.development.local -- sh -c '
-            "$BIN_DIR/psql" "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -c "create extension if not exists pgtap with schema extensions" &&
-            "$BIN_DIR/pg_prove" --timer --dbname "$SUPABASE_DB_URL" "$@"' sh "${files[@]}"
+        # supabase test db can't shard (supabase/cli#8000) and fails a file that prints nothing
+        # for about six minutes (supabase/cli#8001). db test runs the files with psql on one
+        # copy of postgres per shard (half the cores) and installs pgTAP once.
+        run: pnpm better-supabase db test supabase/tests/database --cwd .
 
       - name: Lint SQL
         # `extensions` holds third-party code (PostGIS for the assets block),

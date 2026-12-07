@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+
 import type { CliEnv } from "../env.ts";
 import type { SharedMemorySegment, SharedMemoryUsage } from "../shm.ts";
 import type { ManagedStack } from "../stacks.ts";
@@ -5,19 +7,30 @@ import type { Rule } from "./rules.ts";
 
 import { errorText } from "../core/errors.ts";
 import { getSharedMemory } from "../shm.ts";
-import { branchName, listStacks } from "../stacks.ts";
+import {
+  branchName,
+  emptyStackFolders,
+  listStacks,
+  stacksFolder,
+} from "../stacks.ts";
 
-/** The segment use and the managed stacks, for BS700 and BS701. */
+/** The segment use and the managed stacks, for BS700, BS701 and BS716. */
 export type LocalStackCheck =
   | {
       readonly memory: SharedMemoryUsage;
-      /** Read only when a finding names stacks. */
       readonly stacks: readonly ManagedStack[];
+      /** Stacks whose project root no longer exists (BS716). */
+      readonly orphaned?: readonly ManagedStack[];
+      /** `~/.supabase/stacks/<id>` folders that hold no file (BS716). */
+      readonly emptyFolders?: number;
     }
   | { readonly skipped: string };
 
-/** The share of the segment limit in use from which BS700 warns. */
-const SEGMENT_WARNING_SHARE = 0.8;
+/**
+ * The share of the segment limit in use from which BS700 warns: 24 of the 32
+ * macOS allows, which leaves room for a shadow database and a test stack.
+ */
+const SEGMENT_WARNING_SHARE = 0.75;
 
 /**
  * Larger than the interlock segment every postmaster keeps (56 bytes), so the
@@ -68,11 +81,18 @@ export async function getLocalStackCheck(
       return { skipped: "ipcs is not available." };
     }
 
-    const named = nearLimit(memory) || sysvStacks(memory).length > 0;
+    const stacks = await listStacks(root, env).catch(() => []);
 
-    const stacks = named ? await listStacks(root, env).catch(() => []) : [];
+    const orphaned = stacks.filter(
+      (stack) => stack.projectRoot !== "" && !existsSync(stack.projectRoot),
+    );
 
-    return { memory, stacks };
+    return {
+      memory,
+      stacks,
+      orphaned,
+      emptyFolders: emptyStackFolders(stacksFolder(env)).length,
+    };
   } catch (cause) {
     return { skipped: errorText(cause) };
   }
@@ -92,7 +112,10 @@ const NAMED_STACKS = 5;
 const megabytes = (bytes: number): string =>
   `${(bytes / (1024 * 1024)).toFixed(0)} MB`;
 
-/** Checks on the machine's local stacks (BS700, BS701). */
+/** Stacks BS716 names before it points at `stack ls`. */
+const NAMED_ORPHANS = 5;
+
+/** Checks on the machine's local stacks (BS700, BS701, BS716). */
 export const STACK_RULES: readonly Rule[] = [
   {
     code: "BS700",
@@ -150,5 +173,50 @@ export const STACK_RULES: readonly Rule[] = [
               message: `Stack ${stackName(id, localStacks.stacks)} holds ${String(segments.length)} shared memory segment(s)${bytes > 0 ? ` (${megabytes(bytes)})` : ""}, so it sets shared_memory_type or dynamic_shared_memory_type to sysv. Use mmap and posix, the defaults.`,
             };
           }),
+  },
+  {
+    code: "BS716",
+    severity: "warning",
+    title: "Stacks of removed checkouts",
+    description:
+      "The Supabase CLI keeps a stack's data after its checkout is deleted, and a stack host that was running keeps running, holding memory and a shared memory segment. `supabase stack destroy` also leaves an empty `~/.supabase/stacks/<id>` folder. Run `better-supabase dev stack prune` to destroy this repository's leftover stacks and remove the empty folders; `--all-projects` also destroys other repositories' stacks.",
+    check: ({ localStacks }) => {
+      if (localStacks === undefined || "skipped" in localStacks) {
+        return [];
+      }
+
+      const orphaned = localStacks.orphaned ?? [];
+      const folders = localStacks.emptyFolders ?? 0;
+
+      if (orphaned.length === 0 && folders === 0) {
+        return [];
+      }
+
+      const running = orphaned.filter((stack) => stack.running);
+
+      const named = (running.length > 0 ? running : orphaned)
+        .slice(0, NAMED_ORPHANS)
+        .map((stack) => `${stack.id.slice(0, 12)} (${stack.projectRoot})`)
+        .join(", ");
+
+      return [
+        {
+          target: "~/.supabase/stacks",
+          message: [
+            ...(orphaned.length === 0
+              ? []
+              : [
+                  `${String(orphaned.length)} stack(s) belong to a folder that no longer exists, ${String(running.length)} of them still running: ${named}${orphaned.length > NAMED_ORPHANS ? " and more (better-supabase dev stack ls lists them)" : ""}.`,
+                ]),
+            ...(folders === 0
+              ? []
+              : [
+                  `${String(folders)} empty stack folder(s) are left from supabase stack destroy.`,
+                ]),
+            "Run better-supabase dev stack prune.",
+          ].join(" "),
+        },
+      ];
+    },
   },
 ];

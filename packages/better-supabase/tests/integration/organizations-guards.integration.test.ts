@@ -374,12 +374,6 @@ describe.skipIf(!live)("organizations member guards", () => {
           }),
         }),
       ).toBe("tenancy");
-      expect(
-        await categories({
-          audit: audit({}),
-          organizations: { options: { auditCategory: "admin" } },
-        }),
-      ).toBe("admin");
     } finally {
       await s.close();
     }

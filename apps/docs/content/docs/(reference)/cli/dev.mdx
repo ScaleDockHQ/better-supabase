@@ -209,17 +209,20 @@ pnpm better-supabase dev stack prune --stop-idle
 ```
 
 `dev stack prune` destroys each stack whose worktree no longer exists or whose
-branch was deleted, which also removes its data. Stacks with a missing
-directory go to `supabase stack prune`, so the Supabase CLI decides what counts
-as missing and the command needs Supabase CLI 3.2.0 (older versions fail with
-`supabase_cli_too_old`). Stacks of a deleted branch go to
-`supabase stack destroy`. It never touches the stack of this checkout and
-branch.
+branch was deleted, which also removes its data, with
+`supabase stack destroy --stack <id>`. It never touches the stack of this
+checkout and branch, and it only destroys the stacks of this repository: its
+worktrees, folders inside them, and sibling folders named `<checkout>-*`. The
+stacks of other repositories whose folder is gone are listed and kept unless
+you pass `--all-projects`. It also removes the empty `stacks/<id>` folders
+that `supabase stack destroy` leaves in `~/.supabase/stacks` (or
+`$SUPABASE_HOME/stacks`).
 
-| Flag          | Effect                                                                           |
-| ------------- | -------------------------------------------------------------------------------- |
-| `--stop-idle` | Also stops the running stacks of other branches and checkouts. Their data stays. |
-| `--dry-run`   | Prints the stacks it would destroy or stop, and changes nothing.                 |
+| Flag             | Effect                                                                           |
+| ---------------- | -------------------------------------------------------------------------------- |
+| `--stop-idle`    | Also stops the running stacks of other branches and checkouts. Their data stays. |
+| `--all-projects` | Also destroys the stacks of other repositories whose folder no longer exists.    |
+| `--dry-run`      | Prints the stacks it would destroy or stop, and changes nothing.                 |
 
 In agent mode, destroying a stack needs the user's consent first
 ([Agent mode](/docs/cli/agent-mode)). Stopping a stack frees its segment, and

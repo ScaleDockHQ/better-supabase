@@ -176,6 +176,28 @@ function localSupabase(cwd: string): string | undefined {
 }
 
 /**
+ * The `Warning:` lines CLI 3.6.0 prints on stderr for every command while the
+ * project still opts into the stack engine with `[experimental] stack = true`
+ * or `$SUPABASE_EXPERIMENTAL_STACK` (supabase/cli#7847). Both forms keep
+ * working until v4, and 3.5.0 rejects the new `[experimental.stack]` table, so
+ * projects keep the old form for now. Remove this once the floor is 3.6.0.
+ */
+const STACK_DEPRECATION =
+  /^Warning:.*(?:experimental\.stack|SUPABASE_EXPERIMENTAL_STACK).*deprecated.*$/u;
+
+/** `stderr` without the stack opt-in deprecation lines. */
+export function withoutStackDeprecation(stderr: string): string {
+  if (!stderr.includes("deprecated")) {
+    return stderr;
+  }
+
+  return stderr
+    .split("\n")
+    .filter((line) => !STACK_DEPRECATION.test(line.trim()))
+    .join("\n");
+}
+
+/**
  * Runs the Supabase CLI: `$SUPABASE_BIN`, then the project's
  * `node_modules/.bin/supabase`, then `supabase` on the PATH. It never downloads
  * one; without any it fails with `supabase_cli_missing`.
@@ -197,7 +219,7 @@ export async function supabaseCli(
     );
   }
 
-  return result;
+  return { ...result, stderr: withoutStackDeprecation(result.stderr) };
 }
 
 /**

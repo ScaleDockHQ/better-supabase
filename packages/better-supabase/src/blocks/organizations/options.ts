@@ -12,7 +12,6 @@ export type OrganizationsSqlOptions = {
    */
   readonly attributesExclude?: readonly string[];
   readonly attributes?: readonly string[];
-  readonly auditCategory?: unknown;
   readonly deleteMode?: string;
   readonly formerOwnerRole?: string;
   readonly ownerInvariant?: boolean;
@@ -35,7 +34,6 @@ export const organizationsSqlOptions: BlockOptionsSchema<OrganizationsSqlOptions
     assignmentGuard: option.string({ default: "module" }),
     attributes: option.strings({ default: [] }),
     attributesExclude: option.strings({ default: [] }),
-    auditCategory: option.unknown(),
     deleteMode: option.string({ default: "hard" }),
     formerOwnerRole: option.string({ default: "admin" }),
     ownerInvariant: option.boolean({ default: true }),

@@ -47,6 +47,9 @@ describe("__complete", () => {
       "partition",
       "rows",
       "squash",
+      "reset",
+      "template",
+      "test",
     ]);
     expect(await values("codemod", "r")).toEqual(["read-many"]);
   });

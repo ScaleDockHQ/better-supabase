@@ -8,6 +8,7 @@ import {
   cliAdvisors,
   isLoopbackUrl,
   parseAdvisorOutput,
+  parseIssuesOutput,
   versionAtLeast,
   withFallback,
 } from "../../../src/cli/doctor/cli-advisors.ts";
@@ -71,11 +72,11 @@ describe("cliAdvisors", () => {
     expect(await cliAdvisors({ run, dbUrl: LOCAL })).toBeUndefined();
   });
 
-  it("runs db advisors for each category", async () => {
+  it("runs db advisors for each category before CLI 3.5.0", async () => {
     const run = vi.fn((args: readonly string[]) =>
       Promise.resolve(
         args[0] === "--version"
-          ? ok("2.84.1\n")
+          ? ok("3.4.0\n")
           : ok(JSON.stringify([lint(args[args.indexOf("--type") + 1] ?? "")])),
       ),
     );
@@ -88,13 +89,85 @@ describe("cliAdvisors", () => {
       expect.arrayContaining([
         "db",
         "advisors",
-        "--db-url",
-        LOCAL_NO_PASSWORD,
+        `--remote=${LOCAL_NO_PASSWORD}`,
         "-o",
         "json",
       ]),
       { env: { PGPASSWORD: "postgres" } },
     );
+  });
+
+  it("runs supabase issues from CLI 3.5.0", async () => {
+    const saved = readFileSync(
+      new URL("fixtures/supabase-issues.json", import.meta.url),
+      "utf-8",
+    );
+
+    const run = vi.fn((args: readonly string[]) =>
+      Promise.resolve(args[0] === "--version" ? ok("3.5.0\n") : ok(saved)),
+    );
+
+    const source = await cliAdvisors({ run, dbUrl: LOCAL });
+    const lints = await source?.lints("security");
+
+    expect(source?.describe).toBe("database (supabase issues 3.5.0)");
+    expect(lints?.map((each) => `${each.level} ${each.cache_key}`)).toEqual([
+      "WARN extension_in_public_citext",
+      "INFO rls_enabled_no_policy_public_notes",
+      "ERROR rls_enabled_no_policy_public_tags",
+    ]);
+    expect(lints?.[1]).toMatchObject({
+      name: "rls_enabled_no_policy",
+      categories: ["SECURITY"],
+      metadata: { name: "notes", schema: "public" },
+    });
+    expect(run).toHaveBeenLastCalledWith(
+      [
+        "issues",
+        `--remote=${LOCAL_NO_PASSWORD}`,
+        "--type",
+        "security",
+        "--output-format",
+        "json",
+      ],
+      { env: { PGPASSWORD: "postgres" } },
+    );
+  });
+
+  it("falls back to db advisors when supabase issues fails", async () => {
+    const run = vi.fn((args: readonly string[]) =>
+      Promise.resolve(
+        args[0] === "--version"
+          ? ok("3.6.0-beta.29\n")
+          : args[0] === "issues"
+            ? { code: 1, stdout: "", stderr: "unavailable" }
+            : ok(JSON.stringify([lint("advisors")])),
+      ),
+    );
+
+    const source = await cliAdvisors({ run, dbUrl: LOCAL });
+
+    expect(
+      (await source?.lints("performance"))?.map((each) => each.name),
+    ).toEqual(["advisors"]);
+    expect((await source?.lints("security"))?.map((each) => each.name)).toEqual(
+      ["advisors"],
+    );
+    expect(
+      run.mock.calls.filter(([args]) => args[0] === "issues"),
+    ).toHaveLength(1);
+  });
+
+  it("rejects an issues document of another shape", () => {
+    expect(() => parseIssuesOutput("{}")).toThrow("no issues");
+    expect(() => parseIssuesOutput('{"issues":[{"title":"x"}]}')).toThrow(
+      "unknown issue shape",
+    );
+    expect(
+      parseIssuesOutput(
+        '{"issues":[{"id":"x","source":"health","affected":[{}]}]}',
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -180,18 +253,13 @@ describe("a saved `supabase db advisors -o json` document", () => {
     expect(parseAdvisorOutput(lines)).toHaveLength(3);
   });
 
-  it("keeps --db-url for a CLI older than 3.0.0", async () => {
+  it("leaves a CLI older than 3.0.0, which only knows --db-url, to splinter", async () => {
     const run = vi.fn((args: readonly string[]) =>
       Promise.resolve(args[0] === "--version" ? ok("2.122.0") : ok(saved)),
     );
 
-    const source = await cliAdvisors({ run, dbUrl: LOCAL });
-
-    await source?.lints("performance");
-    expect(run).toHaveBeenLastCalledWith(
-      expect.arrayContaining(["--db-url", LOCAL_NO_PASSWORD]),
-      { env: { PGPASSWORD: "postgres" } },
-    );
+    expect(await cliAdvisors({ run, dbUrl: LOCAL })).toBeUndefined();
+    expect(run).toHaveBeenCalledOnce();
   });
 
   it("passes the type and level flags the CLI documents", async () => {
@@ -279,5 +347,51 @@ describe("a saved `supabase db advisors -o json` document", () => {
     expect(
       (await source.lints("performance")).map((each) => each.name),
     ).toEqual(["splinter"]);
+  });
+});
+
+describe("parseIssuesOutput edge cases", () => {
+  it("skips other sources, fills defaults and rejects unknown shapes", () => {
+    const text = JSON.stringify({
+      issues: [
+        { id: "drift", source: "migrations", affected: [{ id: "x" }] },
+        { id: "no_affected", source: "lint" },
+        {
+          id: "lint_a",
+          category: "performance",
+          severity: "notice",
+          docs_url: "https://example.com/docs",
+          affected: [
+            "not a record",
+            { id: "one", metadata: { schema: "public" } },
+            { id: "two", severity: "critical", remediation: "Fix it" },
+          ],
+        },
+      ],
+    });
+
+    expect(
+      parseIssuesOutput(`Loading...\n${text}`).map((lint) => [
+        lint.name,
+        lint.level,
+        lint.categories,
+        lint.remediation,
+        lint.metadata,
+      ]),
+    ).toEqual([
+      [
+        "lint_a",
+        "WARN",
+        ["PERFORMANCE"],
+        "https://example.com/docs",
+        { schema: "public" },
+      ],
+      ["lint_a", "ERROR", ["PERFORMANCE"], "Fix it", null],
+    ]);
+
+    expect(() => parseIssuesOutput("{}")).toThrow("printed no issues");
+    expect(() => parseIssuesOutput('{"issues":[{"title":"x"}]}')).toThrow(
+      "unknown issue shape",
+    );
   });
 });

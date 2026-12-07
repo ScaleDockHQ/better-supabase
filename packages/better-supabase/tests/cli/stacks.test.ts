@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { RunProcess } from "../../src/cli/exec.ts";
 import type { ManagedStack, StackReport } from "../../src/cli/stacks.ts";
@@ -6,9 +10,12 @@ import type { ManagedStack, StackReport } from "../../src/cli/stacks.ts";
 import { parseEnv } from "../../src/cli/env.ts";
 import {
   branchName,
+  emptyStackFolders,
   parseStackList,
   prunePlan,
+  removeEmptyStackFolders,
   reportStacks,
+  stacksFolder,
 } from "../../src/cli/stacks.ts";
 
 const LIST = JSON.stringify({
@@ -44,6 +51,7 @@ function stack(overrides: Partial<StackReport>): StackReport {
     worktreeExists: true,
     branchExists: true,
     current: false,
+    ownProject: true,
     segments: 1,
     ...overrides,
   };
@@ -110,6 +118,7 @@ describe("reportStacks", () => {
       { ...stack({}), id: "current" },
       { ...stack({}), id: "old", branch: "refs/heads/old" },
       { ...stack({}), id: "gone", projectRoot: "/code/gone" },
+      { ...stack({}), id: "sibling", projectRoot: "/code/app-removed" },
     ];
 
     const run: RunProcess = (_command, args) => {
@@ -126,6 +135,13 @@ describe("reportStacks", () => {
         return respond(0, "/code/app\n");
       }
 
+      if (first === "worktree") {
+        return respond(
+          0,
+          "worktree /code/app\nHEAD abc\n\nworktree /code/app-feature\n",
+        );
+      }
+
       return first === "rev-parse" && third === "--quiet"
         ? respond(fourth === "refs/heads/old" ? 1 : 0)
         : respond(1);
@@ -135,7 +151,7 @@ describe("reportStacks", () => {
       root: "/code/app",
       env: parseEnv({}),
       run,
-      exists: (path) => path !== "/code/gone",
+      exists: (path) => path !== "/code/gone" && path !== "/code/app-removed",
       memory: {
         supported: true,
         segments: [
@@ -148,12 +164,20 @@ describe("reportStacks", () => {
 
     expect(
       reports.map(
-        ({ id, current, branchExists, worktreeExists, segments }) => ({
+        ({
           id,
           current,
           branchExists,
           worktreeExists,
           segments,
+          ownProject,
+        }) => ({
+          id,
+          current,
+          branchExists,
+          worktreeExists,
+          segments,
+          ownProject,
         }),
       ),
     ).toEqual([
@@ -163,6 +187,7 @@ describe("reportStacks", () => {
         branchExists: true,
         worktreeExists: true,
         segments: 1,
+        ownProject: true,
       },
       {
         id: "old",
@@ -170,6 +195,7 @@ describe("reportStacks", () => {
         branchExists: false,
         worktreeExists: true,
         segments: 1,
+        ownProject: true,
       },
       {
         id: "gone",
@@ -177,6 +203,15 @@ describe("reportStacks", () => {
         branchExists: undefined,
         worktreeExists: false,
         segments: 0,
+        ownProject: false,
+      },
+      {
+        id: "sibling",
+        current: false,
+        branchExists: undefined,
+        worktreeExists: false,
+        segments: 0,
+        ownProject: true,
       },
     ]);
   });
@@ -193,7 +228,7 @@ describe("prunePlan", () => {
 
   it("destroys stacks whose worktree or branch is gone and never the current one", () => {
     expect(
-      prunePlan(stacks, { stopIdle: false }).map(
+      prunePlan(stacks, { stopIdle: false }).actions.map(
         ({ stack: s, action, reason }) => [s.id, action, reason],
       ),
     ).toEqual([
@@ -204,14 +239,71 @@ describe("prunePlan", () => {
 
   it("stops other running stacks with stopIdle", () => {
     expect(
-      prunePlan(stacks, { stopIdle: true }).map(({ stack: s, action }) => [
-        s.id,
-        action,
-      ]),
+      prunePlan(stacks, { stopIdle: true }).actions.map(
+        ({ stack: s, action }) => [s.id, action],
+      ),
     ).toEqual([
       ["gone", "destroy"],
       ["deleted", "destroy"],
       ["idle", "stop"],
     ]);
+  });
+
+  it("keeps the stacks of other repositories unless allProjects is set", () => {
+    const other = [
+      stack({ id: "mine", worktreeExists: false }),
+      stack({ id: "theirs", worktreeExists: false, ownProject: false }),
+    ];
+
+    const plan = prunePlan(other, { stopIdle: false });
+
+    expect(plan.actions.map(({ stack: s }) => s.id)).toEqual(["mine"]);
+    expect(plan.otherProjects.map((s) => s.id)).toEqual(["theirs"]);
+
+    expect(
+      prunePlan(other, { stopIdle: false, allProjects: true }).actions.map(
+        ({ stack: s }) => s.id,
+      ),
+    ).toEqual(["mine", "theirs"]);
+  });
+});
+
+describe("emptyStackFolders", () => {
+  let home = "";
+
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), "bsb-stacks-"));
+  });
+
+  afterEach(() => rm(home, { recursive: true, force: true }));
+
+  it("finds and removes stack folders that hold only empty folders", async () => {
+    const folder = stacksFolder(parseEnv({ SUPABASE_HOME: home }));
+    const empty = join(folder, "a".repeat(64));
+    const used = join(folder, "b".repeat(64));
+    await mkdir(join(empty, "data"), { recursive: true });
+    await mkdir(join(used, "data"), { recursive: true });
+    await writeFile(join(used, "state.json"), "{}");
+    await mkdir(join(folder, "not-a-stack"), { recursive: true });
+
+    expect(emptyStackFolders(folder)).toEqual([empty]);
+    expect(removeEmptyStackFolders([empty, used])).toEqual([empty]);
+    expect(existsSync(empty)).toBe(false);
+    expect(existsSync(used)).toBe(true);
+    expect(emptyStackFolders(join(home, "missing"))).toEqual([]);
+  });
+
+  it("skips a stack id that names a file, and finds the default folder", async () => {
+    const folder = join(home, "stacks");
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, "c".repeat(64)), "");
+
+    expect(emptyStackFolders(folder)).toEqual([]);
+    expect(stacksFolder(undefined, home)).toBe(
+      join(home, ".supabase", "stacks"),
+    );
+    expect(stacksFolder(parseEnv({ SUPABASE_HOME: "" }), home)).toBe(
+      join(home, ".supabase", "stacks"),
+    );
   });
 });

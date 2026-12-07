@@ -222,29 +222,33 @@ async function renameHints(
 }
 
 /**
- * The Supabase CLI's diff for the workflow. pg-delta's `declarative sync`
- * always writes a migration, so printing a diff under pg-delta runs in the
- * stack.
+ * The Supabase CLI's diff for the workflow. Before CLI 3.6.0 pg-delta's
+ * `declarative sync` always writes a migration, so printing a diff under
+ * pg-delta runs in the stack; from 3.6.0 `--exit-code` prints it instead and
+ * exits 2 when there is one (supabase/cli#7896).
  */
 function cliDiffCommand(
   workflow: "pg-delta" | "migra",
   name: string | undefined,
   strictCoverage: boolean,
+  exitCode = false,
 ): readonly string[] | undefined {
+  const sync = [
+    "db",
+    "schema",
+    "declarative",
+    "sync",
+    "--no-apply",
+    ...(strictCoverage ? ["--strict-coverage"] : []),
+  ];
+
   switch (workflow) {
     case "pg-delta": {
-      return name === undefined
-        ? undefined
-        : [
-            "db",
-            "schema",
-            "declarative",
-            "sync",
-            "--no-apply",
-            ...(strictCoverage ? ["--strict-coverage"] : []),
-            "-f",
-            name,
-          ];
+      if (name !== undefined) {
+        return [...sync, "-f", name];
+      }
+
+      return exitCode ? [...sync, "--exit-code"] : undefined;
     }
 
     case "migra": {
@@ -257,6 +261,21 @@ function cliDiffCommand(
       return unreachable;
     }
   }
+}
+
+/** Whether the installed CLI's `declarative sync` has `--exit-code` (3.6.0). */
+async function hasExitCode(
+  root: string,
+  env: CliEnv,
+  deps: DbDiffDeps,
+): Promise<boolean> {
+  const help = await deps.supabase(
+    ["db", "schema", "declarative", "sync", "--help"],
+    root,
+    env,
+  );
+
+  return help.code === 0 && help.stdout.includes("--exit-code");
 }
 
 /**
@@ -297,7 +316,6 @@ export async function runDbDiff(
 
   let fellBack = false;
   const strictCoverage = args["no-strict-coverage"] !== true;
-  const command = cliDiffCommand(workflow, name, strictCoverage);
   const stack = args.stack ?? env.BETTER_SUPABASE_STACK;
 
   // A local pg-delta project plans with the library, which gates renames and data loss.
@@ -315,10 +333,24 @@ export async function runDbDiff(
     args["in-stack"] === true ||
     (workflow === "pg-delta" && url !== null && isLocalDatabaseUrl(url));
 
+  const command = cliDiffCommand(
+    workflow,
+    name,
+    strictCoverage,
+    !library &&
+      workflow === "pg-delta" &&
+      name === undefined &&
+      (await hasExitCode(config.root, env, deps)),
+  );
+
   if (!library && command !== undefined) {
     const result = await deps.supabase(command, config.root, env);
 
-    if (result.code === 0) {
+    // `--exit-code` exits 2 when it printed a diff.
+    if (
+      result.code === 0 ||
+      (result.code === 2 && command.includes("--exit-code"))
+    ) {
       return {
         code: 0,
         output: result.stdout.trim() || "No schema changes.",

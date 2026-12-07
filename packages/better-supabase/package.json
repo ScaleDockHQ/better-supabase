@@ -2879,6 +2879,7 @@
     "bench:jwt": "node tests/bench/jwt-matrix.ts",
     "bench:lease": "node tests/bench/durable-cache-lease.ts",
     "bench:live": "node tests/bench/postgrest-floor.ts && node tests/bench/executors.ts",
+    "bench:realtime": "node tests/bench/realtime-token.ts",
     "bench:sql": "node tests/bench/approval-eligible-ids.ts && node tests/bench/audit-statement.ts",
     "build": "tsdown",
     "check:publish": "publint",

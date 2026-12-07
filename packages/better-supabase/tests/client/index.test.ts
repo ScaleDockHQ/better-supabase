@@ -491,11 +491,19 @@ describe("createClient", () => {
       auth: { userStorage },
     });
     expect(browserClients).toEqual([
-      [URL_BASE, "sb_publishable_test", {}],
       [
         URL_BASE,
         "sb_publishable_test",
-        { auth: { userStorage }, cookies: { encode: "tokens-only" } },
+        { global: { fetch: expect.any(Function) } },
+      ],
+      [
+        URL_BASE,
+        "sb_publishable_test",
+        {
+          auth: { userStorage },
+          cookies: { encode: "tokens-only" },
+          global: { fetch: expect.any(Function) },
+        },
       ],
     ]);
 

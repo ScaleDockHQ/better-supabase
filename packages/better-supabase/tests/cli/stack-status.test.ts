@@ -71,7 +71,47 @@ describe("readStackStatus", () => {
     const bin = await fakeSupabase(`printf '{"ARGS":"%s"}' "$*"`);
     expect(
       await getStackStatus(root, { SUPABASE_BIN: bin }, { stack: "dev" }),
-    ).toEqual({ ok: true, status: { ARGS: "status --stack dev -o json" } });
+    ).toEqual({
+      ok: true,
+      status: { ARGS: "status --stack dev --env --output-format json" },
+    });
+  });
+
+  it("falls back to -o json for the legacy engine", async () => {
+    const bin = await fakeSupabase(
+      `if [ "$2" = "--env" ]; then exit 1; fi; printf '{"ARGS":"%s"}' "$*"`,
+    );
+
+    expect(await getStackStatus(root, { SUPABASE_BIN: bin })).toEqual({
+      ok: true,
+      status: { ARGS: "status -o json" },
+    });
+  });
+
+  it("asks -o json first when the project turns the stack engine off", async () => {
+    await mkdir(join(root, "supabase"));
+    await writeFile(
+      join(root, "supabase", "config.toml"),
+      "[experimental.stack]\nenabled = false\n",
+    );
+
+    const bin = await fakeSupabase(`printf '{"ARGS":"%s"}' "$*"`);
+
+    expect(await getStackStatus(root, { SUPABASE_BIN: bin })).toEqual({
+      ok: true,
+      status: { ARGS: "status -o json" },
+    });
+  });
+
+  it("asks --env first when the config does not parse", async () => {
+    await mkdir(join(root, "supabase"));
+    await writeFile(join(root, "supabase", "config.toml"), "[[[ broken");
+    const bin = await fakeSupabase(`printf '{"ARGS":"%s"}' "$*"`);
+
+    expect(await getStackStatus(root, { SUPABASE_BIN: bin })).toEqual({
+      ok: true,
+      status: { ARGS: "status --env --output-format json" },
+    });
   });
 
   it("rejects a status that prints no JSON", async () => {
