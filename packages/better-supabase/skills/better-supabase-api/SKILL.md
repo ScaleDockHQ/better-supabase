@@ -177,6 +177,11 @@ schedule.
 - `create` and `upsert` with an array split inserts past 65,535 bind parameters into several statements in one transaction, so large batches don't need manual chunking.
 - In serverless functions, connect through the transaction pooler (port 6543), not a direct connection.
 
+## Edge Functions
+
+- Pass `waitUntil: (p) => EdgeRuntime.waitUntil(p)` to `createEdge`; it only works under the `per_worker` policy, and a worker stops at half of its wall clock limit, so finish background work inside half the limit or move it to the queue block.
+- Measure cold starts from an eszip (`edge-runtime bundle`), never from a TypeScript folder, which transpiles on every worker start (2.2 s at 5 MB against 59 ms). Budget about 23 MB per isolate with supabase-js, and test CPU limits on Linux; macOS doesn't enforce them (`https://bettersupabase.com/docs/frameworks/edge.md#runtime-budgets`).
+
 ## Testing
 
 Sign tokens with `signLocalJwt` or `asUser` from `better-supabase/testing`;

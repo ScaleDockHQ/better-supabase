@@ -91,7 +91,9 @@ export function fromStorageError(raw: unknown, table?: string): DbError {
       return dbError("invalid_input", message, { ...base, status });
     }
 
+    // ResourceLocked: another upload holds the object's lock.
     case 408:
+    case 423:
     case 429: {
       return dbError("network", message, { ...base, status });
     }

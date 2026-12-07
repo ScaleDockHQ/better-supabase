@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import {
+  AUDIT_EXCERPT,
+  mayChangeAudits,
+  statementChangesAudits,
+} from "../../src/cli/audit-registrations.ts";
+import { excerptOf } from "../../src/cli/schema-reader/index.ts";
 import { auditRegistrationsOf } from "../helpers/facts.ts";
 
 const file = (text: string) => ({ text });
@@ -239,5 +245,94 @@ create trigger bsb_audit_stmt_delete after delete on public.orders
     ).toEqual([
       { target: "public.orders", ignore: ["updated_at"], redact: ["token"] },
     ]);
+  });
+});
+
+/**
+ * Statements no audit reader needs, around the events, with words the statement
+ * tests look for inside bodies, strings and comments.
+ */
+const NOISE = `
+create table public.noise (id int, note text default 'drop table public.a; rename to x');
+-- drop table public.a;
+/* select better_supabase.unaudit('public.a'); */
+alter table public.noise drop constraint if exists noise_pkey;
+alter table public.noise rename column note to remark;
+create function public.helper() returns trigger language plpgsql set search_path = '' as $$
+begin
+  perform better_supabase.audit('public.a');
+  drop table if exists public.a;
+  execute 'create trigger bsb_audit after insert on public.a for each row execute function better_supabase.audit_row_change()';
+  return new;
+end;
+$$;
+create policy "drop table" on public.noise using (true);
+`;
+
+/** Each scenario is a list of migrations, oldest first. */
+const SCENARIOS: readonly (readonly string[])[] = [
+  [
+    "select better_supabase.audit('public.a');\nselect better_supabase.audit('public.b');",
+    "select better_supabase.audit('public.a', ignore => '{x}');\nselect better_supabase.unaudit('public.b');",
+  ],
+  [
+    "select better_supabase.audit('public.a');\nselect better_supabase.audit('crm.\"Deals\"');\nselect better_supabase.audit('public.c');",
+    "drop table public.a;\nDROP /* both */ TABLE IF EXISTS crm . \"Deals\" cascade;\ndrop table public.c;\ncreate table public.c (id int primary key);\nselect better_supabase.audit('public.c', ignore => '{x}');",
+  ],
+  [
+    "select better_supabase.audit('better_supabase.comments');\nselect better_supabase.audit('public.notes');",
+    "set search_path = crm;\ndo $$\nbegin\n  drop table better_supabase.comments cascade;\n  DROP TABLE IF EXISTS public . notes, notes;\nend;\n$$;",
+  ],
+  [
+    "select better_supabase.audit('better_supabase.flags');\nselect better_supabase.audit('public.notes');",
+    "drop trigger if exists bsb_audit on better_supabase.flags;\ndrop trigger other on public.notes;",
+  ],
+  [
+    "select better_supabase.audit('public.template_workflows', ignore => '{updated_at}');\nselect better_supabase.audit('crm.\"Old Deals\"', redact => '{secret}');",
+    'alter table public.template_workflows rename to template_automations;\nALTER TABLE IF EXISTS ONLY crm."Old Deals" RENAME TO "Deals";',
+    "alter table public.template_automations rename -- moved again\n  to workflows;",
+  ],
+  [
+    "create trigger bsb_audit after insert on public.t for each row execute function better_supabase.audit_row_change('{\"ignore\":[\"a\"]}');\ncreate trigger bsb_audit_stmt_insert after insert on public.s referencing new table as rows for each statement execute function better_supabase.audit_statement_change('{}');",
+    'set local search_path = app;\ncreate or replace trigger bsb_audit after update on t for each row execute function better_supabase.audit_row_change(\'{"redact":["b"]}\');',
+    "drop trigger bsb_audit_stmt_insert on public.s;",
+  ],
+  [
+    "set search_path = crm;\nselect better_supabase.audit('deals');\nwith x as (select 1) select better_supabase.audit('public.with_cte');",
+    "drop table deals;\nselect better_supabase.unaudit(target => 'public.with_cte');",
+  ],
+];
+
+describe("auditRegistrations over excerpts", () => {
+  it("reads the same registrations from the kept statements as from the whole files", async () => {
+    let found = 0;
+
+    for (const scenario of SCENARIOS) {
+      const whole = scenario.map((text) => file(`${NOISE}\n${text}\n${NOISE}`));
+
+      const excerpts = await Promise.all(
+        whole.map(async (each) =>
+          file(
+            await excerptOf(each.text, AUDIT_EXCERPT, statementChangesAudits),
+          ),
+        ),
+      );
+
+      expect(whole.every((each) => mayChangeAudits(each.text))).toBe(true);
+      expect(excerpts.every((each) => !each.text.includes("noise"))).toBe(true);
+      const expected = await auditRegistrationsOf(whole);
+
+      found += expected.length;
+      expect(await auditRegistrationsOf(excerpts)).toEqual(expected);
+    }
+
+    expect(found).toBeGreaterThan(4);
+  });
+
+  it("keeps no statement of a file without an event", async () => {
+    expect(await excerptOf(NOISE, AUDIT_EXCERPT, statementChangesAudits)).toBe(
+      "",
+    );
+    expect(mayChangeAudits("create table public.t (id int);")).toBe(false);
   });
 });

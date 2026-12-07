@@ -164,7 +164,7 @@ describe("deleteAccount", () => {
 
   it("stops before deleting the user when listing fails", async () => {
     const { betterSupabase, deleteUser, notices, service } = setup({
-      fail: { list: storageError("denied", { statusCode: "403" }) },
+      fail: { listV2: storageError("denied", { statusCode: "403" }) },
     });
 
     const result = await deleteAccount(betterSupabase, service, USER, {
@@ -192,7 +192,7 @@ describe("deleteAccount", () => {
     expect(result).toMatchObject({ ok: false, error: { kind: "network" } });
     expect(deleteUser).toHaveBeenCalledOnce();
     expect(storage.calls.map((call) => call.method)).toEqual([
-      "list",
+      "listV2",
       "remove",
     ]);
   });
@@ -242,7 +242,7 @@ describe("deleteAccount", () => {
       `delete from auth.users where id = '${id}';\n  set constraints all immediate;`,
     );
     expect(storage.files.has(`documents/${id}/a.txt`)).toBe(true);
-    expect(storage.calls.map((call) => call.method)).toEqual(["list"]);
+    expect(storage.calls.map((call) => call.method)).toEqual(["listV2"]);
 
     const passes = await deleteAccount(betterSupabase, service, id, {
       sql: probe(
@@ -334,7 +334,7 @@ describe("deleteAccount", () => {
     });
 
     expect(ok.ok).toBe(true);
-    expect(storage.calls[0]?.method).toBe("list");
+    expect(storage.calls[0]?.method).toBe("listV2");
 
     const aborted = await deleteAccount(betterSupabase, service, USER, {
       buckets: [documents],

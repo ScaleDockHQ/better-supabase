@@ -15,6 +15,8 @@ type Method =
   | "copy"
   | "move"
   | "list"
+  | "listV2"
+  | "info"
   | "createSignedUrl"
   | "createSignedUrls"
   | "createSignedUploadUrl"
@@ -69,6 +71,8 @@ export function fakeStorage(
     readonly now?: string;
     readonly fail?: Partial<Record<Method, unknown>>;
     readonly throws?: Partial<Record<Method, unknown>>;
+    /** Leave out `listV2`, like a `StorageApi` that has only list v1. */
+    readonly v1?: boolean;
   } = {},
 ): {
   client: { readonly storage: StorageApi };
@@ -117,7 +121,7 @@ export function fakeStorage(
         createdAt,
       });
 
-    return {
+    const api = {
       async upload(
         path: string,
         body: unknown,
@@ -283,6 +287,112 @@ export function fakeStorage(
           error: null,
         };
       },
+      async listV2(opts?: {
+        prefix?: string;
+        limit?: number;
+        cursor?: string;
+        with_delimiter?: boolean;
+      }) {
+        const failed = record("listV2", [opts]);
+
+        if (failed) {
+          return failed;
+        }
+
+        const prefix = opts?.prefix ?? "";
+        const limit = opts?.limit ?? 1000;
+        const folders = new Set<string>();
+        const rows: { name: string; folder: boolean; file?: StoredFile }[] = [];
+
+        for (const [name, file] of files) {
+          if (!name.startsWith(`${bucket}/${prefix}`)) {
+            continue;
+          }
+
+          const full = name.slice(bucket.length + 1);
+          const slash = full.indexOf("/", prefix.length);
+
+          if (opts?.with_delimiter && slash !== -1) {
+            const folder = full.slice(0, slash + 1);
+
+            if (!folders.has(folder)) {
+              folders.add(folder);
+              rows.push({ name: folder, folder: true });
+            }
+          } else {
+            rows.push({ name: full, folder: false, file });
+          }
+        }
+
+        // Byte order, as Storage sorts names in the "C" collation.
+        const sorted = rows
+          .toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+          .filter(
+            (row) => opts?.cursor === undefined || row.name > opts.cursor,
+          );
+
+        const pageRows = sorted.slice(0, limit);
+        const hasNext = sorted.length > limit;
+
+        return {
+          data: {
+            hasNext,
+            ...(hasNext ? { nextCursor: pageRows.at(-1)?.name } : {}),
+            folders: pageRows
+              .filter((row) => row.folder)
+              .map((row) => ({
+                name: row.name,
+                key: row.name.slice(prefix.length),
+              })),
+            objects: pageRows
+              .filter((row) => !row.folder)
+              .map((row) => ({
+                name: row.name,
+                // Storage answers the name inside the folder as `key`.
+                key: row.name.slice(prefix.length),
+                id: row.name,
+                metadata: {
+                  size: row.file?.size,
+                  mimetype: row.file?.contentType,
+                },
+                created_at: row.file?.createdAt,
+                updated_at: row.file?.createdAt,
+              })),
+          },
+          error: null,
+        };
+      },
+      async info(path: string) {
+        const failed = record("info", [path]);
+
+        if (failed) {
+          return failed;
+        }
+
+        const file = files.get(key(path));
+
+        if (!file) {
+          return {
+            data: null,
+            error: storageError("Object not found", { statusCode: "404" }),
+          };
+        }
+
+        return {
+          data: {
+            id: key(path),
+            name: path,
+            version: "1",
+            bucketId: bucket,
+            createdAt: file.createdAt,
+            ...(file.size === undefined ? {} : { size: file.size }),
+            ...(file.contentType === undefined
+              ? {}
+              : { contentType: file.contentType }),
+          },
+          error: null,
+        };
+      },
       async createSignedUrl(path: string, ttl: number, opts?: unknown) {
         const failed = record("createSignedUrl", [path, ttl, opts]);
 
@@ -365,6 +475,12 @@ export function fakeStorage(
         return { data: { path, fullPath: key(path) }, error: null };
       },
     };
+
+    if (options.v1) {
+      Reflect.deleteProperty(api, "listV2");
+    }
+
+    return api;
   };
 
   // SAFETY: the fake implements the `storage.from()` methods buckets call.

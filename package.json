@@ -27,7 +27,7 @@
     "check:no-permdock": "node scripts/check-no-permdock.ts",
     "check:prose": "node scripts/check-prose.ts",
     "check:publish": "turbo run check:publish",
-    "check:skills": "node scripts/check-skills.ts",
+    "check:skills": "node scripts/check-skills.ts && node scripts/check-shipped-skills.ts",
     "check:test-budget": "node scripts/check-test-budget.ts",
     "ci:baseline": "node scripts/ci-baseline.ts",
     "ci:wait": "node scripts/ci-wait.ts",

@@ -1,11 +1,6 @@
 import type { SchemaReadError } from "./schema-reader/index.ts";
 
-import {
-  factsOf,
-  primeStatements,
-  getSchemaFacts,
-  getSchemaFactsLeniently,
-} from "./schema-reader/index.ts";
+import { factsOf, primeFiles } from "./schema-reader/index.ts";
 import {
   addedColumnTypes as addedColumnTypesOf,
   declaredColumnTypes as declaredColumnTypesOf,
@@ -47,25 +42,28 @@ export async function primeSchemaFacts(
   root: string,
   options: { readonly lenient?: boolean } = {},
 ): Promise<readonly SchemaReadError[]> {
+  const reader = await readerOptions(root);
+
+  return primeFiles(files, {
+    ...reader,
+    ...(options.lenient === true ? { lenient: true } : {}),
+  });
+}
+
+/**
+ * The reader's options for the project at `root`: the Postgres major version of
+ * `db.major_version` in config.toml.
+ *
+ * @param root - The project root.
+ * @returns The options for the schema reader.
+ */
+export async function readerOptions(
+  root: string,
+): Promise<{ majorVersion?: number }> {
   const toml = await readSupabaseConfig(root);
   const major = toml && tomlGet(toml.document, ["db", "major_version"]);
 
-  const reader = {
-    ...(typeof major === "number" ? { majorVersion: major } : {}),
-  };
-
-  await primeStatements(
-    files.map((file) => file.text),
-    reader,
-  );
-
-  if (options.lenient === true) {
-    return getSchemaFactsLeniently(files, reader);
-  }
-
-  await getSchemaFacts(files, reader);
-
-  return [];
+  return typeof major === "number" ? { majorVersion: major } : {};
 }
 
 /**
@@ -78,9 +76,9 @@ export async function primeSchemaFacts(
 export async function primeSchemaTexts(
   texts: readonly string[],
 ): Promise<void> {
-  await primeStatements(texts);
-  await getSchemaFactsLeniently(
+  await primeFiles(
     texts.map((text) => ({ path: "generated.sql", text })),
+    { lenient: true },
   );
 }
 

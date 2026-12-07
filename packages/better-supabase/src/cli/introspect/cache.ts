@@ -1,5 +1,12 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  readFile,
+  rename,
+  rm,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
 import type { ResolvedConfig } from "../../config/index.ts";
@@ -73,6 +80,10 @@ export async function cachedIntrospect(
     .catch(() => undefined);
 
   if (isEntry(cached) && cached.key === key) {
+    // The cache keeps the snapshots used last (`pruneCache`), so a read counts.
+    const now = new Date();
+    await utimes(file, now, now).catch(() => undefined);
+
     return cached.snapshot;
   }
 
