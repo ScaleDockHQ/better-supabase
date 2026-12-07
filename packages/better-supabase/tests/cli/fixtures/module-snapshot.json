@@ -6,19 +6,19 @@
     "version": 1,
     "schemas": [
       {
-        "id": 4000000,
+        "id": 5933706117710279,
         "name": "better_supabase",
         "owner": "postgres"
       },
       {
-        "id": 2200,
+        "id": 2997672348544041,
         "name": "public",
         "owner": "pg_database_owner"
       }
     ],
     "tables": [
       {
-        "id": 1000000,
+        "id": 4610858393279842,
         "schema": "better_supabase",
         "name": "audit_log",
         "rls_enabled": true,
@@ -31,7 +31,7 @@
         "comment": null
       },
       {
-        "id": 1000001,
+        "id": 3217953576513952,
         "schema": "better_supabase",
         "name": "audited_tables",
         "rls_enabled": true,
@@ -44,7 +44,7 @@
         "comment": null
       },
       {
-        "id": 1000002,
+        "id": 3540736315485676,
         "schema": "better_supabase",
         "name": "idempotency_keys",
         "rls_enabled": true,
@@ -57,7 +57,7 @@
         "comment": null
       },
       {
-        "id": 1000003,
+        "id": 2183552010207924,
         "schema": "better_supabase",
         "name": "invitations",
         "rls_enabled": true,
@@ -70,7 +70,7 @@
         "comment": null
       },
       {
-        "id": 1000004,
+        "id": 2774500945567989,
         "schema": "better_supabase",
         "name": "memberships",
         "rls_enabled": true,
@@ -83,7 +83,7 @@
         "comment": null
       },
       {
-        "id": 1000005,
+        "id": 1940257520437409,
         "schema": "better_supabase",
         "name": "reserved_slugs",
         "rls_enabled": true,
@@ -96,7 +96,7 @@
         "comment": null
       },
       {
-        "id": 1000006,
+        "id": 4622175822562530,
         "schema": "better_supabase",
         "name": "webhook_inbox",
         "rls_enabled": true,
@@ -109,7 +109,7 @@
         "comment": null
       },
       {
-        "id": 1000007,
+        "id": 5193308893869519,
         "schema": "public",
         "name": "contacts",
         "rls_enabled": true,
@@ -122,7 +122,7 @@
         "comment": null
       },
       {
-        "id": 1000008,
+        "id": 6767040445321620,
         "schema": "public",
         "name": "customer_tags",
         "rls_enabled": true,
@@ -135,7 +135,7 @@
         "comment": null
       },
       {
-        "id": 1000009,
+        "id": 2247993504915277,
         "schema": "public",
         "name": "customers",
         "rls_enabled": true,
@@ -148,7 +148,7 @@
         "comment": null
       },
       {
-        "id": 1000010,
+        "id": 4630921000118560,
         "schema": "public",
         "name": "locations",
         "rls_enabled": true,
@@ -161,7 +161,7 @@
         "comment": null
       },
       {
-        "id": 1000011,
+        "id": 3194138823302969,
         "schema": "public",
         "name": "notes",
         "rls_enabled": true,
@@ -174,7 +174,7 @@
         "comment": null
       },
       {
-        "id": 1000012,
+        "id": 3348474162753576,
         "schema": "public",
         "name": "notifications",
         "rls_enabled": true,
@@ -187,7 +187,7 @@
         "comment": null
       },
       {
-        "id": 1000013,
+        "id": 4631158702144032,
         "schema": "public",
         "name": "organizations",
         "rls_enabled": true,
@@ -200,7 +200,7 @@
         "comment": null
       },
       {
-        "id": 1000014,
+        "id": 2262723339719499,
         "schema": "public",
         "name": "tags",
         "rls_enabled": true,
@@ -218,10 +218,10 @@
     "materializedViews": [],
     "columns": [
       {
-        "table_id": 1000000,
+        "table_id": 4610858393279842,
         "schema": "better_supabase",
         "table": "audit_log",
-        "id": "1000000.8",
+        "id": "4610858393279842.8",
         "ordinal_position": 8,
         "name": "actor_id",
         "default_value": null,
@@ -239,10 +239,10 @@
         "comment": null
       },
       {
-        "table_id": 1000000,
+        "table_id": 4610858393279842,
         "schema": "better_supabase",
         "table": "audit_log",
-        "id": "1000000.9",
+        "id": "4610858393279842.9",
         "ordinal_position": 9,
         "name": "actor_role",
         "default_value": null,
@@ -260,10 +260,10 @@
         "comment": null
       },
       {
-        "table_id": 1000000,
+        "table_id": 4610858393279842,
         "schema": "better_supabase",
         "table": "audit_log",
-        "id": "1000000.11",
+        "id": "4610858393279842.11",
         "ordinal_position": 11,
         "name": "at",
         "default_value": "now()",
@@ -281,10 +281,10 @@
         "comment": null
       },
       {
-        "table_id": 1000000,
+        "table_id": 4610858393279842,
         "schema": "better_supabase",
         "table": "audit_log",
-        "id": "1000000.7",
+        "id": "4610858393279842.7",
         "ordinal_position": 7,
         "name": "changed",
         "default_value": null,
@@ -302,10 +302,10 @@
         "comment": null
       },
       {
-        "table_id": 1000000,
+        "table_id": 4610858393279842,
         "schema": "better_supabase",
         "table": "audit_log",
-        "id": "1000000.1",
+        "id": "4610858393279842.1",
         "ordinal_position": 1,
         "name": "id",
         "default_value": null,
@@ -323,10 +323,10 @@
         "comment": null
       },
       {
-        "table_id": 1000000,
+        "table_id": 4610858393279842,
         "schema": "better_supabase",
         "table": "audit_log",
-        "id": "1000000.12",
+        "id": "4610858393279842.12",
         "ordinal_position": 12,
         "name": "impersonated_by",
         "default_value": null,
@@ -344,10 +344,10 @@
         "comment": null
       },
       {
-        "table_id": 1000000,
+        "table_id": 4610858393279842,
         "schema": "better_supabase",
         "table": "audit_log",
-        "id": "1000000.13",
+        "id": "4610858393279842.13",
         "ordinal_position": 13,
         "name": "impersonation_reason",
         "default_value": null,
@@ -365,10 +365,10 @@
         "comment": null
       },
       {
-        "table_id": 1000000,
+        "table_id": 4610858393279842,
         "schema": "better_supabase",
         "table": "audit_log",
-        "id": "1000000.6",
+        "id": "4610858393279842.6",
         "ordinal_position": 6,
         "name": "new_record",
         "default_value": null,
@@ -386,10 +386,10 @@
         "comment": null
       },
       {
-        "table_id": 1000000,
+        "table_id": 4610858393279842,
         "schema": "better_supabase",
         "table": "audit_log",
-        "id": "1000000.5",
+        "id": "4610858393279842.5",
         "ordinal_position": 5,
         "name": "old_record",
         "default_value": null,
@@ -407,10 +407,10 @@
         "comment": null
       },
       {
-        "table_id": 1000000,
+        "table_id": 4610858393279842,
         "schema": "better_supabase",
         "table": "audit_log",
-        "id": "1000000.4",
+        "id": "4610858393279842.4",
         "ordinal_position": 4,
         "name": "op",
         "default_value": null,
@@ -428,10 +428,10 @@
         "comment": null
       },
       {
-        "table_id": 1000000,
+        "table_id": 4610858393279842,
         "schema": "better_supabase",
         "table": "audit_log",
-        "id": "1000000.10",
+        "id": "4610858393279842.10",
         "ordinal_position": 10,
         "name": "org_id",
         "default_value": null,
@@ -449,10 +449,10 @@
         "comment": null
       },
       {
-        "table_id": 1000000,
+        "table_id": 4610858393279842,
         "schema": "better_supabase",
         "table": "audit_log",
-        "id": "1000000.3",
+        "id": "4610858393279842.3",
         "ordinal_position": 3,
         "name": "record_id",
         "default_value": null,
@@ -470,10 +470,10 @@
         "comment": null
       },
       {
-        "table_id": 1000000,
+        "table_id": 4610858393279842,
         "schema": "better_supabase",
         "table": "audit_log",
-        "id": "1000000.2",
+        "id": "4610858393279842.2",
         "ordinal_position": 2,
         "name": "table_name",
         "default_value": null,
@@ -491,10 +491,10 @@
         "comment": null
       },
       {
-        "table_id": 1000001,
+        "table_id": 3217953576513952,
         "schema": "better_supabase",
         "table": "audited_tables",
-        "id": "1000001.2",
+        "id": "3217953576513952.2",
         "ordinal_position": 2,
         "name": "ignore",
         "default_value": "'{}'::text[]",
@@ -512,10 +512,10 @@
         "comment": null
       },
       {
-        "table_id": 1000001,
+        "table_id": 3217953576513952,
         "schema": "better_supabase",
         "table": "audited_tables",
-        "id": "1000001.1",
+        "id": "3217953576513952.1",
         "ordinal_position": 1,
         "name": "target",
         "default_value": null,
@@ -533,10 +533,10 @@
         "comment": null
       },
       {
-        "table_id": 1000002,
+        "table_id": 3540736315485676,
         "schema": "better_supabase",
         "table": "idempotency_keys",
-        "id": "1000002.8",
+        "id": "3540736315485676.8",
         "ordinal_position": 8,
         "name": "created_at",
         "default_value": "now()",
@@ -554,10 +554,10 @@
         "comment": null
       },
       {
-        "table_id": 1000002,
+        "table_id": 3540736315485676,
         "schema": "better_supabase",
         "table": "idempotency_keys",
-        "id": "1000002.9",
+        "id": "3540736315485676.9",
         "ordinal_position": 9,
         "name": "expires_at",
         "default_value": null,
@@ -575,10 +575,10 @@
         "comment": null
       },
       {
-        "table_id": 1000002,
+        "table_id": 3540736315485676,
         "schema": "better_supabase",
         "table": "idempotency_keys",
-        "id": "1000002.2",
+        "id": "3540736315485676.2",
         "ordinal_position": 2,
         "name": "key",
         "default_value": null,
@@ -596,10 +596,10 @@
         "comment": null
       },
       {
-        "table_id": 1000002,
+        "table_id": 3540736315485676,
         "schema": "better_supabase",
         "table": "idempotency_keys",
-        "id": "1000002.7",
+        "id": "3540736315485676.7",
         "ordinal_position": 7,
         "name": "locked_until",
         "default_value": null,
@@ -617,10 +617,10 @@
         "comment": null
       },
       {
-        "table_id": 1000002,
+        "table_id": 3540736315485676,
         "schema": "better_supabase",
         "table": "idempotency_keys",
-        "id": "1000002.3",
+        "id": "3540736315485676.3",
         "ordinal_position": 3,
         "name": "request_hash",
         "default_value": null,
@@ -638,10 +638,10 @@
         "comment": null
       },
       {
-        "table_id": 1000002,
+        "table_id": 3540736315485676,
         "schema": "better_supabase",
         "table": "idempotency_keys",
-        "id": "1000002.6",
+        "id": "3540736315485676.6",
         "ordinal_position": 6,
         "name": "response",
         "default_value": null,
@@ -659,10 +659,10 @@
         "comment": null
       },
       {
-        "table_id": 1000002,
+        "table_id": 3540736315485676,
         "schema": "better_supabase",
         "table": "idempotency_keys",
-        "id": "1000002.1",
+        "id": "3540736315485676.1",
         "ordinal_position": 1,
         "name": "scope",
         "default_value": "''::text",
@@ -680,10 +680,10 @@
         "comment": null
       },
       {
-        "table_id": 1000002,
+        "table_id": 3540736315485676,
         "schema": "better_supabase",
         "table": "idempotency_keys",
-        "id": "1000002.4",
+        "id": "3540736315485676.4",
         "ordinal_position": 4,
         "name": "status",
         "default_value": "'running'::text",
@@ -701,10 +701,10 @@
         "comment": null
       },
       {
-        "table_id": 1000002,
+        "table_id": 3540736315485676,
         "schema": "better_supabase",
         "table": "idempotency_keys",
-        "id": "1000002.5",
+        "id": "3540736315485676.5",
         "ordinal_position": 5,
         "name": "status_code",
         "default_value": null,
@@ -722,10 +722,10 @@
         "comment": null
       },
       {
-        "table_id": 1000003,
+        "table_id": 2183552010207924,
         "schema": "better_supabase",
         "table": "invitations",
-        "id": "1000003.9",
+        "id": "2183552010207924.9",
         "ordinal_position": 9,
         "name": "accepted_at",
         "default_value": null,
@@ -743,10 +743,10 @@
         "comment": null
       },
       {
-        "table_id": 1000003,
+        "table_id": 2183552010207924,
         "schema": "better_supabase",
         "table": "invitations",
-        "id": "1000003.10",
+        "id": "2183552010207924.10",
         "ordinal_position": 10,
         "name": "accepted_by",
         "default_value": null,
@@ -764,10 +764,10 @@
         "comment": null
       },
       {
-        "table_id": 1000003,
+        "table_id": 2183552010207924,
         "schema": "better_supabase",
         "table": "invitations",
-        "id": "1000003.7",
+        "id": "2183552010207924.7",
         "ordinal_position": 7,
         "name": "created_at",
         "default_value": "now()",
@@ -785,10 +785,10 @@
         "comment": null
       },
       {
-        "table_id": 1000003,
+        "table_id": 2183552010207924,
         "schema": "better_supabase",
         "table": "invitations",
-        "id": "1000003.3",
+        "id": "2183552010207924.3",
         "ordinal_position": 3,
         "name": "email",
         "default_value": null,
@@ -806,10 +806,10 @@
         "comment": null
       },
       {
-        "table_id": 1000003,
+        "table_id": 2183552010207924,
         "schema": "better_supabase",
         "table": "invitations",
-        "id": "1000003.8",
+        "id": "2183552010207924.8",
         "ordinal_position": 8,
         "name": "expires_at",
         "default_value": null,
@@ -827,10 +827,10 @@
         "comment": null
       },
       {
-        "table_id": 1000003,
+        "table_id": 2183552010207924,
         "schema": "better_supabase",
         "table": "invitations",
-        "id": "1000003.1",
+        "id": "2183552010207924.1",
         "ordinal_position": 1,
         "name": "id",
         "default_value": "gen_random_uuid()",
@@ -848,10 +848,10 @@
         "comment": null
       },
       {
-        "table_id": 1000003,
+        "table_id": 2183552010207924,
         "schema": "better_supabase",
         "table": "invitations",
-        "id": "1000003.6",
+        "id": "2183552010207924.6",
         "ordinal_position": 6,
         "name": "invited_by",
         "default_value": null,
@@ -869,10 +869,10 @@
         "comment": null
       },
       {
-        "table_id": 1000003,
+        "table_id": 2183552010207924,
         "schema": "better_supabase",
         "table": "invitations",
-        "id": "1000003.2",
+        "id": "2183552010207924.2",
         "ordinal_position": 2,
         "name": "org_id",
         "default_value": null,
@@ -890,10 +890,10 @@
         "comment": null
       },
       {
-        "table_id": 1000003,
+        "table_id": 2183552010207924,
         "schema": "better_supabase",
         "table": "invitations",
-        "id": "1000003.4",
+        "id": "2183552010207924.4",
         "ordinal_position": 4,
         "name": "role",
         "default_value": "'member'::text",
@@ -911,10 +911,10 @@
         "comment": null
       },
       {
-        "table_id": 1000003,
+        "table_id": 2183552010207924,
         "schema": "better_supabase",
         "table": "invitations",
-        "id": "1000003.5",
+        "id": "2183552010207924.5",
         "ordinal_position": 5,
         "name": "token_hash",
         "default_value": null,
@@ -932,10 +932,10 @@
         "comment": null
       },
       {
-        "table_id": 1000004,
+        "table_id": 2774500945567989,
         "schema": "better_supabase",
         "table": "memberships",
-        "id": "1000004.4",
+        "id": "2774500945567989.4",
         "ordinal_position": 4,
         "name": "created_at",
         "default_value": "now()",
@@ -953,10 +953,10 @@
         "comment": null
       },
       {
-        "table_id": 1000004,
+        "table_id": 2774500945567989,
         "schema": "better_supabase",
         "table": "memberships",
-        "id": "1000004.1",
+        "id": "2774500945567989.1",
         "ordinal_position": 1,
         "name": "org_id",
         "default_value": null,
@@ -974,10 +974,10 @@
         "comment": null
       },
       {
-        "table_id": 1000004,
+        "table_id": 2774500945567989,
         "schema": "better_supabase",
         "table": "memberships",
-        "id": "1000004.3",
+        "id": "2774500945567989.3",
         "ordinal_position": 3,
         "name": "role",
         "default_value": "'member'::text",
@@ -995,10 +995,10 @@
         "comment": null
       },
       {
-        "table_id": 1000004,
+        "table_id": 2774500945567989,
         "schema": "better_supabase",
         "table": "memberships",
-        "id": "1000004.2",
+        "id": "2774500945567989.2",
         "ordinal_position": 2,
         "name": "user_id",
         "default_value": null,
@@ -1016,10 +1016,10 @@
         "comment": null
       },
       {
-        "table_id": 1000005,
+        "table_id": 1940257520437409,
         "schema": "better_supabase",
         "table": "reserved_slugs",
-        "id": "1000005.2",
+        "id": "1940257520437409.2",
         "ordinal_position": 2,
         "name": "reason",
         "default_value": null,
@@ -1037,10 +1037,10 @@
         "comment": null
       },
       {
-        "table_id": 1000005,
+        "table_id": 1940257520437409,
         "schema": "better_supabase",
         "table": "reserved_slugs",
-        "id": "1000005.1",
+        "id": "1940257520437409.1",
         "ordinal_position": 1,
         "name": "slug",
         "default_value": null,
@@ -1058,10 +1058,10 @@
         "comment": null
       },
       {
-        "table_id": 1000006,
+        "table_id": 4622175822562530,
         "schema": "better_supabase",
         "table": "webhook_inbox",
-        "id": "1000006.8",
+        "id": "4622175822562530.8",
         "ordinal_position": 8,
         "name": "attempts",
         "default_value": "0",
@@ -1079,10 +1079,10 @@
         "comment": null
       },
       {
-        "table_id": 1000006,
+        "table_id": 4622175822562530,
         "schema": "better_supabase",
         "table": "webhook_inbox",
-        "id": "1000006.10",
+        "id": "4622175822562530.10",
         "ordinal_position": 10,
         "name": "available_at",
         "default_value": "now()",
@@ -1100,10 +1100,10 @@
         "comment": null
       },
       {
-        "table_id": 1000006,
+        "table_id": 4622175822562530,
         "schema": "better_supabase",
         "table": "webhook_inbox",
-        "id": "1000006.4",
+        "id": "4622175822562530.4",
         "ordinal_position": 4,
         "name": "event_type",
         "default_value": null,
@@ -1121,10 +1121,10 @@
         "comment": null
       },
       {
-        "table_id": 1000006,
+        "table_id": 4622175822562530,
         "schema": "better_supabase",
         "table": "webhook_inbox",
-        "id": "1000006.6",
+        "id": "4622175822562530.6",
         "ordinal_position": 6,
         "name": "headers",
         "default_value": "'{}'::jsonb",
@@ -1142,10 +1142,10 @@
         "comment": null
       },
       {
-        "table_id": 1000006,
+        "table_id": 4622175822562530,
         "schema": "better_supabase",
         "table": "webhook_inbox",
-        "id": "1000006.1",
+        "id": "4622175822562530.1",
         "ordinal_position": 1,
         "name": "id",
         "default_value": null,
@@ -1163,10 +1163,10 @@
         "comment": null
       },
       {
-        "table_id": 1000006,
+        "table_id": 4622175822562530,
         "schema": "better_supabase",
         "table": "webhook_inbox",
-        "id": "1000006.13",
+        "id": "4622175822562530.13",
         "ordinal_position": 13,
         "name": "last_error",
         "default_value": null,
@@ -1184,10 +1184,10 @@
         "comment": null
       },
       {
-        "table_id": 1000006,
+        "table_id": 4622175822562530,
         "schema": "better_supabase",
         "table": "webhook_inbox",
-        "id": "1000006.11",
+        "id": "4622175822562530.11",
         "ordinal_position": 11,
         "name": "locked_by",
         "default_value": null,
@@ -1205,10 +1205,10 @@
         "comment": null
       },
       {
-        "table_id": 1000006,
+        "table_id": 4622175822562530,
         "schema": "better_supabase",
         "table": "webhook_inbox",
-        "id": "1000006.12",
+        "id": "4622175822562530.12",
         "ordinal_position": 12,
         "name": "locked_until",
         "default_value": null,
@@ -1226,10 +1226,10 @@
         "comment": null
       },
       {
-        "table_id": 1000006,
+        "table_id": 4622175822562530,
         "schema": "better_supabase",
         "table": "webhook_inbox",
-        "id": "1000006.9",
+        "id": "4622175822562530.9",
         "ordinal_position": 9,
         "name": "max_attempts",
         "default_value": "8",
@@ -1247,10 +1247,10 @@
         "comment": null
       },
       {
-        "table_id": 1000006,
+        "table_id": 4622175822562530,
         "schema": "better_supabase",
         "table": "webhook_inbox",
-        "id": "1000006.3",
+        "id": "4622175822562530.3",
         "ordinal_position": 3,
         "name": "message_id",
         "default_value": null,
@@ -1268,10 +1268,10 @@
         "comment": null
       },
       {
-        "table_id": 1000006,
+        "table_id": 4622175822562530,
         "schema": "better_supabase",
         "table": "webhook_inbox",
-        "id": "1000006.5",
+        "id": "4622175822562530.5",
         "ordinal_position": 5,
         "name": "payload",
         "default_value": null,
@@ -1289,10 +1289,10 @@
         "comment": null
       },
       {
-        "table_id": 1000006,
+        "table_id": 4622175822562530,
         "schema": "better_supabase",
         "table": "webhook_inbox",
-        "id": "1000006.15",
+        "id": "4622175822562530.15",
         "ordinal_position": 15,
         "name": "processed_at",
         "default_value": null,
@@ -1310,10 +1310,10 @@
         "comment": null
       },
       {
-        "table_id": 1000006,
+        "table_id": 4622175822562530,
         "schema": "better_supabase",
         "table": "webhook_inbox",
-        "id": "1000006.14",
+        "id": "4622175822562530.14",
         "ordinal_position": 14,
         "name": "received_at",
         "default_value": "now()",
@@ -1331,10 +1331,10 @@
         "comment": null
       },
       {
-        "table_id": 1000006,
+        "table_id": 4622175822562530,
         "schema": "better_supabase",
         "table": "webhook_inbox",
-        "id": "1000006.2",
+        "id": "4622175822562530.2",
         "ordinal_position": 2,
         "name": "source",
         "default_value": null,
@@ -1352,10 +1352,10 @@
         "comment": null
       },
       {
-        "table_id": 1000006,
+        "table_id": 4622175822562530,
         "schema": "better_supabase",
         "table": "webhook_inbox",
-        "id": "1000006.7",
+        "id": "4622175822562530.7",
         "ordinal_position": 7,
         "name": "status",
         "default_value": "'pending'::text",
@@ -1373,10 +1373,10 @@
         "comment": null
       },
       {
-        "table_id": 1000007,
+        "table_id": 5193308893869519,
         "schema": "public",
         "table": "contacts",
-        "id": "1000007.5",
+        "id": "5193308893869519.5",
         "ordinal_position": 5,
         "name": "created_at",
         "default_value": "now()",
@@ -1394,10 +1394,10 @@
         "comment": null
       },
       {
-        "table_id": 1000007,
+        "table_id": 5193308893869519,
         "schema": "public",
         "table": "contacts",
-        "id": "1000007.3",
+        "id": "5193308893869519.3",
         "ordinal_position": 3,
         "name": "email",
         "default_value": null,
@@ -1415,10 +1415,10 @@
         "comment": null
       },
       {
-        "table_id": 1000007,
+        "table_id": 5193308893869519,
         "schema": "public",
         "table": "contacts",
-        "id": "1000007.4",
+        "id": "5193308893869519.4",
         "ordinal_position": 4,
         "name": "full_name",
         "default_value": null,
@@ -1436,10 +1436,10 @@
         "comment": null
       },
       {
-        "table_id": 1000007,
+        "table_id": 5193308893869519,
         "schema": "public",
         "table": "contacts",
-        "id": "1000007.1",
+        "id": "5193308893869519.1",
         "ordinal_position": 1,
         "name": "id",
         "default_value": "gen_random_uuid()",
@@ -1457,10 +1457,10 @@
         "comment": null
       },
       {
-        "table_id": 1000007,
+        "table_id": 5193308893869519,
         "schema": "public",
         "table": "contacts",
-        "id": "1000007.2",
+        "id": "5193308893869519.2",
         "ordinal_position": 2,
         "name": "organization_id",
         "default_value": null,
@@ -1478,10 +1478,10 @@
         "comment": null
       },
       {
-        "table_id": 1000007,
+        "table_id": 5193308893869519,
         "schema": "public",
         "table": "contacts",
-        "id": "1000007.6",
+        "id": "5193308893869519.6",
         "ordinal_position": 6,
         "name": "updated_at",
         "default_value": "now()",
@@ -1499,10 +1499,10 @@
         "comment": null
       },
       {
-        "table_id": 1000008,
+        "table_id": 6767040445321620,
         "schema": "public",
         "table": "customer_tags",
-        "id": "1000008.1",
+        "id": "6767040445321620.1",
         "ordinal_position": 1,
         "name": "customer_id",
         "default_value": null,
@@ -1520,10 +1520,10 @@
         "comment": null
       },
       {
-        "table_id": 1000008,
+        "table_id": 6767040445321620,
         "schema": "public",
         "table": "customer_tags",
-        "id": "1000008.3",
+        "id": "6767040445321620.3",
         "ordinal_position": 3,
         "name": "organization_id",
         "default_value": null,
@@ -1541,10 +1541,10 @@
         "comment": null
       },
       {
-        "table_id": 1000008,
+        "table_id": 6767040445321620,
         "schema": "public",
         "table": "customer_tags",
-        "id": "1000008.2",
+        "id": "6767040445321620.2",
         "ordinal_position": 2,
         "name": "tag_id",
         "default_value": null,
@@ -1562,10 +1562,10 @@
         "comment": null
       },
       {
-        "table_id": 1000009,
+        "table_id": 2247993504915277,
         "schema": "public",
         "table": "customers",
-        "id": "1000009.10",
+        "id": "2247993504915277.10",
         "ordinal_position": 10,
         "name": "archived_at",
         "default_value": null,
@@ -1583,10 +1583,10 @@
         "comment": null
       },
       {
-        "table_id": 1000009,
+        "table_id": 2247993504915277,
         "schema": "public",
         "table": "customers",
-        "id": "1000009.11",
+        "id": "2247993504915277.11",
         "ordinal_position": 11,
         "name": "created_at",
         "default_value": "now()",
@@ -1604,10 +1604,10 @@
         "comment": null
       },
       {
-        "table_id": 1000009,
+        "table_id": 2247993504915277,
         "schema": "public",
         "table": "customers",
-        "id": "1000009.8",
+        "id": "2247993504915277.8",
         "ordinal_position": 8,
         "name": "created_by",
         "default_value": null,
@@ -1625,10 +1625,10 @@
         "comment": null
       },
       {
-        "table_id": 1000009,
+        "table_id": 2247993504915277,
         "schema": "public",
         "table": "customers",
-        "id": "1000009.1",
+        "id": "2247993504915277.1",
         "ordinal_position": 1,
         "name": "id",
         "default_value": "gen_random_uuid()",
@@ -1646,10 +1646,10 @@
         "comment": null
       },
       {
-        "table_id": 1000009,
+        "table_id": 2247993504915277,
         "schema": "public",
         "table": "customers",
-        "id": "1000009.4",
+        "id": "2247993504915277.4",
         "ordinal_position": 4,
         "name": "kvk",
         "default_value": null,
@@ -1667,10 +1667,10 @@
         "comment": null
       },
       {
-        "table_id": 1000009,
+        "table_id": 2247993504915277,
         "schema": "public",
         "table": "customers",
-        "id": "1000009.13",
+        "id": "2247993504915277.13",
         "ordinal_position": 13,
         "name": "logo_path",
         "default_value": null,
@@ -1688,10 +1688,10 @@
         "comment": null
       },
       {
-        "table_id": 1000009,
+        "table_id": 2247993504915277,
         "schema": "public",
         "table": "customers",
-        "id": "1000009.7",
+        "id": "2247993504915277.7",
         "ordinal_position": 7,
         "name": "metadata",
         "default_value": "'{}'::jsonb",
@@ -1709,10 +1709,10 @@
         "comment": null
       },
       {
-        "table_id": 1000009,
+        "table_id": 2247993504915277,
         "schema": "public",
         "table": "customers",
-        "id": "1000009.3",
+        "id": "2247993504915277.3",
         "ordinal_position": 3,
         "name": "name",
         "default_value": null,
@@ -1730,10 +1730,10 @@
         "comment": null
       },
       {
-        "table_id": 1000009,
+        "table_id": 2247993504915277,
         "schema": "public",
         "table": "customers",
-        "id": "1000009.2",
+        "id": "2247993504915277.2",
         "ordinal_position": 2,
         "name": "organization_id",
         "default_value": null,
@@ -1751,10 +1751,10 @@
         "comment": null
       },
       {
-        "table_id": 1000009,
+        "table_id": 2247993504915277,
         "schema": "public",
         "table": "customers",
-        "id": "1000009.6",
+        "id": "2247993504915277.6",
         "ordinal_position": 6,
         "name": "primary_contact_id",
         "default_value": null,
@@ -1772,10 +1772,10 @@
         "comment": null
       },
       {
-        "table_id": 1000009,
+        "table_id": 2247993504915277,
         "schema": "public",
         "table": "customers",
-        "id": "1000009.5",
+        "id": "2247993504915277.5",
         "ordinal_position": 5,
         "name": "status",
         "default_value": "'lead'::text",
@@ -1793,10 +1793,10 @@
         "comment": null
       },
       {
-        "table_id": 1000009,
+        "table_id": 2247993504915277,
         "schema": "public",
         "table": "customers",
-        "id": "1000009.12",
+        "id": "2247993504915277.12",
         "ordinal_position": 12,
         "name": "updated_at",
         "default_value": "now()",
@@ -1814,10 +1814,10 @@
         "comment": null
       },
       {
-        "table_id": 1000009,
+        "table_id": 2247993504915277,
         "schema": "public",
         "table": "customers",
-        "id": "1000009.9",
+        "id": "2247993504915277.9",
         "ordinal_position": 9,
         "name": "updated_by",
         "default_value": null,
@@ -1835,10 +1835,10 @@
         "comment": null
       },
       {
-        "table_id": 1000010,
+        "table_id": 4630921000118560,
         "schema": "public",
         "table": "locations",
-        "id": "1000010.5",
+        "id": "4630921000118560.5",
         "ordinal_position": 5,
         "name": "city",
         "default_value": null,
@@ -1856,10 +1856,10 @@
         "comment": null
       },
       {
-        "table_id": 1000010,
+        "table_id": 4630921000118560,
         "schema": "public",
         "table": "locations",
-        "id": "1000010.7",
+        "id": "4630921000118560.7",
         "ordinal_position": 7,
         "name": "created_at",
         "default_value": "now()",
@@ -1877,10 +1877,10 @@
         "comment": null
       },
       {
-        "table_id": 1000010,
+        "table_id": 4630921000118560,
         "schema": "public",
         "table": "locations",
-        "id": "1000010.3",
+        "id": "4630921000118560.3",
         "ordinal_position": 3,
         "name": "customer_id",
         "default_value": null,
@@ -1898,10 +1898,10 @@
         "comment": null
       },
       {
-        "table_id": 1000010,
+        "table_id": 4630921000118560,
         "schema": "public",
         "table": "locations",
-        "id": "1000010.1",
+        "id": "4630921000118560.1",
         "ordinal_position": 1,
         "name": "id",
         "default_value": "gen_random_uuid()",
@@ -1919,10 +1919,10 @@
         "comment": null
       },
       {
-        "table_id": 1000010,
+        "table_id": 4630921000118560,
         "schema": "public",
         "table": "locations",
-        "id": "1000010.6",
+        "id": "4630921000118560.6",
         "ordinal_position": 6,
         "name": "is_primary",
         "default_value": "false",
@@ -1940,10 +1940,10 @@
         "comment": null
       },
       {
-        "table_id": 1000010,
+        "table_id": 4630921000118560,
         "schema": "public",
         "table": "locations",
-        "id": "1000010.4",
+        "id": "4630921000118560.4",
         "ordinal_position": 4,
         "name": "label",
         "default_value": null,
@@ -1961,10 +1961,10 @@
         "comment": null
       },
       {
-        "table_id": 1000010,
+        "table_id": 4630921000118560,
         "schema": "public",
         "table": "locations",
-        "id": "1000010.2",
+        "id": "4630921000118560.2",
         "ordinal_position": 2,
         "name": "organization_id",
         "default_value": null,
@@ -1982,10 +1982,10 @@
         "comment": null
       },
       {
-        "table_id": 1000010,
+        "table_id": 4630921000118560,
         "schema": "public",
         "table": "locations",
-        "id": "1000010.8",
+        "id": "4630921000118560.8",
         "ordinal_position": 8,
         "name": "updated_at",
         "default_value": "now()",
@@ -2003,10 +2003,10 @@
         "comment": null
       },
       {
-        "table_id": 1000011,
+        "table_id": 3194138823302969,
         "schema": "public",
         "table": "notes",
-        "id": "1000011.6",
+        "id": "3194138823302969.6",
         "ordinal_position": 6,
         "name": "attachments",
         "default_value": null,
@@ -2024,10 +2024,10 @@
         "comment": null
       },
       {
-        "table_id": 1000011,
+        "table_id": 3194138823302969,
         "schema": "public",
         "table": "notes",
-        "id": "1000011.5",
+        "id": "3194138823302969.5",
         "ordinal_position": 5,
         "name": "body",
         "default_value": null,
@@ -2045,10 +2045,10 @@
         "comment": null
       },
       {
-        "table_id": 1000011,
+        "table_id": 3194138823302969,
         "schema": "public",
         "table": "notes",
-        "id": "1000011.7",
+        "id": "3194138823302969.7",
         "ordinal_position": 7,
         "name": "created_at",
         "default_value": "now()",
@@ -2066,10 +2066,10 @@
         "comment": null
       },
       {
-        "table_id": 1000011,
+        "table_id": 3194138823302969,
         "schema": "public",
         "table": "notes",
-        "id": "1000011.3",
+        "id": "3194138823302969.3",
         "ordinal_position": 3,
         "name": "customer_id",
         "default_value": null,
@@ -2087,10 +2087,10 @@
         "comment": null
       },
       {
-        "table_id": 1000011,
+        "table_id": 3194138823302969,
         "schema": "public",
         "table": "notes",
-        "id": "1000011.9",
+        "id": "3194138823302969.9",
         "ordinal_position": 9,
         "name": "embedding",
         "default_value": null,
@@ -2108,10 +2108,10 @@
         "comment": null
       },
       {
-        "table_id": 1000011,
+        "table_id": 3194138823302969,
         "schema": "public",
         "table": "notes",
-        "id": "1000011.1",
+        "id": "3194138823302969.1",
         "ordinal_position": 1,
         "name": "id",
         "default_value": null,
@@ -2129,10 +2129,10 @@
         "comment": null
       },
       {
-        "table_id": 1000011,
+        "table_id": 3194138823302969,
         "schema": "public",
         "table": "notes",
-        "id": "1000011.4",
+        "id": "3194138823302969.4",
         "ordinal_position": 4,
         "name": "kind",
         "default_value": "'call'::note_kind",
@@ -2150,10 +2150,10 @@
         "comment": null
       },
       {
-        "table_id": 1000011,
+        "table_id": 3194138823302969,
         "schema": "public",
         "table": "notes",
-        "id": "1000011.2",
+        "id": "3194138823302969.2",
         "ordinal_position": 2,
         "name": "organization_id",
         "default_value": null,
@@ -2171,10 +2171,10 @@
         "comment": null
       },
       {
-        "table_id": 1000011,
+        "table_id": 3194138823302969,
         "schema": "public",
         "table": "notes",
-        "id": "1000011.8",
+        "id": "3194138823302969.8",
         "ordinal_position": 8,
         "name": "updated_at",
         "default_value": "now()",
@@ -2192,10 +2192,10 @@
         "comment": null
       },
       {
-        "table_id": 1000012,
+        "table_id": 3348474162753576,
         "schema": "public",
         "table": "notifications",
-        "id": "1000012.6",
+        "id": "3348474162753576.6",
         "ordinal_position": 6,
         "name": "created_at",
         "default_value": "now()",
@@ -2213,10 +2213,10 @@
         "comment": null
       },
       {
-        "table_id": 1000012,
+        "table_id": 3348474162753576,
         "schema": "public",
         "table": "notifications",
-        "id": "1000012.1",
+        "id": "3348474162753576.1",
         "ordinal_position": 1,
         "name": "id",
         "default_value": null,
@@ -2234,10 +2234,10 @@
         "comment": null
       },
       {
-        "table_id": 1000012,
+        "table_id": 3348474162753576,
         "schema": "public",
         "table": "notifications",
-        "id": "1000012.2",
+        "id": "3348474162753576.2",
         "ordinal_position": 2,
         "name": "organization_id",
         "default_value": null,
@@ -2255,10 +2255,10 @@
         "comment": null
       },
       {
-        "table_id": 1000012,
+        "table_id": 3348474162753576,
         "schema": "public",
         "table": "notifications",
-        "id": "1000012.5",
+        "id": "3348474162753576.5",
         "ordinal_position": 5,
         "name": "read_at",
         "default_value": null,
@@ -2276,10 +2276,10 @@
         "comment": null
       },
       {
-        "table_id": 1000012,
+        "table_id": 3348474162753576,
         "schema": "public",
         "table": "notifications",
-        "id": "1000012.4",
+        "id": "3348474162753576.4",
         "ordinal_position": 4,
         "name": "title",
         "default_value": null,
@@ -2297,10 +2297,10 @@
         "comment": null
       },
       {
-        "table_id": 1000012,
+        "table_id": 3348474162753576,
         "schema": "public",
         "table": "notifications",
-        "id": "1000012.3",
+        "id": "3348474162753576.3",
         "ordinal_position": 3,
         "name": "user_id",
         "default_value": "auth.uid()",
@@ -2318,10 +2318,10 @@
         "comment": null
       },
       {
-        "table_id": 1000013,
+        "table_id": 4631158702144032,
         "schema": "public",
         "table": "organizations",
-        "id": "1000013.4",
+        "id": "4631158702144032.4",
         "ordinal_position": 4,
         "name": "created_at",
         "default_value": "now()",
@@ -2339,10 +2339,10 @@
         "comment": null
       },
       {
-        "table_id": 1000013,
+        "table_id": 4631158702144032,
         "schema": "public",
         "table": "organizations",
-        "id": "1000013.1",
+        "id": "4631158702144032.1",
         "ordinal_position": 1,
         "name": "id",
         "default_value": "gen_random_uuid()",
@@ -2360,10 +2360,10 @@
         "comment": null
       },
       {
-        "table_id": 1000013,
+        "table_id": 4631158702144032,
         "schema": "public",
         "table": "organizations",
-        "id": "1000013.2",
+        "id": "4631158702144032.2",
         "ordinal_position": 2,
         "name": "name",
         "default_value": null,
@@ -2381,10 +2381,10 @@
         "comment": null
       },
       {
-        "table_id": 1000013,
+        "table_id": 4631158702144032,
         "schema": "public",
         "table": "organizations",
-        "id": "1000013.3",
+        "id": "4631158702144032.3",
         "ordinal_position": 3,
         "name": "slug",
         "default_value": null,
@@ -2402,10 +2402,10 @@
         "comment": null
       },
       {
-        "table_id": 1000013,
+        "table_id": 4631158702144032,
         "schema": "public",
         "table": "organizations",
-        "id": "1000013.5",
+        "id": "4631158702144032.5",
         "ordinal_position": 5,
         "name": "updated_at",
         "default_value": "now()",
@@ -2423,10 +2423,10 @@
         "comment": null
       },
       {
-        "table_id": 1000014,
+        "table_id": 2262723339719499,
         "schema": "public",
         "table": "tags",
-        "id": "1000014.4",
+        "id": "2262723339719499.4",
         "ordinal_position": 4,
         "name": "color",
         "default_value": "'gray'::text",
@@ -2444,10 +2444,10 @@
         "comment": null
       },
       {
-        "table_id": 1000014,
+        "table_id": 2262723339719499,
         "schema": "public",
         "table": "tags",
-        "id": "1000014.1",
+        "id": "2262723339719499.1",
         "ordinal_position": 1,
         "name": "id",
         "default_value": "gen_random_uuid()",
@@ -2465,10 +2465,10 @@
         "comment": null
       },
       {
-        "table_id": 1000014,
+        "table_id": 2262723339719499,
         "schema": "public",
         "table": "tags",
-        "id": "1000014.3",
+        "id": "2262723339719499.3",
         "ordinal_position": 3,
         "name": "name",
         "default_value": null,
@@ -2486,10 +2486,10 @@
         "comment": null
       },
       {
-        "table_id": 1000014,
+        "table_id": 2262723339719499,
         "schema": "public",
         "table": "tags",
-        "id": "1000014.2",
+        "id": "2262723339719499.2",
         "ordinal_position": 2,
         "name": "organization_id",
         "default_value": null,
@@ -2509,109 +2509,109 @@
     ],
     "primaryKeys": [
       {
-        "table_id": 1000000,
+        "table_id": 4610858393279842,
         "schema": "better_supabase",
         "table_name": "audit_log",
         "name": "id"
       },
       {
-        "table_id": 1000001,
+        "table_id": 3217953576513952,
         "schema": "better_supabase",
         "table_name": "audited_tables",
         "name": "target"
       },
       {
-        "table_id": 1000002,
+        "table_id": 3540736315485676,
         "schema": "better_supabase",
         "table_name": "idempotency_keys",
         "name": "scope"
       },
       {
-        "table_id": 1000002,
+        "table_id": 3540736315485676,
         "schema": "better_supabase",
         "table_name": "idempotency_keys",
         "name": "key"
       },
       {
-        "table_id": 1000003,
+        "table_id": 2183552010207924,
         "schema": "better_supabase",
         "table_name": "invitations",
         "name": "id"
       },
       {
-        "table_id": 1000004,
+        "table_id": 2774500945567989,
         "schema": "better_supabase",
         "table_name": "memberships",
         "name": "org_id"
       },
       {
-        "table_id": 1000004,
+        "table_id": 2774500945567989,
         "schema": "better_supabase",
         "table_name": "memberships",
         "name": "user_id"
       },
       {
-        "table_id": 1000005,
+        "table_id": 1940257520437409,
         "schema": "better_supabase",
         "table_name": "reserved_slugs",
         "name": "slug"
       },
       {
-        "table_id": 1000006,
+        "table_id": 4622175822562530,
         "schema": "better_supabase",
         "table_name": "webhook_inbox",
         "name": "id"
       },
       {
-        "table_id": 1000007,
+        "table_id": 5193308893869519,
         "schema": "public",
         "table_name": "contacts",
         "name": "id"
       },
       {
-        "table_id": 1000008,
+        "table_id": 6767040445321620,
         "schema": "public",
         "table_name": "customer_tags",
         "name": "customer_id"
       },
       {
-        "table_id": 1000008,
+        "table_id": 6767040445321620,
         "schema": "public",
         "table_name": "customer_tags",
         "name": "tag_id"
       },
       {
-        "table_id": 1000009,
+        "table_id": 2247993504915277,
         "schema": "public",
         "table_name": "customers",
         "name": "id"
       },
       {
-        "table_id": 1000010,
+        "table_id": 4630921000118560,
         "schema": "public",
         "table_name": "locations",
         "name": "id"
       },
       {
-        "table_id": 1000011,
+        "table_id": 3194138823302969,
         "schema": "public",
         "table_name": "notes",
         "name": "id"
       },
       {
-        "table_id": 1000012,
+        "table_id": 3348474162753576,
         "schema": "public",
         "table_name": "notifications",
         "name": "id"
       },
       {
-        "table_id": 1000013,
+        "table_id": 4631158702144032,
         "schema": "public",
         "table_name": "organizations",
         "name": "id"
       },
       {
-        "table_id": 1000014,
+        "table_id": 2262723339719499,
         "schema": "public",
         "table_name": "tags",
         "name": "id"
@@ -2781,7 +2781,7 @@
     ],
     "functions": [
       {
-        "id": 3000000,
+        "id": 5164521287450992,
         "schema": "better_supabase",
         "name": "accept_invitation",
         "language": "plpgsql",
@@ -2791,13 +2791,13 @@
           {
             "mode": "in",
             "name": "token",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "token text",
         "identity_argument_types": "token text",
-        "return_type_id": 2950,
+        "return_type_id": 2234752933116849,
         "return_type": "uuid",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2809,7 +2809,7 @@
         }
       },
       {
-        "id": 3000001,
+        "id": 4454672584126953,
         "schema": "better_supabase",
         "name": "audit",
         "language": "plpgsql",
@@ -2819,19 +2819,19 @@
           {
             "mode": "in",
             "name": "ignore",
-            "type_id": 1009,
+            "type_id": 7543997482493834,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "target",
-            "type_id": 2205,
+            "type_id": 5817433938427580,
             "has_default": false
           }
         ],
         "argument_types": "target regclass, ignore text[] DEFAULT '{}'::text[]",
         "identity_argument_types": "target regclass, ignore text[]",
-        "return_type_id": 2278,
+        "return_type_id": 6449145894389840,
         "return_type": "void",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -2843,7 +2843,7 @@
         }
       },
       {
-        "id": 3000002,
+        "id": 1628317640141490,
         "schema": "better_supabase",
         "name": "begin_idempotent",
         "language": "plpgsql",
@@ -2853,55 +2853,55 @@
           {
             "mode": "in",
             "name": "key",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "lock",
-            "type_id": 1186,
+            "type_id": 8997359038099071,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "request_hash",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "table",
             "name": "response",
-            "type_id": 3802,
+            "type_id": 8227894881689444,
             "has_default": null
           },
           {
             "mode": "in",
             "name": "scope",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "table",
             "name": "state",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": null
           },
           {
             "mode": "table",
             "name": "status_code",
-            "type_id": 23,
+            "type_id": 1135353274569209,
             "has_default": null
           },
           {
             "mode": "in",
             "name": "ttl",
-            "type_id": 1186,
+            "type_id": 8997359038099071,
             "has_default": true
           }
         ],
         "argument_types": "scope text, key text, request_hash text, ttl interval DEFAULT '24:00:00'::interval, lock interval DEFAULT '00:01:00'::interval",
         "identity_argument_types": "scope text, key text, request_hash text, ttl interval, lock interval",
-        "return_type_id": 2249,
+        "return_type_id": 172783616499575,
         "return_type": "TABLE(state text, status_code integer, response jsonb)",
         "return_type_relation_id": null,
         "is_set_returning_function": true,
@@ -2913,7 +2913,7 @@
         }
       },
       {
-        "id": 3000003,
+        "id": 5356262367538819,
         "schema": "better_supabase",
         "name": "claim_jobs",
         "language": "plpgsql",
@@ -2923,55 +2923,55 @@
           {
             "mode": "table",
             "name": "attempts",
-            "type_id": 23,
+            "type_id": 1135353274569209,
             "has_default": null
           },
           {
             "mode": "in",
             "name": "batch",
-            "type_id": 23,
+            "type_id": 1135353274569209,
             "has_default": true
           },
           {
             "mode": "table",
             "name": "enqueued_at",
-            "type_id": 1184,
+            "type_id": 514609688234046,
             "has_default": null
           },
           {
             "mode": "table",
             "name": "id",
-            "type_id": 20,
+            "type_id": 6795638817278117,
             "has_default": null
           },
           {
             "mode": "in",
             "name": "lease",
-            "type_id": 23,
+            "type_id": 1135353274569209,
             "has_default": true
           },
           {
             "mode": "table",
             "name": "message",
-            "type_id": 3802,
+            "type_id": 8227894881689444,
             "has_default": null
           },
           {
             "mode": "in",
             "name": "queue",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "table",
             "name": "visible_until",
-            "type_id": 1184,
+            "type_id": 514609688234046,
             "has_default": null
           }
         ],
         "argument_types": "queue text, lease integer DEFAULT 300, batch integer DEFAULT 1",
         "identity_argument_types": "queue text, lease integer, batch integer",
-        "return_type_id": 2249,
+        "return_type_id": 172783616499575,
         "return_type": "TABLE(id bigint, attempts integer, enqueued_at timestamp with time zone, visible_until timestamp with time zone, message jsonb)",
         "return_type_relation_id": null,
         "is_set_returning_function": true,
@@ -2983,7 +2983,7 @@
         }
       },
       {
-        "id": 3000004,
+        "id": 2834785796900943,
         "schema": "better_supabase",
         "name": "claim_webhooks",
         "language": "sql",
@@ -2993,33 +2993,33 @@
           {
             "mode": "in",
             "name": "batch",
-            "type_id": 23,
+            "type_id": 1135353274569209,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "lease",
-            "type_id": 1186,
+            "type_id": 8997359038099071,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "source",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "worker",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "source text, worker text, batch integer DEFAULT 10, lease interval DEFAULT '00:05:00'::interval",
         "identity_argument_types": "source text, worker text, batch integer, lease interval",
-        "return_type_id": 2000013,
+        "return_type_id": 6667986760621918,
         "return_type": "SETOF better_supabase.webhook_inbox",
-        "return_type_relation_id": 1000006,
+        "return_type_relation_id": 4622175822562530,
         "is_set_returning_function": true,
         "prorows": 1000,
         "behavior": "VOLATILE",
@@ -3029,7 +3029,7 @@
         }
       },
       {
-        "id": 3000005,
+        "id": 5192685265050427,
         "schema": "better_supabase",
         "name": "complete_idempotent",
         "language": "sql",
@@ -3039,31 +3039,31 @@
           {
             "mode": "in",
             "name": "key",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "response",
-            "type_id": 3802,
+            "type_id": 8227894881689444,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "scope",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "status_code",
-            "type_id": 23,
+            "type_id": 1135353274569209,
             "has_default": false
           }
         ],
         "argument_types": "scope text, key text, status_code integer, response jsonb",
         "identity_argument_types": "scope text, key text, status_code integer, response jsonb",
-        "return_type_id": 2278,
+        "return_type_id": 6449145894389840,
         "return_type": "void",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3075,7 +3075,7 @@
         }
       },
       {
-        "id": 3000006,
+        "id": 8827342884491868,
         "schema": "better_supabase",
         "name": "complete_job",
         "language": "plpgsql",
@@ -3085,25 +3085,25 @@
           {
             "mode": "in",
             "name": "attempt",
-            "type_id": 23,
+            "type_id": 1135353274569209,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "job_id",
-            "type_id": 20,
+            "type_id": 6795638817278117,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "queue",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "queue text, job_id bigint, attempt integer",
         "identity_argument_types": "queue text, job_id bigint, attempt integer",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3115,7 +3115,7 @@
         }
       },
       {
-        "id": 3000007,
+        "id": 2118272261380795,
         "schema": "better_supabase",
         "name": "complete_webhook",
         "language": "sql",
@@ -3125,19 +3125,19 @@
           {
             "mode": "in",
             "name": "inbox_id",
-            "type_id": 20,
+            "type_id": 6795638817278117,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "worker",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "inbox_id bigint, worker text",
         "identity_argument_types": "inbox_id bigint, worker text",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3149,7 +3149,7 @@
         }
       },
       {
-        "id": 3000008,
+        "id": 8681273623118575,
         "schema": "better_supabase",
         "name": "create_invitation",
         "language": "plpgsql",
@@ -3159,31 +3159,31 @@
           {
             "mode": "in",
             "name": "invitee_email",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "invitee_role",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "organization",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "valid_for",
-            "type_id": 1186,
+            "type_id": 8997359038099071,
             "has_default": true
           }
         ],
         "argument_types": "organization uuid, invitee_email text, invitee_role text DEFAULT 'member'::text, valid_for interval DEFAULT '7 days'::interval",
         "identity_argument_types": "organization uuid, invitee_email text, invitee_role text, valid_for interval",
-        "return_type_id": 25,
+        "return_type_id": 6255758965107677,
         "return_type": "text",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3195,7 +3195,7 @@
         }
       },
       {
-        "id": 3000009,
+        "id": 55167144245136,
         "schema": "better_supabase",
         "name": "current_tenant_id",
         "language": "sql",
@@ -3204,7 +3204,7 @@
         "args": [],
         "argument_types": "",
         "identity_argument_types": "",
-        "return_type_id": 2950,
+        "return_type_id": 2234752933116849,
         "return_type": "uuid",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3216,7 +3216,7 @@
         }
       },
       {
-        "id": 3000010,
+        "id": 26528667228278,
         "schema": "better_supabase",
         "name": "enqueue_job",
         "language": "plpgsql",
@@ -3226,37 +3226,37 @@
           {
             "mode": "in",
             "name": "dedupe_key",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "delay",
-            "type_id": 23,
+            "type_id": 1135353274569209,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "max_attempts",
-            "type_id": 23,
+            "type_id": 1135353274569209,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "payload",
-            "type_id": 3802,
+            "type_id": 8227894881689444,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "queue",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "queue text, payload jsonb DEFAULT '{}'::jsonb, delay integer DEFAULT 0, max_attempts integer DEFAULT 5, dedupe_key text DEFAULT NULL::text",
         "identity_argument_types": "queue text, payload jsonb, delay integer, max_attempts integer, dedupe_key text",
-        "return_type_id": 20,
+        "return_type_id": 6795638817278117,
         "return_type": "bigint",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3268,7 +3268,7 @@
         }
       },
       {
-        "id": 3000011,
+        "id": 2483875190138208,
         "schema": "better_supabase",
         "name": "ensure_job_queue",
         "language": "plpgsql",
@@ -3278,13 +3278,13 @@
           {
             "mode": "in",
             "name": "queue",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "queue text",
         "identity_argument_types": "queue text",
-        "return_type_id": 2278,
+        "return_type_id": 6449145894389840,
         "return_type": "void",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3296,7 +3296,7 @@
         }
       },
       {
-        "id": 3000012,
+        "id": 3788201717526880,
         "schema": "better_supabase",
         "name": "extend_job_lease",
         "language": "plpgsql",
@@ -3306,31 +3306,31 @@
           {
             "mode": "in",
             "name": "attempt",
-            "type_id": 23,
+            "type_id": 1135353274569209,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "job_id",
-            "type_id": 20,
+            "type_id": 6795638817278117,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "lease",
-            "type_id": 23,
+            "type_id": 1135353274569209,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "queue",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "queue text, job_id bigint, attempt integer, lease integer",
         "identity_argument_types": "queue text, job_id bigint, attempt integer, lease integer",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3342,7 +3342,7 @@
         }
       },
       {
-        "id": 3000013,
+        "id": 3205679517475586,
         "schema": "better_supabase",
         "name": "fail_job",
         "language": "plpgsql",
@@ -3352,37 +3352,37 @@
           {
             "mode": "in",
             "name": "attempt",
-            "type_id": 23,
+            "type_id": 1135353274569209,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "error",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "job_id",
-            "type_id": 20,
+            "type_id": 6795638817278117,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "queue",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "retry_in",
-            "type_id": 23,
+            "type_id": 1135353274569209,
             "has_default": true
           }
         ],
         "argument_types": "queue text, job_id bigint, attempt integer, error text, retry_in integer DEFAULT NULL::integer",
         "identity_argument_types": "queue text, job_id bigint, attempt integer, error text, retry_in integer",
-        "return_type_id": 25,
+        "return_type_id": 6255758965107677,
         "return_type": "text",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3394,7 +3394,7 @@
         }
       },
       {
-        "id": 3000014,
+        "id": 4096546217372266,
         "schema": "better_supabase",
         "name": "fail_webhook",
         "language": "sql",
@@ -3404,31 +3404,31 @@
           {
             "mode": "in",
             "name": "error",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "inbox_id",
-            "type_id": 20,
+            "type_id": 6795638817278117,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "retry_in",
-            "type_id": 1186,
+            "type_id": 8997359038099071,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "worker",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "inbox_id bigint, worker text, error text, retry_in interval DEFAULT NULL::interval",
         "identity_argument_types": "inbox_id bigint, worker text, error text, retry_in interval",
-        "return_type_id": 25,
+        "return_type_id": 6255758965107677,
         "return_type": "text",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3440,7 +3440,7 @@
         }
       },
       {
-        "id": 3000015,
+        "id": 8391721755883385,
         "schema": "better_supabase",
         "name": "has_organization_role",
         "language": "sql",
@@ -3450,19 +3450,19 @@
           {
             "mode": "in",
             "name": "organization",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "roles",
-            "type_id": 1009,
+            "type_id": 7543997482493834,
             "has_default": true
           }
         ],
         "argument_types": "organization uuid, roles text[] DEFAULT NULL::text[]",
         "identity_argument_types": "organization uuid, roles text[]",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3474,7 +3474,7 @@
         }
       },
       {
-        "id": 3000016,
+        "id": 1106378205494976,
         "schema": "better_supabase",
         "name": "index_job_queue",
         "language": "plpgsql",
@@ -3484,13 +3484,13 @@
           {
             "mode": "in",
             "name": "queue",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "queue text",
         "identity_argument_types": "queue text",
-        "return_type_id": 2278,
+        "return_type_id": 6449145894389840,
         "return_type": "void",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3502,7 +3502,7 @@
         }
       },
       {
-        "id": 3000017,
+        "id": 3243170950158217,
         "schema": "better_supabase",
         "name": "member_organization_ids",
         "language": "sql",
@@ -3512,13 +3512,13 @@
           {
             "mode": "in",
             "name": "roles",
-            "type_id": 1009,
+            "type_id": 7543997482493834,
             "has_default": true
           }
         ],
         "argument_types": "roles text[] DEFAULT NULL::text[]",
         "identity_argument_types": "roles text[]",
-        "return_type_id": 2950,
+        "return_type_id": 2234752933116849,
         "return_type": "SETOF uuid",
         "return_type_relation_id": null,
         "is_set_returning_function": true,
@@ -3530,7 +3530,7 @@
         }
       },
       {
-        "id": 3000018,
+        "id": 5378804798955410,
         "schema": "better_supabase",
         "name": "membership_claims",
         "language": "sql",
@@ -3540,13 +3540,13 @@
           {
             "mode": "in",
             "name": "user_id",
-            "type_id": 2950,
+            "type_id": 2234752933116849,
             "has_default": false
           }
         ],
         "argument_types": "user_id uuid",
         "identity_argument_types": "user_id uuid",
-        "return_type_id": 3802,
+        "return_type_id": 8227894881689444,
         "return_type": "jsonb",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3558,7 +3558,7 @@
         }
       },
       {
-        "id": 3000019,
+        "id": 8302843128438009,
         "schema": "better_supabase",
         "name": "purge_audit_log",
         "language": "sql",
@@ -3568,19 +3568,19 @@
           {
             "mode": "in",
             "name": "batch",
-            "type_id": 23,
+            "type_id": 1135353274569209,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "older_than",
-            "type_id": 1186,
+            "type_id": 8997359038099071,
             "has_default": true
           }
         ],
         "argument_types": "older_than interval DEFAULT '1 year'::interval, batch integer DEFAULT 10000",
         "identity_argument_types": "older_than interval, batch integer",
-        "return_type_id": 23,
+        "return_type_id": 1135353274569209,
         "return_type": "integer",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3592,7 +3592,7 @@
         }
       },
       {
-        "id": 3000020,
+        "id": 2406235555790542,
         "schema": "better_supabase",
         "name": "purge_idempotency_keys",
         "language": "sql",
@@ -3601,7 +3601,7 @@
         "args": [],
         "argument_types": "",
         "identity_argument_types": "",
-        "return_type_id": 23,
+        "return_type_id": 1135353274569209,
         "return_type": "integer",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3613,7 +3613,7 @@
         }
       },
       {
-        "id": 3000021,
+        "id": 6678554826803387,
         "schema": "better_supabase",
         "name": "purge_job_archive",
         "language": "plpgsql",
@@ -3623,25 +3623,25 @@
           {
             "mode": "in",
             "name": "batch",
-            "type_id": 23,
+            "type_id": 1135353274569209,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "older_than",
-            "type_id": 1186,
+            "type_id": 8997359038099071,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "queue",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "queue text, older_than interval DEFAULT '7 days'::interval, batch integer DEFAULT 10000",
         "identity_argument_types": "queue text, older_than interval, batch integer",
-        "return_type_id": 23,
+        "return_type_id": 1135353274569209,
         "return_type": "integer",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3653,7 +3653,7 @@
         }
       },
       {
-        "id": 3000022,
+        "id": 958511406516706,
         "schema": "better_supabase",
         "name": "purge_webhooks",
         "language": "sql",
@@ -3663,25 +3663,25 @@
           {
             "mode": "in",
             "name": "batch",
-            "type_id": 23,
+            "type_id": 1135353274569209,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "include_dead",
-            "type_id": 16,
+            "type_id": 1699184415256694,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "older_than",
-            "type_id": 1186,
+            "type_id": 8997359038099071,
             "has_default": true
           }
         ],
         "argument_types": "older_than interval DEFAULT '30 days'::interval, include_dead boolean DEFAULT false, batch integer DEFAULT 10000",
         "identity_argument_types": "older_than interval, include_dead boolean, batch integer",
-        "return_type_id": 23,
+        "return_type_id": 1135353274569209,
         "return_type": "integer",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3693,7 +3693,7 @@
         }
       },
       {
-        "id": 3000023,
+        "id": 5032217689056059,
         "schema": "better_supabase",
         "name": "receive_webhook",
         "language": "plpgsql",
@@ -3703,49 +3703,49 @@
           {
             "mode": "table",
             "name": "duplicate",
-            "type_id": 16,
+            "type_id": 1699184415256694,
             "has_default": null
           },
           {
             "mode": "in",
             "name": "event_type",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "headers",
-            "type_id": 3802,
+            "type_id": 8227894881689444,
             "has_default": true
           },
           {
             "mode": "table",
             "name": "id",
-            "type_id": 20,
+            "type_id": 6795638817278117,
             "has_default": null
           },
           {
             "mode": "in",
             "name": "message_id",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "payload",
-            "type_id": 3802,
+            "type_id": 8227894881689444,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "source",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "source text, message_id text, event_type text, payload jsonb, headers jsonb DEFAULT '{}'::jsonb",
         "identity_argument_types": "source text, message_id text, event_type text, payload jsonb, headers jsonb",
-        "return_type_id": 2249,
+        "return_type_id": 172783616499575,
         "return_type": "TABLE(id bigint, duplicate boolean)",
         "return_type_relation_id": null,
         "is_set_returning_function": true,
@@ -3757,7 +3757,7 @@
         }
       },
       {
-        "id": 3000024,
+        "id": 1028574995175634,
         "schema": "better_supabase",
         "name": "release_idempotent",
         "language": "sql",
@@ -3767,19 +3767,19 @@
           {
             "mode": "in",
             "name": "key",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "scope",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "scope text, key text",
         "identity_argument_types": "scope text, key text",
-        "return_type_id": 2278,
+        "return_type_id": 6449145894389840,
         "return_type": "void",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3791,7 +3791,7 @@
         }
       },
       {
-        "id": 3000025,
+        "id": 4138176753655145,
         "schema": "better_supabase",
         "name": "schedule_job",
         "language": "plpgsql",
@@ -3801,31 +3801,31 @@
           {
             "mode": "in",
             "name": "job_name",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "payload",
-            "type_id": 3802,
+            "type_id": 8227894881689444,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "queue",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "schedule",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "job_name text, schedule text, queue text, payload jsonb DEFAULT '{}'::jsonb",
         "identity_argument_types": "job_name text, schedule text, queue text, payload jsonb",
-        "return_type_id": 20,
+        "return_type_id": 6795638817278117,
         "return_type": "bigint",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3837,7 +3837,7 @@
         }
       },
       {
-        "id": 3000026,
+        "id": 9007041913338199,
         "schema": "better_supabase",
         "name": "slug_problem",
         "language": "sql",
@@ -3847,13 +3847,13 @@
           {
             "mode": "in",
             "name": "slug",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "slug text",
         "identity_argument_types": "slug text",
-        "return_type_id": 25,
+        "return_type_id": 6255758965107677,
         "return_type": "text",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3865,7 +3865,7 @@
         }
       },
       {
-        "id": 3000027,
+        "id": 7947852662212285,
         "schema": "better_supabase",
         "name": "track_actor",
         "language": "plpgsql",
@@ -3875,31 +3875,31 @@
           {
             "mode": "in",
             "name": "created_by",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "impersonated_by",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "target",
-            "type_id": 2205,
+            "type_id": 5817433938427580,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "updated_by",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": true
           }
         ],
         "argument_types": "target regclass, created_by text DEFAULT 'created_by'::text, updated_by text DEFAULT 'updated_by'::text, impersonated_by text DEFAULT NULL::text",
         "identity_argument_types": "target regclass, created_by text, updated_by text, impersonated_by text",
-        "return_type_id": 2278,
+        "return_type_id": 6449145894389840,
         "return_type": "void",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3911,7 +3911,7 @@
         }
       },
       {
-        "id": 3000028,
+        "id": 4400825353539860,
         "schema": "better_supabase",
         "name": "track_realtime",
         "language": "plpgsql",
@@ -3921,19 +3921,19 @@
           {
             "mode": "in",
             "name": "target",
-            "type_id": 2205,
+            "type_id": 5817433938427580,
             "has_default": false
           },
           {
             "mode": "in",
             "name": "tenant_column",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": true
           }
         ],
         "argument_types": "target regclass, tenant_column text DEFAULT NULL::text",
         "identity_argument_types": "target regclass, tenant_column text",
-        "return_type_id": 2278,
+        "return_type_id": 6449145894389840,
         "return_type": "void",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3945,7 +3945,7 @@
         }
       },
       {
-        "id": 3000029,
+        "id": 7817341881959559,
         "schema": "better_supabase",
         "name": "track_slug",
         "language": "plpgsql",
@@ -3955,19 +3955,19 @@
           {
             "mode": "in",
             "name": "column_name",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "target",
-            "type_id": 2205,
+            "type_id": 5817433938427580,
             "has_default": false
           }
         ],
         "argument_types": "target regclass, column_name text DEFAULT 'slug'::text",
         "identity_argument_types": "target regclass, column_name text",
-        "return_type_id": 2278,
+        "return_type_id": 6449145894389840,
         "return_type": "void",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -3979,7 +3979,7 @@
         }
       },
       {
-        "id": 3000030,
+        "id": 3694287360374529,
         "schema": "better_supabase",
         "name": "track_updated_at",
         "language": "plpgsql",
@@ -3989,19 +3989,19 @@
           {
             "mode": "in",
             "name": "column_name",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "target",
-            "type_id": 2205,
+            "type_id": 5817433938427580,
             "has_default": false
           }
         ],
         "argument_types": "target regclass, column_name text DEFAULT 'updated_at'::text",
         "identity_argument_types": "target regclass, column_name text",
-        "return_type_id": 2278,
+        "return_type_id": 6449145894389840,
         "return_type": "void",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -4013,7 +4013,7 @@
         }
       },
       {
-        "id": 3000031,
+        "id": 8033387125305179,
         "schema": "better_supabase",
         "name": "unaudit",
         "language": "plpgsql",
@@ -4023,13 +4023,13 @@
           {
             "mode": "in",
             "name": "target",
-            "type_id": 2205,
+            "type_id": 5817433938427580,
             "has_default": false
           }
         ],
         "argument_types": "target regclass",
         "identity_argument_types": "target regclass",
-        "return_type_id": 2278,
+        "return_type_id": 6449145894389840,
         "return_type": "void",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -4041,7 +4041,7 @@
         }
       },
       {
-        "id": 3000032,
+        "id": 8083528263436270,
         "schema": "better_supabase",
         "name": "unschedule_job",
         "language": "plpgsql",
@@ -4051,13 +4051,13 @@
           {
             "mode": "in",
             "name": "job_name",
-            "type_id": 25,
+            "type_id": 6255758965107677,
             "has_default": false
           }
         ],
         "argument_types": "job_name text",
         "identity_argument_types": "job_name text",
-        "return_type_id": 16,
+        "return_type_id": 1699184415256694,
         "return_type": "boolean",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -4069,7 +4069,7 @@
         }
       },
       {
-        "id": 3000033,
+        "id": 7891543170925665,
         "schema": "better_supabase",
         "name": "untrack_realtime",
         "language": "plpgsql",
@@ -4079,13 +4079,13 @@
           {
             "mode": "in",
             "name": "target",
-            "type_id": 2205,
+            "type_id": 5817433938427580,
             "has_default": false
           }
         ],
         "argument_types": "target regclass",
         "identity_argument_types": "target regclass",
-        "return_type_id": 2278,
+        "return_type_id": 6449145894389840,
         "return_type": "void",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -4097,7 +4097,7 @@
         }
       },
       {
-        "id": 3000034,
+        "id": 6810229117393932,
         "schema": "public",
         "name": "rs_workspace_summary",
         "language": "sql",
@@ -4107,13 +4107,13 @@
           {
             "mode": "in",
             "name": "p",
-            "type_id": 3802,
+            "type_id": 8227894881689444,
             "has_default": false
           }
         ],
         "argument_types": "p jsonb",
         "identity_argument_types": "p jsonb",
-        "return_type_id": 3802,
+        "return_type_id": 8227894881689444,
         "return_type": "jsonb",
         "return_type_relation_id": null,
         "is_set_returning_function": false,
@@ -4125,7 +4125,7 @@
         }
       },
       {
-        "id": 3000035,
+        "id": 3081090894239346,
         "schema": "public",
         "name": "search_notes",
         "language": "sql",
@@ -4135,21 +4135,21 @@
           {
             "mode": "in",
             "name": "k",
-            "type_id": 23,
+            "type_id": 1135353274569209,
             "has_default": true
           },
           {
             "mode": "in",
             "name": "query",
-            "type_id": 2000014,
+            "type_id": 349181466259028,
             "has_default": false
           }
         ],
         "argument_types": "query vector, k integer DEFAULT 10",
         "identity_argument_types": "query vector, k integer",
-        "return_type_id": 2000041,
+        "return_type_id": 5799367855086861,
         "return_type": "SETOF notes",
-        "return_type_relation_id": 1000011,
+        "return_type_relation_id": 3194138823302969,
         "is_set_returning_function": true,
         "prorows": 1000,
         "behavior": "STABLE",
@@ -4162,7 +4162,7 @@
     ],
     "types": [
       {
-        "id": 2000000,
+        "id": 7290262966642051,
         "name": "_audit_log",
         "schema": "better_supabase",
         "format": "better_supabase.audit_log[]",
@@ -4172,7 +4172,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2000001,
+        "id": 549396338569259,
         "name": "_audited_tables",
         "schema": "better_supabase",
         "format": "better_supabase.audited_tables[]",
@@ -4182,7 +4182,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2000002,
+        "id": 414477906648871,
         "name": "_idempotency_keys",
         "schema": "better_supabase",
         "format": "better_supabase.idempotency_keys[]",
@@ -4192,7 +4192,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2000003,
+        "id": 8692093141724553,
         "name": "_invitations",
         "schema": "better_supabase",
         "format": "better_supabase.invitations[]",
@@ -4202,7 +4202,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2000004,
+        "id": 8626234911784512,
         "name": "_memberships",
         "schema": "better_supabase",
         "format": "better_supabase.memberships[]",
@@ -4212,7 +4212,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2000005,
+        "id": 2178660238375262,
         "name": "_reserved_slugs",
         "schema": "better_supabase",
         "format": "better_supabase.reserved_slugs[]",
@@ -4222,7 +4222,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2000006,
+        "id": 7779884245373939,
         "name": "_webhook_inbox",
         "schema": "better_supabase",
         "format": "better_supabase.webhook_inbox[]",
@@ -4232,77 +4232,77 @@
         "type_relation_id": null
       },
       {
-        "id": 2000007,
+        "id": 417493447924382,
         "name": "audit_log",
         "schema": "better_supabase",
         "format": "better_supabase.audit_log",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000000
+        "type_relation_id": 4610858393279842
       },
       {
-        "id": 2000008,
+        "id": 2244985887006772,
         "name": "audited_tables",
         "schema": "better_supabase",
         "format": "better_supabase.audited_tables",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000001
+        "type_relation_id": 3217953576513952
       },
       {
-        "id": 2000009,
+        "id": 4658779662479664,
         "name": "idempotency_keys",
         "schema": "better_supabase",
         "format": "better_supabase.idempotency_keys",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000002
+        "type_relation_id": 3540736315485676
       },
       {
-        "id": 2000010,
+        "id": 7178367933656568,
         "name": "invitations",
         "schema": "better_supabase",
         "format": "better_supabase.invitations",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000003
+        "type_relation_id": 2183552010207924
       },
       {
-        "id": 2000011,
+        "id": 6796659403630937,
         "name": "memberships",
         "schema": "better_supabase",
         "format": "better_supabase.memberships",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000004
+        "type_relation_id": 2774500945567989
       },
       {
-        "id": 2000012,
+        "id": 1359771113858741,
         "name": "reserved_slugs",
         "schema": "better_supabase",
         "format": "better_supabase.reserved_slugs",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000005
+        "type_relation_id": 1940257520437409
       },
       {
-        "id": 2000013,
+        "id": 6667986760621918,
         "name": "webhook_inbox",
         "schema": "better_supabase",
         "format": "better_supabase.webhook_inbox",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000006
+        "type_relation_id": 4622175822562530
       },
       {
-        "id": 2000014,
+        "id": 349181466259028,
         "name": "vector",
         "schema": "extensions",
         "format": "vector",
@@ -4312,7 +4312,7 @@
         "type_relation_id": null
       },
       {
-        "id": 1009,
+        "id": 7543997482493834,
         "name": "_text",
         "schema": "pg_catalog",
         "format": "text[]",
@@ -4322,7 +4322,7 @@
         "type_relation_id": null
       },
       {
-        "id": 16,
+        "id": 1699184415256694,
         "name": "bool",
         "schema": "pg_catalog",
         "format": "boolean",
@@ -4332,7 +4332,7 @@
         "type_relation_id": null
       },
       {
-        "id": 23,
+        "id": 1135353274569209,
         "name": "int4",
         "schema": "pg_catalog",
         "format": "integer",
@@ -4342,7 +4342,7 @@
         "type_relation_id": null
       },
       {
-        "id": 20,
+        "id": 6795638817278117,
         "name": "int8",
         "schema": "pg_catalog",
         "format": "bigint",
@@ -4352,7 +4352,7 @@
         "type_relation_id": null
       },
       {
-        "id": 1186,
+        "id": 8997359038099071,
         "name": "interval",
         "schema": "pg_catalog",
         "format": "interval",
@@ -4362,7 +4362,7 @@
         "type_relation_id": null
       },
       {
-        "id": 3802,
+        "id": 8227894881689444,
         "name": "jsonb",
         "schema": "pg_catalog",
         "format": "jsonb",
@@ -4372,7 +4372,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2249,
+        "id": 172783616499575,
         "name": "record",
         "schema": "pg_catalog",
         "format": "record",
@@ -4382,7 +4382,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2205,
+        "id": 5817433938427580,
         "name": "regclass",
         "schema": "pg_catalog",
         "format": "regclass",
@@ -4392,7 +4392,7 @@
         "type_relation_id": null
       },
       {
-        "id": 25,
+        "id": 6255758965107677,
         "name": "text",
         "schema": "pg_catalog",
         "format": "text",
@@ -4402,7 +4402,7 @@
         "type_relation_id": null
       },
       {
-        "id": 1184,
+        "id": 514609688234046,
         "name": "timestamptz",
         "schema": "pg_catalog",
         "format": "timestamp with time zone",
@@ -4412,7 +4412,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2950,
+        "id": 2234752933116849,
         "name": "uuid",
         "schema": "pg_catalog",
         "format": "uuid",
@@ -4422,7 +4422,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2278,
+        "id": 6449145894389840,
         "name": "void",
         "schema": "pg_catalog",
         "format": "void",
@@ -4432,7 +4432,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2000027,
+        "id": 2745171268431280,
         "name": "_contacts",
         "schema": "public",
         "format": "contacts[]",
@@ -4442,7 +4442,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2000028,
+        "id": 6770943809180385,
         "name": "_customer_tags",
         "schema": "public",
         "format": "customer_tags[]",
@@ -4452,7 +4452,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2000029,
+        "id": 2594442282479708,
         "name": "_customers",
         "schema": "public",
         "format": "customers[]",
@@ -4462,7 +4462,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2000030,
+        "id": 7481779488333061,
         "name": "_locations",
         "schema": "public",
         "format": "locations[]",
@@ -4472,7 +4472,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2000031,
+        "id": 4349525659711142,
         "name": "_note_kind",
         "schema": "public",
         "format": "note_kind[]",
@@ -4482,7 +4482,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2000032,
+        "id": 1427850354000272,
         "name": "_notes",
         "schema": "public",
         "format": "notes[]",
@@ -4492,7 +4492,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2000033,
+        "id": 4153731333394429,
         "name": "_notifications",
         "schema": "public",
         "format": "notifications[]",
@@ -4502,7 +4502,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2000034,
+        "id": 6700057635416381,
         "name": "_organizations",
         "schema": "public",
         "format": "organizations[]",
@@ -4512,7 +4512,7 @@
         "type_relation_id": null
       },
       {
-        "id": 2000035,
+        "id": 144428041663748,
         "name": "_tags",
         "schema": "public",
         "format": "tags[]",
@@ -4522,47 +4522,47 @@
         "type_relation_id": null
       },
       {
-        "id": 2000036,
+        "id": 1965473024274043,
         "name": "contacts",
         "schema": "public",
         "format": "contacts",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000007
+        "type_relation_id": 5193308893869519
       },
       {
-        "id": 2000037,
+        "id": 1087999715381304,
         "name": "customer_tags",
         "schema": "public",
         "format": "customer_tags",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000008
+        "type_relation_id": 6767040445321620
       },
       {
-        "id": 2000038,
+        "id": 2246019111555529,
         "name": "customers",
         "schema": "public",
         "format": "customers",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000009
+        "type_relation_id": 2247993504915277
       },
       {
-        "id": 2000039,
+        "id": 789168877809980,
         "name": "locations",
         "schema": "public",
         "format": "locations",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000010
+        "type_relation_id": 4630921000118560
       },
       {
-        "id": 2000040,
+        "id": 3089311652257943,
         "name": "note_kind",
         "schema": "public",
         "format": "note_kind",
@@ -4572,51 +4572,1754 @@
         "type_relation_id": null
       },
       {
-        "id": 2000041,
+        "id": 5799367855086861,
         "name": "notes",
         "schema": "public",
         "format": "notes",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000011
+        "type_relation_id": 3194138823302969
       },
       {
-        "id": 2000042,
+        "id": 8254534051957732,
         "name": "notifications",
         "schema": "public",
         "format": "notifications",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000012
+        "type_relation_id": 3348474162753576
       },
       {
-        "id": 2000043,
+        "id": 6367317895134884,
         "name": "organizations",
         "schema": "public",
         "format": "organizations",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000013
+        "type_relation_id": 4631158702144032
       },
       {
-        "id": 2000044,
+        "id": 2066769423498103,
         "name": "tags",
         "schema": "public",
         "format": "tags",
         "enums": [],
         "attributes": [],
         "comment": null,
-        "type_relation_id": 1000014
+        "type_relation_id": 2262723339719499
+      }
+    ],
+    "rpcFunctions": [
+      {
+        "schema": "better_supabase",
+        "name": "accept_invitation",
+        "overloads": [
+          {
+            "function_id": 5164521287450992,
+            "args": [
+              {
+                "name": "token",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 2234752933116849,
+              "format": "uuid",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "audit",
+        "overloads": [
+          {
+            "function_id": 4454672584126953,
+            "args": [
+              {
+                "name": "ignore",
+                "mode": "in",
+                "type_id": 7543997482493834,
+                "format": "_text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "target",
+                "mode": "in",
+                "type_id": 5817433938427580,
+                "format": "regclass",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6449145894389840,
+              "format": "void",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "begin_idempotent",
+        "overloads": [
+          {
+            "function_id": 1628317640141490,
+            "args": [
+              {
+                "name": "key",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "lock",
+                "mode": "in",
+                "type_id": 8997359038099071,
+                "format": "interval",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "request_hash",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "scope",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "ttl",
+                "mode": "in",
+                "type_id": 8997359038099071,
+                "format": "interval",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 172783616499575,
+              "format": "record",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": [
+                {
+                  "name": "response",
+                  "type_id": 8227894881689444,
+                  "format": "jsonb",
+                  "type_schema": "pg_catalog",
+                  "is_nullable": true
+                },
+                {
+                  "name": "state",
+                  "type_id": 6255758965107677,
+                  "format": "text",
+                  "type_schema": "pg_catalog",
+                  "is_nullable": true
+                },
+                {
+                  "name": "status_code",
+                  "type_id": 1135353274569209,
+                  "format": "int4",
+                  "type_schema": "pg_catalog",
+                  "is_nullable": true
+                }
+              ]
+            },
+            "is_set_returning": true,
+            "rows_estimate": 1000,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "claim_jobs",
+        "overloads": [
+          {
+            "function_id": 5356262367538819,
+            "args": [
+              {
+                "name": "batch",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "lease",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "queue",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 172783616499575,
+              "format": "record",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": [
+                {
+                  "name": "attempts",
+                  "type_id": 1135353274569209,
+                  "format": "int4",
+                  "type_schema": "pg_catalog",
+                  "is_nullable": true
+                },
+                {
+                  "name": "enqueued_at",
+                  "type_id": 514609688234046,
+                  "format": "timestamptz",
+                  "type_schema": "pg_catalog",
+                  "is_nullable": true
+                },
+                {
+                  "name": "id",
+                  "type_id": 6795638817278117,
+                  "format": "int8",
+                  "type_schema": "pg_catalog",
+                  "is_nullable": true
+                },
+                {
+                  "name": "message",
+                  "type_id": 8227894881689444,
+                  "format": "jsonb",
+                  "type_schema": "pg_catalog",
+                  "is_nullable": true
+                },
+                {
+                  "name": "visible_until",
+                  "type_id": 514609688234046,
+                  "format": "timestamptz",
+                  "type_schema": "pg_catalog",
+                  "is_nullable": true
+                }
+              ]
+            },
+            "is_set_returning": true,
+            "rows_estimate": 1000,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "claim_webhooks",
+        "overloads": [
+          {
+            "function_id": 2834785796900943,
+            "args": [
+              {
+                "name": "batch",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "lease",
+                "mode": "in",
+                "type_id": 8997359038099071,
+                "format": "interval",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "source",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "worker",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6667986760621918,
+              "format": "webhook_inbox",
+              "type_schema": "better_supabase",
+              "relation_id": 4622175822562530,
+              "columns": null
+            },
+            "is_set_returning": true,
+            "rows_estimate": 1000,
+            "setof_options": {
+              "from": "*",
+              "to": "webhook_inbox",
+              "is_one_to_one": false,
+              "is_setof_return": true
+            },
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "complete_idempotent",
+        "overloads": [
+          {
+            "function_id": 5192685265050427,
+            "args": [
+              {
+                "name": "key",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "response",
+                "mode": "in",
+                "type_id": 8227894881689444,
+                "format": "jsonb",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "scope",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "status_code",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6449145894389840,
+              "format": "void",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "complete_job",
+        "overloads": [
+          {
+            "function_id": 8827342884491868,
+            "args": [
+              {
+                "name": "attempt",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "job_id",
+                "mode": "in",
+                "type_id": 6795638817278117,
+                "format": "int8",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "queue",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "complete_webhook",
+        "overloads": [
+          {
+            "function_id": 2118272261380795,
+            "args": [
+              {
+                "name": "inbox_id",
+                "mode": "in",
+                "type_id": 6795638817278117,
+                "format": "int8",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "worker",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "create_invitation",
+        "overloads": [
+          {
+            "function_id": 8681273623118575,
+            "args": [
+              {
+                "name": "invitee_email",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "invitee_role",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "organization",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "valid_for",
+                "mode": "in",
+                "type_id": 8997359038099071,
+                "format": "interval",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6255758965107677,
+              "format": "text",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "current_tenant_id",
+        "overloads": [
+          {
+            "function_id": 55167144245136,
+            "args": [],
+            "returns": {
+              "type_id": 2234752933116849,
+              "format": "uuid",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "enqueue_job",
+        "overloads": [
+          {
+            "function_id": 26528667228278,
+            "args": [
+              {
+                "name": "dedupe_key",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "delay",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "max_attempts",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "payload",
+                "mode": "in",
+                "type_id": 8227894881689444,
+                "format": "jsonb",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "queue",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6795638817278117,
+              "format": "int8",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "ensure_job_queue",
+        "overloads": [
+          {
+            "function_id": 2483875190138208,
+            "args": [
+              {
+                "name": "queue",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6449145894389840,
+              "format": "void",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "extend_job_lease",
+        "overloads": [
+          {
+            "function_id": 3788201717526880,
+            "args": [
+              {
+                "name": "attempt",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "job_id",
+                "mode": "in",
+                "type_id": 6795638817278117,
+                "format": "int8",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "lease",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "queue",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "fail_job",
+        "overloads": [
+          {
+            "function_id": 3205679517475586,
+            "args": [
+              {
+                "name": "attempt",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "error",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "job_id",
+                "mode": "in",
+                "type_id": 6795638817278117,
+                "format": "int8",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "queue",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "retry_in",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6255758965107677,
+              "format": "text",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "fail_webhook",
+        "overloads": [
+          {
+            "function_id": 4096546217372266,
+            "args": [
+              {
+                "name": "error",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "inbox_id",
+                "mode": "in",
+                "type_id": 6795638817278117,
+                "format": "int8",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "retry_in",
+                "mode": "in",
+                "type_id": 8997359038099071,
+                "format": "interval",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "worker",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6255758965107677,
+              "format": "text",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "has_organization_role",
+        "overloads": [
+          {
+            "function_id": 8391721755883385,
+            "args": [
+              {
+                "name": "organization",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "roles",
+                "mode": "in",
+                "type_id": 7543997482493834,
+                "format": "_text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "index_job_queue",
+        "overloads": [
+          {
+            "function_id": 1106378205494976,
+            "args": [
+              {
+                "name": "queue",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6449145894389840,
+              "format": "void",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "member_organization_ids",
+        "overloads": [
+          {
+            "function_id": 3243170950158217,
+            "args": [
+              {
+                "name": "roles",
+                "mode": "in",
+                "type_id": 7543997482493834,
+                "format": "_text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 2234752933116849,
+              "format": "uuid",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": true,
+            "rows_estimate": 1000,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "membership_claims",
+        "overloads": [
+          {
+            "function_id": 5378804798955410,
+            "args": [
+              {
+                "name": "user_id",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 8227894881689444,
+              "format": "jsonb",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "purge_audit_log",
+        "overloads": [
+          {
+            "function_id": 8302843128438009,
+            "args": [
+              {
+                "name": "batch",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "older_than",
+                "mode": "in",
+                "type_id": 8997359038099071,
+                "format": "interval",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1135353274569209,
+              "format": "int4",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "purge_idempotency_keys",
+        "overloads": [
+          {
+            "function_id": 2406235555790542,
+            "args": [],
+            "returns": {
+              "type_id": 1135353274569209,
+              "format": "int4",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "purge_job_archive",
+        "overloads": [
+          {
+            "function_id": 6678554826803387,
+            "args": [
+              {
+                "name": "batch",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "older_than",
+                "mode": "in",
+                "type_id": 8997359038099071,
+                "format": "interval",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "queue",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1135353274569209,
+              "format": "int4",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "purge_webhooks",
+        "overloads": [
+          {
+            "function_id": 958511406516706,
+            "args": [
+              {
+                "name": "batch",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "include_dead",
+                "mode": "in",
+                "type_id": 1699184415256694,
+                "format": "bool",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "older_than",
+                "mode": "in",
+                "type_id": 8997359038099071,
+                "format": "interval",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1135353274569209,
+              "format": "int4",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "receive_webhook",
+        "overloads": [
+          {
+            "function_id": 5032217689056059,
+            "args": [
+              {
+                "name": "event_type",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "headers",
+                "mode": "in",
+                "type_id": 8227894881689444,
+                "format": "jsonb",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "message_id",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "payload",
+                "mode": "in",
+                "type_id": 8227894881689444,
+                "format": "jsonb",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "source",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 172783616499575,
+              "format": "record",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": [
+                {
+                  "name": "duplicate",
+                  "type_id": 1699184415256694,
+                  "format": "bool",
+                  "type_schema": "pg_catalog",
+                  "is_nullable": true
+                },
+                {
+                  "name": "id",
+                  "type_id": 6795638817278117,
+                  "format": "int8",
+                  "type_schema": "pg_catalog",
+                  "is_nullable": true
+                }
+              ]
+            },
+            "is_set_returning": true,
+            "rows_estimate": 1000,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "release_idempotent",
+        "overloads": [
+          {
+            "function_id": 1028574995175634,
+            "args": [
+              {
+                "name": "key",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "scope",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6449145894389840,
+              "format": "void",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "schedule_job",
+        "overloads": [
+          {
+            "function_id": 4138176753655145,
+            "args": [
+              {
+                "name": "job_name",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "payload",
+                "mode": "in",
+                "type_id": 8227894881689444,
+                "format": "jsonb",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "queue",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "schedule",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6795638817278117,
+              "format": "int8",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "slug_problem",
+        "overloads": [
+          {
+            "function_id": 9007041913338199,
+            "args": [
+              {
+                "name": "slug",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6255758965107677,
+              "format": "text",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "track_actor",
+        "overloads": [
+          {
+            "function_id": 7947852662212285,
+            "args": [
+              {
+                "name": "created_by",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "impersonated_by",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "target",
+                "mode": "in",
+                "type_id": 5817433938427580,
+                "format": "regclass",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "updated_by",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6449145894389840,
+              "format": "void",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "track_realtime",
+        "overloads": [
+          {
+            "function_id": 4400825353539860,
+            "args": [
+              {
+                "name": "target",
+                "mode": "in",
+                "type_id": 5817433938427580,
+                "format": "regclass",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "tenant_column",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6449145894389840,
+              "format": "void",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "track_slug",
+        "overloads": [
+          {
+            "function_id": 7817341881959559,
+            "args": [
+              {
+                "name": "column_name",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "target",
+                "mode": "in",
+                "type_id": 5817433938427580,
+                "format": "regclass",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6449145894389840,
+              "format": "void",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "track_updated_at",
+        "overloads": [
+          {
+            "function_id": 3694287360374529,
+            "args": [
+              {
+                "name": "column_name",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "target",
+                "mode": "in",
+                "type_id": 5817433938427580,
+                "format": "regclass",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6449145894389840,
+              "format": "void",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "unaudit",
+        "overloads": [
+          {
+            "function_id": 8033387125305179,
+            "args": [
+              {
+                "name": "target",
+                "mode": "in",
+                "type_id": 5817433938427580,
+                "format": "regclass",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6449145894389840,
+              "format": "void",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "unschedule_job",
+        "overloads": [
+          {
+            "function_id": 8083528263436270,
+            "args": [
+              {
+                "name": "job_name",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "untrack_realtime",
+        "overloads": [
+          {
+            "function_id": 7891543170925665,
+            "args": [
+              {
+                "name": "target",
+                "mode": "in",
+                "type_id": 5817433938427580,
+                "format": "regclass",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 6449145894389840,
+              "format": "void",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "rs_workspace_summary",
+        "overloads": [
+          {
+            "function_id": 6810229117393932,
+            "args": [
+              {
+                "name": "p",
+                "mode": "in",
+                "type_id": 8227894881689444,
+                "format": "jsonb",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 8227894881689444,
+              "format": "jsonb",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "search_notes",
+        "overloads": [
+          {
+            "function_id": 3081090894239346,
+            "args": [
+              {
+                "name": "k",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "query",
+                "mode": "in",
+                "type_id": 349181466259028,
+                "format": "vector",
+                "type_schema": "extensions",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 5799367855086861,
+              "format": "notes",
+              "type_schema": "public",
+              "relation_id": 3194138823302969,
+              "columns": null
+            },
+            "is_set_returning": true,
+            "rows_estimate": 1000,
+            "setof_options": {
+              "from": "*",
+              "to": "notes",
+              "is_one_to_one": false,
+              "is_setof_return": true
+            },
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
       }
     ]
   },
   "extras": {
     "tables": [
       {
-        "id": 1000000,
+        "id": 4610858393279842,
         "schema": "better_supabase",
         "name": "audit_log",
         "primaryKey": ["id"],
@@ -4668,7 +6371,7 @@
         "columnGrants": []
       },
       {
-        "id": 1000001,
+        "id": 3217953576513952,
         "schema": "better_supabase",
         "name": "audited_tables",
         "primaryKey": ["target"],
@@ -4692,7 +6395,7 @@
         "columnGrants": []
       },
       {
-        "id": 1000002,
+        "id": 3540736315485676,
         "schema": "better_supabase",
         "name": "idempotency_keys",
         "primaryKey": ["scope", "key"],
@@ -4743,7 +6446,7 @@
         "columnGrants": []
       },
       {
-        "id": 1000003,
+        "id": 2183552010207924,
         "schema": "better_supabase",
         "name": "invitations",
         "primaryKey": ["id"],
@@ -4851,7 +6554,7 @@
         "columnGrants": []
       },
       {
-        "id": 1000004,
+        "id": 2774500945567989,
         "schema": "better_supabase",
         "name": "memberships",
         "primaryKey": ["org_id", "user_id"],
@@ -4922,7 +6625,7 @@
         "columnGrants": []
       },
       {
-        "id": 1000005,
+        "id": 1940257520437409,
         "schema": "better_supabase",
         "name": "reserved_slugs",
         "primaryKey": ["slug"],
@@ -4965,7 +6668,7 @@
         "columnGrants": []
       },
       {
-        "id": 1000006,
+        "id": 4622175822562530,
         "schema": "better_supabase",
         "name": "webhook_inbox",
         "primaryKey": ["id"],
@@ -5030,7 +6733,7 @@
         "columnGrants": []
       },
       {
-        "id": 1000007,
+        "id": 5193308893869519,
         "schema": "public",
         "name": "contacts",
         "primaryKey": ["id"],
@@ -5118,7 +6821,7 @@
         "columnGrants": []
       },
       {
-        "id": 1000008,
+        "id": 6767040445321620,
         "schema": "public",
         "name": "customer_tags",
         "primaryKey": ["customer_id", "tag_id"],
@@ -5212,7 +6915,7 @@
         "columnGrants": []
       },
       {
-        "id": 1000009,
+        "id": 2247993504915277,
         "schema": "public",
         "name": "customers",
         "primaryKey": ["id"],
@@ -5359,7 +7062,7 @@
         "columnGrants": []
       },
       {
-        "id": 1000010,
+        "id": 4630921000118560,
         "schema": "public",
         "name": "locations",
         "primaryKey": ["id"],
@@ -5447,7 +7150,7 @@
         "columnGrants": []
       },
       {
-        "id": 1000011,
+        "id": 3194138823302969,
         "schema": "public",
         "name": "notes",
         "primaryKey": ["id"],
@@ -5544,7 +7247,7 @@
         "columnGrants": []
       },
       {
-        "id": 1000012,
+        "id": 3348474162753576,
         "schema": "public",
         "name": "notifications",
         "primaryKey": ["id"],
@@ -5655,7 +7358,7 @@
         "columnGrants": []
       },
       {
-        "id": 1000013,
+        "id": 4631158702144032,
         "schema": "public",
         "name": "organizations",
         "primaryKey": ["id"],
@@ -5728,7 +7431,7 @@
         "columnGrants": []
       },
       {
-        "id": 1000014,
+        "id": 2262723339719499,
         "schema": "public",
         "name": "tags",
         "primaryKey": ["id"],
