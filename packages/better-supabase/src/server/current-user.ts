@@ -507,9 +507,17 @@ export function accessOf<
         }
       : undefined;
 
-  const authorizer = seed
-    ? bindAuthorizer(options.authorizer, { seed })
-    : options.authorizer;
+  const inSupport = "support" in ctx && ctx.support !== undefined;
+  const snapshot = inSupport ? null : snapshotOf(ctx.auth);
+  const sessionKey = snapshot ? sessionCacheKey(snapshot) : undefined;
+
+  const authorizer =
+    seed !== undefined || sessionKey !== undefined
+      ? bindAuthorizer(options.authorizer, {
+          ...(seed === undefined ? {} : { seed }),
+          ...(sessionKey === undefined ? {} : { sessionKey }),
+        })
+      : options.authorizer;
 
   return {
     context: ctx,

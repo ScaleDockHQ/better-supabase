@@ -307,28 +307,32 @@ describe("server.accessFor()", () => {
 });
 
 describe("accessFor() with a bootstrap subject", () => {
-  it("hands the subject to the authorizer as a seed", async () => {
+  it("hands the subject and sessionKey to the authorizer runtime", async () => {
     const seen: unknown[] = [];
+    const keys: (string | undefined)[] = [];
 
     const authorizer = {
       apiVersion: 1 as const,
       name: "probe",
       key: (ref: string) => ref,
-      evaluate: (_request: unknown, runtime?: { seed?: unknown }) => {
+      evaluate: (
+        _request: unknown,
+        runtime?: { seed?: unknown; sessionKey?: string },
+      ) => {
         seen.push(runtime?.seed);
+        keys.push(runtime?.sessionKey);
 
-        return Promise.resolve({ allowed: true as const });
+        return Promise.resolve({ outcome: "granted" as const });
       },
     };
 
     const seeded = createServer(definition, {
       env,
       auth: { jwks: signer.jwks },
-      // SAFETY: the probe implements the members the server calls.
-      authorizer: authorizer as never,
+      authorizer,
     });
 
-    const request = await signedIn({ authz_ver: 4 });
+    const request = await signedIn({ authz_ver: 4, session_id: "sess-4" });
     const bootstrap = await seeded.currentUserFor(request, { rpc: "home" });
     const snapshot = await seeded.snapshot(request);
 
@@ -344,6 +348,7 @@ describe("accessFor() with a bootstrap subject", () => {
       tenant: null,
       subject: { roles: ["admin"] },
     });
+    expect(keys[0]).toBe(`${USER}:sess-4:4`);
   });
 });
 

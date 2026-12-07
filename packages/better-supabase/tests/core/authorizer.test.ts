@@ -11,8 +11,10 @@ import {
   checkPermission,
   isRequestMemo,
   outcomesOf,
+  outcomesOfMany,
   requestMemo,
   requestOf,
+  runtimeOfContext,
 } from "../../src/core/authorizer.ts";
 
 const USER = "11111111-1111-4111-8111-111111111111";
@@ -42,6 +44,58 @@ describe("requestOf context", () => {
       approval: "apr_1",
     });
     expect(request.subject).toEqual(plain.subject);
+  });
+
+  it("sets untrusted only when true, and never exposes sessionKey in context", () => {
+    const actor = { id: USER, kind: "user", role: "authenticated" } as const;
+
+    const clean = requestOf(
+      { actor, claims, sessionKey: `${USER}:sess-1:2` },
+      { operation: "tool", intent: "write" },
+    );
+
+    expect(clean.context).toEqual({
+      aal: "aal2",
+      scopes: [],
+      operation: "tool",
+      intent: "write",
+    });
+    expect("untrusted" in clean.context).toBe(false);
+    expect("sessionKey" in clean.context).toBe(false);
+
+    const falsy = requestOf(
+      { actor, claims },
+      { operation: "tool", intent: "write" },
+      { untrusted: false },
+    );
+
+    expect("untrusted" in falsy.context).toBe(false);
+
+    const flagged = requestOf(
+      { actor, claims },
+      { operation: "tool", intent: "write" },
+      { untrusted: true },
+    );
+
+    expect(flagged.context.untrusted).toBe(true);
+  });
+});
+
+describe("runtimeOfContext", () => {
+  it("reads memo and sessionKey when present, and returns undefined otherwise", () => {
+    const memo = requestMemo();
+
+    expect(runtimeOfContext(undefined)).toBeUndefined();
+    expect(runtimeOfContext({})).toBeUndefined();
+    expect(runtimeOfContext({ memo: "bad" as never })).toBeUndefined();
+    expect(runtimeOfContext({ memo })).toEqual({ memo });
+    expect(runtimeOfContext({ sessionKey: "u1:s1:1" })).toEqual({
+      sessionKey: "u1:s1:1",
+    });
+    expect(runtimeOfContext({ memo, sessionKey: "u1:s1:1" })).toEqual({
+      memo,
+      sessionKey: "u1:s1:1",
+    });
   });
 });
 
@@ -217,6 +271,24 @@ describe("bindAuthorizer", () => {
     ]);
   });
 
+  it("merges a sessionKey-only runtime under each call", async () => {
+    const { authorizer, seen } = recording();
+    const bound = bindAuthorizer(authorizer, { sessionKey: "u1:s1:3" });
+    const memo = requestMemo();
+
+    expect(bound).not.toBe(authorizer);
+
+    await bound.evaluate(request);
+    await bound.evaluate(request, { memo });
+    await bound.evaluations?.([request], { memo });
+
+    expect(seen).toEqual([
+      { sessionKey: "u1:s1:3" },
+      { sessionKey: "u1:s1:3", memo },
+      { sessionKey: "u1:s1:3", memo },
+    ]);
+  });
+
   it("leaves out the batch form when the authorizer has none", () => {
     const { authorizer } = recording();
 
@@ -278,5 +350,54 @@ describe("checkPermission and outcomesOf fail closed", () => {
     expect(await outcomesOf(authorizer, "p", [resource], undefined)).toEqual([
       undefined,
     ]);
+  });
+
+  it("passes untrusted: true through checkPermission and outcomesOfMany, and omits it otherwise", async () => {
+    const requests: AuthorizationRequest[] = [];
+
+    const authorizer: Authorizer = {
+      apiVersion: 1,
+      name: "capture",
+      key: (ref) => ref,
+      evaluate: (req) => {
+        requests.push(req);
+
+        return { outcome: "granted" };
+      },
+      evaluations: (reqs) => {
+        requests.push(...reqs);
+
+        return Promise.resolve(
+          reqs.map(() => ({ outcome: "granted" as const })),
+        );
+      },
+    };
+
+    await checkPermission({
+      authorizer,
+      permission: "email.send",
+      resource,
+      context: undefined,
+      untrusted: true,
+    });
+    await checkPermission({
+      authorizer,
+      permission: "email.send",
+      resource,
+      context: undefined,
+    });
+    await outcomesOfMany(
+      authorizer,
+      [
+        { permission: "email.send", resource, untrusted: true },
+        { permission: "docs.read", resource },
+      ],
+      undefined,
+    );
+
+    expect(requests[0]?.context.untrusted).toBe(true);
+    expect("untrusted" in (requests[1]?.context ?? {})).toBe(false);
+    expect(requests[2]?.context.untrusted).toBe(true);
+    expect("untrusted" in (requests[3]?.context ?? {})).toBe(false);
   });
 });

@@ -7,6 +7,7 @@ import type {
   AuthorizationEnforcement,
   AuthorizationPurpose,
   AuthorizationResource,
+  AuthorizerRuntime,
   RequestMemo,
 } from "../core/authorizer.ts";
 import type { DbError } from "../core/errors.ts";
@@ -14,6 +15,7 @@ import type { RequestContext } from "../core/plugin.ts";
 import type { GuardOptions } from "./respond.ts";
 
 import { authContext } from "../auth/context.ts";
+import { sessionCacheKey, snapshotOf } from "../auth/snapshot.ts";
 import { toSession } from "../auth/view.ts";
 import { checkPermission, isRequestMemo } from "../core/authorizer.ts";
 import { claimAt } from "../core/claims.ts";
@@ -261,6 +263,41 @@ function memoOf(scope: object | undefined): RequestMemo | undefined {
     : undefined;
 }
 
+/**
+ * The authorizer runtime for a caller check: the scope's `memo` and
+ * `sessionKey`, falling back to `sessionCacheKey(snapshotOf(auth))` outside
+ * support sessions.
+ */
+function runtimeOf(
+  scope: object | undefined,
+  auth: AuthState,
+): AuthorizerRuntime | undefined {
+  const memo = memoOf(scope);
+
+  const inSupport =
+    scope !== undefined && "support" in scope && scope.support !== undefined;
+
+  const scopeKey =
+    scope && "sessionKey" in scope && typeof scope.sessionKey === "string"
+      ? scope.sessionKey
+      : undefined;
+
+  const snapshot =
+    scopeKey !== undefined || inSupport ? null : snapshotOf(auth);
+
+  const sessionKey =
+    scopeKey ?? (snapshot ? sessionCacheKey(snapshot) : undefined);
+
+  if (memo === undefined && sessionKey === undefined) {
+    return undefined;
+  }
+
+  return {
+    ...(memo === undefined ? {} : { memo }),
+    ...(sessionKey === undefined ? {} : { sessionKey }),
+  };
+}
+
 /** The scope's request id and approval, when the scope is a server context. */
 function scopeFields(scope: object | undefined): RequestContext {
   const requestId = scope && "requestId" in scope ? scope.requestId : undefined;
@@ -316,7 +353,7 @@ export async function authorizeCaller<I, C, P, X = ResourceLoaderContext<C, P>>(
       return resource;
     }
 
-    const memo = memoOf(scope);
+    const runtime = runtimeOf(scope, auth);
 
     const permitted = await checkPermission({
       authorizer,
@@ -331,7 +368,7 @@ export async function authorizeCaller<I, C, P, X = ResourceLoaderContext<C, P>>(
       ...(checks.enforcement === undefined
         ? {}
         : { enforcement: checks.enforcement }),
-      ...(memo ? { runtime: { memo } } : {}),
+      ...(runtime ? { runtime } : {}),
     });
 
     if (!permitted.ok) {

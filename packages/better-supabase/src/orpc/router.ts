@@ -12,7 +12,7 @@ import type { ModelOperation, TableVerb } from "../spec/model.ts";
 import type { ResourceInput } from "../spec/options.ts";
 
 import { callWithInput } from "../blocks/block-method.ts";
-import { checkPermission } from "../core/authorizer.ts";
+import { checkPermission, runtimeOfContext } from "../core/authorizer.ts";
 import { dbError } from "../core/errors.ts";
 import { isRecord } from "../core/guards.ts";
 import { instanceProperty } from "../core/instance-property.ts";
@@ -257,14 +257,18 @@ function blockRun(
 
   return async ({ input, db }) => {
     if (permission !== undefined) {
+      const context = contextOf(db);
+      const runtime = runtimeOfContext(context);
+
       const permitted = await checkPermission({
         authorizer,
         permission,
         resource: { type: source.name },
-        context: contextOf(db),
+        context,
         // Block verbs call the SQL module's functions, which run as
         // `security definer`: RLS doesn't check the write again.
         enforcement: "definer",
+        ...(runtime ? { runtime } : {}),
       });
 
       if (!permitted.ok) {

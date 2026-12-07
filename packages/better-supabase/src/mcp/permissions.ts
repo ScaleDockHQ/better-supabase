@@ -3,7 +3,6 @@ import type {
   AnyAuthorizer,
   AuthorizationEnforcement,
   AuthorizationPurpose,
-  AuthorizerRuntime,
 } from "../core/authorizer.ts";
 import type { DbError } from "../core/errors.ts";
 import type { OperationTable } from "../core/operations.ts";
@@ -12,8 +11,8 @@ import type { Result } from "../core/result.ts";
 
 import {
   checkPermission,
-  isRequestMemo,
   outcomesOfMany,
+  runtimeOfContext,
 } from "../core/authorizer.ts";
 import { dbError } from "../core/errors.ts";
 import { OPERATION_PREFIXES, operationPermission } from "../core/operations.ts";
@@ -88,13 +87,6 @@ function toolPurpose(info: ToolHints | undefined): AuthorizationPurpose {
   };
 }
 
-/** The context's memo as the authorizer runtime, when it has one. */
-function runtimeOf(
-  context: RequestContext | undefined,
-): AuthorizerRuntime | undefined {
-  return isRequestMemo(context?.memo) ? { memo: context.memo } : undefined;
-}
-
 /** The context of a `tools/call` or `tools/list` request, if the client has one. */
 export function contextOf(db: unknown): RequestContext | undefined {
   if (typeof db !== "object" || db === null || !("$context" in db)) {
@@ -135,7 +127,7 @@ export async function checkTool(
     : undefined;
 
   const context = contextOf(db);
-  const runtime = runtimeOf(context);
+  const runtime = runtimeOfContext(context);
 
   return checkPermission({
     authorizer,
@@ -192,7 +184,7 @@ export async function permittedTools(
       };
     }),
     context,
-    runtimeOf(context),
+    runtimeOfContext(context),
   );
 
   for (const [position, index] of indexes.entries()) {
