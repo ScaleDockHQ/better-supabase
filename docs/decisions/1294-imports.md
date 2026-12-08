@@ -131,6 +131,29 @@ docs cite them. The ledger below says what each number decided.
   outcome `stale`. The run JSON reports
   `chunks: { pending, claimed, done, failed, bytes }`
   ([1223](archive/1223-import-chunks-drop-their-items-when-done.md)).
+- A dry run through `import_upsert_batch` rolls each batch back, so a later
+  entity cannot reach the rows of an earlier one: a built-in ref comes back
+  missing and a key-map id points at no row. `process_import_dry_run(run)`
+  writes every pending chunk of a dry run in one transaction, in wave order,
+  each chunk in a savepoint, and rolls it back at the end. It sets
+  `better_supabase.import_dry_run_hold` to the run, so `import_upsert_batch`
+  skips its own rollback and bookkeeping, and records the key map, issues,
+  counts and chunk results itself after the rollback. It is security invoker
+  for the service role; `import_note_issue` and `import_note_warnings` gain a
+  service-role grant for it. The per-batch dry run keeps its behavior.
+- `options.clientHash: true` stores an item's `hash` (a string of 1 to 256
+  characters) as the content hash instead of the hash of `data`. Off, `hash`
+  is ignored.
+- `options.pulls: "cursor"` adds `import_pulls`, one row per tenant and
+  source with the cursor, a claim with a lease, the last success and error, a
+  failure count and the next due time. Members with the manage permission
+  read it through RLS, the audit module audits it without the claim and lease
+  columns, and it is exported and erased with its tenant. The service-role
+  functions `claim_import_pull`, `advance_import_pull` (stores a chunk and
+  moves the cursor in one transaction), `complete_import_pull`,
+  `fail_import_pull`, `due_import_pulls` and `import_hashes` (the stored hash
+  of up to 1,000 keys) come with it. A claim whose lease ran out is taken over
+  by the next claim, so no housekeeping job is needed.
 
 ### Triggers during an import: audit, search, document freeze, numbering
 
@@ -204,6 +227,11 @@ docs cite them. The ledger below says what each number decided.
   sku, and writes a count with no location to the tenant's only active
   location ([0441](archive/0441-import-brief-items-verified-or-left-open.md),
   [1223](archive/1223-import-chunks-drop-their-items-when-done.md)).
+
+- `inventory.options.defaultCountLocation: { code, name }` gives the
+  `stock_count` target a location when the organization has no active one: it
+  creates it or reactivates the archived one with that code. Inventory's own
+  locations table only.
 
 ### Historical data
 

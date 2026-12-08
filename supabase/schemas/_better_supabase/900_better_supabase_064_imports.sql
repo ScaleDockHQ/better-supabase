@@ -1,6 +1,6 @@
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:3443479caa045f06388279d512ae3a2194d7ff286715b7ef8b0e414182a58a8e
+-- @bsb-hash sha256:276d7480c4607eb662b9504a9a99e789f89db7157dad23863053fe62c602c068
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -626,6 +626,10 @@ end;
 $$;
 revoke execute on function "better_supabase"."import_note_issue"(uuid, text, text, text, text, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."import_note_warnings"(uuid, text, jsonb) from public, anon, authenticated;
+-- process_import_dry_run (security invoker, service role) re-records a dry
+-- run's issues after its rollback.
+grant execute on function "better_supabase"."import_note_issue"(uuid, text, text, text, text, text) to service_role;
+grant execute on function "better_supabase"."import_note_warnings"(uuid, text, jsonb) to service_role;
 
 create or replace function "better_supabase"."import_clear_issues"(run uuid, entity text, key text)
 returns void
@@ -1061,7 +1065,7 @@ declare
   v_i integer;
 begin
   select * into v_run from "better_supabase"."import_runs" r where r."id" = v_run_id;
-  if v_entity <> all (array['organization_profile', 'attachment', 'data_lifecycle_row', 'field_value', 'supplier_item', 'product_identifier', 'discount_group', 'discount_rule', 'party_discount_group', 'product', 'product_category', 'stock_count', 'stock_allocation', 'order', 'payment_term', 'document_delivery_preference', 'party', 'party_contact', 'contact_method', 'party_location', 'party_bank_account', 'quote', 'invoice', 'credit_note', 'open_item', 'invoice_allocation', 'meter_reading', 'due_check', 'asset', 'asset_identifier', 'accounting_account', 'accounting_journal', 'accounting_entry', 'accounting_opening_balance', 'tax_code', 'tax_rate', 'document_template', 'document_text_block', 'customer', 'customer_row']::text[]) then
+  if v_entity <> all (array['organization_profile', 'attachment', 'data_lifecycle_row', 'field_value', 'supplier_item', 'product_identifier', 'discount_group', 'discount_rule', 'party_discount_group', 'product', 'product_category', 'stock_count', 'stock_allocation', 'order', 'payment_term', 'document_delivery_preference', 'party', 'party_contact', 'contact_method', 'party_location', 'party_bank_account', 'quote', 'invoice', 'credit_note', 'open_item', 'invoice_allocation', 'meter_reading', 'due_check', 'asset', 'asset_identifier', 'accounting_account', 'accounting_journal', 'accounting_entry', 'accounting_opening_balance', 'tax_code', 'tax_rate', 'document_template', 'document_text_block', 'customer', 'customer_row', 'customer_note']::text[]) then
     raise exception 'no import target for this entity' using errcode = '22023', hint = 'IMPORT_TARGET_UNKNOWN';
   end if;
   if jsonb_typeof(v_items) <> 'array' then
@@ -1073,7 +1077,7 @@ begin
     from (
       select ref.field, ref.entity, item.value -> 'refs' ->> ref.field as key
       from jsonb_array_elements(v_items) item(value)
-      cross join (values ('supplier', 'supplier', 'supplier_item'), ('customer', 'customer', 'supplier_item'), ('tax', 'tax_code', 'product'), ('product', 'product', 'product_category'), ('category', 'category', 'product_category'), ('billTo', 'party', 'party'), ('company', 'party', 'party_contact'), ('person', 'party', 'party_contact'), ('party', 'party', 'contact_method'), ('party', 'party', 'party_location'), ('party', 'party', 'party_bank_account'), ('asset', 'asset', 'due_check'), ('asset', 'asset', 'asset_identifier')) as ref(field, entity, target)
+      cross join (values ('supplier', 'supplier', 'supplier_item'), ('customer', 'customer', 'supplier_item'), ('tax', 'tax_code', 'product'), ('product', 'product', 'product_category'), ('category', 'category', 'product_category'), ('billTo', 'party', 'party'), ('company', 'party', 'party_contact'), ('person', 'party', 'party_contact'), ('party', 'party', 'contact_method'), ('party', 'party', 'party_location'), ('party', 'party', 'party_bank_account'), ('asset', 'asset', 'due_check'), ('asset', 'asset', 'asset_identifier'), ('customer', 'customer', 'customer_note')) as ref(field, entity, target)
       where ref.target = v_entity
     ) wanted
     join "better_supabase"."import_records" found
@@ -1268,6 +1272,9 @@ begin
       when 'customer_row' then
         v_subject_type := 'customer';
         v_out := "public"."import_customer"(v_run_id, v_call, v_subject_id);
+      when 'customer_note' then
+        v_subject_type := 'note';
+        v_out := "public"."import_customer_note"(v_run_id, v_call, v_subject_id);
       else
         raise exception 'no import target for this entity' using errcode = '22023', hint = 'IMPORT_TARGET_UNKNOWN';
     end case;
@@ -1349,7 +1356,7 @@ begin
         v_unchanged := v_unchanged + 1;
         v_done := true;
       else
-        v_hash := encode(extensions.digest(v_data::text, 'sha256'), 'hex');
+        v_hash := case when jsonb_typeof(v_item -> 'hash') = 'string' and length(v_item ->> 'hash') between 1 and 256 then v_item ->> 'hash' else encode(extensions.digest(v_data::text, 'sha256'), 'hex') end;
       end if;
 
       if v_done then
@@ -1506,7 +1513,7 @@ begin
         v_call := v_item || jsonb_build_object('tenant', v_run."tenant_id", 'scope', v_scope);
         v_resolved := coalesce((
     select jsonb_object_agg(ref.field, v_ref_map ->> (ref.field || chr(31) || (v_item -> 'refs' ->> ref.field)))
-    from (values ('supplier', 'supplier', 'supplier_item'), ('customer', 'customer', 'supplier_item'), ('tax', 'tax_code', 'product'), ('product', 'product', 'product_category'), ('category', 'category', 'product_category'), ('billTo', 'party', 'party'), ('company', 'party', 'party_contact'), ('person', 'party', 'party_contact'), ('party', 'party', 'contact_method'), ('party', 'party', 'party_location'), ('party', 'party', 'party_bank_account'), ('asset', 'asset', 'due_check'), ('asset', 'asset', 'asset_identifier')) as ref(field, entity, target)
+    from (values ('supplier', 'supplier', 'supplier_item'), ('customer', 'customer', 'supplier_item'), ('tax', 'tax_code', 'product'), ('product', 'product', 'product_category'), ('category', 'category', 'product_category'), ('billTo', 'party', 'party'), ('company', 'party', 'party_contact'), ('person', 'party', 'party_contact'), ('party', 'party', 'contact_method'), ('party', 'party', 'party_location'), ('party', 'party', 'party_bank_account'), ('asset', 'asset', 'due_check'), ('asset', 'asset', 'asset_identifier'), ('customer', 'customer', 'customer_note')) as ref(field, entity, target)
     where ref.target = v_entity
       and v_item -> 'refs' ->> ref.field is not null
       and v_ref_map ? (ref.field || chr(31) || (v_item -> 'refs' ->> ref.field))
@@ -1518,7 +1525,7 @@ begin
       'code', 'IMPORT_REF_MISSING',
       'message', 'missing ref ' || ref.field
     ))
-    from (values ('supplier', 'supplier', 'supplier_item'), ('customer', 'customer', 'supplier_item'), ('tax', 'tax_code', 'product'), ('product', 'product', 'product_category'), ('category', 'category', 'product_category'), ('billTo', 'party', 'party'), ('company', 'party', 'party_contact'), ('person', 'party', 'party_contact'), ('party', 'party', 'contact_method'), ('party', 'party', 'party_location'), ('party', 'party', 'party_bank_account'), ('asset', 'asset', 'due_check'), ('asset', 'asset', 'asset_identifier')) as ref(field, entity, target)
+    from (values ('supplier', 'supplier', 'supplier_item'), ('customer', 'customer', 'supplier_item'), ('tax', 'tax_code', 'product'), ('product', 'product', 'product_category'), ('category', 'category', 'product_category'), ('billTo', 'party', 'party'), ('company', 'party', 'party_contact'), ('person', 'party', 'party_contact'), ('party', 'party', 'contact_method'), ('party', 'party', 'party_location'), ('party', 'party', 'party_bank_account'), ('asset', 'asset', 'due_check'), ('asset', 'asset', 'asset_identifier'), ('customer', 'customer', 'customer_note')) as ref(field, entity, target)
     where ref.target = v_entity
       and v_item -> 'refs' ->> ref.field is not null
       and not (v_ref_map ? (ref.field || chr(31) || (v_item -> 'refs' ->> ref.field)))
@@ -1650,6 +1657,9 @@ begin
       when 'customer_row' then
         v_subject_type := 'customer';
         v_out := "public"."import_customer"(v_run_id, v_call, v_subject_id);
+      when 'customer_note' then
+        v_subject_type := 'note';
+        v_out := "public"."import_customer_note"(v_run_id, v_call, v_subject_id);
       else
         raise exception 'no import target for this entity' using errcode = '22023', hint = 'IMPORT_TARGET_UNKNOWN';
     end case;
@@ -1861,6 +1871,9 @@ begin
       when 'customer_row' then
         v_subject_type := 'customer';
         v_out := "public"."import_customer"(v_run_id, v_call, v_subject_id);
+      when 'customer_note' then
+        v_subject_type := 'note';
+        v_out := "public"."import_customer_note"(v_run_id, v_call, v_subject_id);
       else
         raise exception 'no import target for this entity' using errcode = '22023', hint = 'IMPORT_TARGET_UNKNOWN';
     end case;
@@ -1984,6 +1997,9 @@ declare
   v_previous jsonb := '{}'::jsonb;
   v_before jsonb;
   v_keys jsonb := '[]'::jsonb;
+  -- process_import_dry_run holds every batch of a dry run in one transaction
+  -- and records the keys, issues and counts itself after its rollback.
+  v_hold boolean := coalesce(current_setting('better_supabase.import_dry_run_hold', true), '') = import_upsert_batch.run::text;
 begin
   -- No row lock here: two batches of one run write at the same time, and the
   -- counts update at the end is the only statement that locks the run row.
@@ -1991,6 +2007,7 @@ begin
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
+  v_hold := v_hold and v_run."dry_run";
   if v_run."status" <> 'running' then
     raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
   end if;
@@ -2013,7 +2030,43 @@ begin
   perform "better_supabase"."begin_import_session"(v_run_id);
   perform set_config('better_supabase.search_deferred', 'on', true);
 
-  if v_run."dry_run" then
+  if v_hold then
+    v_before := coalesce((
+      select jsonb_object_agg(k."scope" || chr(31) || k."external_key", jsonb_build_object('hash', coalesce(k."content_hash", ''), 'subjectId', k."subject_id"))
+      from "better_supabase"."import_records" k
+      where k."tenant_id" = v_run."tenant_id" and k."source" = v_run."source"
+        and k."entity" = v_entity and k."role" = 'primary'
+        and (k."scope", k."external_key") in (
+          select coalesce(e.value ->> 'scope', ''), e.value ->> 'key' from jsonb_array_elements(import_upsert_batch.items) e
+        )
+    ), '{}'::jsonb);
+    v_result := "better_supabase"."import_apply_batch"(v_run_id, v_entity, import_upsert_batch.items);
+    v_keys := coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'key', i.key,
+          'scope', i.scope,
+          'action', case
+            when exists (select 1 from "better_supabase".import_run_issues s where s."run_id" = v_run_id and s."entity" = v_entity and s."key" = i.key and s."kind" = 'error') then 'error'
+            when exists (select 1 from "better_supabase".import_run_issues s where s."run_id" = v_run_id and s."entity" = v_entity and s."key" = i.key and s."kind" = 'conflict') then 'conflict'
+            when m."id" is null then 'error'
+            when not (v_before ? (i.scope || chr(31) || i.key)) then 'create'
+            when v_before -> (i.scope || chr(31) || i.key) ->> 'hash' is distinct from coalesce(m."content_hash", '') then 'update'
+            else 'unchanged'
+          end,
+          'subjectType', m."subject_type",
+          'subjectId', coalesce(v_before -> (i.scope || chr(31) || i.key) ->> 'subjectId', m."subject_id")
+        ) order by i.key, i.scope)
+        from (
+          select distinct coalesce(e.value ->> 'scope', '') as scope, e.value ->> 'key' as key
+          from jsonb_array_elements(import_upsert_batch.items) e
+          where coalesce(e.value ->> 'key', '') <> ''
+        ) i
+        left join "better_supabase"."import_records" m on m."tenant_id" = v_run."tenant_id" and m."source" = v_run."source"
+          and m."entity" = v_entity and m."role" = 'primary'
+          and m."scope" = i.scope and m."external_key" = i.key
+      ), '[]'::jsonb);
+    v_result := v_result || jsonb_build_object('keys', v_keys);
+  elsif v_run."dry_run" then
     v_before := coalesce((
       select jsonb_object_agg(k."scope" || chr(31) || k."external_key", jsonb_build_object('hash', coalesce(k."content_hash", ''), 'subjectId', k."subject_id"))
       from "better_supabase"."import_records" k
@@ -2062,6 +2115,7 @@ begin
   else
     v_result := "better_supabase"."import_apply_batch"(v_run_id, v_entity, import_upsert_batch.items);
   end if;
+  if not v_hold then
 
   if v_run."dry_run" then
     for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'conflictKeys', '[]'::jsonb)) e loop
@@ -2072,12 +2126,14 @@ begin
     end loop;
     perform "better_supabase"."import_note_warnings"(v_run_id, v_entity, v_result -> 'warnings');
   end if;
+  end if;
 
   foreach v_name in array array['better_supabase.import_run', 'better_supabase.correlation_id', 'better_supabase.import_events', 'better_supabase.import_audit', 'better_supabase.search_deferred'] loop
     perform set_config(v_name, v_previous ->> v_name, true);
   end loop;
 
-  update "better_supabase"."import_runs" r set
+  if not v_hold then
+    update "better_supabase"."import_runs" r set
     "counts" = jsonb_set(r."counts", array[v_entity], jsonb_build_object(
       'inserted', coalesce(r."counts" -> v_entity ->> 'inserted', '0')::integer + coalesce((v_result ->> 'inserted')::integer, 0),
       'updated', coalesce(r."counts" -> v_entity ->> 'updated', '0')::integer + coalesce((v_result ->> 'updated')::integer, 0),
@@ -2090,6 +2146,7 @@ begin
       select value from jsonb_array_elements(r."diff" || coalesce(v_result -> 'diff', '[]'::jsonb)) value limit 100
     ) d)
   where r."id" = v_run_id;
+  end if;
   return v_result || jsonb_build_object('dryRun', v_run."dry_run");
 end;
 $$;
@@ -2326,7 +2383,7 @@ language sql
 stable
 security invoker
 set search_path = ''
-as $$ select array['organization_profile', 'attachment', 'data_lifecycle_row', 'field_value', 'supplier_item', 'product_identifier', 'discount_group', 'discount_rule', 'party_discount_group', 'product', 'product_category', 'stock_count', 'stock_allocation', 'order', 'payment_term', 'document_delivery_preference', 'party', 'party_contact', 'contact_method', 'party_location', 'party_bank_account', 'quote', 'invoice', 'credit_note', 'open_item', 'invoice_allocation', 'meter_reading', 'due_check', 'asset', 'asset_identifier', 'accounting_account', 'accounting_journal', 'accounting_entry', 'accounting_opening_balance', 'tax_code', 'tax_rate', 'document_template', 'document_text_block', 'customer', 'customer_row']::text[] $$;
+as $$ select array['organization_profile', 'attachment', 'data_lifecycle_row', 'field_value', 'supplier_item', 'product_identifier', 'discount_group', 'discount_rule', 'party_discount_group', 'product', 'product_category', 'stock_count', 'stock_allocation', 'order', 'payment_term', 'document_delivery_preference', 'party', 'party_contact', 'contact_method', 'party_location', 'party_bank_account', 'quote', 'invoice', 'credit_note', 'open_item', 'invoice_allocation', 'meter_reading', 'due_check', 'asset', 'asset_identifier', 'accounting_account', 'accounting_journal', 'accounting_entry', 'accounting_opening_balance', 'tax_code', 'tax_rate', 'document_template', 'document_text_block', 'customer', 'customer_row', 'customer_note']::text[] $$;
 revoke execute on function "better_supabase"."import_entities"() from public, anon, authenticated;
 grant execute on function "better_supabase"."import_entities"() to service_role;
 
@@ -2582,6 +2639,350 @@ $$;
 revoke execute on function "better_supabase"."import_chunk_progress"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."import_chunk_progress"(uuid) to service_role;
 
+-- Writes every pending chunk of a dry run in one transaction and rolls it back
+-- at the end, so a later entity resolves the rows an earlier one would create
+-- (ADR 1294). Store all chunks first; the call is as long as the whole import.
+create or replace function "better_supabase"."process_import_dry_run"(run uuid)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run_id uuid := process_import_dry_run.run;
+  v_run "better_supabase"."import_runs";
+  v_entity text;
+  v_chunk record;
+  v_result jsonb;
+  v_keys jsonb;
+  v_row jsonb;
+  v_entry jsonb;
+  v_found jsonb := '[]'::jsonb;
+  v_message text;
+  v_hint text;
+  v_processed integer := 0;
+  v_failed integer := 0;
+  v_previous text := coalesce(current_setting('better_supabase.import_dry_run_hold', true), '');
+begin
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = v_run_id;
+  if not found then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if not v_run."dry_run" then
+    raise exception 'only a dry run writes its chunks in one rolled-back transaction' using errcode = '22023', hint = 'IMPORT_NOT_DRY_RUN';
+  end if;
+  if v_run."status" <> 'running' then
+    raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
+  end if;
+
+  perform set_config('better_supabase.import_dry_run_hold', v_run_id::text, true);
+  begin
+    for v_chunk in
+      select x."entity" as entity, x."chunk" as chunk
+      from "better_supabase"."import_chunks" x
+      left join lateral (
+        select w.n from jsonb_array_elements(case when jsonb_typeof(v_run."plan" -> 'waves') = 'array' then v_run."plan" -> 'waves' else '[]'::jsonb end) with ordinality as w(wave, n)
+        where w.wave ? x."entity"
+        limit 1
+      ) wave on true
+      left join lateral (
+        select min(o."created_at") as first_at from "better_supabase"."import_chunks" o
+        where o."run_id" = v_run_id and o."entity" = x."entity"
+      ) staged on true
+      where x."run_id" = v_run_id and x."status" = 'pending' and x."items" is not null
+      order by wave.n nulls last, staged.first_at, x."entity", x."chunk"
+    loop
+      begin
+        v_result := "better_supabase"."process_import_chunk"(v_run_id, v_chunk.entity, v_chunk.chunk);
+        v_found := v_found || jsonb_build_array(jsonb_build_object('entity', v_chunk.entity, 'chunk', v_chunk.chunk, 'result', v_result));
+      exception when others then
+        get stacked diagnostics v_message = message_text, v_hint = pg_exception_hint;
+        -- A chunk whose earlier wave failed stays pending.
+        if v_hint is distinct from 'IMPORT_DEPENDENCY_OPEN' then
+          v_found := v_found || jsonb_build_array(jsonb_build_object('entity', v_chunk.entity, 'chunk', v_chunk.chunk, 'failed', true, 'message', v_message));
+        end if;
+      end;
+    end loop;
+    raise exception 'dry run' using errcode = 'BSDRY';
+  exception when sqlstate 'BSDRY' then
+    null;
+  end;
+  perform set_config('better_supabase.import_dry_run_hold', v_previous, true);
+
+  for v_entry in select e.value from jsonb_array_elements(v_found) e loop
+    v_entity := v_entry ->> 'entity';
+    if coalesce((v_entry ->> 'failed')::boolean, false) then
+      perform "better_supabase"."fail_import_chunk"(v_run_id, v_entity, (v_entry ->> 'chunk')::integer, v_entry ->> 'message');
+      v_failed := v_failed + 1;
+      continue;
+    end if;
+    v_result := v_entry -> 'result';
+    if coalesce((v_result ->> 'skipped')::boolean, false) then
+      continue;
+    end if;
+    v_keys := coalesce(v_result -> 'keys', '[]'::jsonb);
+    v_result := v_result - 'keys';
+    
+    insert into "better_supabase"."import_dry_run_keys" ("run_id", "tenant_id", "entity", "scope", "external_key", "action", "subject_type", "subject_id")
+    select v_run_id, v_run."tenant_id", v_entity, m.scope, m.key, m.action, m."subjectType", m."subjectId"
+    from jsonb_to_recordset(v_keys) as m(key text, scope text, action text, "subjectType" text, "subjectId" text)
+    on conflict ("run_id", "entity", "scope", "external_key") do update
+      set "action" = excluded."action", "subject_type" = excluded."subject_type", "subject_id" = excluded."subject_id";
+    v_result := v_result || jsonb_build_object('keys', v_keys);
+
+  if v_run."dry_run" then
+    for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'conflictKeys', '[]'::jsonb)) e loop
+      perform "better_supabase"."import_note_issue"(v_run_id, v_entity, v_row #>> '{}', 'conflict', 'IMPORT_CONFLICT', 'the subject changed after the last import');
+    end loop;
+    for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'errors', '[]'::jsonb)) e loop
+      perform "better_supabase"."import_note_issue"(v_run_id, v_entity, v_row ->> 'key', 'error', coalesce(nullif(v_row ->> 'code', ''), 'IMPORT_ITEM_INVALID'), coalesce(v_row ->> 'message', ''));
+    end loop;
+    perform "better_supabase"."import_note_warnings"(v_run_id, v_entity, v_result -> 'warnings');
+  end if;
+    update "better_supabase"."import_runs" r set
+    "counts" = jsonb_set(r."counts", array[v_entity], jsonb_build_object(
+      'inserted', coalesce(r."counts" -> v_entity ->> 'inserted', '0')::integer + coalesce((v_result ->> 'inserted')::integer, 0),
+      'updated', coalesce(r."counts" -> v_entity ->> 'updated', '0')::integer + coalesce((v_result ->> 'updated')::integer, 0),
+      'unchanged', coalesce(r."counts" -> v_entity ->> 'unchanged', '0')::integer + coalesce((v_result ->> 'unchanged')::integer, 0),
+      'conflicted', coalesce(r."counts" -> v_entity ->> 'conflicted', '0')::integer + coalesce((v_result ->> 'conflicted')::integer, 0),
+      'missing', coalesce((r."counts" -> v_entity ->> 'missing')::integer, 0)
+    )),
+    "errors" = r."errors" || coalesce(v_result -> 'errors', '[]'::jsonb),
+    "diff" = (select coalesce(jsonb_agg(d.value), '[]'::jsonb) from (
+      select value from jsonb_array_elements(r."diff" || coalesce(v_result -> 'diff', '[]'::jsonb)) value limit 100
+    ) d)
+  where r."id" = v_run_id;
+    update "better_supabase"."import_chunks" x set "status" = 'done', "done_at" = now(), "result" = v_result, "items" = null, "claimed_at" = null
+    where x."run_id" = v_run_id and x."entity" = v_entity and x."chunk" = (v_entry ->> 'chunk')::integer;
+    v_processed := v_processed + 1;
+  end loop;
+
+  return jsonb_build_object('processed', v_processed, 'failed', v_failed,
+    'counts', (select r."counts" from "better_supabase"."import_runs" r where r."id" = v_run_id));
+end;
+$$;
+revoke execute on function "better_supabase"."process_import_dry_run"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."process_import_dry_run"(uuid) to service_role;
+
+create table "better_supabase"."import_pulls" (
+  "tenant_id" uuid not null,
+  "source" text not null,
+  "status" text not null default 'idle',
+  "cursor" jsonb,
+  "run_id" uuid references "better_supabase"."import_runs" ("id") on delete set null,
+  "claim" uuid,
+  "lease_seconds" integer not null default 300,
+  "lease_expires_at" timestamptz,
+  "last_success_at" timestamptz,
+  "last_error" text,
+  "last_error_at" timestamptz,
+  "failures" integer not null default 0,
+  "next_due_at" timestamptz,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  primary key ("tenant_id", "source")
+);
+alter table "better_supabase"."import_pulls" add constraint "bsb_import_pulls_status"
+  check ("status" in ('idle', 'running', 'failed'));
+create index "import_pulls_due_idx" on "better_supabase"."import_pulls" ("next_due_at") where "next_due_at" is not null;
+create index "import_pulls_run_idx" on "better_supabase"."import_pulls" ("run_id") where "run_id" is not null;
+alter table "better_supabase"."import_pulls" enable row level security;
+revoke all on "better_supabase"."import_pulls" from public, anon, authenticated;
+grant select on "better_supabase"."import_pulls" to authenticated;
+grant all on "better_supabase"."import_pulls" to service_role;
+create policy bsb_import_pulls_read on "better_supabase"."import_pulls"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('imports.manage'))));
+do $$
+begin
+  execute format('select better_supabase.audit(%s::regclass, ignore => %L, category => %L, tenant_column => %L)',
+    quote_literal('"better_supabase"."import_pulls"'), '{claim,lease_expires_at,updated_at}', 'integration', 'tenant_id');
+end;
+$$;
+
+-- Claims the pull of a tenant's source for lease seconds and answers { claim,
+-- cursor, runId, lastSuccessAt, failures }, or null while another worker holds
+-- a live claim. The first claim creates the row.
+create or replace function "better_supabase"."claim_import_pull"(tenant uuid, source text, lease integer default 300)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."import_pulls";
+begin
+  if coalesce(claim_import_pull.source, '') = '' or coalesce(claim_import_pull.lease, 0) < 1 then
+    raise exception 'a pull needs a source and a lease of 1 second or more' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  insert into "better_supabase"."import_pulls" ("tenant_id", "source")
+  values (claim_import_pull.tenant, claim_import_pull.source)
+  on conflict ("tenant_id", "source") do nothing;
+  update "better_supabase"."import_pulls" x set "status" = 'running', "claim" = gen_random_uuid(),
+    "lease_seconds" = claim_import_pull.lease,
+    "lease_expires_at" = now() + make_interval(secs => claim_import_pull.lease), "updated_at" = now()
+  where x."tenant_id" = claim_import_pull.tenant and x."source" = claim_import_pull.source
+    and (x."status" <> 'running' or x."lease_expires_at" is null or x."lease_expires_at" <= now())
+  returning x.* into v_row;
+  if v_row."claim" is null then
+    return null;
+  end if;
+  return jsonb_build_object('claim', v_row."claim", 'cursor', v_row."cursor", 'runId', v_row."run_id",
+    'lastSuccessAt', v_row."last_success_at", 'failures', v_row."failures");
+end;
+$$;
+revoke execute on function "better_supabase"."claim_import_pull"(uuid, text, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."claim_import_pull"(uuid, text, integer) to service_role;
+
+-- Moves the cursor of a held pull and renews its lease. stage { run, entity,
+-- chunk, items } also stores that chunk with store_import_chunk, in the same
+-- transaction, so a crash never keeps a cursor without its page or a page
+-- without its cursor. False when the chunk was done already.
+create or replace function "better_supabase"."advance_import_pull"(tenant uuid, source text, claim uuid, cursor jsonb, stage jsonb default null)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run uuid;
+  v_stored boolean := true;
+begin
+  perform 1 from "better_supabase"."import_pulls" x where x."tenant_id" = advance_import_pull.tenant and x."source" = advance_import_pull.source
+    and x."claim" = advance_import_pull.claim and x."status" = 'running' and x."lease_expires_at" > now() for update;
+  if not found then
+    raise exception 'the pull is not claimed with this claim, or its lease ran out' using errcode = 'PT409', hint = 'IMPORT_PULL_NOT_HELD';
+  end if;
+  if advance_import_pull.stage is not null then
+    if jsonb_typeof(advance_import_pull.stage) <> 'object' or nullif(advance_import_pull.stage ->> 'run', '') is null
+      or nullif(advance_import_pull.stage ->> 'entity', '') is null or jsonb_typeof(advance_import_pull.stage -> 'chunk') <> 'number' then
+      raise exception 'a stage is { run, entity, chunk, items }' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+    end if;
+    v_run := (advance_import_pull.stage ->> 'run')::uuid;
+    if not exists (select 1 from "better_supabase"."import_runs" r where r."id" = v_run and r."tenant_id" = advance_import_pull.tenant) then
+      raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+    end if;
+    v_stored := "better_supabase"."store_import_chunk"(v_run, advance_import_pull.stage ->> 'entity', (advance_import_pull.stage ->> 'chunk')::integer, advance_import_pull.stage -> 'items');
+  end if;
+  update "better_supabase"."import_pulls" x set "cursor" = advance_import_pull.cursor, "run_id" = coalesce(v_run, x."run_id"),
+    "lease_expires_at" = now() + make_interval(secs => x."lease_seconds"), "updated_at" = now()
+  where x."tenant_id" = advance_import_pull.tenant and x."source" = advance_import_pull.source
+    and x."claim" = advance_import_pull.claim and x."status" = 'running' and x."lease_expires_at" > now();
+  return v_stored;
+end;
+$$;
+revoke execute on function "better_supabase"."advance_import_pull"(uuid, text, uuid, jsonb, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."advance_import_pull"(uuid, text, uuid, jsonb, jsonb) to service_role;
+
+-- Ends a held pull as a success: releases the claim, keeps cursor (or the last
+-- advanced one), clears the error and sets when the next pull is due.
+create or replace function "better_supabase"."complete_import_pull"(tenant uuid, source text, claim uuid, cursor jsonb default null, next_due_at timestamptz default null)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  update "better_supabase"."import_pulls" x set "status" = 'idle', "claim" = null, "lease_expires_at" = null,
+    "cursor" = coalesce(complete_import_pull.cursor, x."cursor"), "last_success_at" = now(),
+    "last_error" = null, "last_error_at" = null, "failures" = 0,
+    "next_due_at" = complete_import_pull.next_due_at, "updated_at" = now()
+  where x."tenant_id" = complete_import_pull.tenant and x."source" = complete_import_pull.source
+    and x."claim" = complete_import_pull.claim and x."status" = 'running' and x."lease_expires_at" > now();
+  if not found then
+    raise exception 'the pull is not claimed with this claim, or its lease ran out' using errcode = 'PT409', hint = 'IMPORT_PULL_NOT_HELD';
+  end if;
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."complete_import_pull"(uuid, text, uuid, jsonb, timestamptz) from public, anon, authenticated;
+grant execute on function "better_supabase"."complete_import_pull"(uuid, text, uuid, jsonb, timestamptz) to service_role;
+
+-- Ends a held pull as a failure: releases the claim, keeps the last advanced
+-- cursor so the next pull resumes there, records the message (500 characters)
+-- and counts the failure. retry_at is when the pull is due again.
+create or replace function "better_supabase"."fail_import_pull"(tenant uuid, source text, claim uuid, message text, retry_at timestamptz default null)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  update "better_supabase"."import_pulls" x set "status" = 'failed', "claim" = null, "lease_expires_at" = null,
+    "last_error" = left(coalesce(fail_import_pull.message, ''), 500), "last_error_at" = now(),
+    "failures" = x."failures" + 1, "next_due_at" = fail_import_pull.retry_at, "updated_at" = now()
+  where x."tenant_id" = fail_import_pull.tenant and x."source" = fail_import_pull.source
+    and x."claim" = fail_import_pull.claim and x."status" = 'running' and x."lease_expires_at" > now();
+  if not found then
+    raise exception 'the pull is not claimed with this claim, or its lease ran out' using errcode = 'PT409', hint = 'IMPORT_PULL_NOT_HELD';
+  end if;
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."fail_import_pull"(uuid, text, uuid, text, timestamptz) from public, anon, authenticated;
+grant execute on function "better_supabase"."fail_import_pull"(uuid, text, uuid, text, timestamptz) to service_role;
+
+-- The pulls that are due and not held by a live claim, oldest due first, as
+-- [{ organizationId, source, nextDueAt, failures }], for a scheduler.
+create or replace function "better_supabase"."due_import_pulls"(row_limit integer default 100)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('organizationId', d."tenant_id", 'source', d."source",
+    'nextDueAt', d."next_due_at", 'failures', d."failures") order by d."next_due_at", d."tenant_id", d."source"), '[]'::jsonb)
+  from (
+    select x.* from "better_supabase"."import_pulls" x
+    where x."next_due_at" is not null and x."next_due_at" <= now()
+      and (x."status" <> 'running' or x."lease_expires_at" is null or x."lease_expires_at" <= now())
+    order by x."next_due_at", x."tenant_id", x."source"
+    limit least(greatest(coalesce(due_import_pulls.row_limit, 100), 1), 1000)
+  ) d
+$$;
+revoke execute on function "better_supabase"."due_import_pulls"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."due_import_pulls"(integer) to service_role;
+
+-- The stored content hashes of some keys of an entity, as { "<key>": "<hash>" }
+-- or, for keys given as { key, scope }, { "<scope>\u001f<key>": "<hash>" }, so
+-- a pull compares one page with what was imported instead of exporting every
+-- hash of the source. Unknown keys are left out; at most 1000 keys.
+create or replace function "better_supabase"."import_hashes"(tenant uuid, source text, entity text, keys jsonb)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if jsonb_typeof(import_hashes.keys) is distinct from 'array' or jsonb_array_length(import_hashes.keys) > 1000 then
+    raise exception 'keys must be an array of at most 1000 keys' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  return coalesce((
+    select jsonb_object_agg(q.slot, h."content_hash")
+    from (
+      select case when jsonb_typeof(k.value) = 'string' then k.value #>> '{}' else k.value ->> 'key' end as key,
+        case when jsonb_typeof(k.value) = 'string' then '' else coalesce(k.value ->> 'scope', '') end as scope,
+        case when jsonb_typeof(k.value) = 'string' then k.value #>> '{}' else coalesce(k.value ->> 'scope', '') || chr(31) || (k.value ->> 'key') end as slot
+      from jsonb_array_elements(import_hashes.keys) k(value)
+    ) q
+    join "better_supabase"."import_records" h on h."tenant_id" = import_hashes.tenant and h."source" = import_hashes.source
+      and h."entity" = import_hashes.entity and h."role" = 'primary'
+      and h."scope" = q.scope and h."external_key" = q.key
+    where q.key is not null
+  ), '{}'::jsonb);
+end;
+$$;
+revoke execute on function "better_supabase"."import_hashes"(uuid, text, text, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."import_hashes"(uuid, text, text, jsonb) to service_role;
+
 -- The imports job of maintenance(): drops the items of chunks whose run ended
 -- and of failed chunks older than keepFailedItems.
 create or replace function "better_supabase"."import_chunk_maintenance"()
@@ -2683,6 +3084,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."import_records" as r
 create policy bsb_tenant_scope_delete on "better_supabase"."import_records" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."import_pulls" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('imports.manage'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."import_pulls" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."import_pulls" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."import_pulls" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- blocks.imports.api: entry points for the Data API.
 create schema if not exists "api";
@@ -2752,6 +3169,24 @@ set search_path = ''
 as $$ select "better_supabase"."finish_import"($1, $2, $3, $4) $$;
 revoke execute on function "api"."finish_import"(uuid, text, integer, text) from public, anon, authenticated;
 grant execute on function "api"."finish_import"(uuid, text, integer, text) to service_role;
+
+create or replace function "api"."import_note_issue"(run uuid, entity text, key text, kind text, code text, message text)
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."import_note_issue"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."import_note_issue"(uuid, text, text, text, text, text) from public, anon, authenticated;
+grant execute on function "api"."import_note_issue"(uuid, text, text, text, text, text) to service_role;
+
+create or replace function "api"."import_note_warnings"(run uuid, entity text, warnings jsonb)
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."import_note_warnings"($1, $2, $3) $$;
+revoke execute on function "api"."import_note_warnings"(uuid, text, jsonb) from public, anon, authenticated;
+grant execute on function "api"."import_note_warnings"(uuid, text, jsonb) to service_role;
 
 create or replace function "api"."list_import_issues"(run uuid, entity text default null, row_limit integer default 50, row_offset integer default 0, after text default null)
 returns jsonb
@@ -2977,6 +3412,71 @@ set search_path = ''
 as $$ select "better_supabase"."import_chunk_progress"($1) $$;
 revoke execute on function "api"."import_chunk_progress"(uuid) from public, anon, authenticated;
 grant execute on function "api"."import_chunk_progress"(uuid) to service_role;
+
+create or replace function "api"."process_import_dry_run"(run uuid)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."process_import_dry_run"($1) $$;
+revoke execute on function "api"."process_import_dry_run"(uuid) from public, anon, authenticated;
+grant execute on function "api"."process_import_dry_run"(uuid) to service_role;
+
+create or replace function "api"."claim_import_pull"(tenant uuid, source text, lease integer default 300)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."claim_import_pull"($1, $2, $3) $$;
+revoke execute on function "api"."claim_import_pull"(uuid, text, integer) from public, anon, authenticated;
+grant execute on function "api"."claim_import_pull"(uuid, text, integer) to service_role;
+
+create or replace function "api"."advance_import_pull"(tenant uuid, source text, claim uuid, cursor jsonb, stage jsonb default null)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."advance_import_pull"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."advance_import_pull"(uuid, text, uuid, jsonb, jsonb) from public, anon, authenticated;
+grant execute on function "api"."advance_import_pull"(uuid, text, uuid, jsonb, jsonb) to service_role;
+
+create or replace function "api"."complete_import_pull"(tenant uuid, source text, claim uuid, cursor jsonb default null, next_due_at timestamptz default null)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."complete_import_pull"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."complete_import_pull"(uuid, text, uuid, jsonb, timestamptz) from public, anon, authenticated;
+grant execute on function "api"."complete_import_pull"(uuid, text, uuid, jsonb, timestamptz) to service_role;
+
+create or replace function "api"."fail_import_pull"(tenant uuid, source text, claim uuid, message text, retry_at timestamptz default null)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."fail_import_pull"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."fail_import_pull"(uuid, text, uuid, text, timestamptz) from public, anon, authenticated;
+grant execute on function "api"."fail_import_pull"(uuid, text, uuid, text, timestamptz) to service_role;
+
+create or replace function "api"."due_import_pulls"(row_limit integer default 100)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."due_import_pulls"($1) $$;
+revoke execute on function "api"."due_import_pulls"(integer) from public, anon, authenticated;
+grant execute on function "api"."due_import_pulls"(integer) to service_role;
+
+create or replace function "api"."import_hashes"(tenant uuid, source text, entity text, keys jsonb)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."import_hashes"($1, $2, $3, $4) $$;
+revoke execute on function "api"."import_hashes"(uuid, text, text, jsonb) from public, anon, authenticated;
+grant execute on function "api"."import_hashes"(uuid, text, text, jsonb) to service_role;
 
 create or replace function "api"."import_chunk_maintenance"()
 returns jsonb

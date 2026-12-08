@@ -6735,7 +6735,13 @@
               "audit": {
                 "type": "string"
               },
-              "chunks": {}
+              "chunks": {},
+              "clientHash": {
+                "type": "boolean"
+              },
+              "pulls": {
+                "type": "string"
+              }
             }
           }
         }
@@ -6855,7 +6861,8 @@
               "templates": {
                 "type": "boolean",
                 "default": false
-              }
+              },
+              "defaultCountLocation": {}
             }
           }
         }

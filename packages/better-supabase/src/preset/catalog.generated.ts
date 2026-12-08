@@ -2140,6 +2140,7 @@ export const PRESET_CATALOG: PresetCatalog = {
       ],
       "integrates": [
         "attachments",
+        "audit",
         "contacts",
         "invoices",
         "ledger",
