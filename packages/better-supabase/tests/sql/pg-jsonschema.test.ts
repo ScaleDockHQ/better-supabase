@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { jsonSchemaChecks } from "../../src/sql/json-schema-checks.ts";
 import {
   PG_JSONSCHEMA_DIALECT,
   pgJsonschemaDocument,
 } from "../../src/sql/pg-jsonschema.ts";
-import { jsonSchemaChecks } from "../../src/sql/shared.ts";
 
 describe("pgJsonschemaDocument", () => {
   it("lowers a 2020-12 tuple and dependentRequired to draft-07", () => {

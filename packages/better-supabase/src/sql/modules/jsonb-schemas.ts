@@ -1,6 +1,6 @@
 import type { BlockSqlDefinition } from "../module-types.ts";
 
-import { jsonSchemaChecks } from "../shared.ts";
+import { jsonSchemaChecks } from "../json-schema-checks.ts";
 
 export const JSONB_SCHEMAS: BlockSqlDefinition = {
   name: "jsonb-schemas",

@@ -11,10 +11,10 @@ import type { JsonSchemaCheck } from "../shared.ts";
 
 import { isRecord } from "../../core/guards.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { jsonSchemaChecks } from "../json-schema-checks.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   recordTrigger,
-  jsonSchemaChecks,
   ownRowPolicies,
   schemaPreamble,
   revokeTable,
