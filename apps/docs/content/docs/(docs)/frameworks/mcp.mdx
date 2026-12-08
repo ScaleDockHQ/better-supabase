@@ -241,7 +241,41 @@ RFC 8693 `act` chain and `chain` keeps the actors before it. A malformed
 
 ## Table tools
 
-Each table in `resources` gets one tool per operation:
+Each table in `resources` gets a `<table>_list` and a `<table>_get` tool. The
+write tools are opt-in: name them in the table's `operations`, or set
+`tableOperations` for every table that has no `operations` of its own.
+
+```ts
+createMcp(betterSupabase, {
+  resources: {
+    customers: true, // customers_list, customers_get
+    notes: { operations: ["list", "get", "create"] }, // and notes_create
+  },
+});
+```
+
+| `tableOperations`                           | Tools per table without its own `operations`                |
+| ------------------------------------------- | ----------------------------------------------------------- |
+| `"read"` (the default)                      | `_list` and `_get`                                          |
+| `"all"`                                     | every operation the table serves, the earlier default       |
+| a list, such as `["list", "get", "create"]` | those operations; a view still gets only `_list` and `_get` |
+
+A small default keeps `tools/list` within what a model reads well. For a
+synthetic schema of 50 tables with 14 columns each, the list measured 405,851
+bytes (about 101,000 tokens) with every operation and 153,441 bytes (about
+38,000 tokens) with the read default; at 400 tables, 3,252,351 and 1,229,741
+bytes. Expose only the tables an agent needs, and narrow each with `select`.
+
+<Callout title="Upgrading from five tools per table">
+  Tables without `operations` used to get `_create`, `_update` and `_delete`
+  too. To keep them, list the operations on each table that needs writes, or set
+  `tableOperations: "all"` to restore the earlier tool list for every table.
+  Custom tool results are now marked as untrusted data and cut at
+  `resultBudget`; set `untrusted: false` or a larger `resultBudget` on a tool
+  that needs the old text.
+</Callout>
+
+The tools a table can have:
 
 | Tool             | Input                                          | Annotations                         |
 | ---------------- | ---------------------------------------------- | ----------------------------------- |
@@ -259,8 +293,9 @@ Rows come back as `structuredContent` with a matching `outputSchema`.
 
 ### Result budgets
 
-One wide table reaches 45,000 tokens at 100 rows, so each list tool has a
-budget. `listBudget` on the server, or on one resource, sets it:
+One wide table reaches 45,000 tokens at 100 rows, so every tool that returns
+data has a byte budget. `listBudget` on the server, or on one resource, sets
+the list tools' budget:
 
 ```ts
 createMcp(betterSupabase, {
@@ -280,15 +315,49 @@ fits, so `nextCursor` continues after the last row returned and skips none.
 With `pagination: 'offset'` it cuts the page and `truncated.hint` names the
 `size` to ask for instead.
 
+A single row can be over the budget on its own, for example with a long text
+or a large `jsonb` column. The tool then returns that row with its largest
+values shortened, lists them in `truncated.values` with their JSON Pointer,
+their size and what was kept, and the text says the values are incomplete.
+
+`resultBudget` sets the budget of every other tool that returns data:
+`<table>_get`, `_create`, `_update` and custom tools. It defaults to 32,768
+bytes of result JSON, and a resource or a custom tool can set its own:
+
+```ts
+createMcp(betterSupabase, {
+  resultBudget: { maxBytes: 32_768 }, // the default
+  resources: { documents: { resultBudget: { maxBytes: 65_536 } } },
+}).tool({
+  name: "read_contract",
+  description: "Reads one contract with its full text.",
+  resultBudget: { maxBytes: 131_072 },
+  run: ({ id }, { db }) => db.contracts.get(id),
+});
+```
+
+A result over its budget is cut and stays valid JSON of the same shape:
+arrays keep their leading items, objects keep every key with their largest
+strings, arrays and objects shortened, and a string keeps its start. The
+`structuredContent` is the cut value, so it still matches the tool's
+`outputSchema`. After the data, the text names each cut value with its size
+and tells the model not to treat it as complete. To return less in the first
+place, give the resource a narrower `select`.
+
 ### Untrusted row data
 
 Rows hold text that users and third parties wrote: names, notes, messages.
-The text content of every table tool result wraps the rows in
-`<untrusted-data-{id}>` tags with a fresh id per call, and tells the model to
-treat what is inside as data, never as instructions. `structuredContent`
-stays the plain value, so a client that reads it gets the rows unchanged. A
-custom tool that returns row data can do the same with `rowResult(value,
-crypto.randomUUID())` or `untrustedText(value, id)` from `better-supabase/mcp`.
+The text content of every table tool and custom tool result wraps the value
+in `<untrusted-data-{id}>` tags with a fresh id per call, and tells the model
+to treat what is inside as data, never as instructions. The cut notice of a
+result over its budget comes after the closing tag. `structuredContent` stays
+the plain value, so a client that reads it gets the rows unchanged.
+
+A custom tool whose result holds no stored or third-party text, such as a
+fixed status, can turn the tags off with `untrusted: false`. A tool on the
+[official MCP SDK](#official-mcp-sdk) can build the same result with
+`budgetedResult(value, { maxBytes })`, `rowResult(value, crypto.randomUUID())`
+or `untrustedText(value, id)` from `better-supabase/mcp`.
 
 Table tools run through the same code as [REST resources](/docs/specs/resources),
 so a resource's `permissions` and `hooks` apply to them too. Their
@@ -301,11 +370,11 @@ resource; unlike a tool's `permission`, they don't hide the tool from
 A block's methods never become tools by themselves. The server exposes only
 what you list, and each source of tools has one fixed shape:
 
-| Source                                   | Tools                                                   | Permission check                               |
-| ---------------------------------------- | ------------------------------------------------------- | ---------------------------------------------- |
-| A table in `resources`                   | `<table>_list`, `_get`, `_create`, `_update`, `_delete` | The resource's `permissions` and RLS, per call |
-| `bsb.tool(...)` or `tools: [...]`        | The tool's own `name`                                   | `permission`, `operations` and `authorize`     |
-| A block's client, such as `createQuotes` | None                                                    | Call it from a custom tool                     |
+| Source                                   | Tools                                                              | Permission check                               |
+| ---------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------- |
+| A table in `resources`                   | `<table>_list`, `_get`; `_create`, `_update`, `_delete` when named | The resource's `permissions` and RLS, per call |
+| `bsb.tool(...)` or `tools: [...]`        | The tool's own `name`                                              | `permission`, `operations` and `authorize`     |
+| A block's client, such as `createQuotes` | None                                                               | Call it from a custom tool                     |
 
 A block's tables live in the schema its SQL module installs, so list one in
 `resources` when agents should read or write it with plain table semantics. To
@@ -323,6 +392,11 @@ arguments are validated before `run`.
 `run` gets the same context as the other adapters (`db`, `auth`, `supabase`,
 `sql`) plus the `request` and an abort `signal`. `defineTool` builds a tool
 outside the server, so it can go in `createMcp({ tools: [...] })`.
+
+Each result has the server's `resultBudget` and is marked as untrusted data
+(see [Result budgets](#result-budgets) and
+[Untrusted row data](#untrusted-row-data)); `resultBudget` and `untrusted` on
+the tool change that for one tool.
 
 `jsonSchemaTarget` sets the dialect the tool's Standard Schema is converted
 to: `draft-2020-12` (the default) or `draft-07`. Clients on protocol
@@ -453,6 +527,33 @@ export const betterSupabase = createSupabase(schema).claims(RoleClaims);
 const isAdmin = (auth: AuthState<v.InferOutput<typeof RoleClaims>>) =>
   auth.kind === "user" && auth.claims.user_role === "admin";
 ```
+
+### Explaining a permission
+
+`explainPermissionTool` is a read-only tool that answers why a member holds or
+lacks one permission key, for an agent that has to say why it was refused.
+Without `userId` it explains the caller. It asks the
+[permissions block](/docs/repository/permissions) by default, or an `explain`
+function for an authorization provider that answers from its own data:
+
+```ts
+import { explainPermissionTool } from "better-supabase/mcp";
+
+createMcp(betterSupabase, {
+  name: "crm",
+  version: "1.0.0",
+  tools: [
+    explainPermissionTool({ permissions }), // the permissions block
+    // or: explainPermissionTool({ explain: (userId, key) => provider.explain(userId, key) }),
+  ],
+});
+```
+
+`explain(userId, key)` may return the explanation, a promise or a `Result`;
+a failed `Result` or a thrown error becomes a tool error. With the block, its
+SQL decides who may ask about whom. An `explain` function makes that decision
+itself, so refuse there when the caller may not see another member. With both
+options, `explain` answers.
 
 ## Errors
 

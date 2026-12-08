@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "lint": "oxlint",
+    "measure:result-types": "node result-types.ts",
     "typecheck:perf": "node bench.ts",
     "update": "BENCH_UPDATE=1 node bench.ts"
   },
