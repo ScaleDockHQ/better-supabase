@@ -1,6 +1,6 @@
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:d69f9094345cce4ace26a226f6aa3f3063a1a3ac7df993b537dc791ce1587c6d
+-- @bsb-hash sha256:e3c9884031b996d6951156271eab8a086db6f8c97bb74a4741d2b4943427bdc0
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2258,7 +2258,8 @@ begin
   end if;
 
   if v_run."plan" is not null and jsonb_typeof(v_run."plan") = 'object' then
-    for v_entity in select k.key from jsonb_object_keys(v_run."plan") k(key) loop
+    -- The plan's entity counts; waves and unordered are its other keys.
+    for v_entity in select k.key from jsonb_each(v_run."plan") k where jsonb_typeof(k.value) = 'number' loop
       v_expected := coalesce((v_run."plan" ->> v_entity)::integer, 0);
       v_applied := coalesce((v_counts -> v_entity ->> 'inserted')::integer, 0)
         + coalesce((v_counts -> v_entity ->> 'updated')::integer, 0)
@@ -2642,6 +2643,9 @@ grant execute on function "better_supabase"."import_chunk_progress"(uuid) to ser
 -- Writes every pending chunk of a dry run in one transaction and rolls it back
 -- at the end, so a later entity resolves the rows an earlier one would create
 -- (ADR 1294). Store all chunks first; the call is as long as the whole import.
+-- It locks the run and its chunks for the whole call, so a second call waits
+-- and a queue worker's process_import_chunk skips them; don't also enqueue the
+-- chunks of a dry run.
 create or replace function "better_supabase"."process_import_dry_run"(run uuid)
 returns jsonb
 language plpgsql
@@ -2665,7 +2669,7 @@ declare
   v_failed integer := 0;
   v_previous text := coalesce(current_setting('better_supabase.import_dry_run_hold', true), '');
 begin
-  select * into v_run from "better_supabase"."import_runs" r where r."id" = v_run_id;
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = v_run_id for update;
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
@@ -2675,6 +2679,20 @@ begin
   if v_run."status" <> 'running' then
     raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
   end if;
+
+  -- A chunk a worker claimed within the default lease is still being written
+  -- in another transaction, so its rows would be missing here.
+  if exists (
+    select 1 from "better_supabase"."import_chunks" x
+    where x."run_id" = v_run_id and x."status" = 'claimed'
+      and x."claimed_at" >= now() - interval '300 seconds'
+  ) then
+    raise exception 'a worker holds a chunk of this dry run; process a dry run with process_import_dry_run only' using errcode = 'PT409', hint = 'IMPORT_DRY_RUN_BUSY';
+  end if;
+  -- Locked outside the rolled-back block, so the locks outlive its rollback.
+  perform 1 from "better_supabase"."import_chunks" x
+  where x."run_id" = v_run_id and x."status" in ('pending', 'claimed') and x."items" is not null
+  for update;
 
   perform set_config('better_supabase.import_dry_run_hold', v_run_id::text, true);
   begin
@@ -2723,6 +2741,12 @@ begin
     end if;
     v_keys := coalesce(v_result -> 'keys', '[]'::jsonb);
     v_result := v_result - 'keys';
+    update "better_supabase"."import_chunks" x set "status" = 'done', "done_at" = now(), "result" = v_result, "items" = null, "claimed_at" = null
+    where x."run_id" = v_run_id and x."entity" = v_entity and x."chunk" = (v_entry ->> 'chunk')::integer
+      and x."status" in ('pending', 'claimed');
+    if not found then
+      continue;
+    end if;
     
     insert into "better_supabase"."import_dry_run_keys" ("run_id", "tenant_id", "entity", "scope", "external_key", "action", "subject_type", "subject_id")
     select v_run_id, v_run."tenant_id", v_entity, m.scope, m.key, m.action, m."subjectType", m."subjectId"
@@ -2753,8 +2777,6 @@ begin
       select value from jsonb_array_elements(r."diff" || coalesce(v_result -> 'diff', '[]'::jsonb)) value limit 100
     ) d)
   where r."id" = v_run_id;
-    update "better_supabase"."import_chunks" x set "status" = 'done', "done_at" = now(), "result" = v_result, "items" = null, "claimed_at" = null
-    where x."run_id" = v_run_id and x."entity" = v_entity and x."chunk" = (v_entry ->> 'chunk')::integer;
     v_processed := v_processed + 1;
   end loop;
 
@@ -2797,7 +2819,8 @@ create policy bsb_import_pulls_read on "better_supabase"."import_pulls"
 
 -- Claims the pull of a tenant's source for lease seconds and answers { claim,
 -- cursor, runId, lastSuccessAt, failures }, or null while another worker holds
--- a live claim. The first claim creates the row.
+-- a live claim. The first claim creates the row. A worker that needs longer
+-- renews the lease with advance_import_pull.
 create or replace function "better_supabase"."claim_import_pull"(tenant uuid, source text, lease integer default 300)
 returns jsonb
 language plpgsql
@@ -2808,8 +2831,8 @@ as $$
 declare
   v_row "better_supabase"."import_pulls";
 begin
-  if coalesce(claim_import_pull.source, '') = '' or coalesce(claim_import_pull.lease, 0) < 1 then
-    raise exception 'a pull needs a source and a lease of 1 second or more' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  if coalesce(claim_import_pull.source, '') = '' or coalesce(claim_import_pull.lease, 0) not between 1 and 3600 then
+    raise exception 'a pull needs a source and a lease of 1 to 3600 seconds' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
   end if;
   insert into "better_supabase"."import_pulls" ("tenant_id", "source")
   values (claim_import_pull.tenant, claim_import_pull.source)
@@ -2858,6 +2881,11 @@ begin
     v_run := (advance_import_pull.stage ->> 'run')::uuid;
     if not exists (select 1 from "better_supabase"."import_runs" r where r."id" = v_run and r."tenant_id" = advance_import_pull.tenant) then
       raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+    end if;
+    -- A page belongs to a run of the same source, so its keys map to the
+    -- records that source imported.
+    if not exists (select 1 from "better_supabase"."import_runs" r where r."id" = v_run and r."source" = advance_import_pull.source) then
+      raise exception 'the staged run imports another source than the pull' using errcode = '22023', hint = 'IMPORT_PULL_SOURCE_MISMATCH';
     end if;
     v_stored := "better_supabase"."store_import_chunk"(v_run, advance_import_pull.stage ->> 'entity', (advance_import_pull.stage ->> 'chunk')::integer, advance_import_pull.stage -> 'items');
   end if;

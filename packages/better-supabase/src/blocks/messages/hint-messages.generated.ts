@@ -814,6 +814,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "IMPERSONATION_WRITES_DISABLED": "Support sessions are read-only (blocks.impersonation.options.allowWrites).",
   "IMPORT_CHUNKS_OPEN": "The import has chunks that are not done.",
   "IMPORT_DEPENDENCY_OPEN": "An earlier import wave still has open chunks.",
+  "IMPORT_DRY_RUN_BUSY": "A worker holds a chunk of this dry run; process a dry run with process_import_dry_run only.",
   "IMPORT_FORBIDDEN": "Not allowed to import.",
   "IMPORT_INVALID": "After and offset are two ways to page; pass one.",
   "IMPORT_ITEM_INVALID": "An account item needs data.",

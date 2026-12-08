@@ -443,9 +443,15 @@ function defaultCountLocationOf(
     throw new TypeError(`${where}.name must be 1 to 200 characters`);
   }
 
-  if (locationsOf(ctx).shared) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/u.test(code)) {
     throw new TypeError(
-      `${where} needs inventory's own locations table; with the assets block's locations, create the location there`,
+      `${where}.code must be 1 to 40 letters, digits, dots, dashes or underscores, as upsert_location takes it`,
+    );
+  }
+
+  if (locationsOf(ctx).shared || !ctx.owns("locations")) {
+    throw new TypeError(
+      `${where} needs inventory's own locations table, whose (tenant, code) key it upserts on; with the assets block's locations or your own table, create the location there`,
     );
   }
 
@@ -473,20 +479,17 @@ function importFunctions(ctx: BlockSqlContext, names: InventoryNames): string {
   const k = columns(ctx, "buckets");
 
   // With no active location at all, the default location is made, or the
-  // archived one with its code is reactivated.
+  // archived one with its code is reactivated, in one statement on the
+  // (tenant, code) key, so two batches of a run can't both insert it.
   const defaultLocation =
     fallback === undefined
       ? ""
       : `
     if v_location is null and not exists (select 1 from ${loc.table} x where x.${l("tenant")} = v_tenant and ${loc.active("x")}) then
-      select x.${l("id")} into v_location from ${loc.table} x where x.${l("tenant")} = v_tenant and x.${l("code")} = ${sqlString(fallback.code)};
-      if v_location is null then
-        insert into ${loc.table} (${l("tenant")}, ${l("code")}, ${l("name")})
-        values (v_tenant, ${sqlString(fallback.code)}, ${sqlString(fallback.name)})
-        returning ${l("id")} into v_location;
-      else
-        update ${loc.table} x set ${loc.setActive("true")} where x.${l("id")} = v_location;
-      end if;
+      insert into ${loc.table} as x (${l("tenant")}, ${l("code")}, ${l("name")})
+      values (v_tenant, ${sqlString(fallback.code)}, ${sqlString(fallback.name)})
+      on conflict (${l("tenant")}, ${l("code")}) do update set ${loc.setActive("true")}, ${l("updatedAt")} = now()
+      returning x.${l("id")} into v_location;
     end if;`;
 
   return `
