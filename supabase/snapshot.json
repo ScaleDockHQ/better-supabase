@@ -594302,7 +594302,12 @@
             ],
             "level": "row",
             "function": "better_supabase.guard_membership",
-            "fills": []
+            "fills": [],
+            "guards": [
+              "organization_id",
+              "user_id",
+              "role"
+            ]
           },
           {
             "name": "bsb_updated_at",
