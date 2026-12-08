@@ -57,9 +57,9 @@ Six lists follow the block list contract (ADR 1077) and take `organizationId`:
 | `lotPage`, `lotFacets`, `lotCount`, `getLot`                     | lots that hold stock, per location and bin | `expiresOn` (default), `onHand`, `code`      | `expiry` (`expired`, `soon`, `later`, `none`), `variantId`, `locationId`                       | the lot code                 |
 | `locationPage`, `locationFacets`, `locationCount`                | stock locations                            | `code` (default), `name`                     | `kind` (`warehouse`, `store`, `virtual`), `active` (`true`, `false`)                           | the code and the name        |
 | `binPage`, `binFacets`, `binCount`                               | bins (with lots and bins enabled)          | `code`                                       | `locationId`, `active`, `hold`                                                                 | the code and the name        |
-| `variantPage`, `variantCount`                                    | the catalog variants stock is kept for     | `sku` (default), `title`                     | `productId`                                                                                    | the SKU and the title        |
+| `variantPage`, `variantCount`                                    | the catalog variants, with stock sums      | `sku` (default), `title`                     | `productId`                                                                                    | the SKU and the title        |
 
-Every filter is a list of values and a row matches any of them. A movement row carries the variant's `productId`, the `unit` (null for the variant's default unit), the `reason`, the ledger `note` and the `actorId` who posted it. Quantities stay text. Every `*Page` pages by keyset through `after`, or by number through `offset` (the two do not combine), and `total: true` adds `total` and `totalCapped` to the page. A `soon` lot expires within 30 days. The location, bin and variant lists are lookups for a page that names or selects them, so `active`, `hold` take `["true"]` or `["false"]`, and row level security decides which rows come back. `variantFacets` returns an empty list because variants declare no facets. The block holds no product titles, so a search by product name resolves the variants in the catalog first and passes them as `variantId`.
+Every filter is a list of values and a row matches any of them. A movement row carries the variant's `productId`, the `unit` (null for the variant's default unit), the `reason`, the ledger `note` and the `actorId` who posted it. Quantities stay text. Every `*Page` pages by keyset through `after`, or by number through `offset` (the two do not combine), and `total: true` adds `total` and `totalCapped` to the page. A `soon` lot expires within 30 days. The location, bin and variant lists are lookups for a page that names or selects them, so `active`, `hold` take `["true"]` or `["false"]`, and row level security decides which rows come back. `variantFacets` returns an empty list because variants declare no facets. A variant row sums `onHand`, `allocated`, `available` and `incoming` over the variant's locations, so a stock list per product pages by offset without its own view. The block holds no product titles, so a search by product name resolves the variants in the catalog first and passes them as `variantId`.
 
 ```ts
 const low = await inventory
@@ -209,6 +209,18 @@ available stock drops to it or below, the module emits
 to order when stock reaches that point (`null` clears it) in
 `stock_levels.reorder_quantity`, so a reorder job reads both numbers from the
 base table. It needs `inventory.manage`.
+
+`setReorderMaximum({ variantId, locationId, maxLevel })` stores the level stock
+is ordered up to in `stock_levels.max_level`, and
+`setReorderSupplier({ variantId, locationId, supplier: { type, id } })` stores
+the supplier to order from as a type and id of your own in
+`reorder_supplier_type` and `reorder_supplier_id`. `null` clears either. A
+level read (`levelPage`, `getLevel`, `overview` and `inventory_levels`) carries
+`reorderQuantity`, `maxLevel`, `supplierType`, `supplierId` and
+`suggestedQuantity`. While a level is at or below its reorder point, the
+suggestion is the maximum less what is available and incoming, or the reorder
+quantity without a maximum; otherwise it is null. A levels table of your own
+can map the three columns to `null`, and the two functions are left out.
 
 A catalog variant or product with stock history can't be deleted
 (`CATALOG_VARIANT_IN_USE`, `CATALOG_PRODUCT_IN_USE`); archive it instead.
@@ -637,7 +649,9 @@ movements live in the ledger block's tables. The stock items, bins, lots,
 serials, buckets and allocations (`items`, `bins`, `lots`, `serials`,
 `buckets`, `allocations`) are adoptable too. Transfers (`transfers`, `transferLines`) and purchase orders
 (`purchaseOrders`, `purchaseOrderLines`) are optional: set them to `null`
-and their functions are left out.
+and their functions are left out. Map them to your own purchase order tables
+instead, and the invoices block's [three-way match](/docs/blocks/invoices#the-three-way-match)
+reads your order lines.
 
 ## Not included
 

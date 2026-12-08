@@ -390,6 +390,11 @@ named stream (`getWritable({ namespace })`). Pass `sse: true` to answer as
 `TransformStream` that frames them. Check that the caller may read the run
 first, for example through `workflow_runs` under RLS.
 
+For a run that writes AI SDK model-call parts, use
+[`resumeUIStreamResponse`](/docs/ai-sdk/workflow) from
+`better-supabase/ai-sdk/workflow`: it answers an SSE UI message stream and
+counts `startIndex` and the tail header in UI chunks.
+
 ## Approvals with hooks
 
 ```ts title="workflows/approve-invoice.ts"
@@ -448,8 +453,12 @@ export async function approveInvoice(approvalId: string, expiresAt: string) {
 ```
 
 To register the hook before the workflow does other steps, call
-`approvalWaiter.create(approvalId)` and `wait` on the returned handle later,
-so a wake in between is not missed.
+`approvalWaiter.create(token)` and `wait` on the returned handle later, so a
+wake in between is not missed. Create it before the step that files the
+approval request, because an approver can decide before the run reaches a
+later `createHook`. The handle is disposable: `using handle =
+approvalWaiter.create(token)` releases the hook when the block ends, and
+`wait` also releases it.
 
 The code that records the decision wakes the run once it has checked the
 approver:
@@ -462,7 +471,19 @@ With the [approvals](/docs/blocks/approvals) block, use the request's id as
 the token and let `wakeOnApproval(event)` do the waking from your outbox
 consumer: it resumes the run for `approval.approved`, `approval.rejected`,
 `approval.expired` and `approval.cancelled` with `{ approved, status,
-requestId }`, and ignores a request no run waits on.
+requestId, decidedBy, comment }`, and ignores a request no run waits on.
+`decidedBy` is the user whose decision ended the request and `comment` that
+decision's comment; both are `null` for an expired or cancelled request.
+
+A runner that creates its hook before the request exists, with a token of
+its own such as its run and node, passes `token` to map the outcome to it.
+Returning `undefined` skips the event:
+
+```ts
+await wakeOnApproval(event, approvalWaiter, {
+  token: (outcome) => tokens.get(outcome.requestId),
+});
+```
 
 `wake` retries a missing hook up to four times, with a short pause, because an
 approver can decide before the run reaches `createHook`; after that it throws

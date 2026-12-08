@@ -12,6 +12,11 @@ const level = {
   available: "3.000000",
   incoming: "0.000000",
   reorderPoint: null,
+  reorderQuantity: null,
+  maxLevel: null,
+  supplierType: null,
+  supplierId: null,
+  suggestedQuantity: null,
   status: "in_stock",
 };
 
@@ -152,7 +157,16 @@ describe("inventory pages", () => {
       active: true,
     };
 
-    const variant = { id: "v1", productId: "p1", sku: "BEAN", title: null };
+    const variant = {
+      id: "v1",
+      productId: "p1",
+      sku: "BEAN",
+      title: null,
+      onHand: "12.000000",
+      allocated: "2.000000",
+      available: "10.000000",
+      incoming: "0",
+    };
 
     const transport = fieldsTransport({
       page_stock_locations: () => ({ items: [location], hasMore: false }),

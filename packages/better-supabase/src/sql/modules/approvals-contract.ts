@@ -18,6 +18,8 @@ const PAYLOAD = [
   "step",
 ] as const;
 
+const OUTCOME_PAYLOAD = [...PAYLOAD, "decidedBy", "comment"] as const;
+
 const POLICY_PAYLOAD = [
   "organizationId",
   "id",
@@ -27,10 +29,22 @@ const POLICY_PAYLOAD = [
 
 const EVENTS: BlockSqlEvents<ApprovalsEvents> = {
   "approval.requested": { subject: "approval-requests", payload: PAYLOAD },
-  "approval.approved": { subject: "approval-requests", payload: PAYLOAD },
-  "approval.rejected": { subject: "approval-requests", payload: PAYLOAD },
-  "approval.cancelled": { subject: "approval-requests", payload: PAYLOAD },
-  "approval.expired": { subject: "approval-requests", payload: PAYLOAD },
+  "approval.approved": {
+    subject: "approval-requests",
+    payload: OUTCOME_PAYLOAD,
+  },
+  "approval.rejected": {
+    subject: "approval-requests",
+    payload: OUTCOME_PAYLOAD,
+  },
+  "approval.cancelled": {
+    subject: "approval-requests",
+    payload: OUTCOME_PAYLOAD,
+  },
+  "approval.expired": {
+    subject: "approval-requests",
+    payload: OUTCOME_PAYLOAD,
+  },
   "approval.delegated": { subject: "approval-requests", payload: PAYLOAD },
   "approval.consumed": { subject: "approval-requests", payload: PAYLOAD },
   "approval.escalated": { subject: "approval-requests", payload: PAYLOAD },

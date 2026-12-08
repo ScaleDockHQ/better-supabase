@@ -164,6 +164,99 @@ describe("import runs", { timeout: 60_000 }, () => {
     expect(await issues(run)).toBe(0);
   });
 
+  it("answers a dry run's key map, resolves its keys and drops the map when it finishes", async () => {
+    const live = await start("keys", false);
+
+    await query(
+      `select better_supabase.import_upsert_batch($1::uuid, 'customer', $2::jsonb)`,
+      [
+        live,
+        JSON.stringify([
+          { key: "u", data: { name: "U" } },
+          { key: "same", data: { name: "S" } },
+        ]),
+      ],
+    );
+    await query(`select better_supabase.finish_import_run($1::uuid)`, [live]);
+
+    const known = Object.fromEntries(
+      (
+        await query<{ key: string; id: string }>(
+          `select external_key as key, subject_id as id from better_supabase.import_records where source = 'keys'`,
+        )
+      ).map((row) => [row.key, row.id]),
+    );
+
+    const customers = async (): Promise<number> =>
+      Number(
+        (
+          await query<{ n: number }>(
+            `select count(*)::int as n from public.customers`,
+          )
+        )[0]?.n,
+      );
+
+    const before = await customers();
+    const dry = await start("keys", true);
+
+    const [reply] = await query<{
+      result: {
+        keys: { key: string; action: string; subjectId: string | null }[];
+      };
+    }>(
+      `select better_supabase.import_upsert_batch($1::uuid, 'customer', $2::jsonb) as result`,
+      [
+        dry,
+        JSON.stringify([
+          { key: "u", data: { name: "U2" } },
+          { key: "same", data: { name: "S" } },
+          { key: "n", data: { name: "N" } },
+          { key: "b", data: { name: "bad" } },
+        ]),
+      ],
+    );
+
+    const keys = [...(reply?.result.keys ?? [])].toSorted((a, b) =>
+      a.key.localeCompare(b.key),
+    );
+
+    expect(keys.map((row) => [row.key, row.action])).toEqual([
+      ["b", "error"],
+      ["n", "create"],
+      ["same", "unchanged"],
+      ["u", "update"],
+    ]);
+    expect(keys.find((row) => row.key === "u")?.subjectId).toBe(known["u"]);
+    expect(keys.find((row) => row.key === "n")?.subjectId).toEqual(
+      expect.any(String),
+    );
+    expect(await customers()).toBe(before);
+
+    const [resolved] = await query<{
+      result: { key: string; subjectId: string | null }[];
+    }>(
+      `select better_supabase.import_resolve($1::uuid, 'customer', '["n", "u"]'::jsonb) as result`,
+      [dry],
+    );
+
+    expect(
+      resolved?.result.map((row) => [row.key, row.subjectId === null]),
+    ).toEqual([
+      ["n", false],
+      ["u", false],
+    ]);
+
+    await query(`select better_supabase.finish_import_run($1::uuid)`, [dry]);
+    expect(
+      (
+        await query<{ n: number }>(
+          `select count(*)::int as n from better_supabase.import_dry_run_keys where run_id = $1::uuid`,
+          [dry],
+        )
+      )[0]?.n,
+    ).toBe(0);
+  });
+
   it("writes new keys once and finds known ones from the prefetch", async () => {
     const run = await start("live", false);
 

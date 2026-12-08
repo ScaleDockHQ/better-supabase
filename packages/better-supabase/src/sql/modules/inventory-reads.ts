@@ -17,6 +17,11 @@ export const INVENTORY_OVERVIEW_RESULT: ReadType = {
       onHand: "text",
       available: "text",
       reorderPoint: "text",
+      reorderQuantity: "text?",
+      maxLevel: "text?",
+      supplierType: "text?",
+      supplierId: "text?",
+      suggestedQuantity: "text?",
     },
   ],
   expiring: [
@@ -38,6 +43,14 @@ export interface InventoryLowStock {
   readonly onHand: string;
   readonly available: string;
   readonly reorderPoint: string;
+  /** How much to order: up to the maximum, else the reorder quantity. */
+  readonly suggestedQuantity: string | null;
+  readonly reorderQuantity: string | null;
+  /** The level stock is ordered up to. */
+  readonly maxLevel: string | null;
+  /** The supplier the level is reordered from, a type and id of the app's. */
+  readonly supplierType: string | null;
+  readonly supplierId: string | null;
 }
 
 export interface InventoryExpiringLot {
@@ -75,6 +88,30 @@ export const INVENTORY_READS: readonly BlockSqlRead[] = [
     ["levels", "lots", "buckets"],
   ),
 ];
+
+/**
+ * The reorder fields of a level row: the quantity, maximum and supplier, and
+ * what to order while the level is at or below its reorder point. The maximum
+ * orders up to it, less what is available and incoming; without one the reorder
+ * quantity is the suggestion.
+ */
+export function reorderJson(ctx: BlockSqlContext, alias: string): string {
+  const lv = columns(ctx, "levels");
+
+  const col = (column: string): string =>
+    ctx.has("levels", column) ? `${alias}.${lv(column)}` : "null::text";
+
+  const max = ctx.has("levels", "maxLevel")
+    ? `${alias}.${lv("maxLevel")}`
+    : "null::numeric";
+
+  const suggested = `case when ${alias}.${lv("reorderPoint")} is not null and ${alias}.${lv("available")} <= ${alias}.${lv("reorderPoint")}
+      then coalesce(greatest(${max} - ${alias}.${lv("available")} - ${alias}.${lv("incoming")}, 0), ${alias}.${lv("reorderQuantity")}) end`;
+
+  return `'reorderQuantity', ${alias}.${lv("reorderQuantity")}::text, 'maxLevel', ${max}::text,
+    'supplierType', ${col("reorderSupplierType")}, 'supplierId', ${col("reorderSupplierId")},
+    'suggestedQuantity', (${suggested})::text`;
+}
 
 /**
  * `inventory_overview`: a plpgsql function that runs as the caller, so row
@@ -115,7 +152,7 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object(
       'variantId', x.${lv("variant")}, 'locationId', x.${lv("location")},
       'onHand', x.${lv("onHand")}::text, 'available', x.${lv("available")}::text,
-      'reorderPoint', x.${lv("reorderPoint")}::text)
+      'reorderPoint', x.${lv("reorderPoint")}::text, ${reorderJson(ctx, "x")})
     order by x.${lv("available")} - x.${lv("reorderPoint")}, x.${lv("variant")}, x.${lv("location")}), '[]'::jsonb)
   into v_low
   from (
@@ -160,6 +197,7 @@ as $$
     'available', y.${lv("available")}::text,
     'incoming', y.${lv("incoming")}::text,
     'reorderPoint', y.${lv("reorderPoint")}::text,
+    ${reorderJson(ctx, "y")},
     'status', case
       when y.${lv("available")} <= 0 then 'out'
       when y.${lv("reorderPoint")} is not null and y.${lv("available")} <= y.${lv("reorderPoint")} then 'low'

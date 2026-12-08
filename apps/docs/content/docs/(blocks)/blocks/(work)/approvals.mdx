@@ -404,7 +404,8 @@ provider sets it. See
 A request's id is a random uuid, so it works as the token a paused workflow
 waits on: only `decide_approval`, after its approver check, can end the
 wait. Call `wakeOnApproval` from your outbox consumer, and it resumes the
-run waiting on the request with `{ approved, status, requestId }` for
+run waiting on the request with `{ approved, status, requestId, decidedBy,
+comment }` for
 `approval.approved`, `approval.rejected`, `approval.expired` and
 `approval.cancelled`. See
 [Workflow SDK](/docs/blocks/workflow-sdk#approvals-that-expire).
@@ -452,7 +453,7 @@ returns jsonb language sql stable as $$
 $$;
 ```
 
-The module records `approval.requested`, `approval.approved`, `approval.rejected`, `approval.cancelled`, `approval.expired`, `approval.delegated`, `approval.consumed` and `approval.escalated`, each with `organizationId`, `subjectType`, `subjectId`, the request `id`, `action`, `status` and `step`. Tenant policies record `approval_policy.created`, `approval_policy.updated` and `approval_policy.deleted` with `organizationId`, `id`, `subjectType` and `action`. Every event but `approval.expired` also goes to the [audit log](/docs/blocks/audit). It calls `before_approval_request`, `after_approval_request`, `before_approval_decide`, `after_approval_decide` and `approval_notification`.
+The module records `approval.requested`, `approval.approved`, `approval.rejected`, `approval.cancelled`, `approval.expired`, `approval.delegated`, `approval.consumed` and `approval.escalated`, each with `organizationId`, `subjectType`, `subjectId`, the request `id`, `action`, `status` and `step`. `approval.approved`, `approval.rejected`, `approval.cancelled` and `approval.expired` also carry `decidedBy`, the user whose decision ended the request, and `comment`, that decision's comment; both are `null` when no user decided. Tenant policies record `approval_policy.created`, `approval_policy.updated` and `approval_policy.deleted` with `organizationId`, `id`, `subjectType` and `action`. Every event but `approval.expired` also goes to the [audit log](/docs/blocks/audit). It calls `before_approval_request`, `after_approval_request`, `before_approval_decide`, `after_approval_decide` and `approval_notification`.
 
 ## With ReUI
 

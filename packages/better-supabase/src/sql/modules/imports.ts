@@ -26,8 +26,13 @@ import {
 } from "./imports-chunks.ts";
 import { importContract as contract } from "./imports-contract.ts";
 import {
+  dryRunBefore,
   dryRunCleanup,
   dryRunIssues,
+  dryRunKeep,
+  dryRunKeysTable,
+  dryRunMap,
+  dryRunResolve,
   recordPrefetch,
 } from "./imports-dry-run.ts";
 import { hashFunctions } from "./imports-hashes.ts";
@@ -191,7 +196,7 @@ create table if not exists ${refs} (
 );
 ${lockTable(refs)}
 ${chunkTable(ctx, runs)}
-${importIssuesTable(ctx)}`
+${importIssuesTable(ctx)}${dryRunKeysTable(ctx)}`
     : "";
 
   const known = `array[${targets.map((target) => sqlString(target.entity)).join(", ")}]::text[]`;
@@ -736,6 +741,8 @@ declare
   v_row jsonb;
   v_name text;
   v_previous jsonb := '{}'::jsonb;
+  v_before jsonb;
+  v_keys jsonb := '[]'::jsonb;
 begin
   -- No row lock here: two batches of one run write at the same time, and the
   -- counts update at the end is the only statement that locks the run row.
@@ -765,12 +772,14 @@ begin
   perform ${ctx.fn("begin_import_session")}(v_run_id);
 ${searchDeferral ? "  perform set_config('better_supabase.search_deferred', 'on', true);\n" : ""}
   if v_run.${r("dryRun")} then
+    ${dryRunBefore(ctx)}
     begin
       v_result := ${ctx.fn("import_apply_batch")}(v_run_id, v_entity, import_upsert_batch.items);
+      ${dryRunMap(ctx)}
       raise exception 'dry run' using errcode = '${DRY_RUN_STATE}';
     exception when sqlstate '${DRY_RUN_STATE}' then
       null;
-    end;
+    end;${dryRunKeep(ctx)}
   else
     v_result := ${ctx.fn("import_apply_batch")}(v_run_id, v_entity, import_upsert_batch.items);
   end if;
@@ -816,7 +825,9 @@ begin
       from jsonb_array_elements(import_resolve.keys) with ordinality k(value, ord)
     ) q
     join lateral (
-      select x.${x("subjectType")}, x.${x("subjectId")}
+      ${dryRunResolve(ctx)}
+      union all
+      (select x.${x("subjectType")}, x.${x("subjectId")}, 1
       from ${records} x
       where x.${x("tenant")} = v_run.${r("tenant")} and x.${x("source")} = v_run.${r("source")}
         and x.${x("entity")} = import_resolve.entity and x.${x("externalKey")} = q.key and x.${x("role")} = q.role
@@ -826,6 +837,8 @@ begin
             and (a.entities is null or jsonb_typeof(a.entities) <> 'array' or jsonb_array_length(a.entities) = 0 or a.entities ? import_resolve.entity)
         ))
       order by (x.${x("scope")} = q.scope) desc
+      limit 1)
+      order by 3
       limit 1
     ) m on true
   ), '[]'::jsonb);
@@ -946,6 +959,8 @@ begin
       tenant: `v_run.${r("tenant")}`,
       audit: false,
     })}
+  else
+    delete from ${ctx.table("dryRunKeys")} d where d.${ctx.col("dryRunKeys", "run")} = v_run_id;
   end if;
 ${refreshRun("v_run_id")}  return v_counts;
 end;

@@ -290,6 +290,24 @@ export interface Inventory<F extends object = Record<never, never>>
     locationId: string;
     reorderQuantity: number | null;
   }): AsyncResult<boolean>;
+  /**
+   * The level stock is ordered up to; a low level suggests the maximum less
+   * what is available and incoming. `null` clears it.
+   */
+  setReorderMaximum(input: {
+    variantId: string;
+    locationId: string;
+    maxLevel: number | null;
+  }): AsyncResult<boolean>;
+  /**
+   * The supplier a level is reordered from, as a type and id of the app's.
+   * `null` clears it.
+   */
+  setReorderSupplier(input: {
+    variantId: string;
+    locationId: string;
+    supplier: { type: string; id: string } | null;
+  }): AsyncResult<boolean>;
   /** Holds stock until it is committed, released or expires. */
   reserve(input: {
     variantId: string;
@@ -357,7 +375,7 @@ const reorderCall = (
   name: string,
   variant: string,
   location: string,
-  args: Record<string, number | null>,
+  args: Record<string, number | string | null>,
 ): AsyncResult<boolean> => call(name, { variant, location, ...args }, isTrue);
 
 function stockChangeOf(value: unknown): StockChange {
@@ -549,6 +567,15 @@ export function createInventory<
     setReorderQuantity: ({ variantId, locationId, reorderQuantity }) =>
       reorderCall(call, "set_reorder_quantity", variantId, locationId, {
         reorder_quantity: reorderQuantity,
+      }),
+    setReorderMaximum: ({ variantId, locationId, maxLevel }) =>
+      reorderCall(call, "set_reorder_maximum", variantId, locationId, {
+        max_level: maxLevel,
+      }),
+    setReorderSupplier: ({ variantId, locationId, supplier }) =>
+      reorderCall(call, "set_reorder_supplier", variantId, locationId, {
+        supplier_type: supplier?.type ?? null,
+        supplier_id: supplier?.id ?? null,
       }),
     reserve: ({ variantId, locationId, input }) =>
       call(

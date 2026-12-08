@@ -60,12 +60,23 @@ const identOf = (value: unknown, where: string): string => {
   return value;
 };
 
+/** A `sealed` entry: its cipher table, and whether the module seals it. */
+export interface SealedSite extends AppCipherTable {
+  /** `trigger: true`: the module writes the seal trigger. */
+  readonly trigger: boolean;
+  /** The table's schema and name. */
+  readonly schema: string;
+  readonly relation: string;
+  /** The column that holds the row's tenant or user; unused for `app`. */
+  readonly scopeColumn: string;
+}
+
 /** One `sealed` entry, checked. */
 function sealedEntry(
   ctx: BlockSqlContext,
   entry: unknown,
   index: number,
-): AppCipherTable {
+): SealedSite {
   const where = `${WHERE}[${String(index)}]`;
 
   if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
@@ -103,7 +114,17 @@ function sealedEntry(
       ? scopeColumn(ctx, owner)
       : identOf(scope, `${where}.column`);
 
+  const trigger = fields.get("trigger") ?? false;
+
+  if (typeof trigger !== "boolean") {
+    throw new TypeError(`${where}.trigger must be true or false`);
+  }
+
   return {
+    trigger,
+    schema: identOf(schema, `${where}.table`),
+    relation: identOf(name, `${where}.table`),
+    scopeColumn: column,
     name: schema === "public" ? name : `${schema}.${name}`,
     table: `${sqlIdent(identOf(schema, `${where}.table`))}.${sqlIdent(identOf(name, `${where}.table`))}`,
     columns: columns.map((each, at) =>
@@ -115,7 +136,7 @@ function sealedEntry(
 }
 
 /** The columns `options.sealed` lists, which the app's own SQL seals. */
-export function sealedColumns(ctx: BlockSqlContext): readonly AppCipherTable[] {
+export function sealedColumns(ctx: BlockSqlContext): readonly SealedSite[] {
   const sealed = ctx.option("sealed");
 
   if (sealed === undefined) {

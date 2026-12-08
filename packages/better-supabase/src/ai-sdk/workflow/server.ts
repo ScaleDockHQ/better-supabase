@@ -1,10 +1,5 @@
-import type { ModelCallStreamPart } from "@ai-sdk/workflow";
-import type { UIMessage, UIMessageChunk } from "ai";
+import type { UIMessage } from "ai";
 
-import {
-  createModelCallToUIChunkTransform,
-  normalizeUIMessageStreamParts,
-} from "@ai-sdk/workflow";
 import { JsonToSseTransformStream } from "ai";
 import { getRun, resumeHook, start } from "workflow/api";
 import { HookNotFoundError } from "workflow/errors";
@@ -27,10 +22,10 @@ import { dbError } from "../../core/errors.ts";
 import { problemResponse } from "../../core/problem.ts";
 import { resumeFromStore, teeToStore } from "../../streams/tee.ts";
 import { WORKFLOW_ATTRIBUTES } from "../../workflow-sdk/attributes.ts";
-import { STREAM_TAIL_INDEX_HEADER } from "../../workflow-sdk/runs.ts";
 import { tenantOf } from "../chat/assistant.ts";
-import { badRequest, getJson, sse } from "../http.ts";
+import { badRequest, getJson } from "../http.ts";
 import { durableStopToken, durableTurnToken } from "./turn.ts";
+import { opened, runSse, segmentChunks, uiTailIndex } from "./ui-stream.ts";
 
 /** Who asks, for one request. */
 export type DurableChatContext = AssistantContext;
@@ -112,9 +107,6 @@ export interface DurableChat {
   ): Promise<Response>;
 }
 
-/** The response header that names the workflow run. */
-export const WORKFLOW_RUN_ID_HEADER = "x-workflow-run-id";
-
 const WORKFLOW_ENGINE = "workflow";
 
 function busy(): Response {
@@ -168,209 +160,6 @@ function decisionsOf(
   }
 
   return decisions;
-}
-
-function streamOf<T>(iterable: AsyncIterable<T>): ReadableStream<T> {
-  const iterator = iterable[Symbol.asyncIterator]();
-
-  return new ReadableStream<T>({
-    async pull(controller) {
-      const next = await iterator.next();
-
-      if (next.done === true) {
-        controller.close();
-      } else {
-        controller.enqueue(next.value);
-      }
-    },
-    async cancel(reason) {
-      await iterator.return?.(reason);
-    },
-  });
-}
-
-async function* chunksOf(
-  stream: ReadableStream<UIMessageChunk>,
-  signal?: AbortSignal,
-): AsyncGenerator<UIMessageChunk> {
-  const reader = stream.getReader();
-
-  // getReadable takes no signal: cancelling the reader closes the World's stream.
-  const cancel = (): void => {
-    reader.cancel(signal?.reason).catch(() => undefined);
-  };
-
-  if (signal?.aborted === true) {
-    cancel();
-  } else {
-    signal?.addEventListener("abort", cancel, { once: true });
-  }
-
-  try {
-    for (;;) {
-      const next = await reader.read();
-
-      if (next.done) {
-        return;
-      }
-
-      yield next.value;
-    }
-  } finally {
-    signal?.removeEventListener("abort", cancel);
-    reader.releaseLock();
-  }
-}
-
-/** A segment's World stream as UI chunks, with the answer's id on `start`. */
-function segmentChunks(
-  workflowRunId: string,
-  streamId: string,
-  messageId: string | undefined,
-  uiStartIndex: number,
-  signal?: AbortSignal,
-): ReadableStream<UIMessageChunk> {
-  const parts = getRun(workflowRunId).getReadable<ModelCallStreamPart>({
-    namespace: streamId,
-  });
-
-  const chunks = parts
-    .pipeThrough(createModelCallToUIChunkTransform({ uiStartIndex }))
-    .pipeThrough(
-      new TransformStream<UIMessageChunk, UIMessageChunk>({
-        transform(chunk, controller) {
-          controller.enqueue(
-            chunk.type === "start" && messageId !== undefined
-              ? { ...chunk, messageId }
-              : chunk,
-          );
-        },
-      }),
-    );
-
-  return streamOf(normalizeUIMessageStreamParts(chunksOf(chunks, signal)));
-}
-
-/** `stream` once its first chunk arrives, or `undefined` when reading it fails. */
-async function opened<T>(
-  stream: ReadableStream<T>,
-): Promise<ReadableStream<T> | undefined> {
-  const reader = stream.getReader();
-  let first: ReadableStreamReadResult<T>;
-
-  try {
-    first = await reader.read();
-  } catch {
-    return undefined;
-  }
-
-  let pending: ReadableStreamReadResult<T> | undefined = first;
-
-  return new ReadableStream<T>({
-    async pull(controller) {
-      const next = pending ?? (await reader.read());
-      pending = undefined;
-
-      if (next.done) {
-        controller.close();
-      } else {
-        controller.enqueue(next.value);
-      }
-    },
-    async cancel(reason) {
-      await reader.cancel(reason);
-    },
-  });
-}
-
-function runSse(
-  stream: ReadableStream<string>,
-  workflowRunId?: string,
-  tailIndex?: number,
-): Response {
-  return sse(stream, {
-    ...(workflowRunId === undefined
-      ? {}
-      : { [WORKFLOW_RUN_ID_HEADER]: workflowRunId }),
-    ...(tailIndex === undefined
-      ? {}
-      : { [STREAM_TAIL_INDEX_HEADER]: String(tailIndex) }),
-  });
-}
-
-/**
- * The index of the newest UI chunk a segment holds, or -1 when it holds none.
- * The World counts raw parts, and one part can make several UI chunks, so the
- * raw prefix is converted. `undefined` when the stream can't be read.
- */
-async function uiTailIndex(
-  workflowRunId: string,
-  streamId: string,
-): Promise<number | undefined> {
-  try {
-    const raw = getRun(workflowRunId).getReadable<ModelCallStreamPart>({
-      namespace: streamId,
-    });
-
-    const rawTail = await raw.getTailIndex();
-
-    if (rawTail < 0) {
-      return -1;
-    }
-
-    const reader = raw.getReader();
-    let seen = 0;
-
-    const prefix = new ReadableStream<ModelCallStreamPart>({
-      async pull(controller) {
-        if (seen > rawTail) {
-          controller.close();
-          await reader.cancel().catch(() => undefined);
-
-          return;
-        }
-
-        const next = await reader.read();
-
-        if (next.done) {
-          controller.close();
-        } else {
-          seen += 1;
-          controller.enqueue(next.value);
-        }
-      },
-    });
-
-    let count = 0;
-
-    for await (const _ of streamAsync(
-      prefix.pipeThrough(createModelCallToUIChunkTransform()),
-    )) {
-      count += 1;
-    }
-
-    return count - 1;
-  } catch {
-    return undefined;
-  }
-}
-
-async function* streamAsync<T>(stream: ReadableStream<T>): AsyncGenerator<T> {
-  const reader = stream.getReader();
-
-  try {
-    for (;;) {
-      const next = await reader.read();
-
-      if (next.done) {
-        return;
-      }
-
-      yield next.value;
-    }
-  } finally {
-    reader.releaseLock();
-  }
 }
 
 /**

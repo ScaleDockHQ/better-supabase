@@ -6,7 +6,7 @@ import type {
   BlockSqlNames,
 } from "../context.ts";
 import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
-import type { AppCipherTable } from "./field-encryption-sites.ts";
+import type { AppCipherTable, SealedSite } from "./field-encryption-sites.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import {
@@ -439,7 +439,80 @@ begin
 end;
 $$;
 ${serviceGrant(`${fn("drop_field_key")}(text)`)}
-${rotation(ctx, apps)}`;
+${rotation(ctx, apps)}${sealedColumns(ctx)
+    .filter((site) => site.trigger)
+    .map((site) => `\n\n${sealTrigger(ctx, site)}`)
+    .join("")}`;
+}
+
+/**
+ * The seal trigger of a `sealed` entry with `trigger: true`: it seals each
+ * plain value with the row owner's data key, leaves ciphertext as it is, and
+ * seals an unchanged value again with the new owner's key when the row moves.
+ */
+function sealTrigger(ctx: BlockSqlContext, site: SealedSite): string {
+  const flat =
+    site.schema === "public"
+      ? site.relation
+      : `${site.schema}__${site.relation}`;
+
+  const fn = ctx.fn(`${flat}_seal`);
+  const trigger = ctx.trigger("seal_sealed_fields");
+  const key = ctx.fn("field_key");
+  const seal = ctx.fn("field_seal");
+  const open = ctx.fn("field_open");
+  const target = `${sqlIdent(site.schema)}.${sqlIdent(site.relation)}`;
+  const prefix = sqlString(FIELD_CIPHER_PREFIX);
+  const width = String(FIELD_CIPHER_PREFIX.length);
+
+  const ownerOf = (row: string): string =>
+    site.kind === "app"
+      ? "'app'"
+      : fieldKeyOwner(site.kind, `${row}.${sqlIdent(site.scopeColumn)}`);
+
+  const branch = (column: string): string => {
+    const value = `new.${sqlIdent(column)}`;
+    const fresh = `(case when tg_op = 'INSERT' then true else ${value} is distinct from old.${sqlIdent(column)} end)`;
+
+    return `  if ${value} is not null and left(${value}, ${width}) is distinct from ${prefix} then
+    v_key := coalesce(v_key, ${key}(v_owner, true));
+    ${value} := ${seal}(v_key, ${value});
+  elsif ${value} is not null and v_moved and not ${fresh} then
+    v_key := coalesce(v_key, ${key}(v_owner, true));
+    ${value} := ${seal}(v_key, ${open}(${key}(v_old_owner, false), ${value}));
+  end if;`;
+  };
+
+  const watched = [
+    ...(site.kind === "app" ? [] : [site.scopeColumn]),
+    ...site.columns,
+  ].map((column) => sqlIdent(column));
+
+  return `-- Seals ${site.columns.join(", ")} of ${site.name} with the row owner's data key (options.sealed).
+create or replace function ${fn}()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_owner text := ${ownerOf("new")};
+  v_old_owner text;
+  v_moved boolean := false;
+  v_key text;
+begin
+  if tg_op = 'UPDATE' then
+    v_old_owner := ${ownerOf("old")};
+    v_moved := v_owner is distinct from v_old_owner;
+  end if;
+${site.columns.map((column) => branch(column)).join("\n")}
+  return new;
+end;
+$$;
+revoke all on function ${fn}() from public, anon, authenticated;
+drop trigger if exists ${trigger} on ${target};
+create trigger ${trigger} before insert or update of ${watched.join(", ")} on ${target}
+  for each row execute function ${fn}();`;
 }
 
 function contract(): readonly BlockSqlContractFunction[] {

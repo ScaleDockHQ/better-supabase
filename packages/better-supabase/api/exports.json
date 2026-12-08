@@ -5201,6 +5201,7 @@
       "workflowStarter"
     ],
     "types": [
+      "ApprovalHandle",
       "ApprovalOutcome",
       "ApprovalOutcomeEvent",
       "ApprovalWaiter",
@@ -5223,6 +5224,7 @@
       "StartOnceOptions",
       "StartOnceRegistry",
       "StartOnEventOptions",
+      "WakeOnApprovalOptions",
       "WebhookProvider",
       "WorkflowContextOptions",
       "WorkflowFn",
@@ -7458,6 +7460,7 @@
       "durableStopToken",
       "durableTurn",
       "durableTurnToken",
+      "resumeUIStreamResponse",
       "runDurableStep",
       "saveMessagesStep",
       "WORKFLOW_RUN_ID_HEADER"
@@ -7487,6 +7490,7 @@
       "DurableTurnDeps",
       "DurableTurnInput",
       "DurableTurnResult",
+      "ResumeUIStreamOptions",
       "WorkflowAgentRuntimeOptions",
       "WorkflowOmittedOptions"
     ]
@@ -8450,6 +8454,8 @@
       "ImportConflict",
       "ImportDefinition",
       "ImportDescription",
+      "ImportDryRunAction",
+      "ImportDryRunKey",
       "ImportEntityCounts",
       "ImportItem",
       "ImportKey",
@@ -9022,6 +9028,7 @@
       "ApprovalGuarded",
       "ApprovalListOptions",
       "ApprovalMode",
+      "ApprovalOutcomeEventData",
       "ApprovalPolicyInput",
       "ApprovalRequest",
       "ApprovalRequestDetail",

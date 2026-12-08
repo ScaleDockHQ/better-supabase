@@ -34,6 +34,8 @@ describe("inventory block", () => {
           onHand: "2.000000",
           available: "1.000000",
           reorderPoint: "5.000000",
+          maxLevel: "16.000000",
+          suggestedQuantity: "15.000000",
         },
       ],
       expiring: [],
@@ -51,6 +53,10 @@ describe("inventory block", () => {
     ]);
     expect(overview.lowStockCount).toBe(2);
     expect(overview.lowStock[0]?.reorderPoint).toBe("5.000000");
+    expect(overview.lowStock[0]).toMatchObject({
+      maxLevel: "16.000000",
+      suggestedQuantity: "15.000000",
+    });
   });
 
   it("saves locations and adjusts stock", async () => {
@@ -427,6 +433,30 @@ describe("inventory block", () => {
               variantId: "v1",
               locationId: "l1",
               reorderPoint: 10,
+            })
+            .orThrow(),
+      ],
+      [
+        "set_reorder_maximum",
+        true,
+        (i) =>
+          i
+            .setReorderMaximum({
+              variantId: "v1",
+              locationId: "l1",
+              maxLevel: 40,
+            })
+            .orThrow(),
+      ],
+      [
+        "set_reorder_supplier",
+        true,
+        (i) =>
+          i
+            .setReorderSupplier({
+              variantId: "v1",
+              locationId: "l1",
+              supplier: { type: "company", id: "s1" },
             })
             .orThrow(),
       ],

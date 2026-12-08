@@ -107,6 +107,22 @@ export const IMPORT_NAMES: BlockSqlNames = {
       },
       optional: ["resolvedAt"],
     },
+    dryRunKeys: {
+      name: "import_dry_run_keys",
+      app: {},
+      columns: {
+        run: "run_id",
+        tenant: "tenant_id",
+        entity: "entity",
+        scope: "scope",
+        externalKey: "external_key",
+        action: "action",
+        subjectType: "subject_type",
+        subjectId: "subject_id",
+        createdAt: "created_at",
+      },
+      lifecycle: { tenant: "tenant" },
+    },
     sources: {
       name: "import_sources",
       app: {},

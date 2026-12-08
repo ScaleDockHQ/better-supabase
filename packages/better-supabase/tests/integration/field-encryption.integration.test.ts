@@ -442,3 +442,96 @@ describe.skipIf(!live)("field encryption", () => {
     ).toBeNull();
   });
 });
+
+describe.skipIf(!live)(
+  "field encryption: sealed columns with a seal trigger",
+  () => {
+    const pool = new Pool({ connectionString: dbUrl, max: 2 });
+
+    afterAll(async () => {
+      await pool.end();
+    });
+
+    it("seals plain values on write, keeps ciphertext, and reseals on a move", async () => {
+      const s = await BlockSession.open(pool);
+
+      try {
+        await s.client.query(`create schema sealed_it;
+create table sealed_it.secrets (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null,
+  token text,
+  note text
+);`);
+        await s.install(BLOCKS, {
+          modules: {
+            "field-encryption": {
+              options: {
+                sealed: [
+                  {
+                    table: "sealed_it.secrets",
+                    columns: ["token"],
+                    owner: "tenant",
+                    column: "org_id",
+                    trigger: true,
+                  },
+                ],
+              },
+            },
+          },
+        });
+
+        const ann = await s.user("ann");
+        const bea = await s.user("bea");
+        const annOrg = await s.organization(ann);
+        const beaOrg = await s.organization(bea);
+
+        await s.service();
+
+        const [inserted] = await s.rows<{ id: string }>(
+          "insert into sealed_it.secrets (org_id, token, note) values ($1, 'hunter2', 'plain') returning id::text as id",
+          [annOrg],
+        );
+
+        const id = inserted?.id;
+
+        const read = async () =>
+          s.rows<{ stored: string; plain: string; note: string }>(
+            `select x.token as stored, x.note,
+             better_supabase.field_decrypt('tenant:' || x.org_id::text, x.token) as plain
+           from sealed_it.secrets x where x.id = $1`,
+            [id],
+          );
+
+        const [first] = await read();
+
+        expect(first?.stored.startsWith("bsf1:")).toBe(true);
+        expect(first).toMatchObject({ plain: "hunter2", note: "plain" });
+
+        await s.client.query(
+          "update sealed_it.secrets set note = 'other' where id = $1",
+          [id],
+        );
+        expect((await read())[0]?.stored).toBe(first?.stored);
+
+        await s.client.query(
+          "update sealed_it.secrets set org_id = $2 where id = $1",
+          [id, beaOrg],
+        );
+
+        const [moved] = await read();
+
+        expect(moved?.stored).not.toBe(first?.stored);
+        expect(moved?.plain).toBe("hunter2");
+
+        await s.client.query(
+          "update sealed_it.secrets set token = null where id = $1",
+          [id],
+        );
+        expect((await read())[0]?.stored).toBeNull();
+      } finally {
+        await s.close();
+      }
+    });
+  },
+);

@@ -29,6 +29,8 @@ export {
 export {
   createImports,
   type ImportConflict,
+  type ImportDryRunAction,
+  type ImportDryRunKey,
   type Imports,
   type ImportsOptions,
   type ImportEntityCounts,

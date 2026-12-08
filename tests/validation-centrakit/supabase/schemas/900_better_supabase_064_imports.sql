@@ -1,6 +1,6 @@
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:1f590907ee4f9cea57b17d4457a676cfce3a6d2457cefd2126e539df2c167998
+-- @bsb-hash sha256:7e5881c80b519179c7a92c6cf6a9edc9557eb5f5efc3801e1b7bea7b398daf2f
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -110,6 +110,24 @@ create index import_run_issues_page_idx
 alter table "better_supabase".import_run_issues enable row level security;
 revoke all on "better_supabase".import_run_issues from public, anon, authenticated;
 grant all on "better_supabase".import_run_issues to service_role;
+
+create table "better_supabase"."import_dry_run_keys" (
+  "run_id" uuid not null,
+  "tenant_id" uuid not null,
+  "entity" text not null,
+  "scope" text not null default '',
+  "external_key" text not null,
+  "action" text not null,
+  "subject_type" text,
+  "subject_id" text,
+  "created_at" timestamptz not null default now(),
+  primary key ("run_id", "entity", "scope", "external_key"),
+  constraint bsb_import_dry_run_keys_action check ("action" in ('create', 'update', 'unchanged', 'conflict', 'error'))
+);
+create index import_dry_run_keys_tenant_idx on "better_supabase"."import_dry_run_keys" ("tenant_id");
+alter table "better_supabase"."import_dry_run_keys" enable row level security;
+revoke all on "better_supabase"."import_dry_run_keys" from public, anon, authenticated;
+grant all on "better_supabase"."import_dry_run_keys" to service_role;
 
 create or replace function "better_supabase"."start_import_run"(tenant uuid, source text, options jsonb default '{}'::jsonb)
 returns jsonb
@@ -486,6 +504,7 @@ begin
   if v_run."dry_run" then
     delete from "better_supabase"."import_chunks" x where x."run_id" = cancel_import_run.id;
     delete from "better_supabase".import_run_issues i where i."run_id" = cancel_import_run.id;
+    delete from "better_supabase"."import_dry_run_keys" d where d."run_id" = cancel_import_run.id;
   end if;
   return true;
 end;
@@ -1281,6 +1300,8 @@ declare
   v_row jsonb;
   v_name text;
   v_previous jsonb := '{}'::jsonb;
+  v_before jsonb;
+  v_keys jsonb := '[]'::jsonb;
 begin
   -- No row lock here: two batches of one run write at the same time, and the
   -- counts update at the end is the only statement that locks the run row.
@@ -1310,12 +1331,51 @@ begin
   perform "better_supabase"."begin_import_session"(v_run_id);
 
   if v_run."dry_run" then
+    v_before := coalesce((
+      select jsonb_object_agg(k."scope" || chr(31) || k."external_key", jsonb_build_object('hash', coalesce(k."content_hash", ''), 'subjectId', k."subject_id"))
+      from "better_supabase"."import_records" k
+      where k."tenant_id" = v_run."tenant_id" and k."source" = v_run."source"
+        and k."entity" = v_entity and k."role" = 'primary'
+        and (k."scope", k."external_key") in (
+          select coalesce(e.value ->> 'scope', ''), e.value ->> 'key' from jsonb_array_elements(import_upsert_batch.items) e
+        )
+    ), '{}'::jsonb);
     begin
       v_result := "better_supabase"."import_apply_batch"(v_run_id, v_entity, import_upsert_batch.items);
+      v_keys := coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'key', i.key,
+          'scope', i.scope,
+          'action', case
+            when exists (select 1 from "better_supabase".import_run_issues s where s."run_id" = v_run_id and s."entity" = v_entity and s."key" = i.key and s."kind" = 'error') then 'error'
+            when exists (select 1 from "better_supabase".import_run_issues s where s."run_id" = v_run_id and s."entity" = v_entity and s."key" = i.key and s."kind" = 'conflict') then 'conflict'
+            when m."id" is null then 'error'
+            when not (v_before ? (i.scope || chr(31) || i.key)) then 'create'
+            when v_before -> (i.scope || chr(31) || i.key) ->> 'hash' is distinct from coalesce(m."content_hash", '') then 'update'
+            else 'unchanged'
+          end,
+          'subjectType', m."subject_type",
+          'subjectId', coalesce(v_before -> (i.scope || chr(31) || i.key) ->> 'subjectId', m."subject_id")
+        ) order by i.key, i.scope)
+        from (
+          select distinct coalesce(e.value ->> 'scope', '') as scope, e.value ->> 'key' as key
+          from jsonb_array_elements(import_upsert_batch.items) e
+          where coalesce(e.value ->> 'key', '') <> ''
+        ) i
+        left join "better_supabase"."import_records" m on m."tenant_id" = v_run."tenant_id" and m."source" = v_run."source"
+          and m."entity" = v_entity and m."role" = 'primary'
+          and m."scope" = i.scope and m."external_key" = i.key
+      ), '[]'::jsonb);
       raise exception 'dry run' using errcode = 'BSDRY';
     exception when sqlstate 'BSDRY' then
       null;
     end;
+    insert into "better_supabase"."import_dry_run_keys" ("run_id", "tenant_id", "entity", "scope", "external_key", "action", "subject_type", "subject_id")
+    select v_run_id, v_run."tenant_id", v_entity, m.scope, m.key, m.action, m."subjectType", m."subjectId"
+    from jsonb_to_recordset(v_keys) as m(key text, scope text, action text, "subjectType" text, "subjectId" text)
+    on conflict ("run_id", "entity", "scope", "external_key") do update
+      set "action" = excluded."action", "subject_type" = excluded."subject_type", "subject_id" = excluded."subject_id";
+    v_result := v_result || jsonb_build_object('keys', v_keys);
   else
     v_result := "better_supabase"."import_apply_batch"(v_run_id, v_entity, import_upsert_batch.items);
   end if;
@@ -1383,7 +1443,13 @@ begin
       from jsonb_array_elements(import_resolve.keys) with ordinality k(value, ord)
     ) q
     join lateral (
-      select x."subject_type", x."subject_id"
+      select d."subject_type" as "subject_type", d."subject_id" as "subject_id", 0 as preference
+      from "better_supabase"."import_dry_run_keys" d
+      where v_run."dry_run" and d."run_id" = import_resolve.run and d."entity" = import_resolve.entity
+        and d."external_key" = q.key and d."scope" = q.scope and q.role = 'primary'
+        and d."action" <> 'error' and d."subject_id" is not null
+      union all
+      (select x."subject_type", x."subject_id", 1
       from "better_supabase"."import_records" x
       where x."tenant_id" = v_run."tenant_id" and x."source" = v_run."source"
         and x."entity" = import_resolve.entity and x."external_key" = q.key and x."role" = q.role
@@ -1393,6 +1459,8 @@ begin
             and (a.entities is null or jsonb_typeof(a.entities) <> 'array' or jsonb_array_length(a.entities) = 0 or a.entities ? import_resolve.entity)
         ))
       order by (x."scope" = q.scope) desc
+      limit 1)
+      order by 3
       limit 1
     ) m on true
   ), '[]'::jsonb);
@@ -1480,6 +1548,8 @@ begin
       perform "better_supabase".emit_event('import.entity_completed', jsonb_build_object('organizationId', v_run."tenant_id", 'id', v_run_id, 'entity', v_entity, 'counts', v_counts -> v_entity), 'imports/' || v_run_id::text, (v_run."tenant_id")::text, null, 'domain');
     end loop;
     perform "better_supabase".emit_event('import.completed', jsonb_build_object('organizationId', v_run."tenant_id", 'id', v_run_id, 'count', v_total), 'imports/' || v_run_id::text, (v_run."tenant_id")::text, null, 'domain');
+  else
+    delete from "better_supabase"."import_dry_run_keys" d where d."run_id" = v_run_id;
   end if;
   return v_counts;
 end;

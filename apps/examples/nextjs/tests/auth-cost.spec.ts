@@ -177,7 +177,7 @@ for (const who of Object.keys(USERS) as Who[]) {
       await page.getByLabel("Email").fill(USERS[who]);
       await page.getByLabel("Password").fill("password123");
 
-      const submit = page.getByRole("button", { name: "Sign in" });
+      const submit = page.getByRole("button", { name: "Sign in", exact: true });
       const started = Date.now();
       const responses: Response[] = [];
       page.on("response", (response) => responses.push(response));

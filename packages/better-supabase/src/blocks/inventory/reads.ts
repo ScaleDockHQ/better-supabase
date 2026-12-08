@@ -44,6 +44,18 @@ export interface StockLevelRead {
   readonly available: string;
   readonly incoming: string;
   readonly reorderPoint: string | null;
+  /** How much to order when stock reaches the reorder point. */
+  readonly reorderQuantity: string | null;
+  /** The level stock is ordered up to. */
+  readonly maxLevel: string | null;
+  /** The supplier the level is reordered from, a type and id of the app's. */
+  readonly supplierType: string | null;
+  readonly supplierId: string | null;
+  /**
+   * What to order while the level is low: up to `maxLevel` less what is
+   * available and incoming, else `reorderQuantity`. Null while it is not low.
+   */
+  readonly suggestedQuantity: string | null;
   readonly status: StockLevelStatus;
 }
 
@@ -96,6 +108,11 @@ export interface StockVariantRead {
   readonly productId: string;
   readonly sku: string;
   readonly title: string | null;
+  /** The variant's stock summed over its locations. Quantities are text. */
+  readonly onHand: string;
+  readonly allocated: string;
+  readonly available: string;
+  readonly incoming: string;
 }
 
 /** One stock level on a page: the level plus its `variant:location` id. */
@@ -127,6 +144,11 @@ const LEVEL_PAGE_ROW: ReadType = {
   available: "text",
   incoming: "text",
   reorderPoint: "text?",
+  reorderQuantity: "text?",
+  maxLevel: "text?",
+  supplierType: "text?",
+  supplierId: "text?",
+  suggestedQuantity: "text?",
   status: "text",
 };
 
@@ -182,6 +204,10 @@ const VARIANT_ROW: ReadType = {
   productId: "text",
   sku: "text",
   title: "text?",
+  onHand: "text",
+  allocated: "text",
+  available: "text",
+  incoming: "text",
 };
 
 /** The composed reads of the inventory client. */
