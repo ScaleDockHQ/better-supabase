@@ -1545,6 +1545,51 @@ describe("app tables without a mapped column (BS330)", () => {
     expect(findings[0]?.message).toContain("Add it in your schema");
   });
 
+  it("reads the tables a block-table tag maps, without a tables entry", async () => {
+    const tagged = context(
+      secrets,
+      { database: live(columns("provider", "organization_id", "vault_id")) },
+      { blocks: { credentials: {} } },
+    );
+
+    recordMappingTags(tagged.config, {
+      tables: { credentials: { secrets: "public.integration_secrets" } },
+      columns: {
+        credentials: { secrets: { name: "key", tenant: "organization_id" } },
+      },
+    });
+
+    expect(
+      (await run("BS330", tagged)).map((finding) => finding.target),
+    ).toEqual(["public.integration_secrets.key"]);
+  });
+
+  it("reads a tagged column next to a tables entry the config keeps", async () => {
+    const tagged = context(
+      secrets,
+      { database: live(columns("provider", "organization_id", "vault_id")) },
+      {
+        blocks: {
+          credentials: {
+            tables: { secrets: "public.integration_secrets" },
+            columns: { secrets: { scope: null } },
+          },
+        },
+      },
+    );
+
+    recordMappingTags(tagged.config, {
+      tables: {},
+      columns: {
+        credentials: { secrets: { name: "key", tenant: "organization_id" } },
+      },
+    });
+
+    expect(
+      (await run("BS330", tagged)).map((finding) => finding.target),
+    ).toEqual(["public.integration_secrets.key"]);
+  });
+
   it("skips an optional column the table lacks unless the config names it", async () => {
     const named = await run(
       "BS330",
@@ -5394,6 +5439,40 @@ describe("app-declared shares", () => {
 
     expect(found.map((finding) => finding.target)).toEqual([
       "shares.tables.public.customers",
+    ]);
+  });
+});
+
+describe("a rule that fails inside (BS250)", () => {
+  it("reports the failure and runs the other rules", async () => {
+    const broken = {
+      code: "BS999",
+      severity: "warning" as const,
+      title: "Broken",
+      description: "Throws.",
+      check: () => {
+        throw new Error("not primed");
+      },
+    };
+
+    const after = {
+      code: "BS998",
+      severity: "info" as const,
+      title: "After",
+      description: "Runs.",
+      check: () => [{ message: "ran" }],
+    };
+
+    const findings = await runRules(context(), [broken, after]);
+
+    expect(findings).toEqual([
+      expect.objectContaining({
+        code: "BS250",
+        severity: "error",
+        target: "BS999",
+        message: expect.stringContaining("not primed"),
+      }),
+      expect.objectContaining({ code: "BS998", message: "ran" }),
     ]);
   });
 });
