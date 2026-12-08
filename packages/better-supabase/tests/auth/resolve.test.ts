@@ -1078,3 +1078,89 @@ describe("bearer session check", () => {
     expect(phases).toEqual(["verify", "ended"]);
   });
 });
+
+const next = await createTestSigner();
+
+describe("key rotation and revocation through a JWKS URL", () => {
+  function served(initial: readonly JsonWebKey[]): {
+    readonly fetch: ReturnType<typeof vi.fn<typeof globalThis.fetch>>;
+    set(keys: readonly JsonWebKey[]): void;
+  } {
+    let current = initial;
+
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({ keys: current }),
+    );
+
+    return {
+      fetch,
+      set: (value) => {
+        current = value;
+      },
+    };
+  }
+
+  it("accepts a rotated key after one refetch and skips unknown kids inside the cooldown", async () => {
+    const issuer = served(signer.jwks.keys);
+    let clock = 1_000_000;
+
+    const options: ResolveAuthOptions = {
+      env: {
+        ...env,
+        jwksUrl: new URL(`${PROJECT_URL}/rotate/auth/v1/.well-known/jwks.json`),
+      },
+      fetch: issuer.fetch,
+      now: () => clock,
+    };
+
+    const first = await signer.sign({ sub: USER });
+    expect((await resolveAuth(bearer(first), options)).auth.kind).toBe("user");
+    expect(issuer.fetch).toHaveBeenCalledOnce();
+
+    // The issuer rotates more than 30 seconds (the refetch cooldown) later.
+    issuer.set([...signer.jwks.keys, ...next.jwks.keys]);
+    clock += 31_000;
+    const rotated = await next.sign({ sub: USER });
+
+    expect((await resolveAuth(bearer(rotated), options)).auth.kind).toBe(
+      "user",
+    );
+    expect(issuer.fetch).toHaveBeenCalledTimes(2);
+
+    const forged = await (await createTestSigner()).sign({ sub: USER });
+
+    expect((await resolveAuth(bearer(forged), options)).auth).toMatchObject({
+      kind: "invalid",
+      error: { code: "INVALID_JWT" },
+    });
+    expect(issuer.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects a revoked key once the 600 second Supabase cache ends", async () => {
+    const issuer = served(signer.jwks.keys);
+    let clock = 2_000_000;
+
+    const options: ResolveAuthOptions = {
+      env: {
+        ...env,
+        jwksUrl: new URL(`${PROJECT_URL}/revoke/auth/v1/.well-known/jwks.json`),
+      },
+      fetch: issuer.fetch,
+      now: () => clock,
+    };
+
+    const token = await signer.sign({ sub: USER });
+    expect((await resolveAuth(bearer(token), options)).auth.kind).toBe("user");
+    issuer.set(next.jwks.keys);
+
+    clock += 299_000;
+    expect((await resolveAuth(bearer(token), options)).auth.kind).toBe("user");
+    expect(issuer.fetch).toHaveBeenCalledOnce();
+
+    clock += 302_000;
+    expect((await resolveAuth(bearer(token), options)).auth).toMatchObject({
+      kind: "invalid",
+      error: { code: "INVALID_JWT" },
+    });
+  });
+});

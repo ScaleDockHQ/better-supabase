@@ -1,8 +1,8 @@
-// Token verification cost (ADR 1313): `verifyCredentials` from
-// `@supabase/server/core` with an inline key set (the path before 1313) against
-// `verifyAccessToken` (jose with the key set kept), per verification, and
+// Token verification cost on the upstream path (ADR 1314): `verifyCredentials`
+// from `@supabase/server/core` with an inline key set, per verification, and
 // `resolveAuth` per request on a memo miss (a new token each call) and a memo
-// hit (the same token). Runs on Node and Bun, no database.
+// hit (the same token). It tracks what supabase/server#198 and #199 would save.
+// Runs on Node and Bun, no database.
 //   node tests/bench/token-verify.ts [--iterations 5000] [--json]
 //   bun tests/bench/token-verify.ts
 import { verifyCredentials } from "@supabase/server/core";
@@ -14,7 +14,6 @@ import type {
 
 import { clearKeyCaches, resolveAuth } from "../../src/auth/resolve.ts";
 import { sessionMemo } from "../../src/auth/snapshot.ts";
-import { verifyAccessToken } from "../../src/auth/verify-token.ts";
 import { createTestSigner } from "../../src/testing/jwt.ts";
 
 const at = process.argv.indexOf("--iterations");
@@ -94,9 +93,6 @@ const results = {
       { token, apikey: null },
       { auth: ["user"], env: upstreamEnv, audience: "authenticated" },
     ),
-  ),
-  verifyAccessTokenUs: await median(() =>
-    verifyAccessToken(token, signer.jwks, { audience: "authenticated" }),
   ),
   requestMissUs: await median((index) => {
     const options: ResolveAuthOptions = {
