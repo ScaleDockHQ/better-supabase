@@ -26,6 +26,12 @@ import {
   supabaseJsProgram,
   supabaseJsSchema,
 } from "./programs.ts";
+import {
+  buildSchema,
+  RESULTS_CONFIG,
+  RESULTS_TABLES,
+  resultsProgram,
+} from "./result-queries.ts";
 import { benchRuntime, checkRuntime } from "./runtime.ts";
 
 interface Measurement {
@@ -66,6 +72,11 @@ interface Baseline {
   readonly config?: Readonly<Record<Compiler, Measurement>>;
   /** A wide read set and a three-level include (ADR 1261). */
   readonly readSets?: Readonly<Record<Compiler, Measurement>>;
+  /**
+   * Repository read kinds on a 150 table schema, up to the deepest include that
+   * checks (ADR 1315).
+   */
+  readonly results?: Readonly<Record<Compiler, Measurement>>;
   /** `AsyncResult` against a bare promise chain, at run time (ADR 0581). */
   readonly runtime?: RuntimeTimes;
   /** Supabase-js error paths on a 250 table schema, by case. */
@@ -443,7 +454,7 @@ function run(profile: Profile): Run {
 const baselinePath = join(here, "baseline.json");
 const update = process.env["BENCH_UPDATE"] === "1";
 
-// SAFETY: this script writes the baseline file in the Baseline shape.
+// SAFETY: this script writes the baseline file in the Baseline kind.
 const baseline = JSON.parse(readFileSync(baselinePath, "utf-8")) as Baseline;
 const next: Record<string, BaselineEntry> = {};
 const calibration = calibrate();
@@ -929,13 +940,61 @@ function benchReadSets(): Readonly<Record<Compiler, Measurement>> {
   };
 }
 
-function checkReadSets(
+/**
+ * The read kinds of ADR 1315 on a generated 150 table schema. `measure` fails
+ * on any compiler error, so the 24 level include and the 64 embeds must keep
+ * checking.
+ */
+function benchResults(): Readonly<Record<Compiler, Measurement>> {
+  const directory = join(work, "results");
+  rmSync(directory, { recursive: true, force: true });
+  mkdirSync(directory, { recursive: true });
+  const { schema, catalog } = buildSchema(RESULTS_TABLES);
+  writeFileSync(join(directory, "snapshot.json"), JSON.stringify(catalog));
+  writeFileSync(
+    join(directory, "better-supabase.config.json"),
+    JSON.stringify(RESULTS_CONFIG),
+  );
+  execFileSync(process.execPath, [cli, "gen", "--cwd", directory], {
+    stdio: "pipe",
+  });
+  writeFileSync(join(directory, "program.ts"), resultsProgram(schema));
+  writeFileSync(
+    join(directory, "tsconfig.json"),
+    JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        exactOptionalPropertyTypes: true,
+        module: "nodenext",
+        moduleResolution: "nodenext",
+        target: "es2024",
+        lib: ["ES2024", "DOM"],
+        types: [],
+        allowImportingTsExtensions: true,
+        skipLibCheck: true,
+        noEmit: true,
+      },
+      files: ["program.ts"],
+    }),
+  );
+
+  const project = join(directory, "tsconfig.json");
+
+  return {
+    ts6: measure(compilers.ts6, [], project),
+    ts7: measure(compilers.ts7, [], project),
+    ts71: measure(compilers.ts71, [], project),
+  };
+}
+
+function checkByCompiler(
+  label: string,
   now: Readonly<Record<Compiler, Measurement>>,
   before: Readonly<Record<Compiler, Measurement>> | undefined,
 ): void {
   if (!before) {
     console.error(
-      "readSets has no baseline. Run `pnpm --filter @better-supabase/types-perf update`.",
+      `${label} has no baseline. Run \`pnpm --filter @better-supabase/types-perf update\`.`,
     );
     process.exitCode = 1;
 
@@ -946,7 +1005,7 @@ function checkReadSets(
     for (const metric of ["instantiations", "types"] as const) {
       if (now[compiler][metric] > before[compiler][metric] * (1 + TOLERANCE)) {
         console.error(
-          `readSets (${compiler}): ${metric} grew from ${String(before[compiler][metric])} to ${String(now[compiler][metric])} (tolerance ${String(TOLERANCE * 100)}%).`,
+          `${label} (${compiler}): ${metric} grew from ${String(before[compiler][metric])} to ${String(now[compiler][metric])} (tolerance ${String(TOLERANCE * 100)}%).`,
         );
         process.exitCode = 1;
       }
@@ -1083,6 +1142,12 @@ console.log(
   `readSets: ${(["ts6", "ts7", "ts71"] as const).map((compiler) => `${compiler} ${String(readSetsNow[compiler].instantiations)} instantiations, ${String(readSetsNow[compiler].types)} types`).join("; ")}`,
 );
 
+const resultsNow = benchResults();
+
+console.log(
+  `results (${String(RESULTS_TABLES)} tables): ${(["ts6", "ts7", "ts71"] as const).map((compiler) => `${compiler} ${String(resultsNow[compiler].instantiations)} instantiations, ${String(resultsNow[compiler].types)} types`).join("; ")}`,
+);
+
 const configNow = benchConfig();
 
 console.log(
@@ -1108,7 +1173,8 @@ console.log(
 
 if (!update) {
   checkUpgrade(upgradeNow, baseline.upgrade);
-  checkReadSets(readSetsNow, baseline.readSets);
+  checkByCompiler("readSets", readSetsNow, baseline.readSets);
+  checkByCompiler("results", resultsNow, baseline.results);
   checkConfig(configNow, baseline.config);
   checkSupabaseJs(supabaseJsNow, baseline.supabaseJs);
 
@@ -1132,6 +1198,7 @@ if (update && only === undefined) {
         upgrade: upgradeNow,
         config: configNow,
         readSets: readSetsNow,
+        results: resultsNow,
         runtime: runtimeNow,
         supabaseJs: supabaseJsNow,
       },

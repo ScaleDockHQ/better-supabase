@@ -237,6 +237,23 @@
       "checkTime": 0.141
     }
   },
+  "results": {
+    "ts6": {
+      "types": 17155,
+      "instantiations": 73882,
+      "checkTime": 0.08
+    },
+    "ts7": {
+      "types": 20252,
+      "instantiations": 73956,
+      "checkTime": 0.035
+    },
+    "ts71": {
+      "types": 20335,
+      "instantiations": 74020,
+      "checkTime": 0.036
+    }
+  },
   "runtime": {
     "promise": 0.071,
     "asyncResult": 0.232,

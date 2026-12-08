@@ -26,7 +26,7 @@ export interface Profile {
 
 export const name = (i: number): string => `t${String(i).padStart(3, "0")}`;
 
-function column(
+export function column(
   columnName: string,
   udt: string,
   options: { nullable?: boolean; default?: string; enum?: boolean } = {},
@@ -48,7 +48,7 @@ function column(
   };
 }
 
-function foreignKey(
+export function foreignKey(
   table: string,
   cols: readonly string[],
   ref: string,
@@ -66,7 +66,7 @@ function foreignKey(
   };
 }
 
-function table(
+export function table(
   tableName: string,
   columns: CatalogColumn[],
   foreignKeys: CatalogForeignKey[],
