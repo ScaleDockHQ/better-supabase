@@ -7,11 +7,9 @@ import {
 } from "./explain-permission-call.ts";
 import { defineTool } from "./mcp.ts";
 
-export {
-  EXPLAIN_PERMISSION_TOOL,
-  explainPermissionCall,
-  type ExplainPermission,
-  type ExplainPermissionToolOptions,
+export type {
+  ExplainPermission,
+  ExplainPermissionToolOptions,
 } from "./explain-permission-call.ts";
 
 /**
