@@ -9,11 +9,13 @@ export {
   APPROVAL_OUTCOME_EVENTS,
   approvalWaiter,
   wakeOnApproval,
+  type ApprovalHandle,
   type ApprovalOutcome,
   type ApprovalOutcomeEvent,
   type ApprovalWaiter,
   type ApprovalWaitOptions,
   type ApprovalWaitResult,
+  type WakeOnApprovalOptions,
 } from "./approval-waiter.ts";
 
 export { WORKFLOW_ATTRIBUTES } from "./attributes.ts";

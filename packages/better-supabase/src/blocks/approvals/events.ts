@@ -15,13 +15,28 @@ export interface ApprovalPolicyEventData {
   readonly action: string;
 }
 
+/**
+ * `approval.approved`, `approval.rejected`, `approval.expired` and
+ * `approval.cancelled`: the request's data and the decision that ended it.
+ */
+export interface ApprovalOutcomeEventData extends CollaborationEventData {
+  /**
+   * The user whose decision ended the request: the last approver, or the
+   * rejecter. `null` for an expired or cancelled request, and for one the
+   * module settled without a user.
+   */
+  readonly decidedBy: string | null;
+  /** That decision's comment, or `null`. */
+  readonly comment: string | null;
+}
+
 /** The events of the `approvals` block: type to data. */
 export type ApprovalsEvents = {
   readonly "approval.requested": CollaborationEventData;
-  readonly "approval.approved": CollaborationEventData;
-  readonly "approval.rejected": CollaborationEventData;
-  readonly "approval.cancelled": CollaborationEventData;
-  readonly "approval.expired": CollaborationEventData;
+  readonly "approval.approved": ApprovalOutcomeEventData;
+  readonly "approval.rejected": ApprovalOutcomeEventData;
+  readonly "approval.cancelled": ApprovalOutcomeEventData;
+  readonly "approval.expired": ApprovalOutcomeEventData;
   readonly "approval.delegated": CollaborationEventData;
   readonly "approval.consumed": CollaborationEventData;
   readonly "approval.escalated": CollaborationEventData;
@@ -33,10 +48,10 @@ export type ApprovalsEvents = {
 /** The `approvals` block's event types, for its manifest and `onBlockEvent`. */
 export const approvalsEvents: Events<ApprovalsEvents> = defineEvents({
   "approval.requested": event<CollaborationEventData>(),
-  "approval.approved": event<CollaborationEventData>(),
-  "approval.rejected": event<CollaborationEventData>(),
-  "approval.cancelled": event<CollaborationEventData>(),
-  "approval.expired": event<CollaborationEventData>(),
+  "approval.approved": event<ApprovalOutcomeEventData>(),
+  "approval.rejected": event<ApprovalOutcomeEventData>(),
+  "approval.cancelled": event<ApprovalOutcomeEventData>(),
+  "approval.expired": event<ApprovalOutcomeEventData>(),
   "approval.delegated": event<CollaborationEventData>(),
   "approval.consumed": event<CollaborationEventData>(),
   "approval.escalated": event<CollaborationEventData>(),

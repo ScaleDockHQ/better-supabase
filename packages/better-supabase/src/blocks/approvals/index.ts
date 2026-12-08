@@ -33,4 +33,4 @@ export { approvalsBlock } from "./manifest.ts";
 
 export { approvalsEvents } from "./events.ts";
 
-export type { ApprovalsEvents } from "./events.ts";
+export type { ApprovalOutcomeEventData, ApprovalsEvents } from "./events.ts";

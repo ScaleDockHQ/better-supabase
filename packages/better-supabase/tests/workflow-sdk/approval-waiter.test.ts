@@ -48,6 +48,16 @@ beforeEach(() => {
 });
 
 describe("approvalWaiter.create", () => {
+  it("releases the hook when a using block ends", () => {
+    {
+      using handle = approvalWaiter.create("apr_using");
+
+      expect(handle.token).toBe("apr_using");
+    }
+
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
   it("registers the hook before wait and resolves with a wake", async () => {
     const handle = approvalWaiter.create<{ approved: boolean }>("apr_9");
 
@@ -197,8 +207,68 @@ describe("wakeOnApproval", () => {
       await wakeOnApproval({ type: "approval.expired", payload: {} }, waiter),
     ).toBe(false);
     expect(woken).toEqual([
-      ["req-1", { approved: true, status: "approved", requestId: "req-1" }],
-      ["req-2", { approved: false, status: "rejected", requestId: "req-2" }],
+      [
+        "req-1",
+        {
+          approved: true,
+          status: "approved",
+          requestId: "req-1",
+          decidedBy: null,
+          comment: null,
+        },
+      ],
+      [
+        "req-2",
+        {
+          approved: false,
+          status: "rejected",
+          requestId: "req-2",
+          decidedBy: null,
+          comment: null,
+        },
+      ],
+    ]);
+  });
+
+  it("carries the decider and the comment, and wakes the token the caller picks", async () => {
+    const woken: unknown[] = [];
+
+    const waiter = {
+      wake: async (token: string, payload: unknown) => {
+        woken.push([token, payload]);
+      },
+    };
+
+    const tokens = new Map([["req-5", "run-1:approve-node"]]);
+
+    expect(
+      await wakeOnApproval(
+        {
+          type: "approval.rejected",
+          payload: { id: "req-5", decidedBy: "user-1", comment: "too high" },
+        },
+        waiter,
+        { token: async (outcome) => tokens.get(outcome.requestId) },
+      ),
+    ).toBe(true);
+    expect(
+      await wakeOnApproval(
+        { type: "approval.approved", payload: { id: "req-6" } },
+        waiter,
+        { token: (outcome) => tokens.get(outcome.requestId) },
+      ),
+    ).toBe(false);
+    expect(woken).toEqual([
+      [
+        "run-1:approve-node",
+        {
+          approved: false,
+          status: "rejected",
+          requestId: "req-5",
+          decidedBy: "user-1",
+          comment: "too high",
+        },
+      ],
     ]);
   });
 
@@ -226,6 +296,8 @@ describe("wakeOnApproval", () => {
       approved: true,
       status: "approved",
       requestId: "r",
+      decidedBy: null,
+      comment: null,
     });
   });
 });

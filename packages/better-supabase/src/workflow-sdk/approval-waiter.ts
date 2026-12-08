@@ -22,6 +22,8 @@ export interface ApprovalHandle<P = unknown> {
   wait(options: ApprovalWaitOptions): Promise<ApprovalWaitResult<P>>;
   /** Releases the hook without waiting. */
   dispose(): void;
+  /** `dispose`, so `using handle = approvalWaiter.create(token)` releases it. */
+  [Symbol.dispose](): void;
 }
 
 /**
@@ -88,11 +90,14 @@ export const approvalWaiter: ApprovalWaiter = Object.freeze({
     const key = tokenOf(token);
     const hook = createHook<P>({ token: key });
 
+    const dispose = (): void => {
+      hook.dispose();
+    };
+
     return {
       token: key,
-      dispose: () => {
-        hook.dispose();
-      },
+      dispose,
+      [Symbol.dispose]: dispose,
       async wait(options: ApprovalWaitOptions) {
         const until = epochOf(options.expiresAt);
 
@@ -174,6 +179,26 @@ export interface ApprovalOutcome {
   readonly approved: boolean;
   readonly status: "approved" | "rejected" | "expired" | "cancelled";
   readonly requestId: string;
+  /**
+   * The user whose decision ended the request: the last approver for
+   * `approved`, the rejecter for `rejected`. `null` for `expired` and
+   * `cancelled`, and for a request the module settled without a user.
+   */
+  readonly decidedBy: string | null;
+  /** That decision's comment, or `null`. */
+  readonly comment: string | null;
+}
+
+export interface WakeOnApprovalOptions {
+  /**
+   * The hook token of the run that waits on the request, when it is not the
+   * request id: a runner whose token is its run and node looks it up here.
+   * Return `undefined` when no run waits, and `wakeOnApproval` returns
+   * `false`.
+   */
+  readonly token?: (
+    outcome: ApprovalOutcome,
+  ) => string | undefined | PromiseLike<string | undefined>;
 }
 
 /** The part of an outbox event `wakeOnApproval` reads. */
@@ -194,24 +219,19 @@ export interface ApprovalOutcomeEvent {
 export async function wakeOnApproval(
   event: ApprovalOutcomeEvent,
   waiter: Pick<ApprovalWaiter, "wake"> = approvalWaiter,
+  options: WakeOnApprovalOptions = {},
 ): Promise<boolean> {
   if (!APPROVAL_OUTCOME_EVENTS.includes(event.type)) {
     return false;
   }
 
-  const payload = event.payload;
+  const payload = outcomePayload(event.payload);
 
-  const requestId =
-    typeof payload === "object" &&
-    payload !== null &&
-    "id" in payload &&
-    typeof payload.id === "string"
-      ? payload.id
-      : undefined;
-
-  if (requestId === undefined) {
+  if (payload === undefined) {
     return false;
   }
+
+  const requestId = payload.id;
 
   const status = statusOf(event.type);
 
@@ -219,10 +239,19 @@ export async function wakeOnApproval(
     approved: status === "approved",
     status,
     requestId,
+    decidedBy: payload.decidedBy,
+    comment: payload.comment,
   };
 
+  const token =
+    options.token === undefined ? requestId : await options.token(outcome);
+
+  if (token === undefined) {
+    return false;
+  }
+
   try {
-    await waiter.wake(requestId, outcome);
+    await waiter.wake(token, outcome);
   } catch (cause) {
     if (!HookNotFoundError.is(cause)) {
       throw cause;
@@ -230,6 +259,36 @@ export async function wakeOnApproval(
   }
 
   return true;
+}
+
+/** The fields of an approval event's payload that `wakeOnApproval` reads. */
+interface OutcomePayload {
+  readonly id: string;
+  readonly decidedBy: string | null;
+  readonly comment: string | null;
+}
+
+function outcomePayload(payload: unknown): OutcomePayload | undefined {
+  if (
+    typeof payload !== "object" ||
+    payload === null ||
+    !("id" in payload) ||
+    typeof payload.id !== "string"
+  ) {
+    return undefined;
+  }
+
+  return {
+    id: payload.id,
+    decidedBy:
+      "decidedBy" in payload && typeof payload.decidedBy === "string"
+        ? payload.decidedBy
+        : null,
+    comment:
+      "comment" in payload && typeof payload.comment === "string"
+        ? payload.comment
+        : null,
+  };
 }
 
 function statusOf(type: string): ApprovalOutcome["status"] {

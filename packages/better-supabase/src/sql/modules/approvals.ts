@@ -388,6 +388,19 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
       fail("APPROVAL_INVALID", message, "22023"),
   } as const;
 
+  // The decision that ended the request, on the events that end it.
+  const outcomeOf = (event: string, row: string): string => {
+    const decided = /^approval\.(approved|rejected)$/u.exec(event)?.[1];
+
+    if (decided !== undefined) {
+      return ` || coalesce((select jsonb_build_object('decidedBy', x.${d("approver")}::text, 'comment', ${or("decisions", "x", "comment")}) from ${decisions} x where x.${d("request")} = ${row}.${c("id")} and x.${d("decision")} = '${decided}' order by x.${d("createdAt")} desc, x.${d("id")} desc limit 1), jsonb_build_object('decidedBy', null, 'comment', null))`;
+    }
+
+    return event === "approval.expired" || event === "approval.cancelled"
+      ? ` || jsonb_build_object('decidedBy', null, 'comment', null)`
+      : "";
+  };
+
   const record = (
     event: string,
     row: string,
@@ -396,7 +409,7 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   ): string =>
     ctx.record({
       type: event,
-      payload: `jsonb_build_object('organizationId', ${row}.${c("tenant")}::text, 'subjectType', ${row}.${c("subjectType")}, 'subjectId', ${row}.${c("subjectId")}, 'id', ${row}.${c("id")}, 'action', ${row}.${c("action")}, 'status', ${row}.${c("status")}, 'step', ${stepOf(row)})`,
+      payload: `jsonb_build_object('organizationId', ${row}.${c("tenant")}::text, 'subjectType', ${row}.${c("subjectType")}, 'subjectId', ${row}.${c("subjectId")}, 'id', ${row}.${c("id")}, 'action', ${row}.${c("action")}, 'status', ${row}.${c("status")}, 'step', ${stepOf(row)})${outcomeOf(event, row)}`,
       subject: `'approval-requests/' || ${row}.${c("id")}::text`,
       tenant: `${row}.${c("tenant")}`,
       audit: audit

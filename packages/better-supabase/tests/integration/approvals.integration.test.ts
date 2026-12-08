@@ -230,6 +230,20 @@ describe.skipIf(!live)("approvals", () => {
         ]),
       );
       expect(
+        await s.rows<{ payload: unknown }>(
+          "select payload from better_supabase.outbox_events where tenant_id = $1 and type = 'approval.approved'",
+          [tenant],
+        ),
+      ).toEqual([
+        {
+          payload: expect.objectContaining({
+            id: request.id,
+            decidedBy: deputy.id,
+            comment: null,
+          }),
+        },
+      ]);
+      expect(
         await s.value<number>(
           `(select count(*)::int from better_supabase.notification_recipients r
             join better_supabase.notification_events e on e.id = r.event_id
@@ -312,6 +326,30 @@ describe.skipIf(!live)("approvals", () => {
       expect(await s.value<number>("better_supabase.expire_approvals()")).toBe(
         1,
       );
+
+      const outcomes = await s.rows<{ type: string; payload: unknown }>(
+        "select type, payload from better_supabase.outbox_events where tenant_id = $1 and type in ('approval.rejected', 'approval.expired') order by type",
+        [tenant],
+      );
+
+      expect(outcomes).toEqual([
+        {
+          type: "approval.expired",
+          payload: expect.objectContaining({
+            id: expired.id,
+            decidedBy: null,
+            comment: null,
+          }),
+        },
+        {
+          type: "approval.rejected",
+          payload: expect.objectContaining({
+            id: rejected.id,
+            decidedBy: owner.id,
+            comment: "duplicate",
+          }),
+        },
+      ]);
 
       await s.asRole(requester);
       expect(

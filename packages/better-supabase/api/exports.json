@@ -5201,6 +5201,7 @@
       "workflowStarter"
     ],
     "types": [
+      "ApprovalHandle",
       "ApprovalOutcome",
       "ApprovalOutcomeEvent",
       "ApprovalWaiter",
@@ -5223,6 +5224,7 @@
       "StartOnceOptions",
       "StartOnceRegistry",
       "StartOnEventOptions",
+      "WakeOnApprovalOptions",
       "WebhookProvider",
       "WorkflowContextOptions",
       "WorkflowFn",
@@ -9024,6 +9026,7 @@
       "ApprovalGuarded",
       "ApprovalListOptions",
       "ApprovalMode",
+      "ApprovalOutcomeEventData",
       "ApprovalPolicyInput",
       "ApprovalRequest",
       "ApprovalRequestDetail",
