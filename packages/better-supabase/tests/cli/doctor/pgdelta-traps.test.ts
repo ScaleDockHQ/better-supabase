@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import type { LiveDatabase } from "../../../src/cli/doctor/live.ts";
 import type { DoctorContext } from "../../../src/cli/doctor/rules.ts";
 
+import { CliError } from "../../../src/cli/core/errors.ts";
 import { RULES } from "../../../src/cli/doctor/rules.ts";
 import { primeStatements } from "../../../src/cli/schema-reader/index.ts";
 import { supabaseConfigFromText } from "../../../src/cli/supabase-config.ts";
@@ -9,7 +12,11 @@ import { resolveConfig } from "../../../src/config/index.ts";
 
 const PGDELTA = "[experimental.pgdelta]\nenabled = true\n";
 
-async function run(code: string, files: Record<string, string>) {
+async function run(
+  code: string,
+  files: Record<string, string>,
+  database?: DoctorContext["database"],
+) {
   await primeStatements(Object.values(files));
 
   const rule = RULES.find((candidate) => candidate.code === code)!;
@@ -18,11 +25,44 @@ async function run(code: string, files: Record<string, string>) {
     config: resolveConfig({}, "/project"),
     configToml: supabaseConfigFromText(PGDELTA),
     sqlFiles: Object.entries(files).map(([path, text]) => ({ path, text })),
+    ...(database === undefined ? {} : { database }),
   };
 
-  // SAFETY: these rules read only `config`, `configToml` and `sqlFiles`.
+  // SAFETY: these rules read only `config`, `configToml`, `sqlFiles` and `database`.
   return rule.check(context as unknown as DoctorContext);
 }
+
+const fixture = (name: string): string =>
+  readFileSync(new URL(`fixtures/bs735/${name}`, import.meta.url), "utf-8");
+
+/** The not valid constraints the database holds, as BS735 reads them. */
+const NOT_VALID = [
+  { schema: "billing", table: "invoices", name: "invoices_total_positive" },
+  { schema: "billing", table: "invoices", name: "invoices_customer_fk" },
+  { schema: "billing", table: "invoices", name: "invoices_id_check" },
+  { schema: "billing", table: "invoices", name: "invoices_ghost" },
+  { schema: "billing", table: "invoices", name: "invoices_old_check" },
+  { schema: "public", table: "lines", name: "lines_amount_check" },
+  { schema: "billing", table: "payments", name: "payments_amount_check" },
+];
+
+const liveDatabase = (
+  rows: readonly unknown[] | Error,
+  seen: string[] = [],
+): LiveDatabase => ({
+  describe: "test",
+  session: true,
+  // SAFETY: the rule reads the rows it asks for, and these match its columns.
+  query: (async (sql: string) => {
+    seen.push(sql);
+
+    if (rows instanceof Error) {
+      throw rows;
+    }
+
+    return rows;
+  }) as LiveDatabase["query"],
+});
 
 const schema = (name: string) => `supabase/schemas/${name}`;
 
@@ -47,6 +87,78 @@ describe("pg-delta trap rules (BS735 to BS738)", () => {
         "supabase/migrations/1_a.sql": "alter table t validate constraint c;",
       }),
     ).toEqual([]);
+  });
+
+  it("BS735 flags a declaration without not valid of a constraint the database holds as not valid", async () => {
+    const seen: string[] = [];
+
+    const found = await run(
+      "BS735",
+      { [schema("billing.sql")]: fixture("billing.sql") },
+      liveDatabase(NOT_VALID, seen),
+    );
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toContain("not c.convalidated");
+    expect(found.map((finding) => [finding.target, finding.location])).toEqual([
+      [
+        "billing.invoices:invoices_total_positive",
+        { file: schema("billing.sql"), line: 5 },
+      ],
+      [
+        "billing.invoices:invoices_id_check",
+        { file: schema("billing.sql"), line: 11 },
+      ],
+      [
+        "public.lines:lines_amount_check",
+        { file: schema("billing.sql"), line: 13 },
+      ],
+    ]);
+    expect(found[0]).toMatchObject({
+      object: { kind: "table", schema: "billing", name: "invoices" },
+    });
+    expect(found[0]?.message).toBe(
+      'The database holds the constraint invoices_total_positive on billing.invoices as not valid, but supabase/schemas/billing.sql declares it without `not valid`. A declarative sync plans that as a drop and an add, which validates it under an exclusive lock and leaves the table without the constraint in between (supabase/pg-toolbelt#726). Validate it first in a hand-written migration with `alter table "billing"."invoices" validate constraint "invoices_total_positive";`, which keeps writes running, or keep `not valid` in the schema file until then.',
+    );
+  });
+
+  it("BS735 stays silent on the database case without a database", async () => {
+    const files = { [schema("billing.sql")]: fixture("billing.sql") };
+
+    expect(await run("BS735", files)).toEqual([]);
+    expect(await run("BS735", files, { skipped: "a file" })).toEqual([]);
+    expect(
+      await run(
+        "BS735",
+        files,
+        liveDatabase(new CliError("not_found", "No database to connect to.")),
+      ),
+    ).toEqual([]);
+  });
+
+  it("BS735 reports a database it cannot read", async () => {
+    const found = await run(
+      "BS735",
+      { [schema("billing.sql")]: fixture("billing.sql") },
+      liveDatabase(new Error("permission denied for pg_constraint")),
+    );
+
+    expect(found.map((finding) => finding.message)).toEqual([
+      "Could not read the not valid constraints (test): permission denied for pg_constraint",
+    ]);
+  });
+
+  it("BS735 reads no database when no managed schema file declares a constraint", async () => {
+    const seen: string[] = [];
+
+    expect(
+      await run(
+        "BS735",
+        { [schema("a.sql")]: "create table t (id int);" },
+        liveDatabase(NOT_VALID, seen),
+      ),
+    ).toEqual([]);
+    expect(seen).toEqual([]);
   });
 
   it("BS736 flags an enum label rename and passes a label list", async () => {

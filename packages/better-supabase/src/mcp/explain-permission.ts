@@ -3,12 +3,37 @@ import type { McpTool } from "./mcp.ts";
 
 import { defineTool } from "./mcp.ts";
 
-export interface ExplainPermissionToolOptions {
-  /** The permissions client the tool asks. */
-  readonly permissions: Permissions;
+/**
+ * Answers why `userId` holds or lacks `key`, from an authorization provider's
+ * own data. It may return the explanation, a promise of it, or a `Result`; a
+ * failed `Result` or a thrown error becomes a tool error.
+ */
+export type ExplainPermission = (userId: string, key: string) => unknown;
+
+interface NamedTool {
   /** The tool's name. Default: `explain_permission`. */
   readonly name?: string;
 }
+
+/**
+ * Where the tool gets its answer: the permissions block's client, or an
+ * `explain` function for an authorization provider that answers from its own
+ * data. With both, `explain` answers.
+ */
+export type ExplainPermissionToolOptions = NamedTool &
+  (
+    | {
+        /** The permissions client the tool asks. */
+        readonly permissions: Permissions;
+        /** Answers in place of the permissions client. */
+        readonly explain?: ExplainPermission;
+      }
+    | {
+        readonly permissions?: undefined;
+        /** Answers why a member holds or lacks a key. */
+        readonly explain: ExplainPermission;
+      }
+  );
 
 const textArg = (args: unknown, key: string): string | undefined => {
   const entries: readonly (readonly [string, unknown])[] =
@@ -23,7 +48,8 @@ const textArg = (args: unknown, key: string): string | undefined => {
  * A read-only MCP tool that answers why a member does or doesn't hold a
  * permission key: the verdict, the roles, the keys that match and a reason.
  * Without `userId` it explains the caller. Pass it in `createMcp({ tools })`.
- * The SQL decides who may ask about whom, so the tool adds no check.
+ * With the permissions block, its SQL decides who may ask about whom, so the
+ * tool adds no check; an `explain` function makes that decision itself.
  */
 export function explainPermissionTool(
   options: ExplainPermissionToolOptions,
@@ -64,7 +90,14 @@ export function explainPermissionTool(
         throw new TypeError("explain_permission needs a userId");
       }
 
-      return options.permissions.explain({ userId, key }).orThrow();
+      const { explain, permissions } = options;
+
+      if (explain) {
+        return explain(userId, key);
+      }
+
+      // Without `explain`, the options type requires `permissions`.
+      return permissions?.explain({ userId, key }).orThrow();
     },
   });
 }

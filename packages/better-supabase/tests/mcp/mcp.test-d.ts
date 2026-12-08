@@ -5,7 +5,11 @@ import type { AuthState } from "../../src/auth/resolve.ts";
 import type { ToolDecision, ToolRef } from "../../src/mcp/index.ts";
 
 import { createSupabase } from "../../src/core/define.ts";
-import { createMcp, defineTool } from "../../src/mcp/index.ts";
+import {
+  createMcp,
+  defineTool,
+  explainPermissionTool,
+} from "../../src/mcp/index.ts";
 import { schema } from "../fixtures/generated-camel.ts";
 
 const betterSupabase = createSupabase(schema);
@@ -83,5 +87,34 @@ describe("betterSupabase.claims(schema) in MCP", () => {
     expectTypeOf(bsb.endpoint).toEqualTypeOf<
       (request: Request) => Promise<Response>
     >();
+  });
+});
+
+describe("explainPermissionTool options", () => {
+  it("takes an explain function, the permissions client, or both", () => {
+    explainPermissionTool({ explain: (userId, key) => ({ userId, key }) });
+    // @ts-expect-error -- it needs permissions or explain
+    explainPermissionTool({ name: "why" });
+  });
+});
+
+describe("tableOperations", () => {
+  it("takes read, all or a list of operations", () => {
+    createMcp(betterSupabase, {
+      name: "x",
+      version: "1",
+      tableOperations: "all",
+    });
+    createMcp(betterSupabase, {
+      name: "x",
+      version: "1",
+      tableOperations: ["list", "get", "create"],
+    });
+    createMcp(betterSupabase, {
+      name: "x",
+      version: "1",
+      // @ts-expect-error -- not an operation
+      tableOperations: ["read"],
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { safeRedirectPath } from "../auth/sign-in.ts";
+import { safeRedirectPath } from "../auth/safe-redirect.ts";
 
 /**
  * Where to send the user after signing in: the `next` value of the search

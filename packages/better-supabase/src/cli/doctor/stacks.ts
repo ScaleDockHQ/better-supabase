@@ -179,7 +179,7 @@ export const STACK_RULES: readonly Rule[] = [
     severity: "warning",
     title: "Stacks of removed checkouts",
     description:
-      "The Supabase CLI keeps a stack's data after its checkout is deleted, and a stack host that was running keeps running, holding memory and a shared memory segment. `supabase stack destroy` also leaves an empty `~/.supabase/stacks/<id>` folder. Run `better-supabase dev stack prune` to destroy this repository's leftover stacks and remove the empty folders; `--all-projects` also destroys other repositories' stacks.",
+      "The Supabase CLI keeps a stack's data after its checkout is deleted, and a stack host that was running keeps running, holding memory and a shared memory segment. Run `better-supabase dev stack prune` to destroy this repository's leftover stacks; `--all-projects` also destroys other repositories' stacks. The empty `~/.supabase/stacks/<id>` folders that `supabase stack destroy` leaves behind hold nothing, so they are reported apart at info severity; `dev stack prune` removes them too.",
     check: ({ localStacks }) => {
       if (localStacks === undefined || "skipped" in localStacks) {
         return [];
@@ -187,11 +187,6 @@ export const STACK_RULES: readonly Rule[] = [
 
       const orphaned = localStacks.orphaned ?? [];
       const folders = localStacks.emptyFolders ?? 0;
-
-      if (orphaned.length === 0 && folders === 0) {
-        return [];
-      }
-
       const running = orphaned.filter((stack) => stack.running);
 
       const named = (running.length > 0 ? running : orphaned)
@@ -200,22 +195,25 @@ export const STACK_RULES: readonly Rule[] = [
         .join(", ");
 
       return [
-        {
-          target: "~/.supabase/stacks",
-          message: [
-            ...(orphaned.length === 0
-              ? []
-              : [
-                  `${String(orphaned.length)} stack(s) belong to a folder that no longer exists, ${String(running.length)} of them still running: ${named}${orphaned.length > NAMED_ORPHANS ? " and more (better-supabase dev stack ls lists them)" : ""}.`,
-                ]),
-            ...(folders === 0
-              ? []
-              : [
-                  `${String(folders)} empty stack folder(s) are left from supabase stack destroy.`,
-                ]),
-            "Run better-supabase dev stack prune.",
-          ].join(" "),
-        },
+        ...(orphaned.length === 0
+          ? []
+          : [
+              {
+                target: "~/.supabase/stacks",
+                message: `${String(orphaned.length)} stack(s) belong to a folder that no longer exists, ${String(running.length)} of them still running: ${named}${orphaned.length > NAMED_ORPHANS ? " and more (better-supabase dev stack ls lists them)" : ""}. Run better-supabase dev stack prune.`,
+              },
+            ]),
+        // An empty folder holds no memory, so a fresh CI runner whose job
+        // destroyed its own stack must not fail `--fail-on warning` on it.
+        ...(folders === 0
+          ? []
+          : [
+              {
+                severity: "info" as const,
+                target: "~/.supabase/stacks/empty",
+                message: `${String(folders)} empty stack folder(s) are left from supabase stack destroy. They hold no memory and no shared memory segment; better-supabase dev stack prune removes them.`,
+              },
+            ]),
       ];
     },
   },

@@ -44,12 +44,41 @@ export function budgetFor(
   };
 }
 
+/**
+ * How much one call of any other tool may return: `<table>_get`, `_create`,
+ * `_update` and custom tools.
+ */
+export interface ResultBudget {
+  /**
+   * The most bytes of result JSON one call returns. A result over it is cut:
+   * arrays keep their leading items, and the longest strings, arrays and
+   * objects are shortened until it fits. Defaults to 32,768.
+   */
+  readonly maxBytes?: number;
+}
+
+export const DEFAULT_RESULT_BUDGET: Required<ResultBudget> = {
+  maxBytes: 32_768,
+};
+
+/** One value a result lost bytes in, by JSON Pointer (RFC 6901). */
+export interface ValueCut {
+  /** Where the value sits in the result; `""` is the whole result. */
+  readonly path: string;
+  /** Its size as JSON before the cut. */
+  readonly bytes: number;
+  /** Its size as JSON after the cut. */
+  readonly kept: number;
+}
+
 /** What a page lost to the budget. */
 export interface Truncation {
   readonly returned: number;
   readonly omitted: number;
   readonly reason: "maxBytes";
   readonly maxBytes: number;
+  /** Values inside the returned rows that were shortened to fit. */
+  readonly values?: readonly ValueCut[];
 }
 
 const encoder = new TextEncoder();
@@ -82,6 +111,169 @@ function rowsWithin(
   return undefined;
 }
 
+const pointer = (path: string, key: string | number): string =>
+  `${path}/${String(key).replaceAll("~", "~0").replaceAll("/", "~1")}`;
+
+/** The longest prefix of `text` whose JSON fits in `maxBytes`. */
+function cutString(text: string, maxBytes: number): string {
+  let low = 0;
+  let high = text.length;
+
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+
+    if (bytesOf(text.slice(0, middle)) <= maxBytes) {
+      low = middle;
+    } else {
+      high = middle - 1;
+    }
+  }
+
+  const code = text.codePointAt(low - 1) ?? 0;
+  // Never end on the first half of a surrogate pair.
+  const end = code >= 0xd8_00 && code <= 0xdb_ff ? low - 1 : low;
+
+  return text.slice(0, Math.max(end, 0));
+}
+
+function fitInto(
+  value: unknown,
+  maxBytes: number,
+  path: string,
+  cuts: ValueCut[],
+): unknown {
+  const bytes = bytesOf(value);
+
+  if (bytes <= maxBytes) {
+    return value;
+  }
+
+  if (isObject(value)) {
+    // The members it shortened report themselves.
+    return fitObject(value, maxBytes, path, cuts);
+  }
+
+  let fitted: unknown;
+
+  if (typeof value === "string") {
+    fitted = cutString(value, maxBytes);
+  } else if (Array.isArray(value)) {
+    fitted = fitArray(value, maxBytes, path, cuts);
+  } else {
+    return value;
+  }
+
+  cuts.push({ path, bytes, kept: bytesOf(fitted) });
+
+  return fitted;
+}
+
+/** The leading items that fit, or the first one cut to fit. */
+function fitArray(
+  items: readonly unknown[],
+  maxBytes: number,
+  path: string,
+  cuts: ValueCut[],
+): unknown[] {
+  const kept: unknown[] = [];
+  let total = 2;
+
+  for (const item of items) {
+    const size = bytesOf(item) + (kept.length === 0 ? 0 : 1);
+
+    if (total + size > maxBytes) {
+      break;
+    }
+
+    kept.push(item);
+    total += size;
+  }
+
+  if (kept.length === 0 && items.length > 0) {
+    kept.push(fitInto(items[0], maxBytes - 2, pointer(path, 0), cuts));
+  }
+
+  return kept;
+}
+
+/**
+ * Shortens the largest members first until the object fits; every key stays, so
+ * the object still matches its schema.
+ */
+function fitObject(
+  value: Readonly<Record<string, unknown>>,
+  maxBytes: number,
+  path: string,
+  cuts: ValueCut[],
+): Record<string, unknown> {
+  const result: Record<string, unknown> = { ...value };
+  let excess = bytesOf(value) - maxBytes;
+
+  const largest = Object.keys(value)
+    .map((key) => ({ key, size: bytesOf(value[key]) }))
+    .toSorted((a, b) => b.size - a.size);
+
+  for (const { key, size } of largest) {
+    if (excess <= 0) {
+      break;
+    }
+
+    const shorter = fitInto(
+      value[key],
+      Math.max(size - excess, 2),
+      pointer(path, key),
+      cuts,
+    );
+
+    excess -= size - bytesOf(shorter);
+    result[key] = shorter;
+  }
+
+  return result;
+}
+
+/**
+ * Cuts a value to `maxBytes` of JSON, keeping its shape: arrays keep their
+ * leading items, objects keep every key with their largest strings, arrays and
+ * objects shortened, and a string keeps its start. `cuts` lists each value that
+ * lost bytes, empty when the value fit.
+ */
+export function fitValue(
+  value: unknown,
+  maxBytes: number,
+): { readonly value: unknown; readonly cuts: readonly ValueCut[] } {
+  if (bytesOf(value) <= maxBytes) {
+    return { value, cuts: [] };
+  }
+
+  // Cut the JSON form, so dates and other values the replacer rewrites are
+  // measured and shortened as they are sent.
+  const json: unknown = JSON.parse(JSON.stringify(value ?? null, jsonReplacer));
+  const cuts: ValueCut[] = [];
+  const fitted = fitInto(json, maxBytes, "", cuts);
+
+  return {
+    value: fitted,
+    cuts: cuts.toSorted((a, b) => a.path.localeCompare(b.path)),
+  };
+}
+
+/** A sentence that says what was cut, outside the untrusted region. */
+function cutNotice(
+  cuts: readonly ValueCut[],
+  maxBytes: number,
+  more: string,
+): string {
+  const where = cuts
+    .map(
+      (cut) =>
+        `${cut.path === "" ? "the whole result" : cut.path} kept ${String(cut.kept)} of ${String(cut.bytes)} bytes`,
+    )
+    .join("; ");
+
+  return `This result was cut to fit the tool's budget of ${String(maxBytes)} bytes, so it is incomplete: ${where}. ${more}`;
+}
+
 /**
  * Wraps row data as untrusted in a tool result's text. Rows hold text that
  * users and third parties wrote (names, notes, messages), which a model must
@@ -108,11 +300,139 @@ export function rowResult(value: unknown, id: string): ToolResult {
   };
 }
 
+/** How `budgetedResult` shapes a tool's value. */
+export interface BudgetedResultOptions {
+  /** The most bytes of result JSON. */
+  readonly maxBytes: number;
+  /** Wrap the text in `<untrusted-data-{id}>` tags. Defaults to true. */
+  readonly untrusted?: boolean;
+  /** What the model can do to read the rest, appended to the cut notice. */
+  readonly hint?: string;
+}
+
+/** The hint for a result that has no smaller form to ask for. */
+const VALUE_CUT_HINT =
+  "Do not treat the cut values as complete; this tool returns no more of them.";
+
+/**
+ * A tool result cut to `maxBytes` of JSON (see `fitValue`), with its rows
+ * marked as untrusted. When something was cut, the text ends with a notice,
+ * outside the untrusted region, that names each cut value with its size and
+ * says how to read the rest. `structuredContent` is the cut value, so it keeps
+ * the shape the tool's `outputSchema` describes.
+ */
+export function budgetedResult(
+  value: unknown,
+  options: BudgetedResultOptions,
+): ToolResult {
+  const { maxBytes, untrusted = true, hint = VALUE_CUT_HINT } = options;
+  const fitted = fitValue(value, maxBytes);
+
+  const result = untrusted
+    ? rowResult(fitted.value, crypto.randomUUID())
+    : textResult(fitted.value);
+
+  if (fitted.cuts.length === 0) {
+    return result;
+  }
+
+  const [first] = result.content;
+
+  return {
+    ...result,
+    content: [
+      {
+        type: "text",
+        text: `${first?.text ?? ""}\n${cutNotice(fitted.cuts, maxBytes, hint)}`,
+      },
+    ],
+  };
+}
+
+/** The hint for a list row whose values were cut. */
+const ROW_CUT_HINT =
+  "Do not treat the cut values as complete; the list returns no more of them. Narrow the list with its filters to read fewer, smaller rows.";
+
+/**
+ * A page's first row cut to fit the budget on its own, when it alone is over
+ * it; `undefined` when it fits.
+ */
+function fitFirstRow(
+  page: Readonly<Record<string, unknown>>,
+  maxBytes: number,
+): { page: Record<string, unknown>; cuts: readonly ValueCut[] } | undefined {
+  const items: readonly unknown[] = Array.isArray(page["items"])
+    ? page["items"]
+    : [];
+
+  if (items.length === 0 || bytesOf(items[0]) + 2 <= maxBytes) {
+    return undefined;
+  }
+
+  const fitted = fitValue(items[0], maxBytes - 2);
+
+  return {
+    page: { ...page, items: [fitted.value, ...items.slice(1)] },
+    cuts: fitted.cuts.map((cut) => ({ ...cut, path: `/items/0${cut.path}` })),
+  };
+}
+
+/**
+ * A list result: marks the rows as untrusted, adds `truncated` to the page, and
+ * when a value inside the one row returned was cut, names it after the
+ * untrusted region.
+ */
+function pageResult(
+  page: Readonly<Record<string, unknown>>,
+  truncated: Record<string, unknown> | undefined,
+  maxBytes: number,
+): ToolResult {
+  const cut = fitFirstRow(page, maxBytes);
+
+  if (!cut) {
+    return rowResult(
+      truncated ? { ...page, truncated } : page,
+      crypto.randomUUID(),
+    );
+  }
+
+  const result = rowResult(
+    {
+      ...cut.page,
+      truncated: {
+        returned: Array.isArray(cut.page["items"])
+          ? cut.page["items"].length
+          : 0,
+        omitted: 0,
+        reason: "maxBytes",
+        maxBytes,
+        ...truncated,
+        values: cut.cuts,
+      },
+    },
+    crypto.randomUUID(),
+  );
+
+  const [first] = result.content;
+
+  return {
+    ...result,
+    content: [
+      {
+        type: "text",
+        text: `${first?.text ?? ""}\n${cutNotice(cut.cuts, maxBytes, ROW_CUT_HINT)}`,
+      },
+    ],
+  };
+}
+
 /**
  * Runs a generated list tool inside its budget: `size` is capped at `maxRows`,
  * and a page over `maxBytes` keeps the rows that fit. With cursor pagination
  * the page is read again at that size, so its `nextCursor` skips no row; with
- * page numbers the result says which `size` to ask for.
+ * page numbers the result says which `size` to ask for. A first row that alone
+ * is over `maxBytes` comes back with its largest values cut, named in
+ * `truncated.values`.
  */
 export async function listWithin(
   resource: Pick<ResourceHandler<unknown>, "execute" | "pagination">,
@@ -149,7 +469,7 @@ export async function listWithin(
   const kept = rowsWithin(items.slice(0, maxRows), maxBytes);
 
   if (kept === undefined && items.length <= maxRows) {
-    return rowResult(page, crypto.randomUUID());
+    return pageResult(page, undefined, maxBytes);
   }
 
   const returned = kept ?? maxRows;
@@ -168,21 +488,17 @@ export async function listWithin(
       return failure(again.error);
     }
 
-    return rowResult(
-      isObject(again.data) ? { ...again.data, truncated } : again.data,
-      crypto.randomUUID(),
-    );
+    return isObject(again.data)
+      ? pageResult(again.data, { ...truncated }, maxBytes)
+      : rowResult(again.data, crypto.randomUUID());
   }
 
-  return rowResult(
+  return pageResult(
+    { ...page, items: items.slice(0, returned) },
     {
-      ...page,
-      items: items.slice(0, returned),
-      truncated: {
-        ...truncated,
-        hint: `Rows past ${String(returned)} did not fit in ${String(maxBytes)} bytes. Ask for size ${String(returned)} to page through every row.`,
-      },
+      ...truncated,
+      hint: `Rows past ${String(returned)} did not fit in ${String(maxBytes)} bytes. Ask for size ${String(returned)} to page through every row.`,
     },
-    crypto.randomUUID(),
+    maxBytes,
   );
 }

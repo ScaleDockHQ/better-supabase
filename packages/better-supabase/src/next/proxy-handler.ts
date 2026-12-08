@@ -9,7 +9,7 @@ import type { BetterServer } from "../server/server-types.ts";
 import type { CollectorView } from "./collector.ts";
 import type { ProxyOptions } from "./types.ts";
 
-import { endedSessionOf } from "../auth/ended.ts";
+import { endedSessionOf } from "../auth/ended-sessions.ts";
 import { outageResponse } from "../server/entries/session.ts";
 import { REQUEST_ID_HEADER } from "./collector.ts";
 import {

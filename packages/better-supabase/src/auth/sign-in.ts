@@ -7,35 +7,7 @@ import type { DbError } from "../core/errors.ts";
 import { dbError } from "../core/errors.ts";
 import { isRecord } from "../core/guards.ts";
 
-/** Matches a same-origin path. Browsers read `/\host` like `//host`. */
-const SAME_ORIGIN_PATH = /^\/(?![/\\])/;
-
-/** Control characters and spaces, which some browsers strip before parsing. */
-function hasUnsafe(path: string): boolean {
-  for (const char of path) {
-    const code = char.codePointAt(0) ?? 0;
-
-    if (code <= 0x20 || code === 0x7f) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-/**
- * `next` when it is a same-origin path (`/dashboard?tab=1`), else `fallback`.
- * Use it on any `?next=` or `redirectTo` value a request carries, so the value
- * can't send the user to another origin.
- */
-export function safeRedirectPath(
-  next: string | null | undefined,
-  fallback: string,
-): string {
-  return next && SAME_ORIGIN_PATH.test(next) && !hasUnsafe(next)
-    ? next
-    : fallback;
-}
+export { safeRedirectPath } from "./safe-redirect.ts";
 
 /**
  * Whether the user has a verified MFA factor, so the session must reach `aal2`

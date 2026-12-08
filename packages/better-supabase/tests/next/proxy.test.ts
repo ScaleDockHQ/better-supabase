@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AuthState } from "../../src/auth/resolve.ts";
 
-import { markSessionEnded } from "../../src/auth/ended.ts";
+import { markSessionEnded } from "../../src/auth/ended-sessions.ts";
 import { createSupabase } from "../../src/core/define.ts";
 import { createNext } from "../../src/next/index.ts";
 import { createProxy } from "../../src/next/proxy/index.ts";

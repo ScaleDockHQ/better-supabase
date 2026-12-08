@@ -14,6 +14,7 @@ import type { JwksSourceOptions, JwksStore } from "../core/jwks-cache.ts";
 import type { Logger } from "../core/logger.ts";
 import type { StandardSchemaV1 } from "../core/standard.ts";
 import type { BetterSupabaseEnv } from "../env/index.ts";
+import type { SessionStatus } from "./session-checks.ts";
 import type {
   CookieOptions,
   CookieRecord,
@@ -29,7 +30,7 @@ import { dbError } from "../core/errors.ts";
 import { clearJwksCache, purgeJwks, sharedJwks } from "../core/jwks-cache.ts";
 import { consoleLogger } from "../core/logger.ts";
 import { actorOf, invalidActorError } from "./actor.ts";
-import { sessionStatus } from "./ended.ts";
+import { endedSessionOf } from "./ended-sessions.ts";
 import { clearHs256Keys, isSharedSecretToken, verifyHs256 } from "./hs256.ts";
 import { isLoopbackAlias } from "./issuer.ts";
 import {
@@ -163,6 +164,20 @@ export interface ResolveAuthOptions {
    * call.
    */
   readonly endedSession?: (token: string) => "ended" | "banned" | undefined;
+  /**
+   * Refuse a bearer token whose session ended (signed out, revoked) or whose
+   * user is banned before the token expires. Defaults to false: a valid bearer
+   * token is accepted until its `exp` without a call to Auth. With `true`, the
+   * first request of a session asks Auth (`getUser`) and its `active` answer
+   * holds for 30 seconds (`ttlMs`), per session and per runtime; concurrent
+   * requests share the call. A session this process ended (`signOut` of
+   * `createNext`, or `bsb.currentUser()` finding it ended) is refused at once.
+   * An ended session resolves to `invalid` with the code `SESSION_REVOKED` (or
+   * `USER_BANNED`) and `sessionVerified: false`. OAuth client tokens
+   * (`client_id`) are not asked about, since auth-js has no method for them yet
+   * (supabase/supabase-js#3042).
+   */
+  readonly verifyBearerSession?: boolean | { readonly ttlMs?: number };
   /**
    * Accept `sb_secret_` keys (`apikey` header) as service callers: `true` for
    * any configured key, or the key names allowed (`['cron']`). Defaults to
@@ -834,6 +849,27 @@ async function timed<T>(
   }
 }
 
+type SessionChecks = typeof import("./session-checks.ts");
+
+let sessionChecks: SessionChecks | undefined;
+
+/**
+ * `./session-checks.ts` asks Auth about a session through a supabase-js client,
+ * so it loads on the first `verifySession` or `verifyBearerSession` check
+ * instead of with this module, which keeps supabase-js out of the proxy's own
+ * code (invariant 12, `.agents/rules/lazy-imports.mdc`).
+ */
+async function loadSessionChecks(): Promise<SessionChecks | undefined> {
+  try {
+    sessionChecks ??= await import("./session-checks.ts");
+  } catch {
+    // A failed load keeps the session, as an unreachable Auth server does,
+    // and the next check loads it again.
+  }
+
+  return sessionChecks;
+}
+
 /**
  * Resolves who is calling: custom resolvers, then `Authorization: Bearer`
  * (APIs, MCP, mobile), then the `@supabase/ssr` session cookie (browsers).
@@ -856,10 +892,19 @@ export async function resolveAuth(
   ): ReturnType<typeof verify> =>
     timed(options, "verify", () => verify(...args));
 
-  const statusTimed = (
-    ...args: Parameters<typeof sessionStatus>
-  ): ReturnType<typeof sessionStatus> =>
-    timed(options, "ended", () => sessionStatus(...args));
+  const statusTimed = (token: string): Promise<SessionStatus> =>
+    timed(options, "ended", async () => {
+      const checks = sessionChecks ?? (await loadSessionChecks());
+
+      return checks
+        ? checks.askAuth(token, {
+            url: options.env.url,
+            publishableKey: options.env.publishableKey,
+            fetch: options.fetch,
+            timeoutMs: options.refreshTimeoutMs,
+          })
+        : "unknown";
+    });
 
   for (const resolver of options.resolvers ?? []) {
     const state = await resolver.resolve(request);
@@ -883,15 +928,52 @@ export async function resolveAuth(
   const credentials = extractCredentials(request);
 
   if (credentials.token) {
-    return resolution(
-      await verifyTimed(
-        { token: credentials.token, apikey: null },
-        ["user"],
-        options,
-        "bearer",
-      ),
-      cookies,
+    const state = await verifyTimed(
+      { token: credentials.token, apikey: null },
+      ["user"],
+      options,
+      "bearer",
     );
+
+    const setting = options.verifyBearerSession;
+
+    let ended: "ended" | "banned" | undefined;
+
+    if (state.kind === "user" && setting) {
+      ended =
+        options.endedSession?.(state.token) ??
+        endedSessionOf(state.token, options.now);
+
+      if (!ended) {
+        const checks = sessionChecks ?? (await loadSessionChecks());
+
+        ended = await checks?.bearerSessionEnded(
+          state,
+          setting,
+          (options.now ?? Date.now)(),
+          () => statusTimed(state.token),
+        );
+      }
+    }
+
+    return ended
+      ? resolution(
+          {
+            kind: "invalid",
+            reason: "token",
+            error: dbError(
+              "unauthorized",
+              ended === "banned"
+                ? "This user is banned"
+                : "This session has ended",
+              { code: ended === "banned" ? "USER_BANNED" : "SESSION_REVOKED" },
+            ),
+          },
+          cookies,
+          NO_CHANGE,
+          ended === "banned" ? "user_banned" : "session_not_found",
+        )
+      : resolution(state, cookies);
   }
 
   if (options.secret && credentials.apikey?.startsWith("sb_secret_")) {
@@ -960,15 +1042,7 @@ export async function resolveAuth(
     const status =
       known ??
       (state.kind === "user" && options.verifySession
-        ? await statusTimed(state.token, {
-            url: options.env.url,
-            publishableKey: options.env.publishableKey,
-            ...(options.fetch ? { fetch: options.fetch } : {}),
-            ...(options.refreshTimeoutMs === undefined
-              ? {}
-              : { timeoutMs: options.refreshTimeoutMs }),
-            ...(options.now ? { now: options.now } : {}),
-          })
+        ? await statusTimed(state.token)
         : undefined);
 
     if (status === "ended" || status === "banned") {

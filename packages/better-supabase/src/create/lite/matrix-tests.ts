@@ -119,12 +119,12 @@ function statementOf(command: MatrixCommand, table: string): string {
 }
 
 /**
- * The helper each file defines: runs a statement in a savepoint and returns
+ * The helper the matrix files call: runs a statement in a savepoint and returns
  * `denied` for a missing privilege or a row level security violation (SQLSTATE
  * 42501), `rows:<n>` when it ran, and `error:<sqlstate>` otherwise, so a
  * constraint error on an allowed insert is not mistaken for a denial.
  */
-const ATTEMPT = `create function extensions.bsb_attempt(statement text) returns text
+const ATTEMPT = `create or replace function extensions.bsb_attempt(statement text) returns text
 language plpgsql as $attempt$
 declare n bigint;
 begin
@@ -136,6 +136,48 @@ exception
   when others then return 'error:' || sqlstate;
 end $attempt$;
 grant execute on function extensions.bsb_attempt(text) to anon, authenticated, service_role;`;
+
+/**
+ * The setup file that defines the helper once and commits. Its `000_` name
+ * sorts it first, so `supabase test db` runs it before the matrix files, and
+ * `better-supabase db test` runs `000_*` files once before its shards. A file
+ * per persona that created the helper in its own transaction made parallel
+ * files (`pg_prove -j`) wait on each other's uncommitted `pg_proc` row.
+ */
+export const ACCESS_MATRIX_SETUP_FILE = "000_access_matrix_setup.test.sql";
+
+/**
+ * Stops a matrix file with a clear message when the setup file has not run, for
+ * example when the file runs alone after a database reset.
+ */
+const REQUIRE_ATTEMPT = `do $require$
+begin
+  if to_regprocedure('extensions.bsb_attempt(text)') is null then
+    raise exception 'extensions.bsb_attempt(text) is missing. Run ${ACCESS_MATRIX_SETUP_FILE} first: better-supabase db test and supabase test db run it before the other files; with pg_prove -j, run it alone before the parallel run.';
+  end if;
+end $require$;`;
+
+function setupFileOf(directory: string): PresetMigrationFile {
+  return {
+    path: `${directory}/${ACCESS_MATRIX_SETUP_FILE}`,
+    module: "access-matrix",
+    contents: [
+      "-- Generated access matrix setup (ADR 0105). It defines the helper every",
+      "-- access_matrix_*.test.sql file calls and commits, so those files can run at once.",
+      "begin;",
+      "create extension if not exists pgtap with schema extensions;",
+      "select extensions.plan(1);",
+      "",
+      ATTEMPT,
+      "",
+      "select extensions.has_function('extensions', 'bsb_attempt', array['text'], 'extensions.bsb_attempt(text) exists');",
+      "",
+      "select * from extensions.finish();",
+      "commit;",
+      "",
+    ].join("\n"),
+  };
+}
 
 function claimsOf(persona: MatrixPersona, setup: PersonaSetup): string {
   const sub = setup.sub ?? DEFAULT_SUBS[persona];
@@ -211,21 +253,21 @@ function fileOf(
   persona: MatrixPersona,
   cells: readonly MatrixCell[],
   options: MatrixTestOptions,
+  directory: string,
 ): PresetMigrationFile {
   const setup = options.setup?.[persona] ?? {};
   const assertions = assertionsOf(persona, cells);
   const role = roleOf(persona);
-  const directory = options.directory ?? "supabase/tests/database";
   const name = persona.replaceAll("-", "_");
 
   const lines = [
     `-- Generated access matrix for the ${persona} persona (ADR 0105).`,
     `-- Each assertion holds the table's reach for ${role} against the catalog the matrix read.`,
+    `-- It calls extensions.bsb_attempt, which ${ACCESS_MATRIX_SETUP_FILE} defines.`,
     "begin;",
     "create extension if not exists pgtap with schema extensions;",
+    REQUIRE_ATTEMPT,
     `select extensions.plan(${Math.max(assertions.length, 1)});`,
-    "",
-    ATTEMPT,
     "",
     ...(setup.setup === undefined ? [] : [setup.setup, ""]),
     `select set_config('request.jwt.claims', ${quoteLiteral(claimsOf(persona, setup))}, true);`,
@@ -248,12 +290,12 @@ function fileOf(
 }
 
 /**
- * One pgTAP file per persona from the access matrix (ADR 0105): anon, a signed
- * in user without a membership, a member of tenant A and of tenant B, a
- * read-only support session and the service role. A cell that reaches no row
- * must not return one, an open cell must not be denied, and the service role is
- * never stopped by row level security. Memberships belong to the app, so a
- * persona's rows and claims come from `options.setup`.
+ * The setup file, then one pgTAP file per persona from the access matrix (ADR
+ * 0105): anon, a signed in user without a membership, a member of tenant A and
+ * of tenant B, a read-only support session and the service role. A cell that
+ * reaches no row must not return one, an open cell must not be denied, and the
+ * service role is never stopped by row level security. Memberships belong to
+ * the app, so a persona's rows and claims come from `options.setup`.
  */
 export function accessMatrixTests(
   matrix: readonly MatrixCell[],
@@ -264,7 +306,12 @@ export function accessMatrixTests(
   const known = new Set<MatrixCommand>(MATRIX_COMMANDS);
   const cells = matrix.filter((cell) => known.has(cell.command));
 
-  return personas.map((persona) => fileOf(persona, cells, options));
+  const directory = options.directory ?? "supabase/tests/database";
+
+  return [
+    setupFileOf(directory),
+    ...personas.map((persona) => fileOf(persona, cells, options, directory)),
+  ];
 }
 
 export interface ProviderPersonaOptions {

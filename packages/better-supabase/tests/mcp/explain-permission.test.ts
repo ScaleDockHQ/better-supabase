@@ -62,4 +62,43 @@ describe("explainPermissionTool", () => {
     ).toThrow(/needs a userId/);
     expect(explain).not.toHaveBeenCalled();
   });
+
+  it("asks an explain function when one is given", async () => {
+    const explain = vi.fn((userId: string, key: string) =>
+      Promise.resolve({ allowed: false, userId, key, reason: "no grant" }),
+    );
+
+    const t = explainPermissionTool({ explain });
+
+    await expect(t.run({ key: "tasks.write" } as never, user)).resolves.toEqual(
+      { allowed: false, userId: "u1", key: "tasks.write", reason: "no grant" },
+    );
+    expect(explain).toHaveBeenCalledWith("u1", "tasks.write");
+
+    await t.run({ key: "tasks.read", userId: "u2" } as never, user);
+    expect(explain).toHaveBeenLastCalledWith("u2", "tasks.read");
+  });
+
+  it("prefers the explain function over the permissions client", async () => {
+    const { explain: fromBlock } = tool();
+    const explain = vi.fn(() => AsyncResult.ok({ allowed: true }));
+
+    // SAFETY: the tool calls only `explain`.
+    const permissions = { explain: fromBlock } as unknown as Permissions;
+    const t = explainPermissionTool({ permissions, explain });
+
+    await t.run({ key: "tasks.write" } as never, user);
+    expect(explain).toHaveBeenCalledOnce();
+    expect(fromBlock).not.toHaveBeenCalled();
+  });
+
+  it("checks the arguments before it asks the explain function", () => {
+    const explain = vi.fn();
+    const t = explainPermissionTool({ explain });
+
+    expect(() =>
+      t.run({ key: "tasks.write" } as never, ctxOf({ kind: "anonymous" })),
+    ).toThrow(/needs a userId/);
+    expect(explain).not.toHaveBeenCalled();
+  });
 });
