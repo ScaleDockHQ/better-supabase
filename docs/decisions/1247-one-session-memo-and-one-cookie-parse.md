@@ -1,6 +1,6 @@
 # 1247: Share one session memo and parse a session cookie once
 
-- Status: accepted; the key import part superseded by 1313
+- Status: accepted
 - Date: 2026-11-24
 
 ## Context
@@ -45,5 +45,6 @@ around the verifier is not worth carrying until upstream takes a resolver.
 A refresh in the proxy costs 1 verification instead of 2, and a render reads
 the parsed session from memory. Tests that want a private memo pass a clock,
 `max` or `ttlMs`. Revisit the key import when `@supabase/server` accepts a
-resolver. ADR 1313 moved the key import to a kept jose key set once `jose`
-was accepted as a dependency.
+resolver. ADR 1313 moved the import to a jose key set held in better-supabase,
+and ADR 1314 moved it back: the key import stays with `@supabase/server`, and
+its speed is to come from upstream.

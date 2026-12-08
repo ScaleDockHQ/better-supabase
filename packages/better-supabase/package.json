@@ -2903,7 +2903,6 @@
     "@supabase/postgrest-js": "catalog:deps",
     "@supabase/server": "catalog:deps",
     "@supabase/ssr": "catalog:deps",
-    "jose": "catalog:deps",
     "oxc-parser": "catalog:deps"
   },
   "devDependencies": {

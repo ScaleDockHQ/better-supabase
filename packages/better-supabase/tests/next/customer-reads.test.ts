@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import type * as ServerCore from "@supabase/server/core";
 
-import type * as VerifyToken from "../../src/auth/verify-token.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createSupabase } from "../../src/core/define.ts";
 import { defineReadSet } from "../../src/core/read-set.ts";
@@ -24,17 +24,17 @@ vi.mock(import("next/cache.js"), () => ({
   io: () => Promise.resolve(),
 }));
 
-vi.mock(import("../../src/auth/verify-token.ts"), async (original) => {
-  const actual = await original<typeof VerifyToken>();
+vi.mock(import("@supabase/server/core"), async (original) => {
+  const actual = await original<typeof ServerCore>();
 
   return {
     ...actual,
-    verifyAccessToken: (
-      ...args: Parameters<typeof actual.verifyAccessToken>
+    verifyCredentials: (
+      ...args: Parameters<typeof actual.verifyCredentials>
     ) => {
       mocks.verifications += 1;
 
-      return actual.verifyAccessToken(...args);
+      return actual.verifyCredentials(...args);
     },
   };
 });

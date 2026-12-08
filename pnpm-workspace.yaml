@@ -285,9 +285,6 @@ catalogs:
     "@supabase/postgrest-js": "^2.120.0"
     "@supabase/server": "^1.10.0"
     "@supabase/ssr": "^0.12.7"
-    # Verifies access tokens (docs/decisions/1313). The same range
-    # @supabase/server 1.10 declares, so an app installs one copy.
-    jose: "^6.2.0"
     oxc-parser: 0.161.0
   # Ranges the published packages declare as peers, so consumers pick the
   # version. They are deliberately not exact pins. Each floor is the newest
