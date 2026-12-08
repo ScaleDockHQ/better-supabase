@@ -195,8 +195,44 @@ export async function GET(request: Request, { params }) {
 
 `messageId` sets the answer's id on the `start` chunk, and `headers` adds
 response headers. A run whose stream can't be read answers `missingStatus`,
-204 by default. `resumeStreamResponse` from `better-supabase/workflow-sdk`
-answers in the World's raw chunk positions instead.
+204 by default. The response is built with the AI SDK's
+`createUIMessageStreamResponse` and returns once the stream's tail is known,
+without waiting for the run to write its next chunk.
+
+| Option            | What it does                                                                                                                                                                                         |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `messageMetadata` | Called with each chunk, as in `toUIMessageStream`. Its value goes on a `start` or `finish` chunk, and after any other chunk it is sent as a `message-metadata` chunk.                                |
+| `onError`         | Maps the text of each `error` chunk the run wrote, and turns a failed read of the World's stream into a closing `error` chunk. Without it the text passes through and a failed read aborts the body. |
+| `keepAliveMs`     | Sends an SSE comment at once and again whenever the stream is idle this long, so a proxy keeps the connection open. The AI SDK's client skips comments.                                              |
+
+A client that resumes after the run's last chunk gets one `finish` chunk, with
+the metadata `messageMetadata` returns for it, so `useChat` closes the message.
+Type the metadata with the app's message type:
+
+```ts
+type ChatMessage = UIMessage<{ runId: string; done?: boolean }>;
+
+return resumeUIStreamResponse<ChatMessage>(id, {
+  startIndex,
+  messageId,
+  keepAliveMs: 15_000,
+  onError: () => "The answer failed.",
+  messageMetadata: ({ part }) => {
+    if (part.type === "start") {
+      return { runId: id };
+    }
+
+    if (part.type === "finish") {
+      return { runId: id, done: true };
+    }
+
+    return undefined;
+  },
+});
+```
+
+`resumeStreamResponse` from `better-supabase/workflow-sdk` answers in the
+World's raw chunk positions instead.
 
 Errors are RFC 9457 problem details with a `code`:
 
