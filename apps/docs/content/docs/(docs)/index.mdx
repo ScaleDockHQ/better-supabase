@@ -14,8 +14,10 @@ It is built directly on Supabase's own packages:
 
 - [`@supabase/supabase-js`](https://github.com/supabase/supabase-js) for the
   per-request clients, Storage, Realtime and Edge Functions,
-- [`@supabase/server`](https://github.com/supabase/server) for local token
-  verification, auth modes and the env shape,
+- [`@supabase/server`](https://github.com/supabase/server) for API key
+  checks, auth modes, the claim types and the env shape, with user tokens
+  verified locally by [`jose`](https://github.com/panva/jose), the library
+  `@supabase/server` uses itself,
 - [`@supabase/middleware`](https://github.com/supabase/middleware) for
   composable context (`ctx.supabase`, `ctx.postgres`),
 - [`@supabase/ssr`](https://github.com/supabase/ssr) for cookie sessions,
