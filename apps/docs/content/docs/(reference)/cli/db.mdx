@@ -82,12 +82,29 @@ declarative sync` for the same reason.
 | `--allow-data-loss`    | Writes the migration even when it destroys data.                                              |
 | `--no-strict-coverage` | Writes the migration even when pg-delta finds objects it cannot manage.                       |
 | `--prove`              | Applies the plan to a clone of the stack and refuses it unless it converges and keeps data.   |
+| `--no-cache`           | Plans with pg-delta again instead of reusing the cached plan.                                 |
 | `--stack <name>`       | Uses the database of `supabase/stacks/<name>/config.toml` (default `$BETTER_SUPABASE_STACK`). |
+
+A library plan is kept in `node_modules/.cache/better-supabase/plans` and used
+again while nothing that decides it has changed: the schema files (path,
+content and order), the installed pg-delta, pg-topo, Node.js and CLI versions,
+and a fingerprint of the stack's database. The fingerprint covers every
+committed row change in the Postgres catalogs (any DDL, grant, comment, role or
+extension, also when it was made directly on the database), the pg_cron,
+pg_partman and pgmq tables pg-delta reads, and the server's build, settings and
+available extensions. It costs about 90 ms on a schema of 686 tables, where
+the plan takes 36 to 76 seconds. A run that reuses a plan
+creates no shadow database and says so in the log. Renames, data loss and
+strict coverage are still checked on every run, so `--allow-data-loss` and a
+new rename hint need no new plan. `--prove` always plans. Use `--no-cache` to
+plan again, for example after replacing an extension's files on disk without
+a new version, and see [cache](/docs/cli/cache#plans) for how the key is
+built.
 
 A migration from the library plan starts with a comment that asks you to
 review it: it compares two databases, so check the order of the statements
 before you apply it. The JSON envelope names the engine in `data.engine`, lists
-the plan's findings in `data.issues`, the objects strict coverage refused in `data.blocking`, the proof's verdict in `data.proof`, the `_custom/` files that no migration delivers in `data.custom` and sets `data.fellBack` when the shadow
+the plan's findings in `data.issues`, the objects strict coverage refused in `data.blocking`, the proof's verdict in `data.proof`, whether the plan came from the cache in `data.cache` (`hit`, `miss` or `off`), the `_custom/` files that no migration delivers in `data.custom` and sets `data.fellBack` when the shadow
 database failed. `better-supabase dev stack prune` frees the segments that idle
 stacks hold.
 

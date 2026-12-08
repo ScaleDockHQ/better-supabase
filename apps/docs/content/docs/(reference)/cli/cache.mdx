@@ -15,6 +15,7 @@ a fresh result, never a stale one.
 | `memo/<name>.json`     | Results the renderer derives from the config, such as the columns each block writes as text   |
 | `modules/renders.json` | The files each block module rendered, with the layout inputs it read; see below               |
 | `facts/files.json`     | What the SQL reader found in each schema file, migration excerpt and rendered module          |
+| `plans/plans.json`     | The last four in-stack plans of `db diff`, keyed on the schema files and the stack            |
 | The catalog snapshot   | The schema `gen` read from the database, reused while the catalog fingerprint is unchanged    |
 | The downloaded lints   | The pinned `splinter.sql` that `doctor` checks against its hash                               |
 
@@ -37,6 +38,30 @@ that can change audit registrations or install `vector` (calls to `audit` and
 `unaudit`, `bsb_audit` triggers, `drop table`, `alter table ... rename to`,
 `create extension`, and the `set search_path` lines they depend on), and parses
 those.
+
+## Plans
+
+`db diff` on a local pg-delta project keeps each plan pg-delta makes in
+`plans/plans.json`, with its diagnostics, and serves it again when the key
+matches. The key is a hash of the schema files (path, content and load order),
+the plan options and accepted renames, the installed pg-delta, pg-topo and
+Node.js versions, and a fingerprint of the stack's database. The file is salted
+with the CLI version.
+
+The fingerprint reads one snapshot: for every catalog table, the count and a
+digest of each row's version (`ctid` and `xmin`), so any committed DDL, grant,
+comment, role or extension change moves it, also one made outside the CLI. It
+adds the same digest of the pg_cron, pg_partman and pgmq tables pg-delta reads,
+and the server's version, settings and available extensions. Planner
+statistics are left out, so `VACUUM` and `ANALYZE` keep the plan. The plan is
+stored only when the fingerprint is the same before and after pg-delta
+planned, so a change made while it planned leaves no entry. On a schema of 686
+tables the fingerprint takes about 90 ms, a cached run about 150 ms, and the
+plan 36 to 76 seconds.
+
+Two changes are not seen: an extension's install files replaced on disk under
+the same version and server build, and a change to `template0`. Run
+`db diff --no-cache` after either. Decision record 1317 has the reasoning.
 
 ## Pruning
 
@@ -75,6 +100,6 @@ Side effects: Writes files.
 
 ## Skipping the cache
 
-`--no-cache` (on `upgrade` and the other commands that render modules) reads no
+`--no-cache` (on `upgrade`, `db diff` and the other commands that render modules) reads no
 entry, writes none and renders everything again. Use it to check that the cache
 did not change a result: the output is the same byte for byte.
