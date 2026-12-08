@@ -118,6 +118,31 @@ blocks: [
 `owner` is `tenant`, `user` or `app`; `column` names the row's tenant or
 user column when it isn't `organization_id` (as renamed) or `user_id`.
 
+Add `trigger: true` to let the module write the seal trigger instead of your
+own. It seals each plain value of `columns` with the row owner's data key
+before the row is written, leaves a value that already starts with `bsf1:`
+alone, and seals an unchanged value again with the new owner's key when the
+row moves to another tenant or user. Read a value back with
+`better_supabase.field_decrypt(owner, value)` in a `security definer`
+function that checks the caller's reach. Unlike an `encrypted` column in
+`tables`, a sealed column gets no read policy and no `_reveal` function, so
+you decide who can read it.
+
+```ts title="better-supabase.config.ts"
+sealed: [
+  {
+    table: "public.connections",
+    columns: ["access_token", "client_secret"],
+    owner: "tenant",
+    trigger: true,
+  },
+],
+```
+
+The function is `better_supabase.<table>_seal()` (`<schema>__<table>_seal()`
+outside `public`) and the trigger `bsb_seal_sealed_fields`. Drop your own seal
+trigger in the same migration, so a value is not sealed twice.
+
 ## Searching encrypted values
 
 Add `lookup: true` to an encrypted column to find rows by an equal value

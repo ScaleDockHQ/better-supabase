@@ -86,6 +86,45 @@ describe("field-encryption module", () => {
     ).not.toContain("decrypted_secret");
   });
 
+  it("writes a seal trigger for a sealed entry with trigger: true, and none without", () => {
+    const sealed = (trigger?: boolean) =>
+      schemaOf({
+        modules: {
+          "field-encryption": {
+            options: {
+              sealed: [
+                {
+                  table: "vault_it.secrets",
+                  columns: ["token", "password"],
+                  owner: "tenant",
+                  column: "org_id",
+                  ...(trigger === undefined ? {} : { trigger }),
+                },
+              ],
+            },
+          },
+        },
+      });
+
+    const sql = sealed(true);
+
+    expect(sql).toContain(
+      `create or replace function "better_supabase"."vault_it__secrets_seal"()`,
+    );
+    expect(sql).toContain(
+      `before insert or update of "org_id", "token", "password" on "vault_it"."secrets"`,
+    );
+    expect(sql).toContain(`v_owner text := 'tenant:' || (new."org_id")::text;`);
+    expect(sql).toContain(
+      `new."token" := "better_supabase"."field_seal"(v_key, new."token");`,
+    );
+    expect(sql).toContain(
+      `new."password" := "better_supabase"."field_seal"(v_key, "better_supabase"."field_open"("better_supabase"."field_key"(v_old_owner, false), new."password"));`,
+    );
+    expect(sealed()).not.toContain("vault_it__secrets_seal");
+    expect(sealed(false)).toBe(sealed());
+  });
+
   it("refuses a sealed entry that names no schema, columns or owner", () => {
     const render = (sealed: unknown) => () =>
       schemaOf({ modules: { "field-encryption": { options: { sealed } } } });
@@ -96,6 +135,11 @@ describe("field-encryption module", () => {
     expect(
       render([{ table: "public.notes", columns: [], owner: "tenant" }]),
     ).toThrow(/columns must list at least one column/u);
+    expect(
+      render([
+        { table: "public.notes", columns: ["a"], owner: "app", trigger: "yes" },
+      ]),
+    ).toThrow(/sealed\[0\]\.trigger must be true or false/u);
     expect(
       render([{ table: "public.notes", columns: ["a"], owner: "team" }]),
     ).toThrow(/owner must be tenant, user or app/u);

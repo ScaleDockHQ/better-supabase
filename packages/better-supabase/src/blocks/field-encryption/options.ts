@@ -3,9 +3,10 @@ import type { BlockOptionsSchema } from "../options.ts";
 import { blockOptions, option } from "../options.ts";
 
 /**
- * Columns the app's own SQL seals with the block's keys (its own trigger
- * calling `field_seal`), so `rotate_field_key` encrypts them again and
- * `field_key_status` lists them. App tables in `tables` with `encrypted`
+ * Columns sealed with the block's keys, so `rotate_field_key` encrypts them
+ * again and `field_key_status` lists them. With `trigger: true` the module
+ * writes the seal trigger; without it the app's own SQL seals them (its own
+ * trigger calling `field_seal`). App tables in `tables` with `encrypted`
  * columns and encrypted custom fields are found without it.
  */
 export interface SealedColumns {
@@ -19,6 +20,13 @@ export interface SealedColumns {
    * (as renamed) for a tenant, `user_id` for a user.
    */
   readonly column?: string;
+  /**
+   * Writes a `before insert or update` trigger that seals each plain value of
+   * `columns` with the row owner's data key, leaves ciphertext as it is, and
+   * seals a value again with the new owner's key when the row moves. Default
+   * `false`: the app's own trigger seals them.
+   */
+  readonly trigger?: boolean;
 }
 
 /** `blocks.field-encryption.options`. */
