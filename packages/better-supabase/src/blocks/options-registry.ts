@@ -51,6 +51,7 @@ import type { FundingSqlOptions } from "./funding/options.ts";
 import type { GrantsSqlOptions } from "./grants/options.ts";
 import type { GuestsSqlOptions } from "./guests/options.ts";
 import type { HiringSqlOptions } from "./hiring/options.ts";
+import type { HousekeepingSqlOptions } from "./housekeeping/options.ts";
 import type { IdentitiesSqlOptions } from "./identities/options.ts";
 import type { ImpersonationSqlOptions } from "./impersonation/options.ts";
 import type { ImportsSqlOptions } from "./imports/options.ts";
@@ -192,6 +193,7 @@ import { fundingSqlOptions } from "./funding/options.ts";
 import { grantsSqlOptions } from "./grants/options.ts";
 import { guestsSqlOptions } from "./guests/options.ts";
 import { hiringSqlOptions } from "./hiring/options.ts";
+import { housekeepingSqlOptions } from "./housekeeping/options.ts";
 import { identitiesSqlOptions } from "./identities/options.ts";
 import { impersonationSqlOptions } from "./impersonation/options.ts";
 import { importsSqlOptions } from "./imports/options.ts";
@@ -357,7 +359,7 @@ export interface BlockOptionsRegistry {
   readonly grants: GrantsSqlOptions;
   readonly guests: GuestsSqlOptions;
   readonly hiring: HiringSqlOptions;
-  readonly housekeeping: None;
+  readonly housekeeping: HousekeepingSqlOptions;
   readonly seeds: None;
   readonly idempotency: None;
   readonly identities: IdentitiesSqlOptions;
@@ -555,7 +557,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   goals: NO_OPTIONS,
   guests: guestsSqlOptions,
   hiring: hiringSqlOptions,
-  housekeeping: NO_OPTIONS,
+  housekeeping: housekeepingSqlOptions,
   seeds: NO_OPTIONS,
   idempotency: NO_OPTIONS,
   impersonation: impersonationSqlOptions,

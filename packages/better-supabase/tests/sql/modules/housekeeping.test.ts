@@ -99,6 +99,69 @@ describe("housekeeping", () => {
     }
   });
 
+  it("keeps the Auth audit log unless authAuditLogRetention sets a retention", () => {
+    const sqlWith = (options?: Record<string, unknown>) =>
+      renderBlocks(["housekeeping"], {
+        modules: options ? { housekeeping: { options } } : {},
+      })
+        .map((file) => file.contents)
+        .join("\n");
+
+    expect(sqlWith()).toContain("audit_log_older_than interval default null,");
+    expect(sqlWith({ authAuditLogRetention: "90 days" })).toContain(
+      "audit_log_older_than interval default interval '90 days',",
+    );
+    expect(() => sqlWith({ authAuditLogRetention: "90" })).toThrow(
+      /authAuditLogRetention.*"90 days"/u,
+    );
+    expect(() => sqlWith({ authAuditLogRetention: "1 hour" })).toThrow(
+      /at least 1 day/u,
+    );
+  });
+
+  it(
+    "prunes the Auth audit log from the hourly job when a retention is set",
+    { timeout: 60_000 },
+    async () => {
+      const files = renderBlocks(["housekeeping"], {
+        modules: {
+          housekeeping: { options: { authAuditLogRetention: "90 days" } },
+        },
+      });
+
+      await using stack = await liteStack({
+        driver: "pglite",
+        migrations: [
+          "create schema if not exists better_supabase;",
+          ...files
+            .filter((file) => file.kind === "schema")
+            .map((file) => file.contents),
+        ],
+        seed: [
+          `do $$
+declare
+  v_run jsonb;
+begin
+  insert into auth.audit_log_entries (id, created_at) values
+    (gen_random_uuid(), now() - interval '100 days'), (gen_random_uuid(), now() - interval '10 days');
+  v_run := better_supabase.maintenance('prune_auth_tables');
+  if (v_run -> 0 -> 'result' ->> 'auditLogEntries')::int <> 1
+    or (select count(*) from auth.audit_log_entries) <> 1 then
+    raise exception 'the hourly job did not keep 90 days: %', v_run;
+  end if;
+  insert into auth.audit_log_entries (id, created_at) values (gen_random_uuid(), now() - interval '100 days');
+  if (better_supabase.prune_auth_tables(audit_log_older_than => null) ->> 'auditLogEntries')::int <> 0 then
+    raise exception 'an explicit null did not turn the audit log pruning off';
+  end if;
+end;
+$$;`,
+        ],
+      });
+
+      expect(stack.url).not.toBe("");
+    },
+  );
+
   it(
     "runs due jobs once, records failures and reports the scheduler",
     { timeout: 60_000 },
