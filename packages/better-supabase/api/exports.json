@@ -2779,16 +2779,21 @@
     "values": [
       "answerLine",
       "answerMessage",
+      "budgetedResult",
       "createMcp",
       "DEFAULT_LIST_BUDGET",
+      "DEFAULT_RESULT_BUDGET",
       "defineTool",
       "explainPermissionTool",
+      "fitValue",
       "MCP_PROTOCOL_VERSION",
       "rowResult",
       "untrustedText"
     ],
     "types": [
       "BetterMcp",
+      "BudgetedResultOptions",
+      "ExplainPermission",
       "ExplainPermissionToolOptions",
       "GuardOptions",
       "ListBudget",
@@ -2796,7 +2801,9 @@
       "McpTool",
       "ProtocolServer",
       "ResourceRouteOptions",
+      "ResultBudget",
       "ServerDescription",
+      "TableOperations",
       "ToolAnnotations",
       "ToolContext",
       "ToolDecision",
@@ -2806,7 +2813,8 @@
       "ToolResourceOptions",
       "ToolResources",
       "ToolResult",
-      "Truncation"
+      "Truncation",
+      "ValueCut"
     ]
   },
   "./mcp/sdk": {
