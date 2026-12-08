@@ -1,0 +1,5 @@
+---
+"better-supabase": minor
+---
+
+The organizations block now refuses a client write that moves a membership to another user or organization (`ORGANIZATION_MEMBER_IDENTITY`) and any membership insert made as `anon` or `authenticated` (`ORGANIZATION_MEMBER_INSERT`), in both `assignmentGuard` modes. Before, an app policy that let members update the memberships table also let them hand a membership and its role to someone never invited, or move it to another organization. This changes behavior for an app that inserted or moved memberships directly as a client: move that write into a `security definer` function or seat members through an invitation. Invitation acceptance, the organization functions and your own `security definer` functions keep working, and a trigger of your own that refused these changes is now redundant. The trigger that runs these checks (the role guard in `module` mode, its own trigger in `external` mode) carries a `better-supabase:guards(...)` comment, so doctor's BS213 counts the role, user and organization columns as guarded.

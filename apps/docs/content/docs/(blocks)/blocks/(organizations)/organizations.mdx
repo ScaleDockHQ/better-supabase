@@ -66,6 +66,18 @@ it, so your own functions that write memberships (an invitation accept that
 seats the invitee, a one-statement ownership transfer) work, and check their
 own ceilings as the module's functions do.
 
+The guard also keeps a membership's identity: a client write can't change
+the user or organization column of a membership
+(`ORGANIZATION_MEMBER_IDENTITY`), and a client can't insert a membership at all
+(`ORGANIZATION_MEMBER_INSERT`). Members join through an invitation or the
+module's functions, which run as `security definer` and pass, as do the
+service role and your own `security definer` functions. It holds in both
+`assignmentGuard` modes, so it also covers an app policy that lets members
+update the memberships table. In the default mode these checks run in the
+role guard's trigger; with `assignmentGuard: "external"` they run in a trigger
+of their own. The trigger carries a `better-supabase:guards(...)` comment, so
+doctor's BS213 counts the role, user and organization columns as guarded.
+
 When another trigger already guards an adopted memberships table, such as an
 authorization provider's assignment rules, set `assignmentGuard:
 "external"`: the module drops its own trigger, so a role change is checked
@@ -75,7 +87,19 @@ caller's own role (`ORGANIZATION_SELF_ROLE`) and needs `can_assign` for both
 the member's current role and the new one (`ORGANIZATION_ROLE_CEILING`), and
 `delete_member` needs it for the current role. Those checks hold even when
 the external guard skips writes from `security definer` functions. A managed memberships table always keeps
-the module's guard.
+the module's guard. The identity checks stay in both modes.
+
+### Upgrading to 0.103
+
+Before 0.103 the role guard returned early unless the role or the suspension
+column changed, so an app policy that let members update the memberships
+table also let them set `user_id` to another user or the organization column to
+another organization. From 0.103 the identity checks refuse those writes and
+any client insert. If your app inserts memberships as `authenticated` (through
+the Data API or a `security invoker` function), move that write into a
+`security definer` function that checks its own rules, or seat members with an
+invitation. A trigger of your own that refused user or organization changes is
+now redundant and can go.
 
 `transfer_ownership` promotes the new owner and demotes the calling owner in
 one `update`, so a statement-level rule on the number of owners sees the
