@@ -73,6 +73,14 @@ interface Reply {
   error: unknown;
 }
 
+const v2Object = (name: string) => ({
+  name,
+  id: name,
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
+  metadata: null,
+});
+
 function fakeStorage(
   replies: Partial<
     Record<string, Reply | Error | ((...args: unknown[]) => Reply)>
@@ -749,6 +757,72 @@ describe("createOrganizationPurger", () => {
       ["organization_credential_refs", { tenant: "org-1" }],
       ["purge_organization", { tenant: "org-1" }],
     ]);
+  });
+
+  it("lists the organization's files with list v2 when the bucket has it", async () => {
+    const pages: Record<string, unknown[]> = {
+      "org-1/": [
+        {
+          hasNext: false,
+          folders: [{ name: "org-1/attachments/" }],
+          objects: [v2Object("org-1/logo.png")],
+        },
+      ],
+      "org-1/attachments/": [
+        {
+          hasNext: true,
+          nextCursor: "c1",
+          folders: [],
+          objects: [v2Object("org-1/attachments/a")],
+        },
+        {
+          hasNext: false,
+          folders: [],
+          objects: [v2Object("org-1/attachments/b")],
+        },
+      ],
+    };
+
+    const listed: unknown[] = [];
+    const removed: string[][] = [];
+
+    const bucket = {
+      upload: () => Promise.resolve({ data: null, error: null }),
+      createSignedUrl: () => Promise.resolve({ data: null, error: null }),
+      list: () => {
+        throw new Error("list v1 must not be called");
+      },
+      listV2: (options: { prefix: string; cursor?: string }) => {
+        listed.push(options);
+
+        return Promise.resolve({
+          data: pages[options.prefix]?.[options.cursor === "c1" ? 1 : 0],
+          error: null,
+        });
+      },
+      remove: (paths: string[]) => {
+        removed.push(paths);
+
+        return Promise.resolve({ data: [], error: null });
+      },
+    };
+
+    const purger = createOrganizationPurger({
+      transport: fakeTransport({ purge_organization: purged }).transport,
+      // SAFETY: the fake bucket has the methods the purger calls.
+      storage: { from: () => bucket } as unknown as LifecycleStorage,
+      buckets: ["attachments"],
+    });
+
+    const result = await purger.purge("org-1").orThrow();
+
+    expect(result.removed).toEqual({ attachments: 3 });
+    expect(removed.flat().toSorted()).toEqual([
+      "org-1/attachments/a",
+      "org-1/attachments/b",
+      "org-1/logo.png",
+    ]);
+    expect(listed).toHaveLength(3);
   });
 
   it("revokes the organization's credential refs before the purge and reports the rest", async () => {

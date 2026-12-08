@@ -375,7 +375,9 @@ await purger.purgeDue({ limit: 20 }).orThrow();
 For each organization it checks that the deletion is due, cancels the
 Stripe subscription (`billing.cancelSubscription`, when you pass
 `billing`), revokes the organization's credentials, removes every object
-under the organization's prefix in `buckets`, then calls
+under the organization's prefix in `buckets` (listed with Storage's list v2,
+which pages by cursor, when `storage` is supabase-js's; list v1 with offsets
+otherwise), then calls
 `purge_organization`. That function runs your
 `public.on_organization_purge(tenant)` hook when it exists, deletes the
 tenant's rows from each purged table (your tables first), deletes the
