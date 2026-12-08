@@ -213,6 +213,15 @@ select vault.create_secret('https://app.example.com/.well-known/workflow/v1/flow
 select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'workflow_delivery_secret');
 ```
 
+The dispatcher sends through
+[`better_supabase.http_post`](/docs/blocks/sql#sending-http-from-sql-with-pg_net).
+It checks `workflow_flow_url` against the `publicUrl()` policy before it claims
+a job and raises `WORKFLOW_DELIVERY_UNCONFIGURED` for a refused URL; on a local
+stack, list the host of a plain HTTP route in the Vault secret
+`bsb_http_allow_hosts`, for example `127.0.0.1`. It claims no more jobs than
+pg_net sends in one second (`pg_net.batch_size`, 200 by default), and
+`options.timeout` (30,000 ms by default) is capped at 60,000 ms.
+
 In poll mode, the first message a process queues starts its poller, and
 `world.start()` also queues the runs that were active when the last
 process stopped. Call it once at startup, for example from
@@ -228,7 +237,8 @@ JSON object in `WORKFLOW_DELIVERY_HEADERS`), or store the JSON object in the
 Vault secret `workflow_delivery_headers`. Poll mode and the `pg_net`
 dispatcher both add these headers and never replace `x-bsb-signature` or the
 other headers the World sets. A secret that is not a JSON object makes the
-dispatcher fail with the hint `WORKFLOW_DELIVERY_UNCONFIGURED`.
+dispatcher fail with the hint `WORKFLOW_DELIVERY_UNCONFIGURED`, and one whose
+values are not strings fails with `HTTP_POST_HEADERS`.
 
 A route may sit below a path prefix: `registerRoute` and the default routes
 keep the part of `flowUrl` that comes before `/.well-known/workflow/v1/flow`.

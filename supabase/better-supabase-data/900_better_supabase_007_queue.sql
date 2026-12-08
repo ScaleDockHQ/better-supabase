@@ -1,6 +1,6 @@
 -- better-supabase module: queue
 -- @bsb-block-data queue
--- @bsb-hash sha256:61f4849bc857494b2b4bef334d9fc977b287b625c5bfc1d4219a88be7eae3630
+-- @bsb-hash sha256:c02fb32a64f2b61affc75ef70c18c3c1f906d64718f393dc17348ea969818b0c
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -12,6 +12,6 @@ create extension if not exists "pgmq";
 select better_supabase.index_job_queue(q.queue_name) from pgmq.list_queues() q;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('queue', 17, 'managed')
+values ('queue', 18, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
