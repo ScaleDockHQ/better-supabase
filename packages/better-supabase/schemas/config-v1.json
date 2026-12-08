@@ -9095,6 +9095,13 @@
                 "type": "string",
                 "default": "5 days"
               },
+              "endpointFields": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
               "eventIdType": {},
               "partitioned": {
                 "type": "boolean",
