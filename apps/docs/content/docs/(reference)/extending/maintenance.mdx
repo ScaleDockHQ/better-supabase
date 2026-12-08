@@ -19,10 +19,30 @@ The module also runs two jobs of its own every hour (ADR 1302).
 7 days, 10,000 rows per statement, and does nothing without pg_cron.
 `prune_auth_tables(...)` deletes revoked Supabase Auth refresh tokens older than 1 day and
 sessions whose `not_after` passed more than 3 days ago. It deletes `auth.audit_log_entries`
-only when you pass `audit_log_older_than`, because some projects keep that log as their
+only when `audit_log_older_than` is set, because some projects keep that log as their
 sign-in record. Auth itself keeps no retention for the audit log
 ([supabase/auth#2999](https://github.com/supabase/auth/issues/2999)). Both functions are granted to `service_role` only and are security
 invoker, so they delete with the rights of `maintenance()`, which runs as the owner.
+
+## Auth audit log retention
+
+The hourly job keeps the Auth audit log until you set a retention. Set
+`authAuditLogRetention` to an interval of at least one day, and the job deletes
+entries older than that, 10,000 per run:
+
+```ts title="better-supabase.config.ts"
+export default defineConfig({
+  blocks: { housekeeping: { options: { authAuditLogRetention: "90 days" } } },
+});
+```
+
+The option becomes the default of `prune_auth_tables(audit_log_older_than)`,
+which `maintenance()` calls without arguments. Run `better-supabase upgrade`,
+then generate and apply the migration, to change it on an installed database.
+A call that passes `audit_log_older_than => null` keeps the log for that call.
+Leave the option unset when the audit log is your sign-in record or a
+compliance rule sets its retention; a value shorter than one day, or one that is
+not a Postgres interval such as `"90 days"`, fails `gen` and `upgrade`.
 
 `maintenance_schedule()` registers one pg_cron job that calls `maintenance()` every five
 minutes and returns `pg_cron`. Without pg_cron it returns `none`: call

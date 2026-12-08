@@ -93,6 +93,31 @@ describe("BS704", () => {
     ]);
   });
 
+  it("compares the documents the database check embeds, not their dialects", async () => {
+    const draft07 = {
+      $schema: "http://json-schema.org/draft-07/schema#",
+      ...NOTE,
+      properties: {
+        ...NOTE.properties,
+        title: { type: "string", format: "x" },
+      },
+    };
+
+    const findings = await check(
+      context({ note: { schema: draft07 } }, undefined),
+    );
+
+    expect(findings.map((finding) => finding.target)).toEqual([
+      'gen.json["note"].schema',
+    ]);
+
+    const inexpressible = { ...NOTE, minContains: 1 };
+
+    expect(
+      await check(context({ note: { schema: inexpressible } }, undefined)),
+    ).toEqual([]);
+  });
+
   it("reads settings schemas per scope and skips wrapped or standard entries", async () => {
     const findings = await check(
       context(

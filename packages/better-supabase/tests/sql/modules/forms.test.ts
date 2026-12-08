@@ -33,7 +33,7 @@ describe("forms module", () => {
     expect(sql).toContain("extensions.jsonschema_validation_errors(");
     expect(sql).toContain("hint = 'JSON_SCHEMA_INVALID'");
     expect(sql).toContain("FORM_DEFINITION_INVALID");
-    expect(sql).toContain("https://json-schema.org/draft/2020-12/schema");
+    expect(sql).toContain("http://json-schema.org/draft-07/schema#");
     expect(sql).toContain(
       `revoke execute on function "better_supabase"."form_submission_save"`,
     );

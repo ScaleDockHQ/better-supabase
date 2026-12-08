@@ -2,6 +2,7 @@ import type { BlockOf } from "../define-block.ts";
 
 import { createRateLimit } from "../../rate-limit/rate-limit.ts";
 import { defineBlock } from "../define-block.ts";
+import { housekeepingSqlOptions } from "../housekeeping/options.ts";
 import { CRON_SECRET_ENV, DATABASE_URL_ENV } from "../wiring.ts";
 import { createIdempotency } from "./idempotency.ts";
 import { queueSqlOptions, rateLimitSqlOptions } from "./options.ts";
@@ -12,7 +13,7 @@ import { createWebhookInbox } from "./webhook-inbox.ts";
 export const queueBlock: BlockOf<"queue", typeof createQueue> = defineBlock({
   name: "queue",
   sql: ["queue", "housekeeping"],
-  options: { queue: queueSqlOptions },
+  options: { queue: queueSqlOptions, housekeeping: housekeepingSqlOptions },
   create: createQueue,
   category: "automation",
   entities: { queue: { mutability: "append-only", emits: { create: false } } },

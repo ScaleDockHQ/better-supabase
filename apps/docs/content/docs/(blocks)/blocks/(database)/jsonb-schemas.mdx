@@ -43,6 +43,31 @@ The CLI loads the export, reads its JSON Schema for the check, and types the
 column as the schema's output. `import` and `type` are only needed when you want
 a different type.
 
+## Draft-07 and format
+
+`pg_jsonschema` 0.3.3, the version Supabase ships, checks by draft-07 rules. It
+ignores 2020-12 keywords without an error, also when `$schema` names 2020-12, so
+a check built from a 2020-12 document would let through values the schema
+rejects. The CLI therefore converts a Standard Schema with the `draft-07` target
+and rewrites a JSON Schema object into draft-07 before it writes the check:
+`prefixItems` becomes the array form of `items`, `dependentRequired` and
+`dependentSchemas` become `dependencies`, `$defs` becomes `definitions`, and
+`unevaluatedProperties` or `unevaluatedItems` become `additionalProperties` or
+`items` where no `allOf`, `anyOf`, `oneOf`, `if`, `$ref` or similar sits next
+to them. A schema that still needs a keyword draft-07 has no form for
+(`unevaluatedProperties` next to an `allOf`, `$dynamicRef`, `minContains`)
+fails `gen` and `add` with the column and the keyword's path, instead of
+producing a check that accepts everything.
+
+The check leaves `format` out. `pg_jsonschema` 0.3.3 asserts some formats
+(`email`, `uri`, `date-time`) and not others (`uuid`), and 0.3.4 asserts none,
+so a check that kept `format` would mean something different after an extension
+upgrade. A `pattern` next to the format keeps checking: Zod emits one for
+`z.email()`, `z.uuid()`, `z.iso.date()` and `z.iso.datetime()`. A format with no
+pattern, such as `z.url()`, is not checked by the database, and the generated
+migration lists each one in a comment. Add a `pattern` (`z.string().regex(...)`)
+when the database has to hold it.
+
 ## What it installs
 
 The module enables `pg_jsonschema` and adds `better_supabase.check_json_schema()`,

@@ -11,10 +11,10 @@ import type { JsonSchemaCheck } from "../shared.ts";
 
 import { isRecord } from "../../core/guards.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { jsonSchemaChecks } from "../json-schema-checks.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   recordTrigger,
-  jsonSchemaChecks,
   ownRowPolicies,
   schemaPreamble,
   revokeTable,
@@ -223,7 +223,7 @@ function jsonSchemaOf(
 
   // SAFETY: Standard JSON Schema defines input as (options) => a JSON Schema object.
   const toJson = input as (options: { readonly target: string }) => unknown;
-  const document = toJson({ target: "draft-2020-12" });
+  const document = toJson({ target: "draft-07" });
 
   return isRecord(document) ? document : undefined;
 }

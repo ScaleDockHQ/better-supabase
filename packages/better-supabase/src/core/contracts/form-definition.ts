@@ -135,9 +135,34 @@ export interface FormDefinition {
   readonly scoring?: FormScoring;
 }
 
-/** The dialect every generated schema declares (`SPEC_PINS.jsonSchema`). */
-export const FORM_SCHEMA_DIALECT =
+/**
+ * The dialect every generated schema declares. Draft-07, because pg_jsonschema,
+ * which checks every submission, validates by draft-07 rules whatever `$schema`
+ * says (ADR 1310).
+ */
+export const FORM_SCHEMA_DIALECT = "http://json-schema.org/draft-07/schema#";
+
+/** The dialect versions stored before 0.102 declare; `upgrade` rewrites them. */
+export const FORM_SCHEMA_DIALECT_2020_12 =
   "https://json-schema.org/draft/2020-12/schema";
+
+/**
+ * The pattern each `format` a field schema sets travels with. pg_jsonschema
+ * asserts no format from 0.3.4 on, so the database checks these instead:
+ * `email` as the HTML `<input type="email">` grammar, `date` as an RFC 3339
+ * `full-date` with real days (leap years included), and `uri` as a scheme
+ * followed by a colon. The browser check also parses the URL.
+ */
+export const FORM_FORMAT_PATTERNS: {
+  readonly email: string;
+  readonly date: string;
+  readonly uri: string;
+} = {
+  email:
+    "^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$",
+  date: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|02-(?:0[1-9]|1\\d|2[0-8])))$",
+  uri: "^[a-zA-Z][a-zA-Z0-9+.-]*:",
+};
 
 /** The longest answer a field takes when it sets no `maxLength`. */
 export const FORM_MAX_LENGTH: {
@@ -166,8 +191,8 @@ const CONDITION = {
 const TEXT = (max: number) => ({ type: "string", maxLength: max }) as const;
 
 /**
- * The shape of a definition. It uses only keywords whose meaning is the same in
- * drafts 7 and 2020-12, because pg_jsonschema validates by draft 7 rules.
+ * The shape of a definition, in draft-07 because pg_jsonschema validates by
+ * draft-07 rules.
  */
 export const FORM_DEFINITION_SCHEMA: FormJsonSchema = {
   $schema: FORM_SCHEMA_DIALECT,
@@ -304,6 +329,7 @@ export function fieldSchema(field: FormField): FormJsonSchema {
       return {
         type: "string",
         format: "email",
+        pattern: FORM_FORMAT_PATTERNS.email,
         maxLength: FORM_MAX_LENGTH.email,
         ...annotations,
       };
@@ -313,6 +339,7 @@ export function fieldSchema(field: FormField): FormJsonSchema {
       return {
         type: "string",
         format: "uri",
+        pattern: FORM_FORMAT_PATTERNS.uri,
         maxLength: FORM_MAX_LENGTH.url,
         ...annotations,
       };
@@ -328,7 +355,12 @@ export function fieldSchema(field: FormField): FormJsonSchema {
     }
 
     case "date": {
-      return { type: "string", format: "date", ...annotations };
+      return {
+        type: "string",
+        format: "date",
+        pattern: FORM_FORMAT_PATTERNS.date,
+        ...annotations,
+      };
     }
 
     case "bool": {
@@ -369,10 +401,9 @@ export function fieldSchema(field: FormField): FormJsonSchema {
 }
 
 /**
- * The JSON Schema 2020-12 a version's submissions validate against. A required
+ * The draft-07 JSON Schema a version's submissions validate against. A required
  * field with a `showIf` (its own or its step's) is required only while the
- * condition holds. Like `FORM_DEFINITION_SCHEMA`, it keeps to the keywords
- * drafts 7 and 2020-12 share.
+ * condition holds.
  */
 export function formSchema(definition: FormDefinition): FormJsonSchema {
   const properties: Record<string, FormJson> = {};

@@ -6,6 +6,7 @@ import { uniqueContributions } from "../contributions.ts";
 import { lockTable, schemaPreamble, serviceOnly } from "../shared.ts";
 
 const NAMES: BlockSqlNames = {
+  options: ["authAuditLogRetention"],
   tables: {
     state: {
       name: "maintenance_state",
@@ -50,7 +51,9 @@ const OWN_JOBS = [
  * its time box ends: about 108 KB a day for a session that stays active with
  * one-hour tokens refreshed every 15 minutes.
  */
-const OWN_FUNCTIONS = `-- Deletes up to batch pg_cron run log rows that ended before older_than, and
+const ownFunctions = (
+  auditLogRetention: string,
+): string => `-- Deletes up to batch pg_cron run log rows that ended before older_than, and
 -- returns how many. Returns 0 when pg_cron isn't installed. Security invoker:
 -- maintenance(), which is security definer, runs it with the owner's rights.
 create or replace function better_supabase.purge_cron_run_details(
@@ -81,8 +84,9 @@ $$;
 -- counts: refresh tokens revoked (rotated) longer than refresh_tokens_older_than
 -- ago, sessions whose time box (not_after) ended longer than sessions_older_than
 -- ago, and, only when audit_log_older_than is set, Auth's audit log entries
--- older than that. A live session and its current refresh token are never
--- touched. Auth keeps no retention for these tables (supabase/auth#2999 for
+-- older than that. Its default comes from the authAuditLogRetention option and
+-- is what the hourly job uses; null keeps the audit log. A live session and
+-- its current refresh token are never touched. Auth keeps no retention for these tables (supabase/auth#2999 for
 -- the audit log); remove a branch once Auth prunes that table itself.
 -- Security invoker, like purge_cron_run_details. Self-hosted Auth
 -- with GOTRUE_DB_CLEANUP_ENABLED does the first two itself; running both is
@@ -90,7 +94,7 @@ $$;
 create or replace function better_supabase.prune_auth_tables(
   refresh_tokens_older_than interval default '1 day',
   sessions_older_than interval default '3 days',
-  audit_log_older_than interval default null,
+  audit_log_older_than interval default ${auditLogRetention},
   batch integer default 10000
 )
 returns jsonb
@@ -148,6 +152,46 @@ begin
   );
 end;
 $$;`;
+
+const DAY_SECONDS = 86_400;
+
+const UNIT_SECONDS: Readonly<Record<string, number>> = {
+  second: 1,
+  minute: 60,
+  hour: 3600,
+  day: DAY_SECONDS,
+};
+
+/**
+ * `options.authAuditLogRetention` as the SQL default of `audit_log_older_than`:
+ * `null` when unset, so the audit log is kept (ADR 1302).
+ */
+function auditLogRetention(ctx: BlockSqlContext): string {
+  const raw = ctx.option("authAuditLogRetention");
+
+  if (raw === undefined) {
+    return "null";
+  }
+
+  const text = typeof raw === "string" ? raw : "";
+  const match = /^(\d+) (second|minute|hour|day)s?$/u.exec(text);
+
+  if (match === null) {
+    throw new TypeError(
+      `blocks.housekeeping.options.authAuditLogRetention: pass an interval such as "90 days", or leave it unset to keep the Auth audit log (got ${JSON.stringify(raw)})`,
+    );
+  }
+
+  const seconds = Number(match[1]) * (UNIT_SECONDS[match[2] ?? ""] ?? 0);
+
+  if (seconds < DAY_SECONDS) {
+    throw new TypeError(
+      `blocks.housekeeping.options.authAuditLogRetention: keep the Auth audit log at least 1 day (got "${text}")`,
+    );
+  }
+
+  return `interval ${sqlString(text)}`;
+}
 
 function build(ctx: BlockSqlContext): string {
   const jobs = uniqueContributions(
@@ -291,7 +335,7 @@ begin
 end;
 $$;
 
-${OWN_FUNCTIONS}
+${ownFunctions(auditLogRetention(ctx))}
 
 ${serviceOnly([
   "purge_cron_run_details(interval, integer)",

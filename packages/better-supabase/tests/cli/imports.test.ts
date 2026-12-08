@@ -50,6 +50,8 @@ const PURE = new Set([
   join(SRC, "sql/row-audit.ts"),
   // The policy set-test regexes the generator and doctor BS246 and BS247 share.
   join(SRC, "sql/policy-shape.ts"),
+  // The draft-07 lowering the check constraints and doctor BS704 share.
+  join(SRC, "sql/pg-jsonschema.ts"),
 ]);
 
 describe("the CLI's library imports", () => {

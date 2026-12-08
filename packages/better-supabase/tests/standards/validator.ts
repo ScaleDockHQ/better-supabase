@@ -221,6 +221,17 @@ export function metaSchema2020(): ValidateFunction {
   return validate;
 }
 
+/** The draft-07 meta-schema, for schemas that pg_jsonschema checks (ADR 1310). */
+export function metaSchemaDraft07(): ValidateFunction {
+  const validate = draft7.getSchema("http://json-schema.org/draft-07/schema");
+
+  if (!validate) {
+    throw new Error("ajv has no draft-07 meta-schema");
+  }
+
+  return validate;
+}
+
 /** Errors as readable lines, for `expect(...).toEqual([])`. */
 export function problems(validate: ValidateFunction, value: unknown): string[] {
   if (validate(value)) {

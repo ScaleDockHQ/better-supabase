@@ -1,6 +1,6 @@
 -- better-supabase module: settings
 -- @bsb-block settings@1 managed
--- @bsb-hash sha256:12a9319ac9c6b1857a2ffa39cbc1a4757d256106313c805297675471c662614a
+-- @bsb-hash sha256:ed9b357772313fd4edc863d80c09ed891523ae9b89dd044a0118a54b18d887eb
 -- Per-user, per-organization and platform-wide settings as key-value jsonb rows. Users read and write their own; organization settings check settings.read and settings.update; platform settings check a platform permission per key. Keys with a JSON Schema in options.schemas get a pg_jsonschema check.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -329,22 +329,23 @@ create trigger "bsb_record_platform_setting" after insert or update or delete on
 -- move the validate statements to a later migration: adding a not valid check
 -- blocks writes only briefly, and validating takes a lock that lets writes
 -- continue. The trigger of the same name reports which part of the schema failed.
+-- The schemas are draft-07 without format, the rules pg_jsonschema checks by.
 
 alter table "better_supabase"."user_settings" add constraint "bsb_json_value_theme"
-  check ("key" <> 'theme' or extensions.jsonb_matches_schema('{"type":"string","enum":["light","dark","system"]}'::json, "value")) not valid;
+  check ("key" <> 'theme' or extensions.jsonb_matches_schema('{"$schema":"http://json-schema.org/draft-07/schema#","type":"string","enum":["light","dark","system"]}'::json, "value")) not valid;
 alter table "better_supabase"."user_settings" validate constraint "bsb_json_value_theme";
 create trigger "bsb_json_value_theme" before insert or update of "value", "key" on "better_supabase"."user_settings"
-  for each row execute function better_supabase.check_json_schema('value', '{"type":"string","enum":["light","dark","system"]}', 'key', 'theme');
+  for each row execute function better_supabase.check_json_schema('value', '{"$schema":"http://json-schema.org/draft-07/schema#","type":"string","enum":["light","dark","system"]}', 'key', 'theme');
 alter table "better_supabase"."organization_settings" add constraint "bsb_json_value_fiscal_year_start"
-  check ("key" <> 'fiscal_year_start' or extensions.jsonb_matches_schema('{"type":"integer","minimum":1,"maximum":12}'::json, "value")) not valid;
+  check ("key" <> 'fiscal_year_start' or extensions.jsonb_matches_schema('{"$schema":"http://json-schema.org/draft-07/schema#","type":"integer","minimum":1,"maximum":12}'::json, "value")) not valid;
 alter table "better_supabase"."organization_settings" validate constraint "bsb_json_value_fiscal_year_start";
 create trigger "bsb_json_value_fiscal_year_start" before insert or update of "value", "key" on "better_supabase"."organization_settings"
-  for each row execute function better_supabase.check_json_schema('value', '{"type":"integer","minimum":1,"maximum":12}', 'key', 'fiscal_year_start');
+  for each row execute function better_supabase.check_json_schema('value', '{"$schema":"http://json-schema.org/draft-07/schema#","type":"integer","minimum":1,"maximum":12}', 'key', 'fiscal_year_start');
 alter table "better_supabase"."organization_settings" add constraint "bsb_json_value_default_currency"
-  check ("key" <> 'default_currency' or extensions.jsonb_matches_schema('{"type":"string","pattern":"^[A-Z]{3}$"}'::json, "value")) not valid;
+  check ("key" <> 'default_currency' or extensions.jsonb_matches_schema('{"$schema":"http://json-schema.org/draft-07/schema#","type":"string","pattern":"^[A-Z]{3}$"}'::json, "value")) not valid;
 alter table "better_supabase"."organization_settings" validate constraint "bsb_json_value_default_currency";
 create trigger "bsb_json_value_default_currency" before insert or update of "value", "key" on "better_supabase"."organization_settings"
-  for each row execute function better_supabase.check_json_schema('value', '{"type":"string","pattern":"^[A-Z]{3}$"}', 'key', 'default_currency');
+  for each row execute function better_supabase.check_json_schema('value', '{"$schema":"http://json-schema.org/draft-07/schema#","type":"string","pattern":"^[A-Z]{3}$"}', 'key', 'default_currency');
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

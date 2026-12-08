@@ -6660,7 +6660,11 @@
           "options": {
             "type": "object",
             "additionalProperties": false,
-            "properties": {}
+            "properties": {
+              "authAuditLogRetention": {
+                "type": "string"
+              }
+            }
           }
         }
       },

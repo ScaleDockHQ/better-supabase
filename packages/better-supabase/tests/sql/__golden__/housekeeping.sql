@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_176_housekeeping.sql
 -- better-supabase module: housekeeping
 -- @bsb-block housekeeping@2 managed
--- @bsb-hash sha256:7b1cf347fd9ff245f0a753f483b3cb4b77f9347a18784446d586d5d212b8963b
+-- @bsb-hash sha256:31371c4635937ac17eb56316c1a34b0f040c8d9c43db70ed2edfedfd55bc2bd7
 -- One dispatcher for the recurring cleanups the installed blocks contribute (purges, expiries), plus its own purge of pg_cron's run log and of revoked refresh tokens and ended sessions in Auth: maintenance() runs each due job and records its outcome, and maintenance_schedule() registers it with pg_cron.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -146,8 +146,9 @@ $$;
 -- counts: refresh tokens revoked (rotated) longer than refresh_tokens_older_than
 -- ago, sessions whose time box (not_after) ended longer than sessions_older_than
 -- ago, and, only when audit_log_older_than is set, Auth's audit log entries
--- older than that. A live session and its current refresh token are never
--- touched. Auth keeps no retention for these tables (supabase/auth#2999 for
+-- older than that. Its default comes from the authAuditLogRetention option and
+-- is what the hourly job uses; null keeps the audit log. A live session and
+-- its current refresh token are never touched. Auth keeps no retention for these tables (supabase/auth#2999 for
 -- the audit log); remove a branch once Auth prunes that table itself.
 -- Security invoker, like purge_cron_run_details. Self-hosted Auth
 -- with GOTRUE_DB_CLEANUP_ENABLED does the first two itself; running both is
@@ -242,7 +243,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_176_housekeeping.sql
 -- better-supabase module: housekeeping
 -- @bsb-block housekeeping@2 managed
--- @bsb-hash sha256:3b6f5060d93e867e365338f791bb70c6c059ad2d6e50c16b9bdec23cb5a219e2
+-- @bsb-hash sha256:fdafc22379c917473a4e788902d51376f7f65ccdddc57bdb32f508d69c77cf71
 -- One dispatcher for the recurring cleanups the installed blocks contribute (purges, expiries), plus its own purge of pg_cron's run log and of revoked refresh tokens and ended sessions in Auth: maintenance() runs each due job and records its outcome, and maintenance_schedule() registers it with pg_cron.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -400,8 +401,9 @@ $$;
 -- counts: refresh tokens revoked (rotated) longer than refresh_tokens_older_than
 -- ago, sessions whose time box (not_after) ended longer than sessions_older_than
 -- ago, and, only when audit_log_older_than is set, Auth's audit log entries
--- older than that. A live session and its current refresh token are never
--- touched. Auth keeps no retention for these tables (supabase/auth#2999 for
+-- older than that. Its default comes from the authAuditLogRetention option and
+-- is what the hourly job uses; null keeps the audit log. A live session and
+-- its current refresh token are never touched. Auth keeps no retention for these tables (supabase/auth#2999 for
 -- the audit log); remove a branch once Auth prunes that table itself.
 -- Security invoker, like purge_cron_run_details. Self-hosted Auth
 -- with GOTRUE_DB_CLEANUP_ENABLED does the first two itself; running both is
@@ -496,7 +498,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_176_housekeeping.sql
 -- better-supabase module: housekeeping
 -- @bsb-block housekeeping@2 managed
--- @bsb-hash sha256:181d4f86925e5f870443c428fea4a8116989c92c731e7d1ceaf2af3cfbdcafc7
+-- @bsb-hash sha256:adaef5a47ec325b52b1604d7a91e90f490e7b17acc5a74a437e2b5c98dfb345c
 -- One dispatcher for the recurring cleanups the installed blocks contribute (purges, expiries), plus its own purge of pg_cron's run log and of revoked refresh tokens and ended sessions in Auth: maintenance() runs each due job and records its outcome, and maintenance_schedule() registers it with pg_cron.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -647,8 +649,9 @@ $$;
 -- counts: refresh tokens revoked (rotated) longer than refresh_tokens_older_than
 -- ago, sessions whose time box (not_after) ended longer than sessions_older_than
 -- ago, and, only when audit_log_older_than is set, Auth's audit log entries
--- older than that. A live session and its current refresh token are never
--- touched. Auth keeps no retention for these tables (supabase/auth#2999 for
+-- older than that. Its default comes from the authAuditLogRetention option and
+-- is what the hourly job uses; null keeps the audit log. A live session and
+-- its current refresh token are never touched. Auth keeps no retention for these tables (supabase/auth#2999 for
 -- the audit log); remove a branch once Auth prunes that table itself.
 -- Security invoker, like purge_cron_run_details. Self-hosted Auth
 -- with GOTRUE_DB_CLEANUP_ENABLED does the first two itself; running both is
@@ -743,7 +746,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_176_housekeeping.sql
 -- better-supabase module: housekeeping
 -- @bsb-block housekeeping@2 managed
--- @bsb-hash sha256:d87c64b5f84b588342bd491739e04ab11eebfc7b46284de6a63236f99f86eecc
+-- @bsb-hash sha256:a3d9e76fe9363db3804f39721647cf8083636091aaf4cd04fd0e0ba44823e3fa
 -- One dispatcher for the recurring cleanups the installed blocks contribute (purges, expiries), plus its own purge of pg_cron's run log and of revoked refresh tokens and ended sessions in Auth: maintenance() runs each due job and records its outcome, and maintenance_schedule() registers it with pg_cron.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -888,8 +891,9 @@ $$;
 -- counts: refresh tokens revoked (rotated) longer than refresh_tokens_older_than
 -- ago, sessions whose time box (not_after) ended longer than sessions_older_than
 -- ago, and, only when audit_log_older_than is set, Auth's audit log entries
--- older than that. A live session and its current refresh token are never
--- touched. Auth keeps no retention for these tables (supabase/auth#2999 for
+-- older than that. Its default comes from the authAuditLogRetention option and
+-- is what the hourly job uses; null keeps the audit log. A live session and
+-- its current refresh token are never touched. Auth keeps no retention for these tables (supabase/auth#2999 for
 -- the audit log); remove a branch once Auth prunes that table itself.
 -- Security invoker, like purge_cron_run_details. Self-hosted Auth
 -- with GOTRUE_DB_CLEANUP_ENABLED does the first two itself; running both is
@@ -1033,7 +1037,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_176_housekeeping.sql
 -- better-supabase module: housekeeping
 -- @bsb-block housekeeping@2 managed
--- @bsb-hash sha256:c144a77b9a1e2b219e063a651d9f59c8a6adae3c22a9fca51d87aea2cf19e8e5
+-- @bsb-hash sha256:5ff267695be4c16cc615247265aa05abefab2672a757dae80e2ef1aa3665aacb
 -- One dispatcher for the recurring cleanups the installed blocks contribute (purges, expiries), plus its own purge of pg_cron's run log and of revoked refresh tokens and ended sessions in Auth: maintenance() runs each due job and records its outcome, and maintenance_schedule() registers it with pg_cron.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1176,8 +1180,9 @@ $$;
 -- counts: refresh tokens revoked (rotated) longer than refresh_tokens_older_than
 -- ago, sessions whose time box (not_after) ended longer than sessions_older_than
 -- ago, and, only when audit_log_older_than is set, Auth's audit log entries
--- older than that. A live session and its current refresh token are never
--- touched. Auth keeps no retention for these tables (supabase/auth#2999 for
+-- older than that. Its default comes from the authAuditLogRetention option and
+-- is what the hourly job uses; null keeps the audit log. A live session and
+-- its current refresh token are never touched. Auth keeps no retention for these tables (supabase/auth#2999 for
 -- the audit log); remove a branch once Auth prunes that table itself.
 -- Security invoker, like purge_cron_run_details. Self-hosted Auth
 -- with GOTRUE_DB_CLEANUP_ENABLED does the first two itself; running both is

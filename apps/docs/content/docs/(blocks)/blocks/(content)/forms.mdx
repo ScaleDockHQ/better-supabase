@@ -1,9 +1,9 @@
 ---
 title: Forms
-description: Versioned forms with steps and show or skip logic, a JSON Schema 2020-12 per version that Postgres checks on every submission, drafts, public links with a rate limit and a bot-check hook, and handlers that turn a submission into a record.
+description: Versioned forms with steps and show or skip logic, a draft-07 JSON Schema per version that Postgres checks on every submission, drafts, public links with a rate limit and a bot-check hook, and handlers that turn a submission into a record.
 ---
 
-`forms` stores a form, its published versions and the submissions to them. Each version holds a definition (steps of fields, with `showIf` conditions) and the JSON Schema 2020-12 generated from it, and `pg_jsonschema` checks every submission against that schema inside Postgres. Reading forms needs `forms.read`, submitting needs `forms.submit`, and creating and publishing needs `forms.manage`. Respondents read their own submissions and delete their own drafts; reading anyone else's, reviewing and deleting needs `forms.review`.
+`forms` stores a form, its published versions and the submissions to them. Each version holds a definition (steps of fields, with `showIf` conditions) and the draft-07 JSON Schema generated from it, and `pg_jsonschema` checks every submission against that schema inside Postgres. Reading forms needs `forms.read`, submitting needs `forms.submit`, and creating and publishing needs `forms.manage`. Respondents read their own submissions and delete their own drafts; reading anyone else's, reviewing and deleting needs `forms.review`.
 
 ```bash
 better-supabase add forms
@@ -101,7 +101,7 @@ A definition is a list of steps, and each step a list of fields. `publish(formId
 | Field type             | Answer                                   | Options                             |
 | ---------------------- | ---------------------------------------- | ----------------------------------- |
 | `text`, `textarea`     | a string (500 and 10,000 characters max) | `minLength`, `maxLength`, `pattern` |
-| `email`, `url`, `date` | a string with that format                |                                     |
+| `email`, `url`, `date` | a string with that format and pattern    |                                     |
 | `number`, `integer`    | a number                                 | `min`, `max`                        |
 | `bool`                 | `true` or `false`                        |                                     |
 | `consent`              | `true`                                   |                                     |
@@ -111,6 +111,10 @@ A definition is a list of steps, and each step a list of fields. `publish(formId
 | `nps`                  | an integer from 0 to 10                  |                                     |
 
 `required: true` asks for the field, and for a non-empty string or list. A `showIf` on a step or field is `{ field, equals }`, `{ field, in }` or `{ field, filled: true }`, naming an earlier field. A hidden field is never required, so its `required` becomes an `if`/`then` in the schema. A field with `customField: "<definition id>"` copies its label, type and `required` from a [custom field](/docs/blocks/custom-fields) when the version is published; give an option field its `options` in the form.
+
+The schema declares draft-07, because `pg_jsonschema` checks by draft-07 rules whatever `$schema` names. An `email`, `url` or `date` field keeps its `format` for clients and also gets a `pattern` from `FORM_FORMAT_PATTERNS`, which is what Postgres checks: `pg_jsonschema` 0.3.4 and later assert no format. The `email` pattern is the HTML `<input type="email">` grammar, the `date` pattern accepts only real days, and the `url` pattern asks for a scheme followed by a colon (the client also parses the URL).
+
+Versions published before 0.102 declare 2020-12 and have no patterns. `better-supabase upgrade` moves the forms module from version 2 to 3 and rewrites those stored schemas in place: run it, then generate and apply the migration as for any upgrade. The statement changes only rows whose `$schema` is still 2020-12, so running it twice is harmless.
 
 `publish` checks the definition against `FORM_DEFINITION_SCHEMA`, then for what the shape can't say (a key used twice, a condition on a later field, a choice field without options), and fails with `FORM_DEFINITION_INVALID` and the problems in `issues`. `formDefinitionProblems(definition)` runs the second check in the app, and `formSchema(definition)` returns the same schema Postgres stores.
 
