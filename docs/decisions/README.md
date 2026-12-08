@@ -695,6 +695,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1318](1318-scope-the-in-stack-plan-with-assumed-schemas-and-queues.md)              | `db diff` leaves `sql.assumed` schemas and pgmq queues out of the in-stack plan, keys the cache on the scope and keeps the fingerprint database-wide                                       |
 | [1319](1319-block-sql-reads-the-provider-action-keys.md)                             | Block SQL reads every action key through the module context, so the provider's `actionKeys` reach each check and BS251 lists key changes before gen                                        |
 | [1320](1320-renew-the-start-lease-while-the-engine-start-runs.md)                    | `startOnce` renews its dispatch lease while the engine start runs, and a start that takes over a reserved key looks its run up in the World first                                          |
+| [1321](1321-assumed-schemas-in-doctor-strict-coverage-and-the-proof.md)              | Doctor, strict coverage and `db diff --prove` treat `sql.assumed` schemas as not the app's; the proof's pools survive the clone                                                            |
 
 ## Archive
 

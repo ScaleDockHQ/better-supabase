@@ -2,6 +2,7 @@ import type {
   FilterRule,
   IntegrationProfile,
   Policy,
+  UnmodeledIdentities,
 } from "@supabase/pg-delta";
 
 /**
@@ -30,6 +31,65 @@ export function normalizeScope(
     values === undefined ? [] : [...new Set(values)].toSorted();
 
   return { schemas: sorted(scope?.schemas), queues: sorted(scope?.queues) };
+}
+
+/**
+ * The assumed schema names, for the doctor rules that skip the platform
+ * schemas: an object there belongs to something other than the schema files, as
+ * it does for the plan.
+ */
+export function assumedSchemas(
+  assumed: Partial<PlanScope> | undefined,
+): ReadonlySet<string> {
+  return new Set(normalizeScope(assumed).schemas);
+}
+
+/**
+ * The unmodeled kinds pg-delta names by `schema.name`. Casts, languages,
+ * transforms and parameter ACLs belong to no schema, so they stay blocking.
+ */
+const SCHEMA_KINDS: ReadonlySet<string> = new Set([
+  "operator",
+  "operator class",
+  "operator family",
+  "text search configuration",
+  "text search dictionary",
+  "text search parser",
+  "text search template",
+  "statistics object",
+]);
+
+/** A schema name as `regnamespace` prints it: quoted unless plain. */
+const printedSchema = (name: string): string =>
+  /^[a-z_][a-z0-9_$]*$/u.test(name) ? name : `"${name.replaceAll('"', '""')}"`;
+
+/**
+ * The unmodeled kinds (`unmodeled_kind` diagnostics) whose every object lies in
+ * an assumed schema. pg-delta's unmodeled scan does not read the policy, so
+ * strict coverage would refuse a scoped diff over objects it never plans (ADR
+ * 1318); the identities come from its `probeUnmodeledIdentitiesPinned`.
+ */
+export function assumedUnmodeledKinds(
+  identities: UnmodeledIdentities,
+  schemas: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const prefixes = [...schemas].flatMap((schema) => [
+    `${schema}.`,
+    `${printedSchema(schema)}.`,
+  ]);
+
+  return new Set(
+    [...identities]
+      .filter(
+        ([kind, names]) =>
+          SCHEMA_KINDS.has(kind) &&
+          names.length > 0 &&
+          names.every((name) =>
+            prefixes.some((prefix) => name.startsWith(prefix)),
+          ),
+      )
+      .map(([kind]) => kind),
+  );
 }
 
 function isEmptyScope(scope: PlanScope): boolean {
