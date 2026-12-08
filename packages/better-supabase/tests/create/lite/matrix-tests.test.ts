@@ -8,6 +8,7 @@ import type { CreateDesign } from "../../../src/preset/index.ts";
 
 import { previewFiles } from "../../../src/create/index.ts";
 import {
+  ACCESS_MATRIX_SETUP_FILE,
   accessMatrix,
   accessMatrixTests,
   providerPersonaTests,
@@ -27,19 +28,48 @@ const cell = (overrides: Partial<MatrixCell> = {}): MatrixCell => ({
 });
 
 describe("accessMatrixTests", () => {
-  it("writes one pgTAP file per persona", () => {
+  it("writes the setup file, then one pgTAP file per persona", () => {
     const files = accessMatrixTests([cell()]);
 
-    expect(files.map((file) => file.path)).toEqual(
-      MATRIX_PERSONAS.map(
+    expect(files.map((file) => file.path)).toEqual([
+      "supabase/tests/database/000_access_matrix_setup.test.sql",
+      ...MATRIX_PERSONAS.map(
         (persona) =>
           `supabase/tests/database/access_matrix_${persona.replaceAll("-", "_")}.test.sql`,
       ),
+    ]);
+    expect(
+      files
+        .map((file) => file.path)
+        .toSorted()[0]
+        ?.endsWith(ACCESS_MATRIX_SETUP_FILE),
+    ).toBe(true);
+  });
+
+  it("defines the helper once, in the setup file that commits", () => {
+    const [setup, ...personas] = accessMatrixTests([cell()], {
+      directory: "tests/pg",
+    });
+
+    expect(setup?.path).toBe(`tests/pg/${ACCESS_MATRIX_SETUP_FILE}`);
+    expect(setup?.contents).toContain(
+      "create or replace function extensions.bsb_attempt(statement text)",
     );
+    expect(setup?.contents).toContain("select extensions.plan(1);");
+    expect(setup?.contents.trimEnd().endsWith("commit;")).toBe(true);
+
+    for (const file of personas) {
+      expect(file.contents).not.toMatch(/create (or replace )?function/u);
+      expect(file.contents).toContain(
+        "if to_regprocedure('extensions.bsb_attempt(text)') is null then",
+      );
+      expect(file.contents).toContain(`Run ${ACCESS_MATRIX_SETUP_FILE} first`);
+      expect(file.contents.trimEnd().endsWith("rollback;")).toBe(true);
+    }
   });
 
   it("asserts denied, open and policy cells for the persona's role", () => {
-    const [anon, signedIn] = accessMatrixTests(
+    const [, anon, signedIn] = accessMatrixTests(
       [
         cell({ role: "anon", command: "select", reach: "denied" }),
         cell({ role: "authenticated", command: "select", reach: "open" }),
@@ -66,7 +96,7 @@ describe("accessMatrixTests", () => {
   });
 
   it("applies a persona's claims and setup SQL", () => {
-    const [file] = accessMatrixTests([cell()], {
+    const [, file] = accessMatrixTests([cell()], {
       personas: ["member-a"],
       setup: {
         "member-a": {
@@ -85,7 +115,7 @@ describe("accessMatrixTests", () => {
   });
 
   it("checks the service role reads every table", () => {
-    const [file] = accessMatrixTests(
+    const [, file] = accessMatrixTests(
       [cell({ table: "public.a" }), cell({ table: "public.b" })],
       { personas: ["service"] },
     );

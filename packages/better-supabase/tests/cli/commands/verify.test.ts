@@ -1,6 +1,13 @@
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import type { PgQueryable } from "../../../src/cli/db.ts";
@@ -68,8 +75,9 @@ describe("db verify", () => {
 
       const files = await readdir(join(root, "supabase/tests/database"));
 
+      expect(files).toContain("000_access_matrix_setup.test.sql");
       expect(files).toContain("access_matrix_anon.test.sql");
-      expect(files).toHaveLength(6);
+      expect(files).toHaveLength(7);
       expect(
         await readFile(
           join(root, "supabase/tests/database/access_matrix_anon.test.sql"),
@@ -129,7 +137,7 @@ describe("db verify", () => {
       const directory = join(root, "supabase/tests/database");
       const files = await readdir(directory);
 
-      expect(files).toHaveLength(8);
+      expect(files).toHaveLength(9);
       expect(files).toContain("access_matrix_provider_owner.test.sql");
 
       const viewer = await readFile(
@@ -214,6 +222,44 @@ describe("db verify", () => {
     ).rejects.toThrow("no schema");
   });
 
+  it("rewrites files of an older version without their own copy of the helper", async () => {
+    const root = await mkdtemp(join(tmpdir(), "bsb-verify-old-"));
+
+    const anon = join(
+      root,
+      "supabase/tests/database/access_matrix_anon.test.sql",
+    );
+
+    try {
+      await mkdir(dirname(anon), { recursive: true });
+      await writeFile(
+        anon,
+        "begin;\ncreate function extensions.bsb_attempt(statement text) returns text\nlanguage sql as $$ select '' $$;\nrollback;\n",
+      );
+
+      const result = await runVerify(
+        resolveConfig({}, root),
+        args(["--write-tests"]),
+        LOCAL,
+        { open: fakeConnect(dbWith({ tables: [], functions: [] })).connect },
+      );
+
+      expect(result.code).toBe(0);
+      expect(await readFile(anon, "utf-8")).not.toContain("create function");
+      expect(
+        await readFile(
+          join(
+            root,
+            "supabase/tests/database/000_access_matrix_setup.test.sql",
+          ),
+          "utf-8",
+        ),
+      ).toContain("create or replace function extensions.bsb_attempt");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("writes the files to --dir", async () => {
     const root = await mkdtemp(join(tmpdir(), "bsb-verify-dir-"));
 
@@ -228,7 +274,7 @@ describe("db verify", () => {
       );
 
       expect(result.code).toBe(0);
-      expect(await readdir(join(root, "tests/pg"))).toHaveLength(6);
+      expect(await readdir(join(root, "tests/pg"))).toHaveLength(7);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
