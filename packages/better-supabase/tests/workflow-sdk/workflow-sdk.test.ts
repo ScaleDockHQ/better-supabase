@@ -440,6 +440,57 @@ describe("startOnce on the run registry", () => {
     expect(rows).toHaveLength(1);
   });
 
+  it("takes over the run a starter that died before recording it created", async () => {
+    const { registry, rows } = fakeRegistry();
+
+    await registry
+      .record({
+        engine: "workflow-sdk",
+        externalId: "pending:dead",
+        definition: "approve",
+        status: "queued",
+        idempotencyKey: "k1",
+      })
+      .orThrow();
+    listRuns.mockResolvedValueOnce({ data: [{ runId: "wrun_dead" }] });
+
+    const run = await startOnce(user, approve, ["i1"], { key: "k1", registry });
+
+    expect(run.runId).toBe("wrun_dead");
+    expect(start).not.toHaveBeenCalled();
+    expect(rows[0]?.externalId).toBe("wrun_dead");
+  });
+
+  it("renews the lease while the engine start runs", async () => {
+    const { registry } = fakeRegistry();
+    const renewDispatch = vi.fn(() => AsyncResult.from(async () => ok(true)));
+
+    start.mockImplementationOnce(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 450);
+      });
+
+      return { runId: "wrun_slow" };
+    });
+
+    const run = await startOnce(user, approve, ["i1"], {
+      key: "k1",
+      registry: { ...registry, renewDispatch },
+      lease: 1,
+    });
+
+    expect(run.runId).toBe("wrun_slow");
+    expect(renewDispatch).toHaveBeenCalledWith({ run: "r1", lease: 1 });
+  });
+
+  it("refuses a lease under one second", () => {
+    const { registry } = fakeRegistry();
+
+    expect(() =>
+      startOnce(user, approve, ["i1"], { key: "k1", registry, lease: 0.5 }),
+    ).toThrow("a lease of 1 second or more");
+  });
+
   it("throws a typed error without a registry or run keys", async () => {
     await expect(
       startOnce(user, approve, ["i1"], { key: "k1" }),

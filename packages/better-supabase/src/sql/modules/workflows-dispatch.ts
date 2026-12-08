@@ -48,6 +48,27 @@ end;
 $$;
 ${serviceGrant(`${fn("claim_workflow_run_dispatch")}(uuid, integer)`)}
 
+-- Extends the lease a caller holds on a queued run by lease seconds while it
+-- starts the engine run, so a start slower than the lease is not started a
+-- second time. False when the lease already ran out or the run has an engine
+-- run.
+create or replace function ${fn("renew_workflow_run_dispatch")}(run uuid, lease integer default 60)
+returns boolean
+language plpgsql
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  update ${r} x set ${cr("dispatchUntil")} = now() + make_interval(secs => greatest(coalesce(lease, 60), 1)), ${cr("updatedAt")} = now()
+  where x.${cr("id")} = run
+    and ${asText(ctx, "runs", `x.${cr("status")}`)} = 'queued'
+    and starts_with(x.${cr("externalId")}, ${sqlString(PENDING_EXTERNAL_PREFIX)})
+    and x.${cr("dispatchUntil")} >= now();
+  return found;
+end;
+$$;
+${serviceGrant(`${fn("renew_workflow_run_dispatch")}(uuid, integer)`)}
+
 -- Records the engine run of a queued run and ends its lease. When the engine's
 -- own report already created a row for (engine, external_id), that row keeps
 -- its id and takes the key and the queued run's attributes, and the queued row

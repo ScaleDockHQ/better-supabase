@@ -190,7 +190,8 @@ export function startChild<TArgs extends unknown[], TResult>(
 export type StartOnceRegistry = Pick<
   Workflows["runs"],
   "claimForDispatch" | "get" | "record" | "setEngine"
->;
+> &
+  Partial<Pick<Workflows["runs"], "renewDispatch">>;
 
 export interface StartOnceOptions extends Omit<
   StartForOptions,
@@ -208,6 +209,12 @@ export interface StartOnceOptions extends Omit<
    * World with run keys.
    */
   readonly registry?: StartOnceRegistry;
+  /**
+   * Seconds the registry leases the key to this start (default 60). While the
+   * engine start runs, `startOnce` renews the lease every third of it, so a
+   * start slower than the lease is not started again by another caller.
+   */
+  readonly lease?: number;
 }
 
 /**
@@ -235,11 +242,17 @@ export function startOnce<TArgs extends unknown[], TResult>(
   args: TArgs,
   options: StartOnceOptions,
 ): Promise<Run<TResult>> {
-  const { key, registry, ...rest } = options;
+  const { key, registry, lease, ...rest } = options;
 
   if (typeof key !== "string" || key === "" || key.length > 500) {
     throw new TypeError(
       "better-supabase: startOnce needs a key of 1 to 500 characters",
+    );
+  }
+
+  if (lease !== undefined && (!Number.isInteger(lease) || lease < 1)) {
+    throw new TypeError(
+      "better-supabase: startOnce needs a lease of 1 second or more",
     );
   }
 
@@ -257,7 +270,7 @@ export function startOnce<TArgs extends unknown[], TResult>(
       args,
       { ...rest, idempotencyKey: key },
       {},
-      registry,
+      registry === undefined ? undefined : { registry, lease: lease ?? 60 },
     );
   };
 
@@ -280,7 +293,7 @@ async function startRun<TArgs extends unknown[], TResult>(
   args: TArgs,
   options: StartForOptions,
   trusted: Readonly<Record<string, string | undefined>>,
-  registry?: StartOnceRegistry,
+  leased?: { readonly registry: StartOnceRegistry; readonly lease: number },
 ): Promise<Run<TResult>> {
   const key = options.idempotencyKey;
   const attributes: Record<string, string> = {};
@@ -314,9 +327,10 @@ async function startRun<TArgs extends unknown[], TResult>(
   const launch = (): Promise<Run<TResult>> =>
     launchRun(workflow, args, { attributes, options });
 
-  if (key !== undefined && registry !== undefined) {
+  if (key !== undefined && leased !== undefined) {
     return startRegistered({
-      registry,
+      ...leased,
+      world: options.world,
       key,
       definition: workflowName(workflow),
       context,
@@ -416,6 +430,8 @@ const ENGINE = "workflow-sdk";
 
 interface RegisteredStart<TResult> {
   readonly registry: StartOnceRegistry;
+  readonly lease: number;
+  readonly world: World | undefined;
   readonly key: string;
   readonly definition: string;
   readonly context: RequestContext;
@@ -426,19 +442,25 @@ interface RegisteredStart<TResult> {
 /**
  * Starts the run for `key` once through the run registry: a queued row holds
  * the key, the caller that leases it starts the run and records its id, and a
- * concurrent caller waits for that id. A lease that ran out (the starter died)
- * can be claimed again, so the run starts once the lease ends.
+ * concurrent caller waits for that id. The leaseholder renews the lease while
+ * the engine start runs, so a slow start keeps the key. A lease that ran out
+ * because its starter died can be claimed again; the new holder first looks the
+ * key up in the World, so a run the dead starter created is not started a
+ * second time.
  */
 async function startRegistered<TResult>(
   input: RegisteredStart<TResult>,
 ): Promise<Run<TResult>> {
-  const { registry, key } = input;
+  const { registry, key, lease } = input;
+  let pending = "";
 
-  const reserve = (): Promise<string> =>
-    registry
+  const reserve = (): Promise<string> => {
+    pending = `${PENDING_RUN_PREFIX}${crypto.randomUUID()}`;
+
+    return registry
       .record({
         engine: ENGINE,
-        externalId: `${PENDING_RUN_PREFIX}${crypto.randomUUID()}`,
+        externalId: pending,
         definition: input.definition,
         status: "queued",
         ...(input.context.tenant === undefined
@@ -451,18 +473,33 @@ async function startRegistered<TResult>(
         idempotencyKey: key,
       })
       .orThrow();
+  };
 
   let id = await reserve();
 
   for (let attempt = 0; attempt < KEY_WAIT_ATTEMPTS; attempt += 1) {
-    const claimed = await registry.claimForDispatch({ run: id }).orThrow();
+    const claimed = await registry
+      .claimForDispatch({ run: id, lease })
+      .orThrow();
 
     if (claimed !== undefined) {
+      // A row another start reserved may already have its engine run, created
+      // by a starter that died before it recorded the run id.
+      const earlier =
+        claimed.externalId === pending
+          ? undefined
+          : await runForKey(key, input.world);
+
       let run: Run<TResult>;
+      const stop = renewWhileStarting(registry, id, lease);
 
       try {
-        run = await input.launch();
+        run =
+          earlier === undefined
+            ? await input.launch()
+            : getRun<TResult>(earlier);
       } catch (cause) {
+        stop();
         // Recording the row's own pending id ends the lease and keeps the row
         // queued, so the next caller starts the run without waiting it out.
         await registry
@@ -476,6 +513,7 @@ async function startRegistered<TResult>(
         throw cause;
       }
 
+      stop();
       await registry
         .setEngine({ run: id, engine: ENGINE, externalId: run.runId })
         .orThrow();
@@ -502,6 +540,35 @@ async function startRegistered<TResult>(
   throw new Error(
     `better-supabase: another start with idempotency key ${JSON.stringify(key)} has not finished`,
   );
+}
+
+/**
+ * Renews the dispatch lease of `run` every third of `lease` seconds until the
+ * returned function is called. A registry without `renewDispatch` keeps the
+ * lease it claimed.
+ */
+function renewWhileStarting(
+  registry: StartOnceRegistry,
+  run: string,
+  lease: number,
+): () => void {
+  if (registry.renewDispatch === undefined) {
+    return () => undefined;
+  }
+
+  const timer = setInterval(
+    () => {
+      registry
+        .renewDispatch?.({ run, lease })
+        .orThrow()
+        .catch(() => undefined);
+    },
+    Math.max(Math.floor((lease * 1000) / 3), 100),
+  );
+
+  return () => {
+    clearInterval(timer);
+  };
 }
 
 const KEY_WAIT_ATTEMPTS = 20;
