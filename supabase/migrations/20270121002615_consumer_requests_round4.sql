@@ -1,6 +1,3 @@
--- squawk-ignore-file constraint-missing-not-valid
--- The two stock_levels checks read only the columns this migration adds, so
--- every existing row is null and the scan finds nothing to refuse.
 SET local check_function_bodies = off;
 
 CREATE TABLE "better_supabase"."import_dry_run_keys" (
@@ -3356,10 +3353,18 @@ begin
 end;
 $function$;
 
+-- The check reads only columns this migration adds, so every existing row
+-- is null and the scan finds nothing to refuse. squawk reports the rule on
+-- the ADD CONSTRAINT line, so the ignore sits directly above that line.
 ALTER TABLE "better_supabase"."stock_levels"
+  -- squawk-ignore constraint-missing-not-valid
   ADD CONSTRAINT "bsb_stock_levels_max_level" CHECK ((max_level > (0)::numeric));
 
+-- The check reads only columns this migration adds, so every existing row
+-- is null and the scan finds nothing to refuse. squawk reports the rule on
+-- the ADD CONSTRAINT line, so the ignore sits directly above that line.
 ALTER TABLE "better_supabase"."stock_levels"
+  -- squawk-ignore constraint-missing-not-valid
   ADD CONSTRAINT "bsb_stock_levels_reorder_supplier" CHECK (((reorder_supplier_type IS NULL) = (reorder_supplier_id IS NULL)));
 
 CREATE INDEX import_dry_run_keys_tenant_idx ON better_supabase.import_dry_run_keys USING btree (tenant_id);
