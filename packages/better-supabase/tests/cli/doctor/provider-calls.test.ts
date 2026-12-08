@@ -35,6 +35,14 @@ const DEPARSED = {
     "(tenant_id IN ( SELECT centrakit.authz_tenant_ids_with(ARRAY['tasks.read'::text, 'tasks.write'::text]) AS x))",
   arrayLiteral:
     "(tenant_id IN ( SELECT centrakit.authz_tenant_ids_with('{tasks.read,tasks.write}'::text[]) AS x))",
+  catalogText:
+    "(tenant_id IN ( SELECT centrakit.authz_tenant_ids_with('tasks.read'::pg_catalog.text) AS x))",
+  parenthesized:
+    "(tenant_id IN ( SELECT centrakit.authz_tenant_ids_with(('tasks.read'::text)) AS x))",
+  doubleParenthesized:
+    "(tenant_id = ANY (ARRAY( SELECT centrakit.authz_tenant_ids_with((('tasks.read'::text))) AS x)))",
+  chainedCast:
+    "(tenant_id IN ( SELECT centrakit.authz_tenant_ids_with((('tasks.read'::character varying)::text)) AS x))",
   platform:
     "(centrakit.authz_is_platform('platform.read'::text) OR tenant_id IN ( SELECT centrakit.authz_tenant_ids_with('tasks.read'::text) AS x))",
 };
@@ -47,6 +55,10 @@ describe("providerCalls", () => {
     "unqualified",
     "quoted",
     "named",
+    "catalogText",
+    "parenthesized",
+    "doubleParenthesized",
+    "chainedCast",
   ] as const)("reads one key from the %s form", (form) => {
     expect(providerCalls(provider, DEPARSED[form])).toEqual([
       { key: "tasks.read", scope: "tenant" },
