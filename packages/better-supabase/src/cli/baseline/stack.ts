@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 import type { CliEnv } from "../env.ts";
 import type { ExecResult, RunProcess } from "../exec.ts";
 import type { PgTool } from "./pg-tools.ts";
@@ -6,6 +8,7 @@ import { CliError } from "../core/errors.ts";
 import { PROCESS_ENV } from "../env.ts";
 import { runProcess, supabaseCli } from "../exec.ts";
 import { parseStackStatus } from "../stack-status.ts";
+import { removeEmptyStackFolders, stacksFolder } from "../stacks.ts";
 import { missingTool, pgTool } from "./pg-tools.ts";
 
 /**
@@ -58,7 +61,6 @@ export const MIGRATIONS_ONLY_ENV: Readonly<Record<string, string>> = {
 };
 
 export interface StackInfo {
-  readonly id: string;
   readonly dbUrl: string;
   readonly apiUrl: string | undefined;
   readonly serviceKey: string | undefined;
@@ -73,8 +75,13 @@ function text(value: unknown): string | undefined {
 }
 
 /**
- * The ids, URLs and keys of a running stack (`--stack <name>`, or this
- * checkout's).
+ * The URLs and keys of a running stack (`--stack <name>`, or this checkout's).
+ * Asks `status --env --output-format json` first, like `getStackStatus`: it
+ * prints the variables as one flat object and skips the linked project lookup
+ * of plain `status`. `-o json` is the fallback for the legacy engine
+ * (supabase/cli#7899; drop it once the legacy engine is gone in CLI v4). An
+ * object with an `env` member, the shape of plain `status --output-format json`
+ * on the stack engine, is read too.
  */
 export async function stackInfo(
   ctx: BaselineContext,
@@ -82,11 +89,23 @@ export async function stackInfo(
 ): Promise<StackInfo> {
   const named = name === undefined ? [] : ["--stack", name];
 
-  const result = await ctx.supabase(
-    ["status", ...named, "--output-format", "json"],
+  let result = await ctx.supabase(
+    ["status", ...named, "--env", "--output-format", "json"],
     ctx.root,
     ctx.env,
   );
+
+  if (result.code !== 0) {
+    const legacy = await ctx.supabase(
+      ["status", ...named, "-o", "json"],
+      ctx.root,
+      ctx.env,
+    );
+
+    if (legacy.code === 0) {
+      result = legacy;
+    }
+  }
 
   const status =
     result.code === 0 ? parseStackStatus(result.stdout) : undefined;
@@ -94,17 +113,11 @@ export async function stackInfo(
   const values: Record<string, unknown> =
     typeof status?.["env"] === "object" && status["env"] !== null
       ? { ...status["env"] }
-      : {};
-
-  const identity: Record<string, unknown> =
-    typeof status?.["identity"] === "object" && status["identity"] !== null
-      ? { ...status["identity"] }
-      : {};
+      : { ...status };
 
   const dbUrl = text(values["DB_URL"]);
-  const id = text(identity["id"]);
 
-  if (dbUrl === undefined || id === undefined) {
+  if (dbUrl === undefined) {
     throw new CliError(
       "supabase_cli_failed",
       `supabase status found no running stack${name === undefined ? "" : ` named ${name}`}: ${(result.stderr || result.stdout).trim()}`,
@@ -112,14 +125,24 @@ export async function stackInfo(
   }
 
   return {
-    id,
     dbUrl,
     apiUrl: text(values["API_URL"]),
     serviceKey: text(values["SERVICE_ROLE_KEY"]) ?? text(values["SECRET_KEY"]),
   };
 }
 
-/** Starts a throwaway native stack; `destroy` removes it with its data. */
+/**
+ * The id `stack destroy --output-format json` reports for the stack it
+ * destroyed.
+ */
+const DESTROYED_ID = /"id"\s*:\s*"([\da-f]{64})"/u;
+
+/**
+ * Starts a throwaway native stack; `destroy` removes it with its data, by the
+ * name it was started with (`stack destroy --stack` takes a name or an id),
+ * then removes the empty `stacks/<id>` folder the destroy leaves behind
+ * (supabase/cli#7897), so a CI job leaves nothing for doctor's BS716.
+ */
 export async function startScratch(
   ctx: BaselineContext,
   name: string,
@@ -154,11 +177,25 @@ export async function startScratch(
   return {
     ...info,
     destroy: async () => {
-      await ctx.supabase(
-        ["stack", "destroy", "--stack", info.id, "--yes"],
+      const destroyed = await ctx.supabase(
+        [
+          "stack",
+          "destroy",
+          "--stack",
+          name,
+          "--yes",
+          "--output-format",
+          "json",
+        ],
         ctx.root,
         ctx.env,
       );
+
+      const id = DESTROYED_ID.exec(destroyed.stdout)?.[1];
+
+      if (destroyed.code === 0 && id !== undefined) {
+        removeEmptyStackFolders([join(stacksFolder(ctx.env), id)]);
+      }
     },
   };
 }

@@ -296,20 +296,16 @@ export function fakeWorld(root: string, env: CliEnv = parseEnv({})): FakeWorld {
       return Promise.resolve(
         ok(
           `Stack status\n${JSON.stringify({
-            env: {
-              DB_URL: urlOf(port),
-              API_URL: `http://127.0.0.1:${port}`,
-              SECRET_KEY: `key-${name}`,
-            },
-            identity: { id: `id-${name}` },
+            DB_URL: urlOf(port),
+            API_URL: `http://127.0.0.1:${port}`,
+            SECRET_KEY: `key-${name}`,
           })}`,
         ),
       );
     }
 
     if (args[0] === "stack" && args[1] === "destroy") {
-      const id = args[3] ?? "";
-      stacks.delete(id.replace(/^id-/, ""));
+      stacks.delete(args[3] ?? "");
 
       return Promise.resolve(ok());
     }
