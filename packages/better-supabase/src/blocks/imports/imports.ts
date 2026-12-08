@@ -151,9 +151,59 @@ export interface ResolvedImportKey {
   readonly subjectId: string;
 }
 
+/** What a dry run would do with one key of a batch. */
+export type ImportDryRunAction =
+  | "create"
+  | "update"
+  | "unchanged"
+  | "conflict"
+  | "error";
+
+/** One key of a dry-run batch's key map. */
+export interface ImportDryRunKey {
+  readonly key: string;
+  readonly scope: string;
+  readonly action: ImportDryRunAction;
+  readonly subjectType: string | null;
+  /**
+   * The key's subject: the one it already had, or for `create` a placeholder
+   * from the rolled-back write that later entities of the run resolve to.
+   */
+  readonly subjectId: string | null;
+}
+
 export interface UpsertBatchResult extends ImportBatchReply {
   /** True when the run is a dry run: nothing was written. */
   readonly dryRun: boolean;
+  /** A dry run's key map: what each key of the batch would do. */
+  readonly keys?: readonly ImportDryRunKey[];
+}
+
+const DRY_RUN_ACTIONS: readonly ImportDryRunAction[] = [
+  "create",
+  "update",
+  "unchanged",
+  "conflict",
+  "error",
+];
+
+function dryRunKeysOf(
+  value: unknown,
+): { readonly keys: readonly ImportDryRunKey[] } | Record<string, never> {
+  if (value === undefined || value === null) {
+    return {};
+  }
+
+  return {
+    keys: recordsOf(value, "import_upsert_batch").map((row) => ({
+      key: textOf(row["key"]),
+      scope: optionalText(row["scope"]) ?? "",
+      action:
+        DRY_RUN_ACTIONS.find((action) => action === row["action"]) ?? "error",
+      subjectType: nullableText(row["subjectType"]),
+      subjectId: nullableText(row["subjectId"]),
+    })),
+  };
 }
 
 /** One entity's items for `run`, in the order runs must write them. */
@@ -819,6 +869,7 @@ export function createImports(options: ImportsOptions): Imports {
               message: textOf(warning["message"]),
             })),
             dryRun: row["dryRun"] === true,
+            ...dryRunKeysOf(row["keys"]),
           };
         },
       ),

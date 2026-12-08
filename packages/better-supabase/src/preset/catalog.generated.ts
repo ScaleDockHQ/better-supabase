@@ -14597,6 +14597,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "ApprovalMode"
         },
         {
+          "name": "ApprovalOutcomeEventData"
+        },
+        {
           "name": "ApprovalPolicyInput"
         },
         {

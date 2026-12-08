@@ -230,6 +230,60 @@ describe("imports client", () => {
     ]);
   });
 
+  it("decodes a dry run's key map", async () => {
+    const t = transport({
+      import_upsert_batch: {
+        inserted: 1,
+        updated: 1,
+        unchanged: 0,
+        conflicted: 0,
+        errors: [],
+        dryRun: true,
+        keys: [
+          {
+            key: "c1",
+            scope: "",
+            action: "create",
+            subjectType: "customer",
+            subjectId: "s1",
+          },
+          {
+            key: "c2",
+            scope: "A",
+            action: "update",
+            subjectType: null,
+            subjectId: null,
+          },
+        ],
+      },
+    });
+
+    const result = await createImports({ transport: t })
+      .upsertBatch({
+        runId: "run-1",
+        entity: "customer",
+        items: [{ key: "c1", data: { name: "Alpha" } }],
+      })
+      .orThrow();
+
+    expect(result.keys).toEqual([
+      {
+        key: "c1",
+        scope: "",
+        action: "create",
+        subjectType: "customer",
+        subjectId: "s1",
+      },
+      {
+        key: "c2",
+        scope: "A",
+        action: "update",
+        subjectType: null,
+        subjectId: null,
+      },
+    ]);
+  });
+
   it("resolves keys to the subjects they imported", async () => {
     const t = transport({
       import_resolve: [

@@ -8454,6 +8454,8 @@
       "ImportConflict",
       "ImportDefinition",
       "ImportDescription",
+      "ImportDryRunAction",
+      "ImportDryRunKey",
       "ImportEntityCounts",
       "ImportItem",
       "ImportKey",

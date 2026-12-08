@@ -55,6 +55,18 @@ pending run on before its first batch.
 `counts` is `{ <entity>: { inserted, updated, unchanged, conflicted, missing } }`
 and `errors` is `[{ entity, key, code, message }]`.
 
+### The dry-run key map
+
+On a dry run, `upsertBatch` also answers `keys`: one
+`{ key, scope, action, subjectType, subjectId }` per item of the batch, where
+`action` is `create`, `update`, `unchanged`, `conflict` or `error`. The run
+keeps this map in `import_dry_run_keys` after it rolls the writes back, so
+`imports.resolve` on the same run maps a key an earlier batch would create,
+and a later entity can check its references against it. A `create` subject id
+comes from the rolled-back write and does not exist afterwards, and a target
+that matches an existing row by a natural key still reports `create`.
+`imports.finish` deletes the map, and the map is erased with its tenant.
+
 ### Import targets
 
 An entity is written by a target: `{ subjectType, write, updatedAt? }`. A
