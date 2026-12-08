@@ -4,8 +4,13 @@ import type { BlockSqlRead } from "../reads.ts";
 
 import { declareRead } from "../reads.ts";
 import { userGrant } from "../shared.ts";
-import { lowVariantsSql } from "./inventory-reorder.ts";
-import { columns } from "./inventory-stock.ts";
+
+// A local accessor, not inventory-stock's: the block client imports this file
+// for its read shapes and would carry the stock functions along.
+const columns =
+  (ctx: BlockSqlContext, table: string) =>
+  (column: string): string =>
+    ctx.col(table, column);
 
 /** What `inventory_overview` returns. */
 export const INVENTORY_OVERVIEW_RESULT: ReadType = {
@@ -314,4 +319,54 @@ as $$
 $$;
 ${userGrant(`${ctx.fn("list_inventory_movements")}(${ctx.idType}, uuid, uuid, uuid, uuid, text, text, integer, integer)`)}
 `;
+}
+
+/**
+ * PL/pgSQL for `inventory_overview` that fills `v_low_variant_count` and
+ * `v_low_variants`: the variants whose summed available stock is at or below
+ * their variant-wide point, the emptiest first. Zero and empty without the
+ * table.
+ */
+function lowVariantsSql(ctx: BlockSqlContext, fn: string): string {
+  if (!ctx.hasTable("variantReorder")) {
+    return `v_low_variant_count := 0;
+  v_low_variants := '[]'::jsonb;`;
+  }
+
+  const lv = columns(ctx, "levels");
+  const r = columns(ctx, "variantReorder");
+  const has = (column: string): boolean => ctx.has("variantReorder", column);
+
+  const pick = (column: string, type: string): string =>
+    has(column) ? `r.${r(column)}` : `null::${type}`;
+
+  const totals = `(
+    select ${pick("reorderPoint", "numeric")} as reorder_point, ${pick("reorderQuantity", "numeric")} as reorder_quantity,
+      ${pick("maxLevel", "numeric")} as max_level, ${pick("reorderSupplierType", "text")} as supplier_type,
+      ${pick("reorderSupplierId", "text")} as supplier_id,
+      r.${r("variant")} as variant, coalesce(sum(y.${lv("onHand")}), 0) as on_hand,
+      coalesce(sum(y.${lv("available")}), 0) as available, coalesce(sum(y.${lv("incoming")}), 0) as incoming
+    from ${ctx.table("variantReorder")} r
+    left join ${ctx.table("levels")} y on y.${lv("tenant")} = r.${r("tenant")} and y.${lv("variant")} = r.${r("variant")}
+    where r.${r("tenant")} = ${fn}.tenant and r.${r("reorderPoint")} is not null
+    group by 1, 2, 3, 4, 5, 6
+  )`;
+
+  return `select count(*)::integer into v_low_variant_count
+  from ${totals} t where t.available <= t.reorder_point;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'variantId', t.variant, 'onHand', t.on_hand::text, 'available', t.available::text,
+      'incoming', t.incoming::text, 'reorderPoint', t.reorder_point::text,
+      'reorderQuantity', t.reorder_quantity::text, 'maxLevel', t.max_level::text,
+      'supplierType', t.supplier_type, 'supplierId', t.supplier_id,
+      'suggestedQuantity', (case when t.max_level is not null then greatest(t.max_level - t.available - t.incoming, 0) else t.reorder_quantity end)::text)
+    order by t.available - t.reorder_point, t.variant), '[]'::jsonb)
+  into v_low_variants
+  from (
+    select * from ${totals} t
+    where t.available <= t.reorder_point
+    order by t.available - t.reorder_point, t.variant
+    limit greatest(coalesce(${fn}.row_limit, 20), 0)
+  ) t;`;
 }
