@@ -2881,6 +2881,7 @@
     "bench:live": "node tests/bench/postgrest-floor.ts && node tests/bench/executors.ts",
     "bench:realtime": "node tests/bench/realtime-token.ts",
     "bench:sql": "node tests/bench/approval-eligible-ids.ts && node tests/bench/audit-statement.ts",
+    "bench:token": "node tests/bench/token-verify.ts",
     "build": "tsdown",
     "check:publish": "publint",
     "gen:check": "node scripts/gen-fixtures.ts --check",
@@ -2902,6 +2903,7 @@
     "@supabase/postgrest-js": "catalog:deps",
     "@supabase/server": "catalog:deps",
     "@supabase/ssr": "catalog:deps",
+    "jose": "catalog:deps",
     "oxc-parser": "catalog:deps"
   },
   "devDependencies": {
