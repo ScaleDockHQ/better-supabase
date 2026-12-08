@@ -52,6 +52,7 @@ import {
   requisitionFunctions,
 } from "./inventory-procurement.ts";
 import {
+  orderHas,
   purchaseOrderWrites,
   repeatVariants,
 } from "./inventory-purchase-lines.ts";
@@ -475,11 +476,9 @@ function tables(ctx: BlockSqlContext, names: InventoryNames): string {
 
   // A purchase order column an app's table may lack, with its comma.
   const orderColumn = (column: string, type: string): string =>
-    ctx.has("purchaseOrders", column) ? `\n  ${po(column)} ${type},` : "";
+    orderHas(ctx, column) ? `\n  ${po(column)} ${type},` : "";
 
-  const supplier =
-    ctx.has("purchaseOrders", "supplierType") &&
-    ctx.has("purchaseOrders", "supplierId");
+  const supplier = orderHas(ctx, "supplierType") && orderHas(ctx, "supplierId");
 
   // Where a drop-ship order goes and the document it came from.
   const shipping = [
@@ -577,7 +576,7 @@ create table if not exists ${t("purchaseOrders")} (
   ${po("createdAt")} timestamptz not null default now(),
   ${po("updatedAt")} timestamptz not null default now(),${orderColumn("placedAt", "timestamptz")}${shipping}${supplier ? `\n  check ((${po("supplierType")} is null) = (${po("supplierId")} is null)),` : ""}
   unique (${po("id")}, ${po("tenant")})
-);${ctx.has("purchaseOrders", "location") ? `\ncreate index if not exists ${ctx.naming.rename("purchase_orders_location_idx")} on ${t("purchaseOrders")} (${po("location")});` : ""}
+);${orderHas(ctx, "location") ? `\ncreate index if not exists ${ctx.naming.rename("purchase_orders_location_idx")} on ${t("purchaseOrders")} (${po("location")});` : ""}
 create index if not exists ${ctx.naming.rename("purchase_orders_status_idx")} on ${t("purchaseOrders")} (${po("tenant")}, ${po("status")});${ctx.has("purchaseOrders", "number") ? `\ncreate unique index if not exists ${ctx.naming.rename("purchase_orders_number_idx")} on ${t("purchaseOrders")} (${po("tenant")}, ${po("number")}) where ${po("number")} is not null;` : ""}
 ${lockTable(t("purchaseOrders"), { read: true })}
 ${read("purchaseOrders")}

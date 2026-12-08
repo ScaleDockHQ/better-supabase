@@ -131,7 +131,7 @@ export const INVENTORY_READS: readonly BlockSqlRead[] = [
     },
     INVENTORY_OVERVIEW_RESULT,
     "The stock page in one call: how many levels exist, the levels and variants at or below their reorder point and the lots that expire soon.",
-    ["levels", "lots", "buckets"],
+    ["levels", "lots", "buckets", "variantReorder"],
   ),
 ];
 

@@ -249,13 +249,20 @@ level's status, `lowStock`, `lowStockCount` and `inventory_status_counts` read
 only the levels' own points, while `variantPage` rows (`reorderPoint`,
 `suggestedQuantity` and `status`), the overview's `lowVariants` and
 `lowVariantCount` and a `stock.reorder_point_reached` event without a
-`locationId` read only the variant-wide one. The event fires once when a
-movement or reservation takes the summed stock to the point. Without the
+`locationId` read only the variant-wide one. The event fires when a movement
+or reservation takes the summed stock to the point. It is best effort: two
+transactions that change the same variant at two locations at the same time
+each sum the stock without the other's change, so that crossing can record the
+event twice or not at all. The reads compute the sum when they run and are
+always exact, so a job that must not miss a low variant reads `lowVariants`
+(ADR 1324). Without the
 option nothing changes: the table isn't created, a `null` location fails with
 `INVENTORY_LOCATION_NOT_FOUND` as before, `lowVariants` is empty and a variant
 row's reorder fields are `null`. A table of your own can take the settings
 through `tables.variantReorder`, and may map `reorderQuantity`, `maxLevel` and
-the supplier columns to `null`.
+the supplier columns to `null`. The block adds a unique index on its variant
+column, since the setters upsert one row per variant; a table that already
+holds two rows for one variant fails that migration until they are merged.
 
 A catalog variant or product with stock history can't be deleted
 (`CATALOG_VARIANT_IN_USE`, `CATALOG_PRODUCT_IN_USE`); archive it instead.

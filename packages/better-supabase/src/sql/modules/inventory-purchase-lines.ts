@@ -49,6 +49,13 @@ const WRITTEN_COLUMNS = [
   "placedAt",
 ] as const;
 
+/** Whether the app maps column `column` of `table` to `null` in the config. */
+const mappedAway = (
+  ctx: BlockSqlContext,
+  table: string,
+  column: string,
+): boolean => ctx.config.columns[table]?.[column] === null;
+
 /**
  * Whether the block renders its purchase order functions: the order tables
  * exist and `options.purchaseOrderFunctions` is not `false`. Throws when the
@@ -63,17 +70,27 @@ export function purchaseOrderWrites(ctx: BlockSqlContext): boolean {
     return false;
   }
 
-  const missing = WRITTEN_COLUMNS.filter(
-    (column) => !ctx.has("purchaseOrders", column),
+  const away = WRITTEN_COLUMNS.filter((column) =>
+    mappedAway(ctx, "purchaseOrders", column),
   );
 
-  if (missing.length > 0) {
+  if (away.length > 0) {
     throw new TypeError(
-      `blocks.inventory.columns.purchaseOrders maps ${missing.join(", ")} to null, which the purchase order functions write; set blocks.inventory.options.purchaseOrderFunctions to false to keep only the reads`,
+      `blocks.inventory.columns.purchaseOrders maps ${away.join(", ")} to null, which the purchase order functions write; set blocks.inventory.options.purchaseOrderFunctions to false to keep only the reads`,
     );
   }
 
   return true;
+}
+
+/**
+ * Whether purchase orders have `column`, one the functions write. With the
+ * functions on it is required, as before the option: the block adds it to an
+ * adopted table that lacks it. Without them it is there only when the table has
+ * it.
+ */
+export function orderHas(ctx: BlockSqlContext, column: string): boolean {
+  return purchaseOrderWrites(ctx) || ctx.has("purchaseOrders", column);
 }
 
 /** `options.repeatPurchaseVariants`: a variant may be on several lines. */

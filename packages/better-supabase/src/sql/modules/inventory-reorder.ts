@@ -72,6 +72,12 @@ export function variantReorderTable(
       : "",
   ].join("");
 
+  // The setters upsert on the variant and the reads join one row per variant,
+  // so a table of the app's gets the unique key its own primary key would be.
+  const key = ctx.appOwned.includes("variantReorder")
+    ? `\ncreate unique index if not exists ${name}_variant_key on ${t} (${r("variant")});`
+    : "";
+
   return `
 -- A reorder setting per variant across all its locations: the variant is low
 -- when its available stock summed over the locations drops to the point.
@@ -81,7 +87,7 @@ create table if not exists ${t} (
   ${r("reorderPoint")} ${quantity} check (${r("reorderPoint")} >= 0),${optional}
   ${r("updatedAt")} timestamptz not null default now()
 );
-create index if not exists ${name}_tenant_idx on ${t} (${r("tenant")}, ${r("variant")});
+create index if not exists ${name}_tenant_idx on ${t} (${r("tenant")}, ${r("variant")});${key}
 ${lockTable(t, { read: true })}
 ${read("variantReorder")}
 `;
@@ -142,7 +148,8 @@ function variantTotal(
 /**
  * Records `stock.reorder_point_reached` without a location when a change at one
  * level takes the variant's summed available stock to its variant-wide point.
- * `before` and `after` are the changed level's available stock.
+ * `before` and `after` are the changed level's available stock. Best effort: a
+ * concurrent change at another location is not in the sum (ADR 1324).
  */
 export function variantThreshold(
   ctx: BlockSqlContext,

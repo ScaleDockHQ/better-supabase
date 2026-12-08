@@ -116,6 +116,26 @@ describe("variant-wide reorder settings", () => {
     expect(sql).toContain("'maxLevel', null::numeric::text");
   });
 
+  it("gives a table of the app's the unique key on the variant", () => {
+    expect(sqlOf(variantWide)).not.toContain(
+      "stock_reorder_settings_variant_key",
+    );
+
+    const sql = sqlOf({
+      modules: {
+        inventory: {
+          options: { reorder: "variant" },
+          tables: { variantReorder: "public.reorder_settings" },
+        },
+      },
+      ownTables: { "public.reorder_settings": "app.sql" },
+    });
+
+    expect(sql).toContain(
+      'create unique index if not exists reorder_settings_variant_key on "public"."reorder_settings" ("variant_id");',
+    );
+  });
+
   it("refuses an unknown options.reorder", () => {
     expect(() =>
       sqlOf({ modules: { inventory: { options: { reorder: "bin" } } } }),
@@ -133,6 +153,79 @@ end $$;`;
 
 /** Lite migrates and seeds PGlite in process; booting takes a second or more. */
 const BOOT = { timeout: 60_000 };
+
+describe("variant-wide reorder permissions in Postgres", BOOT, () => {
+  it("refuses a caller without inventory.manage and a caller of another tenant", async () => {
+    const files = renderBlocks(["catalog", "inventory", "outbox"], variantWide);
+    const other = "22222222-2222-4222-8222-222222222222";
+
+    // The permissions model is stubbed: the manager holds inventory.manage in
+    // the first tenant only, the reader holds inventory.read there.
+    const stub = `create or replace function better_supabase.member_can(member uuid, tenant uuid, permission text)
+returns boolean language sql stable as $$
+  select (member = '00000000-0000-4000-8000-0000000000a1' and tenant = '${TENANT}' and permission in ('inventory.manage', 'inventory.read'))
+    or (member = '00000000-0000-4000-8000-0000000000b1' and tenant = '${TENANT}' and permission = 'inventory.read')
+    or (member = '00000000-0000-4000-8000-0000000000c1' and tenant = '${other}' and permission = 'inventory.manage')
+$$;`;
+
+    const check = `do $$
+declare
+  v_product uuid;
+  v_variant uuid;
+  v_user text;
+  v_refused boolean;
+begin
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  perform set_config('request.jwt.claim.role', 'service_role', true);
+  v_product := (better_supabase.upsert_product('${TENANT}', null, 'Tee', null, null, 'physical') ->> 'id')::uuid;
+  v_variant := (better_supabase.upsert_variant(v_product, null, 'TEE', '{}'::uuid[], null, null, null, true, false) ->> 'id')::uuid;
+  foreach v_user in array array['00000000-0000-4000-8000-0000000000b1', '00000000-0000-4000-8000-0000000000c1'] loop
+    perform set_config('request.jwt.claims', json_build_object('role', 'authenticated', 'sub', v_user)::text, true);
+    perform set_config('request.jwt.claim.role', 'authenticated', true);
+    perform set_config('request.jwt.claim.sub', v_user, true);
+    v_refused := false;
+    begin
+      perform better_supabase.set_reorder_point(v_variant, null, 10);
+    exception when others then
+      v_refused := sqlstate = '42501';
+    end;
+    if not v_refused then
+      raise exception 'caller % set the variant-wide point', v_user;
+    end if;
+  end loop;
+  perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-4000-8000-0000000000a1"}', true);
+  perform set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a1', true);
+  perform better_supabase.set_reorder_point(v_variant, null, 10);
+  if (select reorder_point from better_supabase.stock_reorder_settings where variant_id = v_variant) <> 10 then
+    raise exception 'the manager could not set the point';
+  end if;
+end $$;`;
+
+    await using stack = await liteStack({
+      driver: "pglite",
+      migrations: [
+        ROLES,
+        ...files
+          .filter((file) => file.kind === "schema")
+          .map((file) =>
+            file.contents.replaceAll(
+              /^create extension[^;]*btree_gist[^;]*;$/gimu,
+              "",
+            ),
+          ),
+      ],
+      seed: [
+        ...files
+          .filter((file) => file.kind === "data")
+          .map((file) => file.contents),
+        stub,
+        check,
+      ],
+    });
+
+    expect(stack.url).not.toBe("");
+  });
+});
 
 describe("variant-wide reorder settings in Postgres", BOOT, () => {
   it("compares the setting with stock summed over the locations", async () => {

@@ -3130,7 +3130,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "tables": [
             "levels",
             "lots",
-            "buckets"
+            "buckets",
+            "variantReorder"
           ]
         }
       ],

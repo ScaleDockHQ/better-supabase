@@ -137,6 +137,46 @@ describe("purchase orders over the app's tables", () => {
     ).toThrow(/maps location to null.*purchaseOrderFunctions to false/u);
   });
 
+  it("adds the written columns to an adopted table that lacks them, as before", () => {
+    const sql = sqlOf(stock, "inventory", {
+      modules: {
+        inventory: {
+          tables: {
+            purchaseOrders: "public.purchase_orders",
+            purchaseOrderLines: "public.purchase_order_lines",
+          },
+        },
+      },
+      ownTables: {
+        "public.purchase_orders": "app.sql",
+        "public.purchase_order_lines": "app.sql",
+      },
+      ownColumns: {
+        "public.purchase_orders": ["id", "tenant_id", "status", "currency"],
+      },
+    });
+
+    for (const column of [
+      "location_id",
+      "supplier_type",
+      "supplier_id",
+      "expected_at",
+      "note",
+      "placed_at",
+    ]) {
+      expect(sql).toMatch(
+        new RegExp(
+          `alter table "public"\\."purchase_orders" add column if not exists "${column}"`,
+          "u",
+        ),
+      );
+    }
+
+    expect(bodyOf(sql, "place_purchase_order")).toContain(
+      '"placed_at" = now()',
+    );
+  });
+
   it("maps the app's status values both ways", () => {
     const sql = sqlOf(stock, "inventory", {
       modules: {

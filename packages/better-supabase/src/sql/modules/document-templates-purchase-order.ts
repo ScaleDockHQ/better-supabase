@@ -14,6 +14,7 @@ import {
   terms,
   totals,
 } from "./document-templates-parts.ts";
+import { orderHas } from "./inventory-purchase-lines.ts";
 
 /**
  * Inventory's context when it has purchase orders with their lines, and the
@@ -48,8 +49,7 @@ export function purchaseOrderFunction(
 
   // The supplier id when the order names a supplier of `type`.
   const supplierOf = (type: string): string =>
-    stock.has("purchaseOrders", "supplierType") &&
-    stock.has("purchaseOrders", "supplierId")
+    orderHas(stock, "supplierType") && orderHas(stock, "supplierId")
       ? `case when v_row.${o("supplierType")} = '${type}' then v_row.${o("supplierId")} end`
       : "null::text";
 
@@ -112,7 +112,7 @@ begin
       number: `'PO-' || upper(substr(replace(v_row.${o("id")}::text, '-', ''), 1, 8))`,
       status: `v_row.${o("status")}::text`,
       date: isoInstant(
-        stock.has("purchaseOrders", "placedAt")
+        orderHas(stock, "placedAt")
           ? `coalesce(v_row.${o("placedAt")}, v_row.${o("createdAt")})`
           : `v_row.${o("createdAt")}`,
       ),
