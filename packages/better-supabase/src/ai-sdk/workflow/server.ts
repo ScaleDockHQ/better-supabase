@@ -27,8 +27,6 @@ import { badRequest, getJson } from "../http.ts";
 import { durableStopToken, durableTurnToken } from "./turn.ts";
 import { opened, runSse, segmentChunks, uiTailIndex } from "./ui-stream.ts";
 
-export { WORKFLOW_RUN_ID_HEADER } from "./ui-stream.ts";
-
 /** Who asks, for one request. */
 export type DurableChatContext = AssistantContext;
 
