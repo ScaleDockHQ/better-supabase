@@ -971,6 +971,28 @@ describe("BS427 notNull", () => {
   });
 });
 
+describe("BS427 provider actionKeys", () => {
+  // teams reads `create` from the config only and falls back to the manage
+  // key, so the provider's `create` key never reaches its SQL.
+  it("keeps a block key the SQL reads from the config only", async () => {
+    const result = await findings("BS427", {
+      auth: {
+        authorization: withProvider({
+          actionKeys: { blocks: { teams: { create: "team.create" } } },
+        }),
+      },
+      blocks: {
+        permissions: { model: "provider" as const },
+        teams: { permissions: { create: "team.create" } },
+      },
+    });
+
+    expect(result.map((finding) => finding.target)).not.toContain(
+      "blocks.teams.permissions.create",
+    );
+  });
+});
+
 describe("BS715", () => {
   const provider = withProvider({
     actionKeys: { blocks: { audit: { export: "audit.export" } } },

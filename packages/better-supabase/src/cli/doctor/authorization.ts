@@ -512,7 +512,7 @@ export const AUTHORIZATION_RULES: readonly Rule[] = [
     severity: "info",
     title: "Action keys the provider could supply",
     description:
-      "Under the provider access model, the config writes action keys (`blocks.<name>.permissions`, `recordTypes.<type>.permissions`, a bucket's `policy.access`) that the authorization provider's `actionKeys` could name instead. Doctor counts them by kind and counts the keys `actionKeys` already supplies. `better-supabase config actions --json` lists every action with the key it resolves to and whether the config, the provider or the block's default named it. An entry equal to the provider's key is BS427; this count is about keys the provider does not name yet.",
+      "Under the provider access model, the config writes action keys (`blocks.<name>.permissions`, `recordTypes.<type>.permissions`, a bucket's `policy.access`) that the authorization provider's `actionKeys` could name instead. Doctor counts them by kind and counts the keys `actionKeys` already supplies. `better-supabase config actions --json` lists every action with the key it resolves to and whether the config, the provider or the block's default named it. A `recordTypes` key equal to the provider's is BS427, and so is a block key once a render without it gives the same files; this count is about keys the provider does not name yet. Keep a block entry until BS427 reports it, because some block actions read their key from the config only.",
     check: providerKeyCount,
   },
   {
