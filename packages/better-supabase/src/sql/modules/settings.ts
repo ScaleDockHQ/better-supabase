@@ -223,7 +223,7 @@ function jsonSchemaOf(
 
   // SAFETY: Standard JSON Schema defines input as (options) => a JSON Schema object.
   const toJson = input as (options: { readonly target: string }) => unknown;
-  const document = toJson({ target: "draft-2020-12" });
+  const document = toJson({ target: "draft-07" });
 
   return isRecord(document) ? document : undefined;
 }

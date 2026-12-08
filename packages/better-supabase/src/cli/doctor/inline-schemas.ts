@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import type { DoctorContext, FindingInput, Rule } from "./rules.ts";
 
 import { resolveJsonSchema } from "../../config/index.ts";
+import { pgJsonschemaDocument } from "../../sql/pg-jsonschema.ts";
 import { importFresh } from "../fresh-import.ts";
 import { isRecord } from "../guards.ts";
 
@@ -20,6 +21,20 @@ function canonical(value: unknown): string {
   }
 
   return JSON.stringify(value);
+}
+
+/**
+ * The canonical text of the document a database check embeds for `schema`
+ * (draft-07, without format), or `undefined` when it cannot have one.
+ */
+function checkText(
+  schema: Readonly<Record<string, unknown>>,
+): string | undefined {
+  try {
+    return canonical(pgJsonschemaDocument(schema, "schema").schema);
+  } catch {
+    return undefined;
+  }
 }
 
 const isStandard = (value: unknown): boolean =>
@@ -74,11 +89,16 @@ async function exportedSchemas(
       try {
         // SAFETY: isStandard saw ~standard; resolveJsonSchema throws for a
         // library without Standard JSON Schema, which is skipped below.
-        const document = resolveJsonSchema(
-          value as Parameters<typeof resolveJsonSchema>[0],
+        const document = checkText(
+          resolveJsonSchema(
+            value as Parameters<typeof resolveJsonSchema>[0],
+            "draft-07",
+          ),
         );
 
-        found.set(canonical(document), `${path}#${name}`);
+        if (document !== undefined) {
+          found.set(document, `${path}#${name}`);
+        }
       } catch {
         continue;
       }
@@ -129,7 +149,8 @@ async function inlineSchemasAnExportHolds(
   const exported = await exportedSchemas(context);
 
   return inline.flatMap(({ where, document }) => {
-    const reference = exported.get(canonical(document));
+    const text = isRecord(document) ? checkText(document) : undefined;
+    const reference = text === undefined ? undefined : exported.get(text);
 
     return reference === undefined
       ? []

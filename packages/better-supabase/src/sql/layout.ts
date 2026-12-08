@@ -95,7 +95,7 @@ export function moduleLayout(
         {
           table: key.slice(0, dot),
           column: key.slice(dot + 1),
-          schema: resolveJsonSchema(entry.schema),
+          schema: resolveJsonSchema(entry.schema, "draft-07"),
         },
       ];
     }),

@@ -15,6 +15,7 @@ import { grantExecute, grantTable } from "./emit/grant.ts";
 import { createPolicy } from "./emit/policy.ts";
 import { enableRowSecurity } from "./emit/table.ts";
 import { createTrigger } from "./emit/trigger.ts";
+import { pgJsonschemaDocument } from "./pg-jsonschema.ts";
 
 /**
  * What `record` and the other statement helpers return when there is nothing to
@@ -785,10 +786,21 @@ export function jsonSchemaChecks(checks: readonly JsonSchemaCheck[]): string {
     return "";
   }
 
+  const unchecked: string[] = [];
+
   const statements = checks.map((check) => {
     const target = quotedTable(check.table);
     const name = sqlIdent(jsonCheckName(check));
-    const schemaText = sqlString(JSON.stringify(check.schema));
+    const label = `${check.table}.${check.column}${check.where ? ` (${check.where.column} ${check.where.value})` : ""}`;
+    const document = pgJsonschemaDocument(check.schema, label);
+
+    for (const { format, path } of document.uncheckedFormats) {
+      unchecked.push(
+        `-- ${label}: format "${format}" at ${path} is not checked by the database.`,
+      );
+    }
+
+    const schemaText = sqlString(JSON.stringify(document.schema));
     const matches = `extensions.jsonb_matches_schema(${schemaText}::json, ${sqlIdent(check.column)})`;
 
     const columns = check.where
@@ -819,6 +831,11 @@ export function jsonSchemaChecks(checks: readonly JsonSchemaCheck[]): string {
 -- move the validate statements to a later migration: adding a not valid check
 -- blocks writes only briefly, and validating takes a lock that lets writes
 -- continue. The trigger of the same name reports which part of the schema failed.
+-- The schemas are draft-07 without format, the rules pg_jsonschema checks by.${
+    unchecked.length === 0
+      ? ""
+      : `\n-- pg_jsonschema asserts no format on every version, so these need a pattern:\n${unchecked.join("\n")}`
+  }
 ${statements.join("\n\n")}\n`;
 }
 

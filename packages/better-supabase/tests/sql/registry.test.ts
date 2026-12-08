@@ -530,7 +530,7 @@ describe("sameBlockFile", () => {
       "create extension if not exists pg_jsonschema with schema extensions;",
     );
     expect(file!.contents).toContain(
-      `alter table "public"."customers" add constraint "bsb_json_metadata"\n  check (extensions.jsonb_matches_schema('{"type":"object"}'::json, "metadata")) not valid;\nalter table "public"."customers" validate constraint "bsb_json_metadata";`,
+      `alter table "public"."customers" add constraint "bsb_json_metadata"\n  check (extensions.jsonb_matches_schema('{"$schema":"http://json-schema.org/draft-07/schema#","type":"object"}'::json, "metadata")) not valid;\nalter table "public"."customers" validate constraint "bsb_json_metadata";`,
     );
     expect(file!.contents).not.toContain("drop constraint if exists");
   });

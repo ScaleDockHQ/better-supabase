@@ -323,7 +323,7 @@ export default defineConfig({
 better-supabase add jsonb-schemas settings
 ```
 
-The checks need the `jsonb-schemas` module, which installs `pg_jsonschema`.
+The checks need the `jsonb-schemas` module, which installs `pg_jsonschema`. They use the draft-07 form of each schema without `format`, as the [JSON Schema checks](/docs/blocks/jsonb-schemas#draft-07-and-format) page explains.
 Each one is named `bsb_json_value_<key>` and applies only to rows with that
 key. `options.schemas` also takes plain `{ user, organization }` maps of key to
 JSON Schema. An entry can also be a module reference such as
