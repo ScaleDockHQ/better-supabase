@@ -6878,6 +6878,22 @@
               "templates": {
                 "type": "boolean",
                 "default": false
+              },
+              "uncheckedAllocations": {
+                "type": "boolean",
+                "default": false
+              },
+              "releasedAllocations": {
+                "type": "string",
+                "default": "keep"
+              },
+              "transferBackorders": {
+                "type": "boolean",
+                "default": true
+              },
+              "mergeTransfers": {
+                "type": "boolean",
+                "default": false
               }
             }
           }
