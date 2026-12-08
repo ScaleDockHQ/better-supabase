@@ -134,8 +134,10 @@ export const INDEX_ADVISOR_RULES: readonly Rule[] = [
       // table, so a role without usage on one schema (authenticated lacks it
       // on _realtime and supabase_migrations) gets "permission denied" from
       // every call. Then the plan is made as the connecting role, without the
-      // policies. No upstream issue yet; drop the fallback once index_advisor
-      // only considers the relations the plan reads.
+      // policies. supabase/index_advisor#22 limits candidates to the relations
+      // the plan scans: drop the connecting-role fallback and
+      // hypopg.use_real_oids once a release with #22 is the minimum supported
+      // index_advisor.
       let asAuthenticated = true;
 
       for (const statement of statements) {

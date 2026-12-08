@@ -1211,7 +1211,14 @@ names the `create index` statement and the plan cost before and after.
 
 The session sets `hypopg.use_real_oids = on`. Without it, hypopg takes its
 hypothetical index OIDs from a small fixed range and every call fails on a
-schema above about 2,400 columns. The check stays silent when an extension,
+schema above about 2,400 columns. index_advisor 0.2 puts a candidate index on
+every table, so `authenticated`, which has no usage on schemas such as
+`_realtime`, gets "permission denied"; the check then plans as the connecting
+role without RLS and says so in the finding.
+[supabase/index_advisor#22](https://github.com/supabase/index_advisor/pull/22)
+limits candidates to the relations the query scans. The connecting-role
+fallback and `hypopg.use_real_oids` go once a release with #22 is the minimum
+supported index_advisor. The check stays silent when an extension,
 `pg_stat_statements` or the statistics are missing, and needs a direct
 database connection (not the Management API). A failing call is reported once
 as info.
