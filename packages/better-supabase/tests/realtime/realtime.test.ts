@@ -728,6 +728,56 @@ describe("presence", () => {
     expect(channel.untrack).toHaveBeenCalledOnce();
   });
 
+  it("refuses a state above the presence byte cap before sending it", async () => {
+    const { client, channel } = fakeClient();
+
+    const small = defineTopic("small:{roomId}", {
+      presence: true,
+      presenceMaxBytes: 64,
+    });
+
+    using subscription = small.subscribe(client, values, {});
+
+    const big = await subscription.track({ name: "x".repeat(64) });
+    expect(big.ok ? null : big.error).toMatchObject({
+      kind: "validation",
+      hint: "REALTIME_PRESENCE_TOO_LARGE",
+      issues: [
+        {
+          message:
+            "The presence state is 75 bytes as JSON, above the limit of 64 bytes",
+        },
+      ],
+    });
+    expect(channel.track).not.toHaveBeenCalled();
+    expect((await subscription.track({ name: "Ada" })).ok).toBe(true);
+    expect(channel.track).toHaveBeenCalledOnce();
+  });
+
+  it("caps presence states at 256,000 bytes by default and counts UTF-8 bytes", async () => {
+    const { client, channel } = fakeClient();
+    const open = defineTopic("open:{roomId}", { presence: true });
+    using subscription = open.subscribe(client, values, {});
+
+    // 128,000 two-byte characters are 256,000 bytes, plus the JSON around them.
+    const wide = await subscription.track({ name: "é".repeat(128_000) });
+    expect(wide.ok ? null : wide.error.hint).toBe(
+      "REALTIME_PRESENCE_TOO_LARGE",
+    );
+    expect((await subscription.track({ name: "é".repeat(1000) })).ok).toBe(
+      true,
+    );
+    expect(channel.track).toHaveBeenCalledOnce();
+  });
+
+  it("rejects a presence byte cap that is not a positive integer", () => {
+    for (const presenceMaxBytes of [0, -1, 1.5, Number.NaN]) {
+      expect(() =>
+        defineTopic("bad:{roomId}", { presence: true, presenceMaxBytes }),
+      ).toThrow(/presenceMaxBytes/);
+    }
+  });
+
   it("maps a refused join, a failed send and a closed subscription to errors", async () => {
     const refused = fakeClient("CHANNEL_ERROR");
     const failed = room.subscribe(refused.client, values, {});

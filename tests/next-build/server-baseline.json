@@ -480,7 +480,7 @@
     "raw": 3931822
   },
   "/[locale]/(app)/my-work/page": {
-    "raw": 3931853
+    "raw": 3931335
   },
   "/[locale]/(app)/notifications/page": {
     "raw": 3916894
@@ -840,7 +840,7 @@
     "raw": 436737
   },
   "/[locale]/(auth)/invite/[token]/page": {
-    "raw": 1641620
+    "raw": 1641107
   },
   "/[locale]/(auth)/login/page": {
     "raw": 1625140
@@ -942,25 +942,25 @@
     "raw": 1394061
   },
   "/api/chat/[id]/participants/route": {
-    "raw": 3478305
+    "raw": 3477790
   },
   "/api/chat/[id]/stop/route": {
-    "raw": 3477787
+    "raw": 3477272
   },
   "/api/chat/[id]/stream/route": {
-    "raw": 3477816
+    "raw": 3477301
   },
   "/api/chat/durable/[id]/stop/route": {
-    "raw": 5103152
+    "raw": 5102639
   },
   "/api/chat/durable/[id]/stream/route": {
-    "raw": 5103298
+    "raw": 5102785
   },
   "/api/chat/durable/route": {
-    "raw": 5103259
+    "raw": 5102746
   },
   "/api/chat/route": {
-    "raw": 3478219
+    "raw": 3477704
   },
   "/api/checkout-sessions/list/route": {
     "raw": 2892667
@@ -1008,7 +1008,7 @@
     "raw": 1408114
   },
   "/api/customers/records/route": {
-    "raw": 1766216
+    "raw": 1765700
   },
   "/api/customers/route": {
     "raw": 1394248
