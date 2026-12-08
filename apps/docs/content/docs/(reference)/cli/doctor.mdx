@@ -3746,10 +3746,15 @@ names the keys the provider checks.
 **Warning: stacks of removed checkouts.** Stacks in `~/.supabase/stacks` (or
 `$SUPABASE_HOME/stacks`) belong to a folder that no longer exists, and the
 finding names the ones whose services still run and hold a shared memory
-segment. It also counts the empty stack folders that `supabase stack destroy`
-leaves. Run [`dev stack prune`](/docs/cli/dev#prune), which destroys the
-stacks of this repository and removes the empty folders; add `--all-projects`
-for the stacks of other repositories.
+segment. Run [`dev stack prune`](/docs/cli/dev#prune), which destroys the
+stacks of this repository; add `--all-projects` for the stacks of other
+repositories.
+
+The empty stack folders that `supabase stack destroy` leaves behind are
+reported in a separate finding at info severity, because they hold no memory
+and no shared memory segment, so `--fail-on warning` passes on a CI runner
+whose job destroyed its own stack. `dev stack prune` removes them, and the
+scratch stacks of `baseline` remove their own folder after the destroy.
 
 ### BS720
 

@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 import type { CliEnv } from "../env.ts";
 import type { ExecResult, RunProcess } from "../exec.ts";
 import type { PgTool } from "./pg-tools.ts";
@@ -6,6 +8,7 @@ import { CliError } from "../core/errors.ts";
 import { PROCESS_ENV } from "../env.ts";
 import { runProcess, supabaseCli } from "../exec.ts";
 import { parseStackStatus } from "../stack-status.ts";
+import { removeEmptyStackFolders, stacksFolder } from "../stacks.ts";
 import { missingTool, pgTool } from "./pg-tools.ts";
 
 /**
@@ -129,8 +132,16 @@ export async function stackInfo(
 }
 
 /**
+ * The id `stack destroy --output-format json` reports for the stack it
+ * destroyed.
+ */
+const DESTROYED_ID = /"id"\s*:\s*"([\da-f]{64})"/u;
+
+/**
  * Starts a throwaway native stack; `destroy` removes it with its data, by the
- * name it was started with (`stack destroy --stack` takes a name or an id).
+ * name it was started with (`stack destroy --stack` takes a name or an id),
+ * then removes the empty `stacks/<id>` folder the destroy leaves behind
+ * (supabase/cli#7897), so a CI job leaves nothing for doctor's BS716.
  */
 export async function startScratch(
   ctx: BaselineContext,
@@ -166,11 +177,25 @@ export async function startScratch(
   return {
     ...info,
     destroy: async () => {
-      await ctx.supabase(
-        ["stack", "destroy", "--stack", name, "--yes"],
+      const destroyed = await ctx.supabase(
+        [
+          "stack",
+          "destroy",
+          "--stack",
+          name,
+          "--yes",
+          "--output-format",
+          "json",
+        ],
         ctx.root,
         ctx.env,
       );
+
+      const id = DESTROYED_ID.exec(destroyed.stdout)?.[1];
+
+      if (destroyed.code === 0 && id !== undefined) {
+        removeEmptyStackFolders([join(stacksFolder(ctx.env), id)]);
+      }
     },
   };
 }

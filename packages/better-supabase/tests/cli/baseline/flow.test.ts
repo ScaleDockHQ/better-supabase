@@ -154,10 +154,10 @@ describe("baseline build", () => {
 
     await expect(readFile(files.seedStorage)).resolves.toBeInstanceOf(Buffer);
     expect(world.calls).toContain(
-      "supabase stack destroy --stack bsb-baseline-empty --yes",
+      "supabase stack destroy --stack bsb-baseline-empty --yes --output-format json",
     );
     expect(world.calls).toContain(
-      "supabase stack destroy --stack bsb-baseline-build --yes",
+      "supabase stack destroy --stack bsb-baseline-build --yes --output-format json",
     );
   });
 
@@ -188,7 +188,7 @@ describe("baseline build", () => {
 
     expect(result.verified).toBe(true);
     expect(world.calls).toContain(
-      "supabase stack destroy --stack bsb-baseline-verify --yes",
+      "supabase stack destroy --stack bsb-baseline-verify --yes --output-format json",
     );
     expect(
       uploads.calls
@@ -218,7 +218,7 @@ describe("baseline build", () => {
       "The pgmq queue big is partitioned",
     );
     expect(world.calls).toContain(
-      "supabase stack destroy --stack bsb-baseline-build --yes",
+      "supabase stack destroy --stack bsb-baseline-build --yes --output-format json",
     );
   });
 });

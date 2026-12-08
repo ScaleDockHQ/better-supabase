@@ -41,6 +41,7 @@ import {
   cliVersion,
   runPg,
   stackInfo,
+  startScratch,
   stepTimer,
 } from "../../../src/cli/baseline/stack.ts";
 import { parseEnv } from "../../../src/cli/env.ts";
@@ -416,6 +417,46 @@ describe("stack", () => {
         name,
       ),
     ).rejects.toThrow(message);
+  });
+
+  it("removes the empty folder its own destroy leaves, and keeps any other", async () => {
+    const id = "a".repeat(64);
+    const other = "b".repeat(64);
+    const stacks = join(dir, "home", "stacks");
+    await mkdir(join(stacks, id, "data"), { recursive: true });
+    await mkdir(join(stacks, other, "data"), { recursive: true });
+
+    const calls: string[][] = [];
+
+    const ctx: BaselineContext = {
+      ...context((args) => {
+        calls.push([...args]);
+
+        if (args[0] === "status") {
+          return status({ DB_URL: "postgresql://scratch" });
+        }
+
+        return args[0] === "stack"
+          ? status({ destroyed: true, id, message: "" })
+          : status({});
+      }),
+      env: parseEnv({ SUPABASE_HOME: join(dir, "home") }),
+    };
+
+    const scratch = await startScratch(ctx, "bsb-scratch", {});
+    await scratch.destroy();
+
+    expect(calls.at(-1)).toEqual([
+      "stack",
+      "destroy",
+      "--stack",
+      "bsb-scratch",
+      "--yes",
+      "--output-format",
+      "json",
+    ]);
+    await expect(access(join(stacks, id))).rejects.toThrow("ENOENT");
+    await expect(access(join(stacks, other))).resolves.toBeUndefined();
   });
 
   it("reports a missing or failing Postgres tool", async () => {
