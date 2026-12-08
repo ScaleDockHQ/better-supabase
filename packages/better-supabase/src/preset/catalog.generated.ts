@@ -482,7 +482,8 @@ export const PRESET_CATALOG: PresetCatalog = {
               "disabledReason": "disabled_reason",
               "createdBy": "created_by",
               "createdAt": "created_at",
-              "updatedAt": "updated_at"
+              "updatedAt": "updated_at",
+              "recordTables": "record_tables"
             }
           }
         },
