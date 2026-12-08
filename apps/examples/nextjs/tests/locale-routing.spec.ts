@@ -42,7 +42,7 @@ test("moves between /projects and /nl/projects with the language switcher", asyn
   await page.goto("/login");
   await page.getByRole("textbox", { name: "Email" }).fill("admin@acme.test");
   await page.getByLabel("Password").fill("password123");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL((url) => !url.pathname.endsWith("/login"));
 
   await page.goto("/projects");
@@ -66,7 +66,7 @@ test("prefetches the home links by their own route after sign-in (EX-1511)", asy
   await page.goto("/login");
   await page.getByRole("textbox", { name: "Email" }).fill("admin@acme.test");
   await page.getByLabel("Password").fill("password123");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL((url) => !url.pathname.endsWith("/login"));
 
   // A sign-in that lands on a literal `/en` teaches the client that the first
