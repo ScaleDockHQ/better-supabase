@@ -64,7 +64,7 @@ const PER_DATABASE: Readonly<Record<string, string>> = {
  * which would make every run miss. The table holds one row per role, so its
  * content costs no more than its row versions.
  */
-export const CONTENT_CATALOGS: readonly string[] = ["pg_authid"];
+const CONTENT_CATALOGS: ReadonlySet<string> = new Set(["pg_authid"]);
 
 /** A heap table of `pg_catalog`. */
 interface CatalogTable {
@@ -130,7 +130,7 @@ export function fingerprintSql(
       .map((catalog) => {
         const filter = PER_DATABASE[catalog.name];
 
-        if (CONTENT_CATALOGS.includes(catalog.name)) {
+        if (CONTENT_CATALOGS.has(catalog.name)) {
           return rowContents(catalog.name, `pg_catalog.${catalog.name}`);
         }
 
