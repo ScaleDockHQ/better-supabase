@@ -197,6 +197,12 @@ export interface BlockSql {
    */
   readonly unusedPermissions?: (ctx: BlockSqlContext) => readonly string[];
   /**
+   * The types the block's `on` accepts without a `recordTypes` entry, such as
+   * the subjects other installed blocks contribute to share links. Doctor's
+   * BS346 reads them, so the rule and the block's SQL accept the same names.
+   */
+  readonly ownTypes?: (ctx: BlockSqlContext) => readonly string[];
+  /**
    * Functions granted to `anon` or `authenticated` only so the module's
    * policies and triggers can call them as the client. `api` writes no entry
    * point for them.

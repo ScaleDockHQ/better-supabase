@@ -701,7 +701,10 @@ doesn't when every policy for the write pins it to
 to `column = any(array(select better_supabase.tenant_ids_with(...)))` or
 `column = any(array(select better_supabase.member_organization_ids()))` (the
 `in (select ...)` spelling counts too), or to the
-authorization provider's `idsWith` or `memberIds` helper, so a write can only
+authorization provider's `idsWith` or `memberIds` helper or one of its
+`permissionFilters` (such as
+`column = any(array(select <schema>.permitted_organization_ids('<key>')))`,
+named as the provider declares it), so a write can only
 name a tenant the caller is a member of or holds the permission in. An `or`
 counts only when each branch pins the column, or writes `column is null` next
 to a platform check (`better_supabase.is_platform(...)` or the provider's
@@ -1884,8 +1887,12 @@ checks, or `blocks.attachments.on.<type>.upload: "subject"`. See
 lists a type, or has a key, that `config.recordTypes` doesn't register. The
 block's SQL refuses such a type when `gen` renders the migration, so doctor
 reports it first. An `on` entry that carries its own `table` registers the
-type inline and isn't reported. Register the type in `config.recordTypes`, or
-remove it from `on`. See [record types](/docs/blocks#record-types).
+type inline and isn't reported, and neither is a type the block accepts on its
+own: the share-links subjects the installed blocks contribute (`calendar`,
+`calendar_user`, `leave_feed`, `leave_team_feed` and others), which doctor
+reads from the block as its SQL does. Register the type in
+`config.recordTypes`, or remove it from `on`. See
+[record types](/docs/blocks#record-types).
 
 ### BS347
 

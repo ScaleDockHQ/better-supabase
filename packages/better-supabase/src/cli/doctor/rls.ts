@@ -554,12 +554,18 @@ const templateName = (template: string | undefined): string[] => {
 const NO_PINS: TenantPins = { sets: [], platform: [] };
 
 export function tenantPins(context: DoctorContext): TenantPins {
-  const functions = context.config.authorization?.functions;
+  const provider = context.config.authorization;
+  const functions = provider?.functions;
 
   return {
     sets: [
       ...templateName(functions?.idsWith),
       ...templateName(functions?.memberIds),
+      // The helpers that return the tenants a permission key grants the
+      // caller, by `schema.name` (`permitted_organization_ids('<key>')`).
+      ...Object.keys(provider?.permissionFilters ?? {}).map((name) =>
+        escape(name),
+      ),
     ],
     platform: templateName(functions?.isPlatform),
   };
@@ -656,14 +662,14 @@ function holds(
  * Whether every permissive policy that lets `role` run `command` holds `column`
  * to a tenant the caller acts in: equal to `current_tenant_id()`, passed to
  * `can('tenant', column, ...)`, or in `(select tenant_ids_with(...))`, `(select
- * member_<tenant>_ids())` or the provider's `idsWith` and `memberIds` helpers,
- * as `in (select ...)` or `= any(array(select ...))`. A write can't name a
- * tenant the caller isn't in then. An `or` holds when each branch does, and a
- * branch that writes a null tenant under a platform check (`is_platform(...)`
- * or the provider's `isPlatform`) holds too: only a platform role writes those
- * rows. The guest branch `ctx.scope.guest` adds (`or (column, ...) in (select
- * g.tenant ... portal_subjects(...) g)`) pins it to a tenant the caller is a
- * guest of.
+ * member_<tenant>_ids())`, the provider's `idsWith` and `memberIds` helpers or
+ * one of its `permissionFilters`, as `in (select ...)` or `= any(array(select
+ * ...))`. A write can't name a tenant the caller isn't in then. An `or` holds
+ * when each branch does, and a branch that writes a null tenant under a
+ * platform check (`is_platform(...)` or the provider's `isPlatform`) holds too:
+ * only a platform role writes those rows. The guest branch `ctx.scope.guest`
+ * adds (`or (column, ...) in (select g.tenant ... portal_subjects(...) g)`)
+ * pins it to a tenant the caller is a guest of.
  */
 export function pinnedToTenant(
   table: CatalogTable,
@@ -1087,7 +1093,7 @@ export const RLS_RULES: readonly Rule[] = [
     severity: "warning",
     title: "API roles can write the columns that grant access",
     description:
-      "RLS helpers decide access from columns such as `memberships.user_id`, `memberships.role` or `contacts.customer_id`, and an authorization provider lists them as `decidingColumns`. When `anon` or `authenticated` may insert or update one of them, and a policy lets them write the row, a user can grant themselves access. A table-level grant counts even after a column-level revoke. A single-column primary key, a tenant column every write policy pins to a tenant the caller acts in (`current_tenant_id()`, `can('tenant', column, ...)`, `tenant_ids_with(...)`, the membership helper `member_organization_ids()` or the provider's `idsWith` and `memberIds` helpers, alone, next to a guest's grant from `portal_subjects()`, or next to a branch that writes a null tenant under a platform check), a tenant column a composite foreign key with not-null columns ties to a parent row when every write policy checks one of the key's other columns, a column every insert policy pins to the caller (`column = (select auth.uid())`, on insert only), a subject's `deletedAt` column in `config.recordTypes` and a block's soft-delete column (they only hide rows) don't count unless the provider lists them. A column an enabled row-level `before` trigger for that command guards never counts (one with a `when` condition doesn't guard, and an `update of` trigger guards only the columns it lists), when the trigger's comment names it on a line of its own: `comment on trigger <name> on <table> is 'better-supabase:guards(role, user_id)'`. The doctor doesn't read the trigger body, so the trigger has to raise when the column changes.",
+      "RLS helpers decide access from columns such as `memberships.user_id`, `memberships.role` or `contacts.customer_id`, and an authorization provider lists them as `decidingColumns`. When `anon` or `authenticated` may insert or update one of them, and a policy lets them write the row, a user can grant themselves access. A table-level grant counts even after a column-level revoke. A single-column primary key, a tenant column every write policy pins to a tenant the caller acts in (`current_tenant_id()`, `can('tenant', column, ...)`, `tenant_ids_with(...)`, the membership helper `member_organization_ids()`, the provider's `idsWith` and `memberIds` helpers or one of its `permissionFilters` (such as `permitted_organization_ids('<key>')`), as `in (select ...)` or `= any(array(select ...))`, alone, next to a guest's grant from `portal_subjects()`, or next to a branch that writes a null tenant under a platform check), a tenant column a composite foreign key with not-null columns ties to a parent row when every write policy checks one of the key's other columns, a column every insert policy pins to the caller (`column = (select auth.uid())`, on insert only), a subject's `deletedAt` column in `config.recordTypes` and a block's soft-delete column (they only hide rows) don't count unless the provider lists them. A column an enabled row-level `before` trigger for that command guards never counts (one with a `when` condition doesn't guard, and an `update of` trigger guards only the columns it lists), when the trigger's comment names it on a line of its own: `comment on trigger <name> on <table> is 'better-supabase:guards(role, user_id)'`. The doctor doesn't read the trigger body, so the trigger has to raise when the column changes.",
     check: (context) => {
       const tables = new Map(
         catalogOf(context).tables.map((table) => [qualified(table), table]),
