@@ -17,6 +17,7 @@ import type { BetterSupabaseConfig } from "../../../src/config/index.ts";
 import { parseSnapshot } from "../../../src/cli/commands/snapshot.ts";
 import { runSql } from "../../../src/cli/commands/sql.ts";
 import { RULES, runRules } from "../../../src/cli/doctor/rules.ts";
+import { recordMappingTags } from "../../../src/cli/doctor/tagged-blocks.ts";
 import { renderFiles } from "../../../src/cli/gen/render.ts";
 import { toCatalog } from "../../../src/cli/introspect/catalog.ts";
 import { fromCatalog } from "../../../src/cli/introspect/from-catalog.ts";
@@ -3830,6 +3831,33 @@ describe("tables without an audit trigger (BS315)", () => {
     expect(findings[0]!.message).toContain(
       "or list it in blocks.audit.options.exempt",
     );
+  });
+
+  it("skips an app table a block runs over through a block-table tag", async () => {
+    const [first = "", ...rest] = publicTables;
+
+    const exempt = {
+      audit: {
+        options: {
+          exempt: rest.map((table) => ({ table, reason: "archive" })),
+        },
+      },
+      memberships: {},
+    };
+
+    expect(
+      (await run("BS315", context(base, {}, { blocks: exempt }))).map(
+        (finding) => finding.target,
+      ),
+    ).toEqual([first]);
+    const tagged = context(base, {}, { blocks: exempt });
+
+    recordMappingTags(tagged.config, {
+      tables: { memberships: { memberships: first } },
+      columns: {},
+    });
+
+    expect(await run("BS315", tagged)).toEqual([]);
   });
 
   it("skips exempt globs, the app's tables a block runs over and projects without the module", async () => {

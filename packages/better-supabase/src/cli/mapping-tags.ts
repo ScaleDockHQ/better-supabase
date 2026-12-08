@@ -148,3 +148,27 @@ export function withMappingTags<
     ) as Instances,
   };
 }
+
+/**
+ * `config` with the tagged mappings under its blocks and their default
+ * instances, so `gen` writes the same slices as with the entries in the config.
+ * The same object when there are no tags.
+ */
+export function configWithMappingTags<
+  Config extends {
+    readonly blocks: Readonly<Record<string, object | undefined>>;
+    readonly instances: Readonly<
+      Record<string, { readonly block: string; readonly config: object }>
+    >;
+  },
+>(config: Config, tags: MappingTags): Config {
+  const { modules, instances } = withMappingTags(
+    config.blocks,
+    config.instances,
+    tags,
+  );
+
+  return modules === config.blocks && instances === config.instances
+    ? config
+    : { ...config, blocks: modules, instances };
+}
