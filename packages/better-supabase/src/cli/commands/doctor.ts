@@ -131,7 +131,7 @@ const ARGS = {
   stats: {
     type: "boolean",
     description:
-      "Report slow frequent statements from pg_stat_statements (BS209)",
+      "Report slow frequent statements from pg_stat_statements (BS209), and ask index_advisor about them when it is installed (BS248)",
   },
   explain: {
     type: "string",
@@ -461,7 +461,7 @@ export async function runDoctor(
 
   const asked = new Set([
     ...(vercelEnv ? VERCEL_CODES : []),
-    ...(stats ? ["BS209"] : []),
+    ...(stats ? ["BS209", "BS248"] : []),
     ...(planning ? ["BS212"] : []),
     ...(hookUser ? ["BS405"] : []),
   ]);

@@ -30,7 +30,7 @@ with 1 when there are errors, or with any warning under `--fail-on warning`.
 | `--metadata <path\|->`     | Check a `GeneratorMetadata` document (`-` for stdin). Checks that need policies, grants, indexes, triggers or other data it lacks are skipped with an info finding; it exits 65 for a document it rejects ([gen](/docs/cli/gen#from-a-generatormetadata-document)) |
 | `--db-url-stdin`           | Read the connection string of the database to check from stdin                                                                                                                                                                                                     |
 | `--project-ref <ref>`      | Hosted project to read through the Management API (needs `SUPABASE_ACCESS_TOKEN`)                                                                                                                                                                                  |
-| `--stats`                  | Report slow frequent statements from `pg_stat_statements` ([BS209](#bs209))                                                                                                                                                                                        |
+| `--stats`                  | Report slow frequent statements from `pg_stat_statements` ([BS209](#bs209)), and what `index_advisor` suggests for them ([BS248](#bs248))                                                                                                                          |
 | `--explain <tables>`       | Plan these tables, or functions such as `rs_customers_hub` and `order_payload`, under RLS ([BS212](#bs212))                                                                                                                                                        |
 | `--explain-write <tables>` | Plan an insert (a copy of one row with fresh keys) and an update on these tables, with the time of each trigger ([BS212](#bs212))                                                                                                                                  |
 | `--args <json>`            | With `--explain <function>`: the arguments, a JSON array (positional) or object (named)                                                                                                                                                                            |
@@ -1196,6 +1196,30 @@ The tables better-supabase generates come with that index. Write
 `col = any(array(select fn()))`, not `col = any((select fn_returning_array()))`:
 without a cast the second form compares the column with the whole array and
 fails to plan.
+
+### BS248
+
+**Info: index_advisor suggests an index.** Runs with `--stats`, and only when the
+[`index_advisor`](https://supabase.com/docs/guides/database/extensions/index_advisor)
+and `hypopg` extensions are installed. It takes the 10 statements of `anon` and
+`authenticated` with the most total time in `pg_stat_statements` (at least 5
+calls each). Those are the queries the Data API ran, with the policies of the
+tables they read, so they show what the app does rather than what a generator
+guesses. Each one goes to `index_advisor()` as `authenticated`, so the policy
+predicates are part of the plan, in a transaction that is rolled back. A finding
+names the `create index` statement and the plan cost before and after.
+
+The session sets `hypopg.use_real_oids = on`. Without it, hypopg takes its
+hypothetical index OIDs from a small fixed range and every call fails on a
+schema above about 2,400 columns. The check stays silent when an extension,
+`pg_stat_statements` or the statistics are missing, and needs a direct
+database connection (not the Management API). A failing call is reported once
+as info.
+
+```sql
+create extension if not exists hypopg with schema extensions;
+create extension if not exists index_advisor with schema extensions;
+```
 
 ## Drift
 
