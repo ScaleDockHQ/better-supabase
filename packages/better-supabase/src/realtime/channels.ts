@@ -36,6 +36,12 @@ export interface JoinTopicOptions {
   readonly lingerMs?: number;
   /** See `SubscribeOptions.caller`. */
   readonly caller?: string | null;
+  /**
+   * Runs right before the join, after a private topic's token refresh. An error
+   * skips the join: the subscribers get it through `onStatus("error")` and
+   * `ready` rejects with it, as for a join the server refuses.
+   */
+  readonly guard?: () => Error | undefined;
 }
 
 export interface SharedTopic {
@@ -191,6 +197,15 @@ export function joinTopic(
 
       if (subscribers.size === 0) {
         return;
+      }
+
+      const refused = settings.guard?.();
+
+      if (refused !== undefined) {
+        status("error", refused);
+        evict();
+
+        throw refused;
       }
 
       await new Promise<void>((resolve, reject) => {

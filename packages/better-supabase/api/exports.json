@@ -3889,6 +3889,7 @@
       "AccessTopicPolicy",
       "CountRunner",
       "EventSchemas",
+      "FanOutBatch",
       "FanOutResult",
       "LiveCountOptions",
       "LiveCountSeed",

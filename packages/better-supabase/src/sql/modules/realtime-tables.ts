@@ -181,6 +181,47 @@ $$;
 
 revoke execute on function better_supabase.broadcast_topic() from public, anon, authenticated;
 
+-- Sends a batch of broadcasts in one statement (topic.fanOut with a transport):
+-- messages is a jsonb array of { topic, event, payload, private }, private
+-- defaulting to true. Returns how many messages it handed to realtime.send,
+-- which reports a failed insert as a warning, not an error. It runs as the
+-- caller, and only the service role may call it: any topic is allowed.
+create or replace function better_supabase.broadcast_many(messages jsonb)
+returns integer
+language plpgsql
+set search_path = ''
+as $$
+declare
+  sent integer;
+begin
+  if jsonb_typeof(messages) is distinct from 'array' then
+    raise exception 'better_supabase.broadcast_many() takes a jsonb array of messages'
+      using errcode = '22023';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(messages) as m
+    where jsonb_typeof(m -> 'topic') is distinct from 'string'
+      or jsonb_typeof(m -> 'event') is distinct from 'string'
+      or m ->> 'topic' = ''
+  ) then
+    raise exception 'better_supabase.broadcast_many() needs a topic and an event on every message'
+      using errcode = '22023';
+  end if;
+  perform realtime.send(
+    coalesce(m -> 'payload', '{}'::jsonb),
+    m ->> 'event',
+    m ->> 'topic',
+    coalesce((m ->> 'private')::boolean, true)
+  )
+  from jsonb_array_elements(messages) as m;
+  get diagnostics sent = row_count;
+  return sent;
+end;
+$$;
+
+revoke execute on function better_supabase.broadcast_many(jsonb) from public, anon, authenticated;
+grant execute on function better_supabase.broadcast_many(jsonb) to service_role;
+
 -- select better_supabase.track_realtime('public.customers', 'organization_id');
 -- tenant_column => null broadcasts on one topic every signed-in user receives;
 -- a tenant column the table lacks is an error, so no tenant table goes global.
