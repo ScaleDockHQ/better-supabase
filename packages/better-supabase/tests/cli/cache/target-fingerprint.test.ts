@@ -78,8 +78,12 @@ describe("fingerprintSql", () => {
       /from pg_catalog\.pg_database where oid = \(select oid from pg_catalog\.pg_database where datname = current_database\(\)\)/u,
     );
     expect(sql).toMatch(/from pg_catalog\.pg_shdepend where dbid in \(0,/u);
-    // Roles are cluster wide, and the shadow load sees every one of them.
-    expect(sql).toMatch(/from pg_catalog\.pg_authid\s*\)/u);
+    // Roles are cluster wide, and the shadow load sees every one of them. The
+    // stack rewrites the postgres role with the same values while planning, so
+    // roles count by content.
+    expect(sql).toMatch(
+      /string_agg\(t::text, ',' order by t::text\).*from pg_catalog\.pg_authid as t\)/u,
+    );
   });
 
   it("digests the extension tables pg-delta reads, and the cluster", () => {

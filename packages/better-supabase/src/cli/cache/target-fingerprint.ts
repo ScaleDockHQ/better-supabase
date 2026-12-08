@@ -58,6 +58,14 @@ const PER_DATABASE: Readonly<Record<string, string>> = {
   pg_subscription: `subdbid = ${CURRENT_DATABASE}`,
 };
 
+/**
+ * Catalogs digested by content instead of row versions. Planning on a Supabase
+ * stack rewrites the `postgres` role's row with the same values on every run,
+ * which would make every run miss. The table holds one row per role, so its
+ * content costs no more than its row versions.
+ */
+export const CONTENT_CATALOGS: readonly string[] = ["pg_authid"];
+
 /** A heap table of `pg_catalog`. */
 interface CatalogTable {
   readonly name: string;
@@ -96,6 +104,10 @@ order by 1`;
 
 const quote = (text: string): string => `'${text.replaceAll("'", "''")}'`;
 
+/** The row count and a digest of every row's content, for `CONTENT_CATALOGS`. */
+const rowContents = (part: string, from: string): string =>
+  `select ${quote(part)} as part, count(*)::text as rows, md5(coalesce(string_agg(t::text, ',' order by t::text), '')) as digest from ${from} as t`;
+
 /** The row count and a digest of every visible row version of `from`. */
 const rowVersions = (part: string, from: string): string =>
   `select ${quote(part)} as part, count(*)::text as rows, md5(coalesce(string_agg(ctid::text || ':' || xmin::text, ',' order by ctid), '')) as digest from ${from}`;
@@ -117,6 +129,10 @@ export function fingerprintSql(
       .filter((catalog) => !SKIPPED_CATALOGS.includes(catalog.name))
       .map((catalog) => {
         const filter = PER_DATABASE[catalog.name];
+
+        if (CONTENT_CATALOGS.includes(catalog.name)) {
+          return rowContents(catalog.name, `pg_catalog.${catalog.name}`);
+        }
 
         return rowVersions(
           catalog.name,
