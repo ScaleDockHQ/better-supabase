@@ -237,11 +237,12 @@ it.
 | `guestRead`          | `false` | A guest with a read grant on a record reads its orders, doses and medications      |
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  medications: {
+blocks: [
+  {
+    block: "medications",
     options: { missedAfterMinutes: 30, timeZone: "Europe/Amsterdam" },
   },
-},
+],
 ```
 
 Pass a Standard Schema as `fields` to type the extra columns, parse them on
@@ -261,14 +262,15 @@ and maps its columns. The form, strength and timestamp columns are optional;
 map them to `null` and the module leaves them out.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  medications: {
+blocks: [
+  {
+    block: "medications",
     tables: { medications: "public.drugs" },
     columns: {
       medications: { tenant: "org_id", name: "label", form: null, strength: null },
     },
   },
-},
+],
 ```
 
 ## Events

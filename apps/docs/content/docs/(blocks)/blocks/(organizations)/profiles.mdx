@@ -151,10 +151,10 @@ service columns. To disable users through the profile, point the access
 contract at its column:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  permissions: { disabled: { user: "better_supabase.profiles.disabled_at" } },
-  profiles: {},
-},
+blocks: [
+  { block: "permissions", disabled: { user: "better_supabase.profiles.disabled_at" } },
+  "profiles",
+],
 ```
 
 ## Options
@@ -227,8 +227,9 @@ its functions, policies and triggers over it. Map the key and the columns you
 have, and set the optional ones you don't want to `null`:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  profiles: {
+blocks: [
+  {
+    block: "profiles",
     tables: { profiles: "public.profiles" },
     columns: {
       profiles: {
@@ -246,7 +247,7 @@ blocks: {
     },
     options: { syncTrigger: false, usernameMaxLength: 30 },
   },
-},
+],
 ```
 
 If a trigger of yours already creates profiles (`handle_new_user`),

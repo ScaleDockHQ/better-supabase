@@ -13,10 +13,13 @@ entity, column or function name fails in your editor instead of in
 import { defineConfig } from "better-supabase/config";
 
 export default defineConfig({
-  blocks: {
-    memberships: { names: { organization: "workspace" } },
-    tasks: { entities: { task: { name: "ticket", url: "/tickets/{id}" } } },
-  },
+  blocks: [
+    { block: "memberships", names: { organization: "workspace" } },
+    {
+      block: "tasks",
+      entities: { task: { name: "ticket", url: "/tickets/{id}" } },
+    },
+  ],
 });
 ```
 
@@ -57,10 +60,10 @@ entry in `subjects`.
 entity out of the registry:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  catalog: { entities: { product: { url: "/admin/products/{id}" } } },
-  deals: { entities: { deal: { subject: false } } },
-},
+blocks: [
+  { block: "catalog", entities: { product: { url: "/admin/products/{id}" } } },
+  { block: "deals", entities: { deal: { subject: false } } },
+],
 ```
 
 A `subjects` entry with the name of a block entity is an error, because the

@@ -261,9 +261,9 @@ inventory block's draft purchase orders, one per supplier. Set
 through approval (with the approvals block) before anyone orders them:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  manufacturing: { options: { purchaseSuggestions: "requisition" } },
-},
+blocks: [
+  { block: "manufacturing", options: { purchaseSuggestions: "requisition" } },
+],
 ```
 
 The result then lists the new requisitions under `purchaseRequisitions`, and

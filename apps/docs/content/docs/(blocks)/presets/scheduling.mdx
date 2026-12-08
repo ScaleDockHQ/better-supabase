@@ -39,10 +39,11 @@ export default defineConfig({
       url: "/bookings/{id}",
     },
   },
-  blocks: {
-    "custom-fields": {},
-    "share-links": {},
-    "state-machine": {
+  blocks: [
+    "custom-fields",
+    "share-links",
+    {
+      block: "state-machine",
       options: {
         machines: {
           booking: {
@@ -59,7 +60,7 @@ export default defineConfig({
         },
       },
     },
-  },
+  ],
 });
 ```
 

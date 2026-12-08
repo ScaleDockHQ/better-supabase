@@ -59,10 +59,13 @@ can be `organization.members.invite` in an app that already uses that name:
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    permissions: {},
-    invitations: { permissions: { invite: "organization.members.invite" } },
-  },
+  blocks: [
+    "permissions",
+    {
+      block: "invitations",
+      permissions: { invite: "organization.members.invite" },
+    },
+  ],
 });
 ```
 
@@ -253,15 +256,16 @@ Platform permissions come from the `platform_permissions` claim
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    permissions: {
+  blocks: [
+    {
+      block: "permissions",
       roles: {
         owner: ["*"],
         admin: ["organization.*", "members.*", "billing.*"],
         member: ["organization.read", "projects.*"],
       },
     },
-  },
+  ],
 });
 ```
 
@@ -278,8 +282,9 @@ your schema doesn't have, and runs over the ones it does; point it at yours:
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    memberships: {
+  blocks: [
+    {
+      block: "memberships",
       tables: { memberships: "public.organization_members" },
       columns: {
         memberships: {
@@ -289,7 +294,8 @@ export default defineConfig({
         },
       },
     },
-    permissions: {
+    {
+      block: "permissions",
       model: "catalog",
       tables: {
         roles: "public.roles",
@@ -303,7 +309,7 @@ export default defineConfig({
         overrides: { tenant: "organization_id" },
       },
     },
-  },
+  ],
 });
 ```
 
@@ -364,7 +370,7 @@ never sees.
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
   auth: { authorization: authorizationProvider() },
-  blocks: { organizations: {}, invitations: {}, permissions: {} },
+  blocks: ["organizations", "invitations", "permissions"],
 });
 ```
 
@@ -425,8 +431,9 @@ accept can check the inviter again.
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    permissions: {
+  blocks: [
+    {
+      block: "permissions",
       model: "custom",
       functions: {
         can: "public.authorize({scope}, {id}, {permission})",
@@ -435,7 +442,7 @@ export default defineConfig({
         canAssign: "public.can_grant_role({tenant}, {role})",
       },
     },
-  },
+  ],
 });
 ```
 
@@ -451,15 +458,16 @@ instead of the role name. `blocks.memberships.options.roleThrough` names that
 table, its key column and the column with the role name:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  memberships: {
+blocks: [
+  {
+    block: "memberships",
     tables: { memberships: "public.team_members" },
     columns: { memberships: { tenant: "team_id", role: "role_id" } },
     options: {
       roleThrough: { table: "public.team_roles", id: "id", column: "key" },
     },
   },
-},
+],
 ```
 
 Every model then reads role names through the table: `has_organization_role`,
@@ -516,8 +524,9 @@ admin connection); otherwise it fails with `TENANT_MISMATCH` (SQLSTATE
 `23514`).
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  memberships: {
+blocks: [
+  {
+    block: "memberships",
     options: {
       sameTenant: [
         { table: "public.tasks", column: "project_id", references: "public.projects" },
@@ -534,7 +543,7 @@ blocks: {
       ],
     },
   },
-},
+],
 ```
 
 | Field               | Default                       | Meaning                                                         |
@@ -686,14 +695,15 @@ scope without an entry grants the key with its own name, and `["*"]` grants
 every key.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  permissions: {
+blocks: [
+  {
+    block: "permissions",
     scopes: {
       "posts:write": ["posts.*"],
       "mcp:admin": ["*"],
     },
   },
-},
+],
 ```
 
 `cap_allows` also reads the `bsb_permission_cap` claim that
@@ -732,11 +742,12 @@ Add keys with `blocks.permissions.interactiveOnly`, or from a provider with
 built-in list.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  permissions: {
+blocks: [
+  {
+    block: "permissions",
     interactiveOnly: ["billing.manage"],
   },
-},
+],
 ```
 
 A machine credential your app mints itself must carry one of the three

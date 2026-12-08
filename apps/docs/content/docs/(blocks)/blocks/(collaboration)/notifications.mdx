@@ -544,14 +544,15 @@ table that deletes the subject's notifications (their recipients and
 deliveries go with them) and the subscriptions to it:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  notifications: {
+blocks: [
+  {
+    block: "notifications",
     on: {
       expense: { table: "expenses", cascade: true },
       "support-ticket": { table: "support_tickets", cascade: true },
     },
   },
-},
+],
 ```
 
 The key is the `subject_type` your notifications store, and it may contain
@@ -1045,8 +1046,9 @@ and tracks delivery events only when `tables.deliveryEvents` does (its
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    notifications: {
+  blocks: [
+    {
+      block: "notifications",
       schema: "public",
       idType: "uuid",
       tables: { subscriptions: null },
@@ -1059,7 +1061,7 @@ export default defineConfig({
         channels: ["in_app", "email"],
       },
     },
-  },
+  ],
 });
 ```
 

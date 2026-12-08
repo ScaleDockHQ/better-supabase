@@ -63,8 +63,9 @@ its own under `blocks.imports.options.targets`:
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    imports: {
+  blocks: [
+    {
+      block: "imports",
       options: {
         targets: {
           customer: {
@@ -75,7 +76,7 @@ export default defineConfig({
         },
       },
     },
-  },
+  ],
 });
 ```
 

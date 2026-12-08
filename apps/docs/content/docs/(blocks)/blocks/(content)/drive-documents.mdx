@@ -10,13 +10,15 @@ Controlled documents are the drive's document control for procedures, policies a
 Control builds on the [numbering](/docs/blocks/numbering), [versions](/docs/blocks/versions), [approvals](/docs/blocks/approvals) and [state machine](/docs/blocks/state-machine) blocks, and the build fails with a message naming the missing one. Install them, then set `control` and an approvals policy for the `release` action on the node subject:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  drive: {
+blocks: [
+  {
+    block: "drive",
     options: {
       control: { types: ["sop", "policy", "form"], reviewMonths: 12 },
     },
   },
-  approvals: {
+  {
+    block: "approvals",
     options: {
       policies: {
         drive_node: {
@@ -25,7 +27,7 @@ blocks: {
       },
     },
   },
-},
+],
 ```
 
 | Option         | Default                 | What it does                                                                          |

@@ -386,8 +386,9 @@ catalogs (not `{ table }` catalogs) accept two more:
   period's total equals the value.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  usage: {
+blocks: [
+  {
+    block: "usage",
     options: {
       meters: {
         mau: { kind: "distinct", period: "month", label: "Active users" },
@@ -399,7 +400,7 @@ blocks: {
       },
     },
   },
-}
+];
 ```
 
 Both kinds write the counters table, so quotas, `current`, `overview` and

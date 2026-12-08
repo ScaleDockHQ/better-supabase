@@ -212,11 +212,12 @@ member already logged.
 | `timeZone`           | `"UTC"`   | The IANA zone templates and days are in                   |
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  shifts: {
+blocks: [
+  {
+    block: "shifts",
     options: { minRestHours: 8, timeZone: "Europe/Amsterdam" },
   },
-},
+],
 ```
 
 Pass a Standard Schema as `fields` to type the extra columns, parse them on
@@ -238,8 +239,9 @@ them. The overlap check also runs in the assignment functions, so an adopted
 assignments table needs no exclusion constraint.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  shifts: {
+blocks: [
+  {
+    block: "shifts",
     tables: {
       shifts: "public.rota_shifts",
       assignments: "public.rota_assignments",
@@ -249,7 +251,7 @@ blocks: {
       assignments: { user: "member_id", assignedBy: null },
     },
   },
-},
+],
 ```
 
 ## Events

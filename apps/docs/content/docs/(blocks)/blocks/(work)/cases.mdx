@@ -217,11 +217,12 @@ It opens a case from the answers `kind` (else `options.intakeKind`), `title`,
 also for an anonymous public form, and links the submission to the case.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  forms: {
+blocks: [
+  {
+    block: "forms",
     options: { handlers: { complaint: "better_supabase.case_from_submission" } },
   },
-},
+],
 ```
 
 With [medications](/docs/blocks/medications) and its `missedCaseKind` option,

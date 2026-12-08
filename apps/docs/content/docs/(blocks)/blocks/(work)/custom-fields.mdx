@@ -125,10 +125,10 @@ category `read` to the [audit log](/docs/blocks/audit#read-audits) for each
 subject and the value ids. It needs the `audit` block.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "field-encryption": {},
-  "custom-fields": { options: { auditReads: true } },
-},
+blocks: [
+  "field-encryption",
+  { block: "custom-fields", options: { auditReads: true } },
+],
 ```
 
 `options.layout` is `normalized` (the default), `inline` or `keyed` ([below](#keyed-layout)). Inline layout stores the definition columns on the value row and skips the definitions table, which fits an existing table that keeps one value per row.
@@ -163,9 +163,9 @@ export const contactsPack = defineFieldPack({
 ```
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "custom-fields": { options: { packs: [contactsPack] } },
-},
+blocks: [
+  { block: "custom-fields", options: { packs: [contactsPack] } },
+],
 ```
 
 `db.customFields.installPacks()` installs every pack of the option in the caller's organization, and `installPack(pack)` installs one. Both call `install_field_pack(tenant, pack jsonb)`, which needs `custom_fields.manage` and matches each definition by pack and key:
@@ -240,8 +240,9 @@ labels than the block's, such as `boolean` for `bool`, maps them through
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    "custom-fields": {
+  blocks: [
+    {
+      block: "custom-fields",
       tables: { definitions: null, options: null, values: "public.attributes" },
       columns: {
         values: {
@@ -272,7 +273,7 @@ export default defineConfig({
       },
       options: { layout: "keyed" },
     },
-  },
+  ],
 });
 ```
 

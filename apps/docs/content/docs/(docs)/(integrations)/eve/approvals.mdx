@@ -18,8 +18,9 @@ Set who approves each tool in the block's policies, under the subject type
 `eve_tool_call`:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  approvals: {
+blocks: [
+  {
+    block: "approvals",
     options: {
       policies: {
         eve_tool_call: {
@@ -33,7 +34,7 @@ blocks: {
       },
     },
   },
-},
+],
 ```
 
 When someone answers eve's prompt, `approvalPolicy` approves or rejects as

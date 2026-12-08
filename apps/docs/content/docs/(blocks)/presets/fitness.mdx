@@ -18,10 +18,13 @@ import { defineConfig } from "better-supabase/config";
 
 export default defineConfig({
   preset: "fitness",
-  blocks: {
-    bookings: { options: { recurring: true } },
-    passes: { options: { credits: true, creditRefundBefore: "12 hours" } },
-  },
+  blocks: [
+    { block: "bookings", options: { recurring: true } },
+    {
+      block: "passes",
+      options: { credits: true, creditRefundBefore: "12 hours" },
+    },
+  ],
 });
 ```
 

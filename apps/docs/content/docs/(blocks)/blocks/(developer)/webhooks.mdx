@@ -491,8 +491,9 @@ maps the stored statuses and signs with an existing HMAC format:
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    webhooks: {
+  blocks: [
+    {
+      block: "webhooks",
       idType: "uuid",
       tables: {
         endpoints: "public.webhook_destinations",
@@ -524,7 +525,7 @@ export default defineConfig({
         },
       },
     },
-  },
+  ],
 });
 ```
 

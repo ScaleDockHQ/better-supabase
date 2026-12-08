@@ -20,8 +20,9 @@ behaves as before:
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    tags: {
+  blocks: [
+    {
+      block: "tags",
       permissions: {
         read: "tag.read",
         create: "tag.create",
@@ -29,7 +30,7 @@ export default defineConfig({
         delete: "tag.delete",
       },
     },
-  },
+  ],
 });
 ```
 

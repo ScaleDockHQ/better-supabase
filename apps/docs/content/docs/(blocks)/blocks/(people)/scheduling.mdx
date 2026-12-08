@@ -10,7 +10,7 @@ better-supabase add scheduling
 ```
 
 ```ts title="better-supabase.config.ts"
-export default defineConfig({ blocks: { scheduling: {} } });
+export default defineConfig({ blocks: ["scheduling"] });
 ```
 
 `add` lists `scheduling` in `blocks`, writes the modules of every part and wires the client in `lib/blocks.ts`. Import the manifest from `better-supabase/blocks/scheduling` when you build the set with [`createBlocks`](/docs/blocks/create-blocks).

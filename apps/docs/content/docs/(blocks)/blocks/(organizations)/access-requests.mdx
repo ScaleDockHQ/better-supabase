@@ -47,15 +47,16 @@ const rows = useAccessRequests({ limit: 50 });
 ## Configure
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "access-requests": {
+blocks: [
+  {
+    block: "access-requests",
     options: {
       roles: ["admin", "billing"],
       maxDuration: "P7D",
       policy: { steps: [{ approvers: { role: "owner" } }], expiresIn: "P2D" },
     },
   },
-},
+],
 ```
 
 | Option        | Default                                       | What it does                                                                                                       |

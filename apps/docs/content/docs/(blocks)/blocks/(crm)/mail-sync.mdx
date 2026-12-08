@@ -244,9 +244,9 @@ links before the recipient does.
 ## Options
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "mail-sync": { options: { matchDomains: false } },
-},
+blocks: [
+  { block: "mail-sync", options: { matchDomains: false } },
+],
 ```
 
 | Option         | Default | What it does                                                       |

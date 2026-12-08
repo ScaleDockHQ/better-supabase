@@ -435,7 +435,7 @@ every block, and `blocks.<name>.scope` for one block.
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
   database: { sql: { owner: "user" } },
-  blocks: { tags: {}, comments: {}, notifications: {} },
+  blocks: ["tags", "comments", "notifications"],
 });
 ```
 
@@ -474,10 +474,10 @@ the blocks write:
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    memberships: { names: { organization: "workspace" } },
-    organizations: {},
-  },
+  blocks: [
+    { block: "memberships", names: { organization: "workspace" } },
+    "organizations",
+  ],
 });
 ```
 
@@ -486,9 +486,9 @@ export default defineConfig({
 rename; an unknown function is an error.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  tags: { functions: { create_tag: "make_tag" } },
-},
+blocks: [
+  { block: "tags", functions: { create_tag: "make_tag" } },
+],
 ```
 
 `blocks.<name>.names` renames a block's own entities. A string is the new
@@ -503,10 +503,10 @@ the block's primary entity. `task: "ticket"` turns the `tasks` table into
 `create_ticket` and the subject type `task` into `ticket`:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  tasks: { entities: { task: { name: "ticket", url: "/tickets/{id}" } } },
-  contacts: { entities: { company: "account" } },
-},
+blocks: [
+  { block: "tasks", entities: { task: { name: "ticket", url: "/tickets/{id}" } } },
+  { block: "contacts", entities: { company: "account" } },
+],
 ```
 
 An entity rename reaches the TypeScript side too: method names, argument and
@@ -594,14 +594,18 @@ own names:
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    memberships: {
+  blocks: [
+    {
+      block: "memberships",
       tables: { memberships: "public.organization_users" },
       columns: { memberships: { tenant: "organization_id", lastUsedAt: null } },
       options: { claimFormat: "map" },
     },
-    invitations: { permissions: { invite: "organization.members.invite" } },
-  },
+    {
+      block: "invitations",
+      permissions: { invite: "organization.members.invite" },
+    },
+  ],
 });
 ```
 
@@ -656,12 +660,13 @@ belongs in `[api] schemas` (doctor reports it as
 isolate without a Postgres connection, give it an API schema:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  settings: { api: "api" },
-  notifications: {
+blocks: [
+  { block: "settings", api: "api" },
+  {
+    block: "notifications",
     api: { schema: "api", functions: ["list_notifications", "notification_counts"] },
   },
-},
+],
 ```
 
 To give every module the same API schema, set `database.sql.api` once. A module that
@@ -672,11 +677,11 @@ points. `database.sql.schema` works the same way for the module schema.
 sql: {
   api: "api",
 },
-blocks: {
-  settings: {},
-  notifications: {},
-  queue: { api: false },
-},
+blocks: [
+  "settings",
+  "notifications",
+  { block: "queue", api: false },
+],
 ```
 
 `add` then writes a `security invoker` function in `api` for each module
@@ -972,8 +977,9 @@ option as migration-only ([BS314](/docs/cli/doctor#bs314)).
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    audit: {
+  blocks: [
+    {
+      block: "audit",
       tables: { log: "public.activity_log" },
       columns: {
         log: {
@@ -994,7 +1000,7 @@ export default defineConfig({
         tenantLabelKey: "workspace_id",
       },
     },
-  },
+  ],
 });
 ```
 
@@ -1247,14 +1253,15 @@ optional. It still creates `support_requests` unless `tables.requests` names
 your own table; `tables.requests: null` needs `options.approval: "none"`.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "impersonation": {
+blocks: [
+  {
+    block: "impersonation",
     tables: { sessions: "public.impersonation_sessions" },
     columns: { sessions: { admin: "impersonator_id", metadata: null } },
     permissions: { start: "system.users.impersonate" },
     options: { claimsHook: "public.custom_access_token_hook" },
   },
-},
+],
 ```
 
 ## Rate limiting writes
@@ -1308,7 +1315,7 @@ still points at `check_request()` instead of adding one.
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: { "rate-limit": { options: { preRequest: false } } },
+  blocks: [{ block: "rate-limit", options: { preRequest: false } }],
 });
 ```
 

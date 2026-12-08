@@ -36,7 +36,10 @@ import { defineConfig } from "better-supabase/config";
 
 export default defineConfig({
   preset: "crm",
-  blocks: { deals: { names: { deal: { url: "/deals/{id}" } } }, reminders: {} },
+  blocks: [
+    { block: "deals", names: { deal: { url: "/deals/{id}" } } },
+    "reminders",
+  ],
 });
 ```
 

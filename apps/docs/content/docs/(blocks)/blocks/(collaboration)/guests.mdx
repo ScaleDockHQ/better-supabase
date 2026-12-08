@@ -157,7 +157,9 @@ plan). Name the subject types that open this way:
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: { guests: { options: { representation: { subjects: ["client"] } } } },
+  blocks: [
+    { block: "guests", options: { representation: { subjects: ["client"] } } },
+  ],
 });
 ```
 

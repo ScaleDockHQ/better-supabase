@@ -49,12 +49,13 @@ A product can be reviewed while it is active and either listed on a published pu
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    reviews: {
+  blocks: [
+    {
+      block: "reviews",
       on: { course: { table: "public.courses" } },
       options: { moderation: "post", requirePurchase: true },
     },
-  },
+  ],
 });
 ```
 

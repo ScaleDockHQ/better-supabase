@@ -48,9 +48,9 @@ Set `options.defaults` to `vitals` to install nine system definitions every
 organization reads, each with its LOINC code and UCUM unit:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  observations: { options: { defaults: "vitals" } },
-},
+blocks: [
+  { block: "observations", options: { defaults: "vitals" } },
+],
 ```
 
 | Key                 | Title             | Unit                          | Reference range      |
@@ -243,8 +243,9 @@ their columns. The definition's timestamps are optional; map them to `null`
 and the module leaves them out.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  observations: {
+blocks: [
+  {
+    block: "observations",
     tables: {
       definitions: "public.measurement_types",
       observations: "public.measurements",
@@ -253,7 +254,7 @@ blocks: {
       definitions: { title: "name", createdAt: null, updatedAt: null },
     },
   },
-},
+],
 ```
 
 ## Events

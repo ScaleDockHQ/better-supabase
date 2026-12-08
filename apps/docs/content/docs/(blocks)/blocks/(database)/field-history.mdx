@@ -14,15 +14,16 @@ better-supabase add field-history   # adds tenant, access and subjects as well
 ```
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  deals: {},
-  "field-history": {
+blocks: [
+  "deals",
+  {
+    block: "field-history",
     on: {
       deal: { fields: ["amount", "stage_id", "owner_id", "expected_close_on"] },
       company: { fields: ["owner_id", "lifecycle"] },
     },
   },
-},
+],
 ```
 
 The block has no options. `on` names the columns to track per record type,

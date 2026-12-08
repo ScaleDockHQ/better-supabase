@@ -207,8 +207,8 @@ session was written at when it is not the default.
 A request with `Authorization: Bearer <token>` (an API client, a mobile app,
 MCP) is accepted until the token expires, even after another instance signed
 its session out or revoked it. A session this process already knows has ended
-(`signOut` of `createNext`, `bsb.currentUser()` finding it ended, or the
-`auth.endedSession` callback) is refused in every mode, because checking costs
+(`signOut` of `createNext`, or `bsb.currentUser()` finding it ended) is
+refused in every mode, because checking costs
 a map lookup and no call to Auth. Set `auth.verifyBearerSession` to refuse the
 other ended sessions sooner:
 

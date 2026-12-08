@@ -15,13 +15,13 @@ answer (password `password123`).
 ## The modules
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  queue: {},
-  streams: { api: "api" },
-  inbox: { api: "api" },
-  "chat-sdk-state": {},
-  "ai-chat": { api: "api" },
-},
+blocks: [
+  "queue",
+  { block: "streams", api: "api" },
+  { block: "inbox", api: "api" },
+  "chat-sdk-state",
+  { block: "ai-chat", api: "api" },
+],
 ```
 
 | Module           | Gives the inbox                                                               | Page                                  |

@@ -41,11 +41,11 @@ export default defineConfig({
     },
     generators: [zod()],
   },
-  blocks: {
-    "updated-at": {},
-    "created-by": {},
-    trash: { options: { deletedAt: "archived_at" } },
-  },
+  blocks: [
+    "updated-at",
+    "created-by",
+    { block: "trash", options: { deletedAt: "archived_at" } },
+  ],
   auth: { tenant: { column: "organization_id" } },
 });
 ```

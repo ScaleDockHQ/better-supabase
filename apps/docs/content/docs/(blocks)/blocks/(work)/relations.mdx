@@ -26,8 +26,9 @@ import {
 Without `kinds`, the module declares four:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  relations: {
+blocks: [
+  {
+    block: "relations",
     options: {
       kinds: {
         blocks: { inverse: "blocked_by", acyclic: true },
@@ -37,7 +38,7 @@ blocks: {
       },
     },
   },
-},
+],
 ```
 
 | Option        | What it does                                                                                     |

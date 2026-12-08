@@ -14,8 +14,9 @@ better-supabase add sla
 The module needs `tenant`, `permissions` and `subjects`.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  sla: {
+blocks: [
+  {
+    block: "sla",
     on: {
       ticket: { status: "status", priority: "priority", pause: ["waiting"], resolve: ["solved", "closed"] },
     },
@@ -23,7 +24,7 @@ blocks: {
       businessHours: { timeZone: "Europe/Amsterdam", start: "09:00", end: "17:00", days: [1, 2, 3, 4, 5] },
     },
   },
-},
+],
 ```
 
 ## Policies

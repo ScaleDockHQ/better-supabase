@@ -169,7 +169,7 @@ const [summary] = await db.aiChat.chats.shareSummaries([chatId]).orThrow();
 outside a tenant, for apps where each user has their own assistant:
 
 ```ts title="better-supabase.config.ts"
-blocks: { "ai-chat": { options: { tenant: false } } },
+blocks: [{ block: "ai-chat", options: { tenant: false } }],
 ```
 
 ```ts
@@ -221,11 +221,12 @@ what it stores:
 | `parts` | `"canonical"`, `"native"` | `"canonical"` | Parts in the format below, or the SDK's own parts as it sends them      |
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "ai-chat": {
+blocks: [
+  {
+    block: "ai-chat",
     options: { messages: { key: "uuid", tree: false, parts: "native" } },
   },
-},
+],
 ```
 
 With `key: "uuid"` every message id must be a uuid, or the call fails with

@@ -10,8 +10,9 @@ Reading needs `quotes.read`, and creating, sending and recording decisions needs
 `permissions.send` (send and publish), `permissions.decide` and `permissions.withdraw` take their own keys, each falling back to `write`, so members can edit quotes while only some roles send them:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  quotes: {
+blocks: [
+  {
+    block: "quotes",
     permissions: {
       write: "quote.update",
       send: "quote.send",
@@ -19,17 +20,22 @@ blocks: {
       withdraw: "quote.withdraw",
     },
   },
-}
+];
 ```
 
 `permissions.accept`, `permissions.reject` and `permissions.requestChanges` split `decide` by answer, each falling back to `decide`, so a member can record that a customer said no while only an admin records a yes:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  quotes: {
-    permissions: { decide: "quote.decide", accept: "quote.markAccepted", reject: "quote.markRejected" },
+blocks: [
+  {
+    block: "quotes",
+    permissions: {
+      decide: "quote.decide",
+      accept: "quote.markAccepted",
+      reject: "quote.markRejected",
+    },
   },
-}
+];
 ```
 
 ```bash

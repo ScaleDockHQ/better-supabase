@@ -148,9 +148,9 @@ step counts as run and nothing is sent. The block contributes the
 ## Options
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  sequences: { options: { maxAttempts: 5 } },
-},
+blocks: [
+  { block: "sequences", options: { maxAttempts: 5 } },
+],
 ```
 
 | Option         | Default | What it does                                               |

@@ -98,15 +98,16 @@ import the full scheme when you need those. Pick the variant with
 With `chart: "none"` only the dimensions are declared.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  accounting: {
+blocks: [
+  {
+    block: "accounting",
     options: {
       chart: "generic",
       functionalCurrency: "EUR",
       fiscalYearStartMonth: 1,
     },
   },
-},
+],
 ```
 
 | Option                 | Default                  | What it does                                                    |

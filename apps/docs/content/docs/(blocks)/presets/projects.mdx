@@ -42,9 +42,10 @@ export default defineConfig({
       rank: { column: "rank", group: "status" },
     },
   },
-  blocks: {
-    numbering: {},
-    "state-machine": {
+  blocks: [
+    "numbering",
+    {
+      block: "state-machine",
       options: {
         machines: {
           task: {
@@ -61,7 +62,7 @@ export default defineConfig({
         },
       },
     },
-  },
+  ],
 });
 ```
 

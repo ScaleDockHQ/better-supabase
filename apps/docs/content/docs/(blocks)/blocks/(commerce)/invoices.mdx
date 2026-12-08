@@ -125,9 +125,14 @@ The number belongs to the period of the issue date, so a numbering format with a
 The invoices table keeps the identifier unique per organization, direction and kind, so sales invoices, purchase bills and credit notes are numbered apart. When numbering restarts each period, the number repeats (2025-1 and 2026-1) while the identifier does not, which is why the key is the identifier. There is no option to turn the key off. Over your own table the block adds the unique index on its identifier column, and a table without an identifier column uses the number column.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  numbering: { options: { entities: { invoice: { period: "format", format: "{yyyy}-{n}" } } } },
-}
+blocks: [
+  {
+    block: "numbering",
+    options: {
+      entities: { invoice: { period: "format", format: "{yyyy}-{n}" } },
+    },
+  },
+];
 ```
 
 During an [import run](/docs/blocks/imports), `issue_invoice` and `credit_invoice` take a historical number (`fixed_number`), and `credit_invoice` takes the issue date (`issued_on`) of the credit note it then issues at once. Outside an import run a fixed number fails with `NUMBER_FIXED_FORBIDDEN`. A credit note copies the legal entity of its invoice, so it counts in that entity's credit note series. See [numbering](/docs/blocks/numbering#imports-and-historical-numbers).
@@ -151,9 +156,9 @@ Payments live on the [ledger](/docs/blocks/ledger). Each invoice has a receivabl
 A written-off invoice refuses payments (`INVOICE_NOT_PAYABLE`) unless you set `options.paymentsAfterWriteOff: true`. Then a payment that still arrives, such as a bank transfer or a provider payment started before the write-off, is booked on the ledger like any other. The invoice stays `uncollectible` while a balance is left and moves to `paid` once nothing is owed, which records `invoice.paid`. The write-off books the open balance as an expense when the accounting block is installed, and the write-off reason stays on the invoice.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  invoices: { options: { paymentsAfterWriteOff: true } },
-},
+blocks: [
+  { block: "invoices", options: { paymentsAfterWriteOff: true } },
+],
 ```
 
 `issue(invoiceId, issuedOn, { actor })`, `recordPayment(invoiceId, { amount, actor })`, `void(invoiceId, reason, { actor })`, `writeOff(invoiceId, reason, { actor })`, `reversePayment(paymentId, reason, { actor })`, `charge(invoiceId, { amount, actor })` and `removeCharge(chargeId, { actor })` take who acted, for the [state machine](/docs/blocks/state-machine#who-made-the-change)'s history of the status change they cause; a credit note's issue passes its actor to the status change of the invoice it settles. The void, write-off and reversal reasons are the history's `reason`, as is `recordPayment`'s `reason` for the status change a payment or refund causes (`recordPayment(invoiceId, { amount, reference, reason: "Payment refunded via Stripe" })`), so a machine over the invoices table can write its own history (`write: true`). In SQL, those functions take a trailing `actor jsonb`, and an actor that isn't an object fails with `INVOICE_ACTOR_INVALID`.
@@ -173,9 +178,7 @@ blocks: {
 By default an invoice that credit notes fully cover becomes `paid`. With `options.creditedStatus: true` it becomes `credited` instead, whether it was unpaid or already paid (record the refund as a negative payment afterwards; it stays `credited`). An invoice is fully credited when its credit notes reach its total plus its charges; a smaller credit leaves it `partially_paid` or `paid`. `credited` is closed: the credit note records `invoice.credited` with the organization and invoice id, never `invoice.paid` (which is recorded only when an invoice moves to `paid`), and the invoice takes no charges. Voiding the credit note gives the credit back, and the invoice moves to the status its balance gives (`issued`, `partially_paid` or `paid`). Voiding an issued credit note gives its credit back with the option off too, and a state machine over the invoices table records the `status.changed` of the original invoice (for example `paid` back to `issued`). Credit notes voided before 0.73 are not restored retroactively; call `recomputeStatus(invoiceId)` on such an invoice.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  invoices: { options: { creditedStatus: true } },
-}
+blocks: [{ block: "invoices", options: { creditedStatus: true } }];
 ```
 
 The option is off by default, so a status column without a `credited` value keeps working. Turn it on once yours has one: the block's own table accepts it then, and an enum of yours needs `alter type ... add value 'credited'`. A [state machine](/docs/blocks/state-machine) over the invoices table writes the history and the `status.changed` event; give it transitions from `issued`, `partially_paid` and `paid` to `credited`, and from `credited` back to those three, and treat `credited` as a closed state next to `paid` and `void` in your own filters.
@@ -221,8 +224,9 @@ The block also creates `invoices_tenant_status_idx` on the tenant, status and du
 Members who draft invoices but may not send them or book payments:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  invoices: {
+blocks: [
+  {
+    block: "invoices",
     permissions: {
       read: "invoice.read",
       write: "invoice.update",
@@ -231,7 +235,7 @@ blocks: {
       payment: "invoice.record_payment",
     },
   },
-},
+],
 ```
 
 The functions check the keys themselves, so a member without `invoice.send` can't issue through the API either.
@@ -291,14 +295,18 @@ The quote must be accepted (`INVOICE_QUOTE_NOT_ACCEPTED`). A deposit invoice has
 A line extra column value the invoice's column can't take, such as a pricing mode only quotes have, is left out, so the column's default applies. `options.quoteLineValues` maps quote values to invoice values first:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  invoices: {
+blocks: [
+  {
+    block: "invoices",
     options: {
       quoteLineValues: { pricing_mode: { subscription: "unit" } },
-      depositLine: { description: "Deposit {identifier}", fields: { line_type: "deposit" } },
+      depositLine: {
+        description: "Deposit {identifier}",
+        fields: { line_type: "deposit" },
+      },
     },
   },
-}
+];
 ```
 
 The final invoice takes each issued deposit off per tax rate of the deposit's lines: one line per deposit and rate, so a deposit with 21% and 9% lines gives two lines at those rates. A deposit whose `pricesIncludeTax` differs from the final invoice's is converted per rate, so the deduction is on the final invoice's basis. A deposit that credit notes fully credited, or that `archivedAt` marks, is not deducted. `options.depositLine.description` names these lines (`{identifier}` is the deposit invoice's, default `Deposit {identifier}`), and `options.depositLine.fields` sets line extra columns on every deposit line `fromQuote` writes, such as a `not null` line type. Pass `depositDescription` to translate the description per call:

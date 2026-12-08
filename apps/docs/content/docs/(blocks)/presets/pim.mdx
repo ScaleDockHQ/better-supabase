@@ -14,7 +14,7 @@ import { defineConfig } from "better-supabase/config";
 
 export default defineConfig({
   preset: "pim",
-  blocks: { catalog: { options: { locales: ["en", "de", "fr"] } } },
+  blocks: [{ block: "catalog", options: { locales: ["en", "de", "fr"] } }],
 });
 ```
 

@@ -164,9 +164,9 @@ notifications installed, a member holder gets a notification for each. Set the
 window with `options.renewalWindowDays`:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  qualifications: { options: { renewalWindowDays: 60 } },
-},
+blocks: [
+  { block: "qualifications", options: { renewalWindowDays: 60 } },
+],
 ```
 
 ## From a course
@@ -202,8 +202,9 @@ their columns. The type's `description` and `course` columns, the holding's
 optional; map them to `null` and the module leaves out what needs them.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  qualifications: {
+blocks: [
+  {
+    block: "qualifications",
     tables: {
       types: "public.certifications",
       requirements: "public.certification_rules",
@@ -214,7 +215,7 @@ blocks: {
       qualifications: { expiresOn: "valid_until", evidenceNote: null },
     },
   },
-},
+],
 ```
 
 ## Events

@@ -53,14 +53,15 @@ The blocks combine: `knowledge` ingests an AI files upload, and AI documents kee
 ## Configure
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  documents: {
+blocks: [
+  {
+    block: "documents",
     options: {
       maxUpdateBytes: 262_144,
       compactAfter: 500,
     },
   },
-},
+],
 ```
 
 | Option           | Default     | What it does                                                                                              |

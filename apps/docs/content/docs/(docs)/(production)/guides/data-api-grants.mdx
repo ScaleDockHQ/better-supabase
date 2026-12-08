@@ -118,7 +118,7 @@ table like that which still holds grants on the live database as
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
   database: { schemas: ["public"] },
-  blocks: { grants: { options: { fromPolicies: true } } },
+  blocks: [{ block: "grants", options: { fromPolicies: true } }],
 });
 ```
 

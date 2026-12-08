@@ -169,9 +169,9 @@ route's stops in that order, then the day's other work orders by start.
 A dispatcher plans any route; a technician plans their own.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  dispatch: { options: { timeZone: "Europe/Amsterdam", defaultDuration: "90 minutes" } },
-},
+blocks: [
+  { block: "dispatch", options: { timeZone: "Europe/Amsterdam", defaultDuration: "90 minutes" } },
+],
 ```
 
 ## Optimize a route

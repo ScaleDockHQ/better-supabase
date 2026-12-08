@@ -151,9 +151,9 @@ conditions or raise the option.
 ## Options
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  segments: { options: { maxMembers: 50000 } },
-},
+blocks: [
+  { block: "segments", options: { maxMembers: 50000 } },
+],
 ```
 
 | Option       | Default | What it does                          |

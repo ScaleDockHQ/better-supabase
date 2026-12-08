@@ -38,8 +38,9 @@ A machine without a `table` takes its table, id type and tenant column from [`co
 recordTypes: {
   quote: { table: "public.quotes", idType: "uuid", tenant: "organization_id" },
 },
-blocks: {
-  "state-machine": {
+blocks: [
+  {
+    block: "state-machine",
     options: {
       machines: {
         quote: {
@@ -51,7 +52,7 @@ blocks: {
       },
     },
   },
-},
+],
 ```
 
 ## Who may transition

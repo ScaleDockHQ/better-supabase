@@ -60,7 +60,7 @@ To publish without review, turn the approval off:
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
   preset: "cms",
-  blocks: { content: { options: { requireApproval: false } } },
+  blocks: [{ block: "content", options: { requireApproval: false } }],
 });
 ```
 

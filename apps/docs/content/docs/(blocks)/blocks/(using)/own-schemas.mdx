@@ -919,12 +919,13 @@ Map your own names with `tables` and `columns`, and set an optional column to
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    audit: {
+  blocks: [
+    {
+      block: "audit",
       tables: { log: "public.activity_log" },
       columns: { log: { tenant: "workspace_id" } },
     },
-  },
+  ],
 });
 ```
 
@@ -937,8 +938,9 @@ writes, such as `canceled` where the calendar writes `cancelled`, or one
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    tasks: {
+  blocks: [
+    {
+      block: "tasks",
       tables: { items: "public.tasks" },
       values: {
         items: {
@@ -953,7 +955,7 @@ export default defineConfig({
         },
       },
     },
-  },
+  ],
 });
 ```
 
@@ -1096,10 +1098,13 @@ entry, which wins over `database.sql`:
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
   database: { sql: { ownTablePolicies: "app" } },
-  blocks: {
-    memberships: { tables: { memberships: "public.organization_members" } },
-    notifications: { ownTablePolicies: "block" },
-  },
+  blocks: [
+    {
+      block: "memberships",
+      tables: { memberships: "public.organization_members" },
+    },
+    { block: "notifications", ownTablePolicies: "block" },
+  ],
 });
 ```
 
@@ -1175,10 +1180,13 @@ order by scope_id, user_id, created_at, role;
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    memberships: { tables: { memberships: "public.organization_memberships" } },
-    "share-links": {},
-  },
+  blocks: [
+    {
+      block: "memberships",
+      tables: { memberships: "public.organization_memberships" },
+    },
+    "share-links",
+  ],
 });
 ```
 

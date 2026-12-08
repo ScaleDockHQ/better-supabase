@@ -212,15 +212,16 @@ in none gets `defaultRole`:
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    sso: {
+  blocks: [
+    {
+      block: "sso",
       options: {
         defaultRole: "member",
         roleOrder: ["admin", "member"],
         groupRoles: { "Engineering Leads": "admin" },
       },
     },
-  },
+  ],
 });
 ```
 

@@ -67,13 +67,14 @@ one approval step that any member with `approvals.manage` can decide:
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
   preset: "qms",
-  blocks: {
-    drive: {
+  blocks: [
+    {
+      block: "drive",
       options: {
         control: { types: ["sop", "policy", "form"], reviewMonths: 24 },
       },
     },
-  },
+  ],
 });
 ```
 

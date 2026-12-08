@@ -585,8 +585,9 @@ columns too: the block casts its labels to the column's type, and a
 ## Over your own tables
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  calendar: {
+blocks: [
+  {
+    block: "calendar",
     tables: {
       calendars: "public.calendars",
       events: "public.events",
@@ -618,7 +619,7 @@ blocks: {
       calendarDetails: true,
     },
   },
-},
+],
 ```
 
 ## React

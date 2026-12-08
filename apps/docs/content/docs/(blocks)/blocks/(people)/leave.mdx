@@ -134,14 +134,15 @@ With the [periods](/docs/blocks/periods) block installed, `request` refuses a re
 ## Configure
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  leave: {
+blocks: [
+  {
+    block: "leave",
     options: {
       workingDays: ["mon", "tue", "wed", "thu"],
       policy: { steps: [{ approvers: { role: "admin" } }], expiresIn: "P14D" },
     },
   },
-},
+],
 ```
 
 `policy` is an [approvals policy](/docs/blocks/approvals) without `run`, since the final approval books the leave. Columns you add to the requests table are fields, typed with the client's `fields` schema.
@@ -224,8 +225,9 @@ Over your own requests table, the columns `start_part` and `end_part` hold the p
 `tables.balances` maps a table of yours that holds a balance as rows of signed amounts, instead of the [ledger block](/docs/blocks/ledger), which leave then doesn't need. Each row has the owner (`user` or `employee`), the `type`, a `kind` (`grant`, `accrual`, `taken`, `adjustment`, `carryover` or `expiry`, which may be an enum), the `amount` in the type's unit, and the `request` a taken row belongs to; `effectiveOn`, `expiresOn`, `note`, `key` and `createdBy` are optional.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  leave: {
+blocks: [
+  {
+    block: "leave",
     tables: {
       requests: "public.time_off_requests",
       balances: "public.time_off_ledger",
@@ -243,7 +245,7 @@ blocks: {
     },
     options: { owner: "employee", approvals: false },
   },
-},
+],
 ```
 
 The balance on a date is the sum of the rows effective by then, where a credit that has expired counts only as far as the debits used it: taken leave uses the credits that expire first. `balances` reads it at the end of `period`, or today for this year, and a request checks it on its start date. Approving a request adds a `taken` row dated on its start, and cancelling it deletes that row. `adjust` adds a row and takes `expiresOn`. `closePeriod` adds an `expiry` row on 31 December for the balance above `carryoverMax`; it needs `effectiveOn`. An `idempotencyKey` needs `key`.
@@ -265,13 +267,14 @@ await leave
 Every member with `leave.read` reads everyone's leave, which is right for a team calendar but not for sick leave. Over your own types table, declare a boolean `confidential` column (map `columns.types.confidential` when yours has another name), and leave of a confidential type stays with the people allowed to see it: the employee, their manager (with `options.owner: "employee"`) and members with `permissions.readConfidential` (`leave.manage` when unset). `list`, `balances`, `ledger` and the feeds leave the others out, and so does the read policy of the block's own requests table.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  leave: {
+blocks: [
+  {
+    block: "leave",
     tables: { types: "public.time_off_types", requests: "public.time_off_requests" },
     columns: { types: { confidential: "is_confidential" } },
     permissions: { read: "time_off.read", readConfidential: "time_off.read_sickness" },
   },
-},
+],
 ```
 
 A column derived from another one works too, such as `is_confidential boolean generated always as (category = 'sick') stored`. A feed shows confidential leave only while the link's creator holds the key.

@@ -67,9 +67,9 @@ export const metrics = [
 ```ts title="better-supabase.config.ts"
 import { metrics } from "./src/metrics";
 
-blocks: {
-  metrics: { options: { metrics, window: "3 days" } },
-},
+blocks: [
+  { block: "metrics", options: { metrics, window: "3 days" } },
+],
 ```
 
 | Key              | Default           | What it sets                                                                  |

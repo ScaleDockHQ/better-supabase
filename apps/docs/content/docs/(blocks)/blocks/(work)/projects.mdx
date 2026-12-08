@@ -10,7 +10,7 @@ better-supabase add projects
 ```
 
 ```ts title="better-supabase.config.ts"
-export default defineConfig({ blocks: { projects: {} } });
+export default defineConfig({ blocks: ["projects"] });
 ```
 
 `add` lists `projects` in `blocks`, writes the modules of every part and wires the client in `lib/blocks.ts`. Import the manifest from `better-supabase/blocks/projects` when you build the set with [`createBlocks`](/docs/blocks/create-blocks).

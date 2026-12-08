@@ -10,7 +10,7 @@ better-supabase add sales
 ```
 
 ```ts title="better-supabase.config.ts"
-export default defineConfig({ blocks: { sales: {} } });
+export default defineConfig({ blocks: ["sales"] });
 ```
 
 `add` lists `sales` in `blocks`, writes the modules of every part and wires the client in `lib/blocks.ts`. Import the manifest from `better-supabase/blocks/sales` when you build the set with [`createBlocks`](/docs/blocks/create-blocks).

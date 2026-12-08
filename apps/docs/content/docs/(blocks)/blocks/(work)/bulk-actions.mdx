@@ -58,14 +58,15 @@ takes `(tenant, subject_type, subject_id, args jsonb)` and raises with a
 hint when a row fails:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "bulk-actions": {
+blocks: [
+  {
+    block: "bulk-actions",
     options: {
       limit: 500,
       actions: { "tasks.archive": "app.archive_task" },
     },
   },
-},
+],
 ```
 
 Every row runs through the action's own checks, as the caller: `tags.set`

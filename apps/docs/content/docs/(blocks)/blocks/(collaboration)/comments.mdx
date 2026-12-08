@@ -90,10 +90,10 @@ Record types without a `comment` action keep the messaging keys.
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
   records: { project: { table: "projects", permission: "projects.read" } },
-  blocks: {
-    messaging: { options: { maxBodyLength: 10_000 } },
-    comments: { options: { follow: true } },
-  },
+  blocks: [
+    { block: "messaging", options: { maxBodyLength: 10_000 } },
+    { block: "comments", options: { follow: true } },
+  ],
 });
 ```
 

@@ -394,11 +394,12 @@ export function Component(props: { organizationId: string }) {
 ## Configure
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  automations: {
+blocks: [
+  {
+    block: "automations",
     options: { maxConditions: 30, maxDepth: 3, maxActions: 5 },
   },
-},
+],
 ```
 
 | Option          | Default | Meaning                                         |

@@ -32,7 +32,9 @@ entries older than that, 10,000 per run:
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: { housekeeping: { options: { authAuditLogRetention: "90 days" } } },
+  blocks: [
+    { block: "housekeeping", options: { authAuditLogRetention: "90 days" } },
+  ],
 });
 ```
 

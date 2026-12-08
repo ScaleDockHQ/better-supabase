@@ -27,8 +27,9 @@ recordTypes: {
     rank: { column: "rank", group: "stage_id" },
   },
 },
-blocks: {
-  pipelines: {
+blocks: [
+  {
+    block: "pipelines",
     on: {
       deal: {
         categories: { open: "open", won: "success", lost: "failure" },
@@ -47,7 +48,7 @@ blocks: {
       },
     },
   },
-},
+],
 ```
 
 | Key           | Meaning                                                                                                           |
@@ -340,13 +341,14 @@ adds the pipelines of its bindings plus those without a variant; seeding none ad
 all of them. Your own `on` entries take `variant` as well.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  pipelines: {
+blocks: [
+  {
+    block: "pipelines",
     on: {
       ticket: { categories: { open: "open", done: "success" }, variant: "support" },
     },
   },
-},
+],
 ```
 
 `recruiting` is declared but seeds no rows yet, because applications are scoped

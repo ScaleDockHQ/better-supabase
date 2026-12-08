@@ -126,14 +126,15 @@ and the arguments, so a layout and a page that both bootstrap make one round
 trip. A signed-out caller makes no call.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  sessions: {
+blocks: [
+  {
+    block: "sessions",
     options: {
       authzVersions: true,
       bootstrap: { islands: "public.island_counts" },
     },
   },
-},
+],
 ```
 
 ```tsx title="src/app/activity.tsx"

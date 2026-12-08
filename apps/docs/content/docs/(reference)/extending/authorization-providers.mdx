@@ -17,7 +17,7 @@ import { authorizationProvider } from "your-authorization-package";
 
 export default defineConfig({
   auth: { authorization: authorizationProvider() },
-  blocks: { permissions: {}, organizations: {} },
+  blocks: ["permissions", "organizations"],
 });
 ```
 
@@ -782,7 +782,7 @@ trigger for your role tables (`bump_authz_versions(uuid[])` for a batch),
 broadcast on `AUTHZ_TOPIC` for servers and on `authz:<uid>` for the user:
 
 ```ts title="better-supabase.config.ts"
-blocks: { sessions: { options: { authzVersions: true } } },
+blocks: [{ block: "sessions", options: { authzVersions: true } }],
 ```
 
 ```sql
@@ -858,13 +858,14 @@ that returns the subject as jsonb in the sessions option, either form of the
 entry:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  sessions: {
+blocks: [
+  {
+    block: "sessions",
     options: {
       bootstrap: { home: { readSet: "home", subject: "app.authz_subject" } },
     },
   },
-},
+],
 ```
 
 `bsb.currentUser` returns it as `subject`. `accessFor(source, { bootstrap })`

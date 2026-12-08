@@ -1451,8 +1451,9 @@ a partition counts through its parent.
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    audit: {
+  blocks: [
+    {
+      block: "audit",
       options: {
         exempt: [
           { table: "public.*_archive", reason: "read-only copies" },
@@ -1460,7 +1461,7 @@ export default defineConfig({
         ],
       },
     },
-  },
+  ],
 });
 ```
 

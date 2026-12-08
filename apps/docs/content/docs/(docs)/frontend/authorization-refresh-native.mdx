@@ -21,7 +21,7 @@ topic `authz:<uid>`, which only that user may join.
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: { sessions: { options: { authzVersions: true } } },
+  blocks: [{ block: "sessions", options: { authzVersions: true } }],
 });
 ```
 

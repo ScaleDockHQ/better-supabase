@@ -188,10 +188,10 @@ arguments. Add `api` to `[api] schemas` and pass
 `schema: { organizations: "api", invitations: "app_api" }`.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  organizations: { api: "api" },
-  invitations: { api: "api" },
-},
+blocks: [
+  { block: "organizations", api: "api" },
+  { block: "invitations", api: "api" },
+],
 ```
 
 Each method returns an `AsyncResult`. Errors the block raises are `DbError`s
@@ -676,18 +676,21 @@ names and set the optional columns you don't want to `null`:
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    permissions: { model: "catalog" },
-    memberships: {
+  blocks: [
+    { block: "permissions", model: "catalog" },
+    {
+      block: "memberships",
       tables: { memberships: "public.organization_users" },
       columns: { memberships: { tenant: "organization_id", role: "role_id" } },
     },
-    organizations: {
+    {
+      block: "organizations",
       tables: { organizations: "public.organizations" },
       columns: { organizations: { createdBy: null, deletedAt: null } },
       options: { attributes: ["logo_url"] },
     },
-    invitations: {
+    {
+      block: "invitations",
       tables: { invitations: "public.organization_invitations" },
       columns: {
         invitations: {
@@ -698,7 +701,7 @@ export default defineConfig({
       },
       options: { tokenStorage: "plain" },
     },
-  },
+  ],
 });
 ```
 

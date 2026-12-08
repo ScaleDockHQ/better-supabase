@@ -124,9 +124,10 @@ export default defineConfig({
       search: { body: ["description"] },
     },
   },
-  blocks: {
-    imports: {},
-    numbering: {
+  blocks: [
+    "imports",
+    {
+      block: "numbering",
       options: {
         entities: {
           order: { period: "none", format: "SO-{n:4}" },
@@ -134,10 +135,11 @@ export default defineConfig({
         },
       },
     },
-    search: {},
-    "saved-views": {},
-    metrics: { options: { metrics } },
-    approvals: {
+    "search",
+    "saved-views",
+    { block: "metrics", options: { metrics } },
+    {
+      block: "approvals",
       options: {
         policies: {
           order: { refund: { steps: [{ approvers: { role: "admin" } }] } },
@@ -147,7 +149,7 @@ export default defineConfig({
         },
       },
     },
-  },
+  ],
 });
 ```
 

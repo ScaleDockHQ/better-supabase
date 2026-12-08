@@ -55,7 +55,9 @@ A request can say what signing means with `meaning`, such as `approved` for a re
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: { signatures: { options: { meanings: ["approved", "agreed"] } } },
+  blocks: [
+    { block: "signatures", options: { meanings: ["approved", "agreed"] } },
+  ],
 });
 ```
 

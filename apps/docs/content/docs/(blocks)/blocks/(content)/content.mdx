@@ -174,15 +174,16 @@ marketing site.
 ## Options
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  content: {
+blocks: [
+  {
+    block: "content",
     options: {
       types: ["page", "post", "article"],
       locales: ["en", "nl", "de"],
       requireApproval: true,
     },
   },
-},
+],
 ```
 
 | Option            | Default            | What it does                                                     |

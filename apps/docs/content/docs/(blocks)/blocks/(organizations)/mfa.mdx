@@ -30,9 +30,9 @@ create policy mfa_required on public.invoices as restrictive
 `upgrade` rewrites the policies when the list of tables changes:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  mfa: { options: { policies: true, exclude: ["public.audit_*"] } },
-},
+blocks: [
+  { block: "mfa", options: { policies: true, exclude: ["public.audit_*"] } },
+],
 ```
 
 The check then holds for every client that reaches the table with the user's

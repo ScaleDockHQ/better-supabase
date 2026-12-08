@@ -211,8 +211,9 @@ dimensions the accounting block accepts.
 Map `tables.reports` and `tables.lines` to `null` and each expense is one row of `tables.expenses` instead: the block's own table, or yours. It needs neither the approvals block nor the ledger, and the app decides each expense, unless [approvals decide it](#approvals-for-expenses-without-reports). Without the ledger, the ledger's subjects (`ledger_account`) aren't registered either, so comments, messaging and search don't reach for its tables.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  expenses: {
+blocks: [
+  {
+    block: "expenses",
     tables: { reports: null, lines: null, expenses: "public.expenses" },
     columns: {
       expenses: {
@@ -227,7 +228,7 @@ blocks: {
     },
     options: { owner: "employee" },
   },
-},
+],
 ```
 
 An expense belongs to a member (`user`), or with `options.owner: "employee"` to an employee of the [employees block](/docs/blocks/employees), who may have no account. Its state lives in a `status` column (`draft`, `submitted`, `approved`, `rejected` or `reimbursed`, which may be an enum), or in the `approvedAt` and `rejectedAt` timestamps next to `submittedAt` and `reimbursedAt`. `category`, `description`, `merchant`, `decidedBy`, `decidedAt`, `decisionNote`, `reimbursedBy`, `reimbursement` and `createdBy` are optional.
@@ -266,11 +267,7 @@ The database keeps an expense's decision honest, for the functions and for an ap
 With `options.invoicedColumn`, a column of yours that is set once the expense is billed onward, `reopenExpense` refuses an invoiced expense:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  expenses: {
-    options: { invoicedColumn: "invoice_id" },
-  },
-}
+blocks: [{ block: "expenses", options: { invoicedColumn: "invoice_id" } }];
 ```
 
 When the invoice's status matters, name a function instead: `options.invoicedCheck: "public.expense_invoiced"`, a function `(expense_id uuid) returns boolean` that answers true while the expense is on an invoice that isn't cancelled. A null answer counts as invoiced. Set one of the two options, not both.
@@ -334,8 +331,9 @@ expenses: {
 A payroll role that may only mark expenses reimbursed:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  expenses: {
+blocks: [
+  {
+    block: "expenses",
     permissions: {
       manage: "expense.manage",
       create: "expense.create",
@@ -345,7 +343,7 @@ blocks: {
       categories: "expense.manage_policies",
     },
   },
-},
+],
 ```
 
 The owner and their manager keep their own access, whatever these keys say.

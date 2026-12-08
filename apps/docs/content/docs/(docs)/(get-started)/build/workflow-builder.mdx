@@ -13,13 +13,13 @@ the [Workflow SDK](/docs/blocks/workflow-sdk) runs it. Sign in as
 ## The modules
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  queue: {},
-  credentials: { api: "api" },
-  workflows: { api: "api" },
-  "workflow-sdk": {},
-  "workflow-editor": { api: "api" },
-},
+blocks: [
+  "queue",
+  { block: "credentials", api: "api" },
+  { block: "workflows", api: "api" },
+  "workflow-sdk",
+  { block: "workflow-editor", api: "api" },
+],
 ```
 
 | Module            | Gives the builder                                                    | Page                                             |

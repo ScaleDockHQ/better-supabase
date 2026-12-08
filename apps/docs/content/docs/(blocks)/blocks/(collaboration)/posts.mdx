@@ -142,9 +142,9 @@ validate them before the database and reads parse them.
 ## Options
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  posts: { options: { moderation: "pre" } },
-},
+blocks: [
+  { block: "posts", options: { moderation: "pre" } },
+],
 ```
 
 | Option          | Default  | What it does                                                           |
