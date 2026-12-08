@@ -248,6 +248,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   "rate-limit":
     "check_rate_limit check_rate_limits purge_rate_limits set_organization_rate_limit",
   "read-sets": "read_batch",
+  "realtime-tables": "broadcast_many",
   reactions:
     "delete_custom_emoji list_custom_emoji react reaction_summary upsert_custom_emoji vote vote_summary",
   relations:

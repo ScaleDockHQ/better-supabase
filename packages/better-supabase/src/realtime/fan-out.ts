@@ -1,3 +1,4 @@
+import type { BlockTransport } from "../core/block-transport.ts";
 import type {
   AuthorizationHooks,
   Subscriber,
@@ -37,6 +38,50 @@ export interface TopicFanOutOptions<
    */
   readonly policy?: SubscriberPolicy;
   readonly server?: { readonly authorization?: AuthorizationHooks | undefined };
+  /**
+   * Sends through `broadcast_many` from the realtime-tables module, one
+   * statement per batch, instead of one HTTP request per subscriber:
+   * `sqlTransport(postgres.asService())`, or `rpcTransport(admin, { schema })`
+   * when the function's schema is exposed. Only the service role may call it.
+   * Without it each subscriber gets its own `send`.
+   */
+  readonly transport?: BlockTransport;
+  /** The schema of `broadcast_many`. Defaults to `better_supabase`. */
+  readonly schema?: string;
+  /** How a transport paces its batches. */
+  readonly batch?: FanOutBatch;
+}
+
+/**
+ * Batches for a fan-out through a transport. Realtime counts each message once
+ * when it arrives and once per subscriber it reaches against the project's
+ * messages per second (100 on the Free plan and the local stack), averaged over
+ * a minute; past it Realtime drops every broadcast of the project until the
+ * average falls. The default, 40 messages a second, stays under 100 with one
+ * subscriber per topic. Raise `size` on a plan with a higher limit.
+ */
+export interface FanOutBatch {
+  /** Messages per statement. Defaults to 40. */
+  readonly size?: number;
+  /** The wait between statements, in ms. Defaults to 1000. */
+  readonly pauseMs?: number;
+}
+
+/** See `FanOutBatch`; measured on a local stack (`realtime.mdx`, Fan-out). */
+/** The realtime-tables function a fan-out with a transport calls. */
+export const BROADCAST_MANY = "broadcast_many";
+
+const FAN_OUT_BATCH = { size: 40, pauseMs: 1000 } as const;
+
+/**
+ * One statement's send for a batch of subscribers. It answers with the ones it
+ * left out and why; the rest were sent.
+ */
+export interface BulkSend<S> {
+  readonly batch: FanOutBatch | undefined;
+  readonly send: (
+    subscribers: readonly S[],
+  ) => PromiseLike<Result<FanOutResult<S>["failed"]>>;
 }
 
 export interface FanOutResult<S> {
@@ -50,7 +95,10 @@ export interface FanOutResult<S> {
   }[];
 }
 
-/** Runs the policy, then `send` for each subscriber it keeps, one at a time. */
+/**
+ * Runs the policy, then `send` for each subscriber it keeps, one at a time, or
+ * `bulk.send` for each batch of them.
+ */
 export function fanOutTopic<S extends Subscriber>(
   fallback: SubscriberPolicy | undefined,
   options: {
@@ -62,8 +110,21 @@ export function fanOutTopic<S extends Subscriber>(
     };
   },
   send: (subscriber: S) => PromiseLike<Result<void>>,
+  bulk?: BulkSend<S>,
 ): AsyncResult<FanOutResult<S>> {
   return AsyncResult.from(async () => {
+    const size = bulk?.batch?.size ?? FAN_OUT_BATCH.size;
+    const pauseMs = bulk?.batch?.pauseMs ?? FAN_OUT_BATCH.pauseMs;
+
+    if (!Number.isInteger(size) || size < 1 || !(pauseMs >= 0)) {
+      return err(
+        dbError(
+          "invalid_request",
+          "fanOut batch.size must be a positive integer and batch.pauseMs at least 0",
+        ),
+      );
+    }
+
     const policy =
       options.policy ??
       fallback ??
@@ -103,13 +164,34 @@ export function fanOutTopic<S extends Subscriber>(
     const sent: S[] = [];
     const failed: { subscriber: S; error: DbError }[] = [];
 
-    for (const subscriber of checked.allowed) {
-      const result = await send(subscriber);
+    if (bulk === undefined) {
+      for (const subscriber of checked.allowed) {
+        const result = await send(subscriber);
 
-      if (result.ok) {
-        sent.push(subscriber);
-      } else {
-        failed.push({ subscriber, error: result.error });
+        if (result.ok) {
+          sent.push(subscriber);
+        } else {
+          failed.push({ subscriber, error: result.error });
+        }
+      }
+    } else {
+      for (let start = 0; start < checked.allowed.length; start += size) {
+        if (start > 0 && pauseMs > 0) {
+          await sleep(pauseMs);
+        }
+
+        const batch = checked.allowed.slice(start, start + size);
+        const result = await bulk.send(batch);
+
+        if (result.ok) {
+          const left = new Set(result.data.map((each) => each.subscriber));
+          sent.push(...batch.filter((subscriber) => !left.has(subscriber)));
+          failed.push(...result.data);
+        } else {
+          failed.push(
+            ...batch.map((subscriber) => ({ subscriber, error: result.error })),
+          );
+        }
       }
     }
 
@@ -122,3 +204,8 @@ export function fanOutTopic<S extends Subscriber>(
     });
   });
 }
+
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
