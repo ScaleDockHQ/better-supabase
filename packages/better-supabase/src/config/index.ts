@@ -59,6 +59,7 @@ export type {
 } from "./types/codegen.ts";
 
 export type {
+  AssumedConfig,
   BucketConfig,
   RealtimeConfig,
   ResolvedSqlConfig,

@@ -113,10 +113,12 @@ describe("inStackDiff", () => {
   ): {
     events: string[];
     accepted: unknown[][];
+    profiles: string[];
     base: Parameters<typeof inStackDiff>[0];
   } {
     const events: string[] = [];
     const accepted: unknown[][] = [];
+    const profiles: string[] = [];
 
     const client: PgQueryable = {
       query: <R>(text: string) => {
@@ -181,10 +183,15 @@ describe("inStackDiff", () => {
         _target: unknown,
         _shadow: unknown,
         files: { name: string }[],
-        planOptions: { acceptRenames?: unknown[]; renames: string },
+        planOptions: {
+          acceptRenames?: unknown[];
+          renames: string;
+          profile: { id: string };
+        },
       ) => {
         events.push(`plan ${files.map((file) => file.name).join(",")}`);
         accepted.push(planOptions.acceptRenames ?? []);
+        profiles.push(planOptions.profile.id);
 
         return Promise.resolve({
           plan: {
@@ -211,6 +218,7 @@ describe("inStackDiff", () => {
     return {
       events,
       accepted,
+      profiles,
       base: {
         url: STACK_URL,
         root,
@@ -653,6 +661,38 @@ describe("inStackDiff", () => {
       const result = await inStackDiff(cached(harness().base));
 
       expect(result.cache).toBe("miss");
+    });
+
+    it("plans with the scoped profile and again when the scope changes", async () => {
+      const first = harness();
+
+      await inStackDiff(cached(first.base));
+
+      expect(first.profiles).toEqual(["supabase"]);
+
+      const scoped = harness();
+
+      const result = await inStackDiff({
+        ...cached(scoped.base),
+        assumed: { schemas: ["stripe"], queues: ["stripe_*"] },
+      });
+
+      expect(result.cache).toBe("miss");
+      expect(scoped.profiles).toEqual(["supabase+assumed"]);
+
+      const same = await inStackDiff({
+        ...cached(harness().base),
+        assumed: { queues: ["stripe_*"], schemas: ["stripe", "stripe"] },
+      });
+
+      expect(same.cache).toBe("hit");
+
+      const wider = await inStackDiff({
+        ...cached(harness().base),
+        assumed: { schemas: ["stripe", "billing"], queues: ["stripe_*"] },
+      });
+
+      expect(wider.cache).toBe("miss");
     });
 
     it("plans again after a pg-delta or pg-topo upgrade", async () => {

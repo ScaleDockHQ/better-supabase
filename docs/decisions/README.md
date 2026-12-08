@@ -692,6 +692,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1315](1315-keep-payload-inference-for-repository-results.md)                        | Repositories keep `Payload` inference; generated result types save too little to build                                                                                                     |
 | [1316](1316-access-matrix-helper-in-a-setup-file.md)                                 | The access matrix helper is defined once, in a committed 000_ setup file the matrix files rely on                                                                                          |
 | [1317](1317-cache-the-in-stack-plan-on-a-catalog-row-version-fingerprint.md)         | `db diff` reuses the in-stack plan while the files and a catalog row-version fingerprint of the stack are unchanged                                                                        |
+| [1318](1318-scope-the-in-stack-plan-with-assumed-schemas-and-queues.md)              | `db diff` leaves `sql.assumed` schemas and pgmq queues out of the in-stack plan, keys the cache on the scope and keeps the fingerprint database-wide                                       |
 | [1319](1319-block-sql-reads-the-provider-action-keys.md)                             | Block SQL reads every action key through the module context, so the provider's `actionKeys` reach each check and BS251 lists key changes before gen                                        |
 
 ## Archive
