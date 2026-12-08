@@ -427,7 +427,10 @@ export type RepositoryOf<
 export interface RpcOptions<R> extends ApiRequestParams {
   /**
    * Validates the return value after decoding, so the schema sees the
-   * configured casing and codecs; the result carries its output type.
+   * configured casing and codecs; the result carries its output type. A value
+   * the schema rejects is a `validation` error with `source: "returns"` and the
+   * function's name in `function`, so a caller can treat it as a server fault
+   * (500) rather than bad input (4xx). Its `status` stays 422.
    */
   readonly returns?: StandardSchemaV1<unknown, R>;
   readonly schema?: string;
