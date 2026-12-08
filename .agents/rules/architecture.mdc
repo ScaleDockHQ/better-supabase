@@ -8,7 +8,9 @@ alwaysApply: true
 `AGENTS.md` lists these in one line each; this is the full text.
 
 1. The core (`better-supabase`) has no runtime dependency beyond
-   `@standard-schema/spec` and the Supabase packages. Everything else is an
+   `@standard-schema/spec`, the Supabase packages and `jose`, which verifies
+   user access tokens with the range `@supabase/server` declares, so an app
+   installs one copy (ADR 1313). Everything else is an
    optional peer, loaded lazily, or typed structurally without importing it.
    An SDK typed structurally or loaded lazily is still an optional peer with
    a tested range, listed in `tests/optional-peers.test.ts`

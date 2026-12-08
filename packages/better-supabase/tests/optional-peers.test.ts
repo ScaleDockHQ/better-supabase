@@ -99,6 +99,7 @@ describe("dependencies", () => {
         "@supabase/postgrest-js",
         "@supabase/server",
         "@supabase/ssr",
+        "jose",
         "oxc-parser",
       ].toSorted(),
     );
