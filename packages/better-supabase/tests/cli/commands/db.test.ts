@@ -16,6 +16,7 @@ import type {
   InStackDiffResult,
 } from "../../../src/cli/in-stack-diff.ts";
 
+import { setCacheEnabled } from "../../../src/cli/cache/store.ts";
 import {
   dbDiffCommand,
   dbQueryCommand,
@@ -187,6 +188,7 @@ describe("db diff", () => {
             skipped: [],
             blocking: [],
             custom: [],
+            cache: "off",
             ...plan,
           });
         },
@@ -310,6 +312,30 @@ describe("db diff", () => {
     expect(harness.inStack[0]?.allowDataLoss).toBe(false);
     expect(result.output).toBe("create table a ();");
     expect(result.data).toMatchObject({ engine: "in-stack", fellBack: false });
+  });
+
+  it("plans with the plan cache, and without it under --no-cache", async () => {
+    const cached = deps({ code: 0 }, "create table a ();", { cache: "hit" });
+    const result = await diff([], cached);
+
+    expect(cached.inStack[0]?.planCache?.tools).toMatch(/^pg-delta@/u);
+    expect(result.data).toMatchObject({ cache: "hit" });
+    expect(cached.lines).toContain(
+      "The schema files and the stack are unchanged since the last plan, so db diff used it again (--no-cache plans anew).",
+    );
+
+    const fresh = deps({ code: 0 });
+
+    // What run() does for --no-cache before the command starts.
+    setCacheEnabled(false);
+
+    try {
+      await diff(["--no-cache"], fresh);
+    } finally {
+      setCacheEnabled(true);
+    }
+
+    expect(fresh.inStack[0]?.planCache).toBeUndefined();
   });
 
   it("tells you which _custom/ files no migration delivers", async () => {

@@ -1,5 +1,10 @@
 import type * as PgDeltaModule from "@supabase/pg-delta";
-import type { Diagnostic, PlanSchemaFilesOptions } from "@supabase/pg-delta";
+import type {
+  Diagnostic,
+  Plan,
+  PlanSchemaFilesOptions,
+  PlanSchemaFilesResult,
+} from "@supabase/pg-delta";
 import type * as FrontendsModule from "@supabase/pg-delta/frontends";
 import type { Pool } from "pg";
 
@@ -8,10 +13,13 @@ import { readdir, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import type { Issue, PlanGate, RenameHint } from "../create/index.ts";
+import type { PlanCache, StoredPlan } from "./cache/plan-store.ts";
 import type { PgQueryable } from "./db.ts";
 import type { CliEnv } from "./env.ts";
 
 import { gatePlan } from "../create/index.ts";
+import { isStoredPlan, planKey } from "./cache/plan-store.ts";
+import { targetFingerprint } from "./cache/target-fingerprint.ts";
 import { CliError } from "./core/errors.ts";
 import { connect } from "./db.ts";
 
@@ -138,6 +146,13 @@ export interface InStackDiffOptions {
   /** Opens a pool for pg-delta; tests pass a fake. */
   readonly openPool?: (url: string) => Promise<PoolHandle>;
   readonly log?: (line: string) => void;
+  /**
+   * Keeps each plan and serves it again while the files, the tools and the
+   * target fingerprint are unchanged (ADR 1317). Ignored under `prove`.
+   */
+  readonly planCache?: PlanCache;
+  /** Fingerprints the target for the cache; tests pass a fake. */
+  readonly fingerprint?: (client: PgQueryable) => Promise<string>;
 }
 
 export interface InStackDiffResult {
@@ -159,6 +174,75 @@ export interface InStackDiffResult {
   readonly proof?: ProofResult;
   /** `_custom/` files whose delivery to the database is not accounted for. */
   readonly custom: readonly CustomReport[];
+  /**
+   * `hit` when every plan came from the cache, `miss` when pg-delta planned
+   * with the cache on, `off` without it (`--no-cache`, `--prove`, or a target
+   * that could not be fingerprinted).
+   */
+  readonly cache: "hit" | "miss" | "off";
+}
+
+/** What the diff reads from one `planSchemaFiles` call, fresh or stored. */
+interface Planned {
+  readonly plan: Plan;
+  readonly loadDiagnostics: readonly Diagnostic[];
+  readonly targetDiagnostics: readonly Diagnostic[];
+  readonly driftDiagnostics: readonly Diagnostic[];
+  readonly skipped: readonly { readonly file: string; readonly stmt: string }[];
+  /** The whole result of a fresh plan, which the proof needs. */
+  readonly fresh?: PlanSchemaFilesResult;
+}
+
+/** The options of every `planSchemaFiles` call, part of the cache key. */
+const PLAN_OPTIONS = { renames: "prompt", seedAssumedSchemas: true } as const;
+
+/** The entry to store for a fresh plan, or `undefined` if it can't be. */
+function toStored(
+  delta: Pick<PgDelta, "serializePlan">,
+  result: PlanSchemaFilesResult,
+): StoredPlan | undefined {
+  try {
+    const stored: StoredPlan = {
+      plan: delta.serializePlan(result.plan),
+      loadDiagnostics: result.loadDiagnostics,
+      targetDiagnostics: result.targetDiagnostics,
+      driftDiagnostics: result.driftDiagnostics,
+      skipped: result.skipped,
+    };
+
+    // The store writes JSON; a value JSON can't hold keeps the plan out of it.
+    const copy: unknown = JSON.parse(JSON.stringify(stored));
+
+    return isStoredPlan(copy) ? copy : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A stored entry as the diff reads it, or `undefined` for a damaged one. */
+function fromStored(
+  delta: Pick<PgDelta, "parsePlan">,
+  value: unknown,
+): Planned | undefined {
+  if (!isStoredPlan(value)) {
+    return undefined;
+  }
+
+  try {
+    return {
+      plan: delta.parsePlan(value.plan),
+      // SAFETY: isStoredPlan checked each item's code, severity and message,
+      // and the store holds what pg-delta returned for a fresh plan.
+      loadDiagnostics: value.loadDiagnostics as readonly Diagnostic[],
+      // SAFETY: as above.
+      targetDiagnostics: value.targetDiagnostics as readonly Diagnostic[],
+      // SAFETY: as above.
+      driftDiagnostics: value.driftDiagnostics as readonly Diagnostic[],
+      skipped: value.skipped,
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -260,7 +344,10 @@ export async function inStackDiff(
   const loadDelta = options.loadDelta ?? getPgDelta;
   const openPool = options.openPool ?? openPgPool;
   const log = options.log ?? (() => {});
+  const fingerprint = options.fingerprint ?? targetFingerprint;
+  const cache = options.prove === true ? undefined : options.planCache;
   const main = await open(options.url);
+  let before: string | undefined;
 
   try {
     const behind = pendingMigrations(
@@ -273,6 +360,11 @@ export async function inStackDiff(
         suggestion: "supabase migration up",
       });
     }
+
+    before =
+      cache === undefined
+        ? undefined
+        : await fingerprint(main.client).catch(() => undefined);
   } finally {
     await main.close();
   }
@@ -287,33 +379,95 @@ export async function inStackDiff(
     })),
   );
 
-  log("Creating a shadow database on the stack");
+  let shadow:
+    | Awaited<ReturnType<PgDelta["provisionCoLocatedShadow"]>>
+    | undefined;
 
-  const shadow = await delta
-    .provisionCoLocatedShadow(options.url)
-    .catch((cause: unknown) => {
-      throw new CliError(
-        "failed",
-        cause instanceof Error ? cause.message : String(cause),
-      );
-    });
+  let target: PoolHandle | undefined;
+  let scratch: PoolHandle | undefined;
 
-  const target = await openPool(options.url);
-  const scratch = await openPool(shadow.url);
+  /** The shadow and both pools, made on the first plan the cache can't serve. */
+  const pools = async (): Promise<{
+    target: PoolHandle;
+    scratch: PoolHandle;
+  }> => {
+    if (target === undefined || scratch === undefined) {
+      log("Creating a shadow database on the stack");
 
-  try {
-    const planFiles = (
-      accept: NonNullable<PlanSchemaFilesOptions["acceptRenames"]>,
-    ): ReturnType<PgDelta["planSchemaFiles"]> =>
-      delta.planSchemaFiles(target, scratch, files, {
-        profile: delta.supabaseProfile,
-        renames: "prompt",
-        seedAssumedSchemas: true,
-        acceptRenames: accept,
-      });
+      shadow = await delta
+        .provisionCoLocatedShadow(options.url)
+        .catch((cause: unknown) => {
+          throw new CliError(
+            "failed",
+            cause instanceof Error ? cause.message : String(cause),
+          );
+        });
+
+      target = await openPool(options.url);
+      scratch = await openPool(shadow.url);
+    }
+
+    return { target, scratch };
+  };
+
+  const pending = new Map<string, StoredPlan>();
+  let fresh = 0;
+
+  const planFiles = async (
+    accept: NonNullable<PlanSchemaFilesOptions["acceptRenames"]>,
+  ): Promise<Planned> => {
+    const key =
+      cache === undefined || before === undefined
+        ? undefined
+        : planKey({
+            files,
+            options: { profile: delta.supabaseProfile.id, ...PLAN_OPTIONS },
+            accepted: accept.map(
+              (pair) =>
+                `${delta.encodeId(pair.from)}>${delta.encodeId(pair.to)}`,
+            ),
+            tools: cache.tools,
+            fingerprint: before,
+          });
+
+    const stored =
+      key === undefined || cache === undefined
+        ? undefined
+        : fromStored(delta, cache.store.get(key));
+
+    if (stored !== undefined) {
+      return stored;
+    }
+
+    fresh += 1;
+
+    const pair = await pools();
 
     log(`Planning ${String(files.length)} schema file(s) with pg-delta`);
 
+    const result = await delta.planSchemaFiles(
+      pair.target,
+      pair.scratch,
+      files,
+      {
+        profile: delta.supabaseProfile,
+        ...PLAN_OPTIONS,
+        acceptRenames: accept,
+      },
+    );
+
+    const entry = key === undefined ? undefined : toStored(delta, result);
+
+    if (key !== undefined && entry !== undefined) {
+      pending.set(key, entry);
+    }
+
+    return { ...result, fresh: result };
+  };
+
+  let outcome: Omit<InStackDiffResult, "cache">;
+
+  try {
     let result = await planFiles([]);
 
     let gate = gatePlan(describePlan(delta, result.plan), {
@@ -355,25 +509,86 @@ export async function inStackDiff(
         : actionsSql(result.plan.actions);
 
     const proof =
-      options.prove === true && sql !== ""
-        ? await proveOnClone(delta, result, scratch, options, openPool, log)
+      options.prove === true && sql !== "" && result.fresh !== undefined
+        ? await proveOnClone(
+            delta,
+            result.fresh,
+            (await pools()).scratch,
+            options,
+            openPool,
+            log,
+          )
         : undefined;
 
     const custom = await customDelivery(options, options.loadFrontends);
 
-    return {
+    outcome = {
       custom,
       sql: proof?.status === "failed" ? "" : sql,
       gate,
       issues: gate.issues,
       diagnostics,
-      skipped: result.skipped,
+      skipped: [...result.skipped],
       blocking,
       ...(proof === undefined ? {} : { proof }),
     };
   } finally {
-    await Promise.allSettled([target.end(), scratch.end()]);
-    await shadow.cleanup();
+    const ends = [target, scratch].flatMap((pool) =>
+      pool === undefined ? [] : [pool.end()],
+    );
+
+    await Promise.allSettled(ends);
+    await shadow?.cleanup();
+  }
+
+  if (cache !== undefined && before !== undefined && pending.size > 0) {
+    await storePlans(options, open, fingerprint, before, cache, pending);
+  }
+
+  return {
+    ...outcome,
+    cache:
+      cache === undefined || before === undefined
+        ? "off"
+        : fresh === 0
+          ? "hit"
+          : "miss",
+  };
+}
+
+/**
+ * Writes the fresh plans when the target's fingerprint, taken again after the
+ * shadow is gone, still equals the one the plans were keyed on. DDL that landed
+ * while pg-delta planned leaves no entry (ADR 1317).
+ */
+async function storePlans(
+  options: Pick<InStackDiffOptions, "url">,
+  open: typeof connect,
+  fingerprint: (client: PgQueryable) => Promise<string>,
+  before: string,
+  cache: PlanCache,
+  pending: ReadonlyMap<string, StoredPlan>,
+): Promise<void> {
+  const again = await open(options.url).catch(() => undefined);
+
+  if (again === undefined) {
+    return;
+  }
+
+  try {
+    const after = await fingerprint(again.client).catch(() => undefined);
+
+    if (after !== before) {
+      return;
+    }
+
+    for (const [key, entry] of pending) {
+      cache.store.set(key, entry);
+    }
+
+    cache.store.flush();
+  } finally {
+    await again.close();
   }
 }
 
@@ -474,7 +689,7 @@ export async function cloneStackDatabase(
  */
 async function proveOnClone(
   delta: PgDelta,
-  result: Awaited<ReturnType<PgDelta["planSchemaFiles"]>>,
+  result: PlanSchemaFilesResult,
   scratch: PoolHandle,
   options: InStackDiffOptions,
   openPool: (url: string) => Promise<PoolHandle>,
@@ -549,7 +764,7 @@ function proofProblems(
 /** The plan with stable ids written as strings, the shape `gatePlan` reads. */
 function describePlan(
   delta: Pick<PgDelta, "encodeId">,
-  plan: Awaited<ReturnType<PgDelta["planSchemaFiles"]>>["plan"],
+  plan: Plan,
 ): Parameters<typeof gatePlan>[0] {
   return {
     actions: plan.actions,
