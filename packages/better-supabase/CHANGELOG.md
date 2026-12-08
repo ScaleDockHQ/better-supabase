@@ -1,5 +1,11 @@
 # better-supabase
 
+## 0.102.1
+
+### Patch Changes
+
+- [#1288](https://github.com/ScaleDockHQ/better-supabase/pull/1288) [`dcf3545`](https://github.com/ScaleDockHQ/better-supabase/commit/dcf35455656ad97639b17ac8c1605670cd40ed4a) Thanks [@martijn00](https://github.com/martijn00)! - User access tokens verify through `verifyCredentials` from `@supabase/server` again, as before 0.102.0, instead of better-supabase's own `jose` verifier, so verification follows Supabase's own rules. The same tokens are accepted and rejected with the same error codes (`INVALID_JWT`, `JWKS_FETCH_FAILED`) and claims; only the message of a rejected token returns to `@supabase/server`'s wording. `jose` is no longer a direct dependency; it is still installed through `@supabase/server`. A verification on a session memo miss costs about 22 microseconds more on Node again until supabase/server#198 and [#199](https://github.com/ScaleDockHQ/better-supabase/issues/199) ship; a memo hit is unchanged.
+
 ## 0.102.0
 
 ### Minor Changes
