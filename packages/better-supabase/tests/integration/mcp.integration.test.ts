@@ -52,6 +52,7 @@ describe.skipIf(!live)("MCP tools against the local stack", () => {
     }).env!,
     name: "crm",
     version: "1.0.0",
+    tableOperations: "all",
     resources: { customers: { select: ["id", "name", "organizationId"] } },
   });
 
