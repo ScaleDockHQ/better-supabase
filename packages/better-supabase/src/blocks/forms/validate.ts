@@ -11,9 +11,8 @@ export type FormAnswers = { readonly [key: string]: FormJson };
 
 /**
  * `email` as the HTML `<input type="email">` grammar, `date` as RFC 3339
- * `full-date`. Postgres asserts the same formats, so a value this accepts can
- * still fail there only for a mailbox the HTML grammar allows and pg_jsonschema
- * does not.
+ * `full-date`. The schema carries the same rules as patterns
+ * (`FORM_FORMAT_PATTERNS`), which is what the database checks.
  */
 const EMAIL =
   /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
@@ -184,12 +183,15 @@ function check(
       at(`must be at most ${maxLength} characters`);
     }
 
-    if (typeof pattern === "string" && !new RegExp(pattern, "u").test(value)) {
-      at("has the wrong format");
-    }
-
+    // A format travels with a pattern that checks it in the database, so a
+    // value that fails the format reports that once, not twice.
     if (format !== undefined && !formatMatches(format, value)) {
       at(`must be a valid ${String(format)}`);
+    } else if (
+      typeof pattern === "string" &&
+      !new RegExp(pattern, "u").test(value)
+    ) {
+      at("has the wrong format");
     }
   }
 

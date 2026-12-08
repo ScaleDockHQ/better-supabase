@@ -26,7 +26,11 @@ import { DURATION } from "./approvals-policies.ts";
 import { archiveFunctions } from "./forms-archive.ts";
 import { formListFunction, formSubmissionPageFunction } from "./forms-list.ts";
 import { formNpsFunction } from "./forms-nps.ts";
-import { formSchemaFunctions, formScoringFunctions } from "./forms-schema.ts";
+import {
+  formSchemaDialectUpgrade,
+  formSchemaFunctions,
+  formScoringFunctions,
+} from "./forms-schema.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 import { liveShareLink, shareLinkRow } from "./share-links.ts";
 
@@ -1050,12 +1054,20 @@ export const FORMS: BlockSqlDefinition = {
   scopes: ["tenant"],
   title: "Forms",
   description:
-    "Forms with numbered versions (steps and show or skip logic), a JSON Schema 2020-12 per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.",
+    "Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.",
   requires: ["memberships", "permissions", "jsonb-schemas"],
   integrates: ["custom-fields", "share-links", "rate-limit", "outbox", "audit"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 2,
+  version: 3,
+  upgrades: [
+    {
+      from: 2,
+      description:
+        "Version schemas declare draft-07, the rules pg_jsonschema checks by, and email, url and date fields carry a pattern, because pg_jsonschema 0.3.4 and later assert no format. The step rewrites the stored schemas that still declare 2020-12.",
+      sql: formSchemaDialectUpgrade,
+    },
+  ],
   names: NAMES,
   contract,
   build,

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   conditionSchema,
   FORM_FIELD_TYPES,
+  FORM_FORMAT_PATTERNS,
   FORM_SCHEMA_DIALECT,
   fieldSchema,
   formDefinitionProblems,
@@ -31,11 +32,28 @@ describe("fieldSchema", () => {
     expect(schemas).toEqual({
       text: { type: "string", maxLength: 500, title: "K" },
       textarea: { type: "string", maxLength: 10_000, title: "K" },
-      email: { type: "string", format: "email", maxLength: 320, title: "K" },
-      url: { type: "string", format: "uri", maxLength: 2000, title: "K" },
+      email: {
+        type: "string",
+        format: "email",
+        pattern: FORM_FORMAT_PATTERNS.email,
+        maxLength: 320,
+        title: "K",
+      },
+      url: {
+        type: "string",
+        format: "uri",
+        pattern: FORM_FORMAT_PATTERNS.uri,
+        maxLength: 2000,
+        title: "K",
+      },
       number: { type: "number", title: "K" },
       integer: { type: "integer", title: "K" },
-      date: { type: "string", format: "date", title: "K" },
+      date: {
+        type: "string",
+        format: "date",
+        pattern: FORM_FORMAT_PATTERNS.date,
+        title: "K",
+      },
       bool: { type: "boolean", title: "K" },
       consent: { type: "boolean", const: true, title: "K" },
       option: { type: "string", enum: ["a"], title: "K" },
@@ -82,7 +100,7 @@ describe("fieldSchema", () => {
 });
 
 describe("formSchema", () => {
-  it("declares the 2020-12 dialect and closes the object", () => {
+  it("declares the draft-07 dialect and closes the object", () => {
     const schema = formSchema(SIGNUP);
     expect(schema).toMatchObject({
       $schema: FORM_SCHEMA_DIALECT,
@@ -284,5 +302,22 @@ describe("definition checks", () => {
         steps: [{ key: "a", fields: [{ key: "x", label: "X", type: "nps" }] }],
       }),
     ).toEqual(["scoring needs a field with a correct answer"]);
+  });
+});
+
+describe("FORM_FORMAT_PATTERNS", () => {
+  it("checks each format a field sets, as the database does", () => {
+    const matches = (
+      format: keyof typeof FORM_FORMAT_PATTERNS,
+      value: string,
+    ) => new RegExp(FORM_FORMAT_PATTERNS[format], "u").test(value);
+
+    expect(matches("email", "o'neil@example.com")).toBe(true);
+    expect(matches("email", "no-at-sign")).toBe(false);
+    expect(matches("date", "2024-02-29")).toBe(true);
+    expect(matches("date", "2023-02-29")).toBe(false);
+    expect(matches("date", "2026-04-31")).toBe(false);
+    expect(matches("uri", "https://example.com")).toBe(true);
+    expect(matches("uri", "example.com")).toBe(false);
   });
 });

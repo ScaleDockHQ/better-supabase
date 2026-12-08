@@ -6,8 +6,10 @@ import {
 } from "../../core/contracts/field-formats.ts";
 import {
   FORM_DEFINITION_SCHEMA,
+  FORM_FORMAT_PATTERNS,
   FORM_MAX_LENGTH,
   FORM_SCHEMA_DIALECT,
+  FORM_SCHEMA_DIALECT_2020_12,
   NPS_MAX,
   UNSCORED_FIELD_TYPES,
 } from "../../core/contracts/form-definition.ts";
@@ -110,11 +112,11 @@ begin
       || jsonb_strip_nulls(jsonb_build_object('minLength', coalesce(field -> 'minLength', v_floor), 'pattern', field -> 'pattern'))
     when 'textarea' then jsonb_build_object('type', 'string', 'maxLength', coalesce(field -> 'maxLength', '${textMax("textarea")}'::jsonb))
       || jsonb_strip_nulls(jsonb_build_object('minLength', coalesce(field -> 'minLength', v_floor), 'pattern', field -> 'pattern'))
-    when 'email' then jsonb_build_object('type', 'string', 'format', 'email', 'maxLength', ${textMax("email")})
-    when 'url' then jsonb_build_object('type', 'string', 'format', 'uri', 'maxLength', ${textMax("url")})
+    when 'email' then jsonb_build_object('type', 'string', 'format', 'email', 'pattern', ${sqlString(FORM_FORMAT_PATTERNS.email)}::text, 'maxLength', ${textMax("email")})
+    when 'url' then jsonb_build_object('type', 'string', 'format', 'uri', 'pattern', ${sqlString(FORM_FORMAT_PATTERNS.uri)}::text, 'maxLength', ${textMax("url")})
     when 'number' then jsonb_build_object('type', 'number') || jsonb_strip_nulls(jsonb_build_object('minimum', field -> 'min', 'maximum', field -> 'max'))
     when 'integer' then jsonb_build_object('type', 'integer') || jsonb_strip_nulls(jsonb_build_object('minimum', field -> 'min', 'maximum', field -> 'max'))
-    when 'date' then '{"type": "string", "format": "date"}'::jsonb
+    when 'date' then jsonb_build_object('type', 'string', 'format', 'date', 'pattern', ${sqlString(FORM_FORMAT_PATTERNS.date)}::text)
     when 'bool' then '{"type": "boolean"}'::jsonb
     when 'consent' then '{"type": "boolean", "const": true}'::jsonb
     when 'option' then jsonb_build_object('type', 'string', 'enum', v_values)
@@ -146,7 +148,7 @@ as $$
 $$;
 revoke execute on function ${fn("form_condition_schema")}(jsonb) from public, anon, authenticated;
 
--- The JSON Schema 2020-12 a version's answers validate against. Mirrors
+-- The draft-07 JSON Schema a version's answers validate against. Mirrors
 -- formSchema in core/contracts/form-definition.ts: a required field with a
 -- showIf (its own or its step's) is required only while the condition holds.
 create or replace function ${fn("form_schema")}(definition jsonb)
@@ -446,4 +448,30 @@ as $$
 $$;
 revoke execute on function ${fn("form_answer_merge")}(jsonb, jsonb) from public, anon, authenticated;
 `;
+}
+
+/**
+ * The upgrade from forms 2: stored version schemas that declare 2020-12 get the
+ * draft-07 dialect and a pattern next to each `format`, the same document
+ * `form_schema` now builds. Only rows still on 2020-12 change, so the step can
+ * run again.
+ */
+export function formSchemaDialectUpgrade(ctx: BlockSqlContext): string {
+  const versions = ctx.table("versions");
+  const schema = ctx.col("versions", "schema");
+
+  const patterned = (format: keyof typeof FORM_FORMAT_PATTERNS): string =>
+    `when ${sqlString(format)} then p.value || jsonb_build_object('pattern', ${sqlString(FORM_FORMAT_PATTERNS[format])}::text)`;
+
+  return `update ${versions} v
+set ${schema} = v.${schema} || jsonb_build_object(
+  '$schema', ${sqlString(FORM_SCHEMA_DIALECT)}::text,
+  'properties', coalesce((
+    select jsonb_object_agg(p.key, case p.value ->> 'format'
+      ${patterned("email")}
+      ${patterned("uri")}
+      ${patterned("date")}
+      else p.value end)
+    from jsonb_each(v.${schema} -> 'properties') p), '{}'::jsonb))
+where v.${schema} ->> '$schema' = ${sqlString(FORM_SCHEMA_DIALECT_2020_12)};`;
 }
