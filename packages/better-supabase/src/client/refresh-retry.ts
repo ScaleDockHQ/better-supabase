@@ -66,7 +66,9 @@ async function jwtRefused(response: Response): Promise<boolean> {
  * was revoked) by refreshing the session once and sending the request again
  * with the new token. Only a request that sent a user token and whose body can
  * be replayed (not a stream) is retried, and only once. Concurrent 401s share
- * one refresh. Other requests and answers pass through unchanged.
+ * one refresh. Other requests and answers pass through unchanged. Writes and
+ * RPC calls are retried as well: PostgREST rejects the token before it opens
+ * the transaction, so a refused request ran no statement.
  *
  * Workaround: supabase-js sends each request once (`fetchWithAuth` in
  * `supabase-js/src/lib/fetch.ts`) and has no retry hook. Remove it once the
