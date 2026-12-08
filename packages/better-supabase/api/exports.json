@@ -9322,6 +9322,7 @@
       "finishQuestionnaire",
       "FORM_DEFINITION_SCHEMA",
       "FORM_FIELD_TYPES",
+      "FORM_FORMAT_PATTERNS",
       "FORM_SCHEMA_DIALECT",
       "formDefinitionProblems",
       "formsBlock",

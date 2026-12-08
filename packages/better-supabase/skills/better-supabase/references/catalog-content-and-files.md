@@ -47,7 +47,7 @@ The part of the drive module that needs attachments, versions, trash and share-l
 
 ## forms
 
-Forms with numbered versions (steps and show or skip logic), a JSON Schema 2020-12 per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
+Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 
 - Title: Forms
 - Docs: https://bettersupabase.com/docs/blocks/forms

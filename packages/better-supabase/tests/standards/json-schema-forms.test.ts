@@ -1,5 +1,5 @@
+import Ajv from "ajv";
 import addFormats from "ajv-formats";
-import Ajv2020 from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -8,16 +8,11 @@ import {
   formSchema,
   validateAnswers,
 } from "../../src/blocks/forms/index.ts";
-import { SPEC_PINS } from "../../src/core/spec-pins.ts";
 import { SIGNUP } from "../blocks/forms/fixtures.ts";
-import { metaSchema2020, problems } from "./validator.ts";
+import { metaSchemaDraft07, problems } from "./validator.ts";
 
 // `then: { required }` names a property declared at the top, which strictRequired doesn't follow.
-const ajv = new Ajv2020({
-  strict: true,
-  strictRequired: false,
-  allErrors: true,
-});
+const ajv = new Ajv({ strict: true, strictRequired: false, allErrors: true });
 
 addFormats(ajv);
 
@@ -60,17 +55,16 @@ const CASES: readonly unknown[] = [
   "answers",
 ];
 
-describe("JSON Schema 2020-12 for forms", () => {
+describe("JSON Schema draft-07 for forms", () => {
   it("pins the dialect the generated schemas declare", () => {
-    expect(FORM_SCHEMA_DIALECT).toBe(
-      `https://json-schema.org/draft/${SPEC_PINS.jsonSchema}/schema`,
-    );
+    // pg_jsonschema checks by draft-07 rules (ADR 1310).
+    expect(FORM_SCHEMA_DIALECT).toBe("http://json-schema.org/draft-07/schema#");
     expect(schema["$schema"]).toBe(FORM_SCHEMA_DIALECT);
     expect(FORM_DEFINITION_SCHEMA["$schema"]).toBe(FORM_SCHEMA_DIALECT);
   });
 
-  it("generates schemas that are valid 2020-12 schemas", () => {
-    const meta = metaSchema2020();
+  it("generates schemas that are valid draft-07 schemas", () => {
+    const meta = metaSchemaDraft07();
     expect(problems(meta, schema)).toEqual([]);
     expect(problems(meta, FORM_DEFINITION_SCHEMA)).toEqual([]);
   });
