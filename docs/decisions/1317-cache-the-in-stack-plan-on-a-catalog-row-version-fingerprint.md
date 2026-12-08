@@ -61,7 +61,12 @@ repeatable-read transaction on the target, as the role pg-delta connects with:
   cluster-wide rows of `pg_shdepend` and `pg_db_role_setting`), so the shadow
   databases and pgTAP copies other commands create on the cluster do not change
   it. `pg_authid` and `pg_auth_members` are counted whole: roles are cluster
-  wide and the shadow load sees them.
+  wide and the shadow load sees them. `pg_authid` is digested by the content of
+  each row (`t::text`, ordered) instead of its row version: on a Supabase stack
+  every plan of a large schema rewrites the `postgres` role's row with the same
+  values (seen on this repo's schema: one new `ctid` and `xmin`, every column
+  and the password hash unchanged), which made every run miss. The table holds
+  one row per role, so the content costs no more than the row versions.
 - **Data that pg-delta reads outside the catalog.** The same row-version digest
   of `cron.job` when pg_cron is installed, `part_config` and `part_config_sub`
   in pg_partman's schema, and `meta` in pgmq's schema. These are the only
@@ -72,8 +77,9 @@ repeatable-read transaction on the target, as the role pg-delta connects with:
   setting's `reset_val`, and an MD5 of `pg_available_extension_versions`, which
   pg-delta joins for extension versions and which the shadow load uses.
 
-A table that cannot be read fails the query, and the run plans without the
-cache.
+Rows come back ordered by part, because the union can run as a parallel
+append that returns its parts in any order. A table that cannot be read fails
+the query, and the run plans without the cache.
 
 ### Why an equal fingerprint means an equal plan
 
@@ -85,7 +91,8 @@ the same at two moments, no row was inserted, updated or deleted between them:
 a new version would carry a transaction id the first set cannot hold, and a
 deleted row would leave the set. Freezing keeps the raw `xmin` (checked on 17),
 and `VACUUM FULL` or `CLUSTER` on a catalog moves rows, which is a miss, never a
-stale hit.
+stale hit. For `pg_authid` the digest is the rows' content, so an equal
+digest means equal rows directly.
 
 The only catalog writes that skip this are Postgres's in-place updates. On
 Postgres 17 they write planner statistics and freeze horizons (`relpages`,
@@ -128,7 +135,27 @@ fingerprint.
 
 ## Measured
 
-To be filled in with the benchmark below.
+`packages/better-supabase/scripts/bench-plan-cache.ts` on this repo's schema
+(255 files, 686 tables, 2,645 indexes, 2,544 policies) against a local stack
+on Postgres 17.11, Node 26, five runs each, with the machine's load average
+between 17 and 25. Each run measures the fingerprint alone, a plan without the
+cache, a cold plan with an empty cache (fingerprint, plan, second fingerprint,
+write), then a warm run on that cache.
+
+| Case                     | Median | Runs (ms)                               |
+| ------------------------ | ------ | --------------------------------------- |
+| Fingerprint only         | 92 ms  | 191, 76, 106, 47, 92                    |
+| Plan without the cache   | 75.8 s | 75,819, 58,319, 76,969, 49,609, 76,677  |
+| Cold, cache on but empty | 53.4 s | 58,074, 53,395, 40,204, 117,374, 37,385 |
+| Warm hit                 | 154 ms | 154, 481, 89, 293, 91                   |
+
+Every warm run was a hit. The plan times move with the load: an earlier plan
+on the same stack with a load average near 14 took 36.4 and 36.5 seconds. The
+cold run costs two fingerprints more than a plan, which is noise next to the
+plan. Of the fingerprint, the catalog digest is about 20 ms and
+`pg_available_extension_versions` about 50 ms, because it reads every control
+file. The stored entry for this schema is 4.0 MB, almost all of it pg-delta's
+diagnostics.
 
 ## Alternatives considered
 
