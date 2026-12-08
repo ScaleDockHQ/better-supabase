@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["bench.ts"]
+  "include": ["bench.ts", "result-types.ts"]
 }

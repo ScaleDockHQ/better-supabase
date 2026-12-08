@@ -102,6 +102,7 @@ for lists that clients read page by page: the list takes `after` instead of
 ## MCP servers
 
 - Tools run as the calling user, so RLS applies to every call.
+- A table in `resources` gets only `_list` and `_get`; name writes in its `operations`, or set `tableOperations: "all"`. Results are cut at `resultBudget` (32,768 bytes) and wrapped as untrusted data; `untrusted: false` on a tool turns that off.
 - `authorize(ctx, tool, args)` refuses a call (`{ allowed: false, reason, scopes }`; with `scopes` it is a 403 `insufficient_scope`). `visible(ctx, tool)` hides tools from `tools/list`. Put a permission or a label in a tool's `meta`; clients never see it.
 - `scopes` on `createMcp` only advertises scopes. Refuse calls in `authorize`, reading `toSession(ctx.auth).delegation?.scopes`.
 - Set `allowedOrigins` and `allowedHosts` (every host the server answers on, previews and local included) against DNS rebinding, and `resourceDocumentation` to a page that explains how to connect.
