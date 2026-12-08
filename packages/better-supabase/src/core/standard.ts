@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
-import type { ValidationIssue } from "./errors.ts";
+import type { DbErrorKinds, ValidationIssue } from "./errors.ts";
 import type { Result } from "./result.ts";
 
 import { dbError } from "./errors.ts";
@@ -8,11 +8,15 @@ import { err, ok } from "./result.ts";
 
 export type { StandardSchemaV1 };
 
-/** Validates with any Standard Schema (zod, valibot, arktype, ...). */
+/**
+ * Validates with any Standard Schema (zod, valibot, arktype, ...). `marker`
+ * adds `source` and `function` to the `validation` error.
+ */
 export async function validate<S extends StandardSchemaV1>(
   schema: S,
   value: unknown,
   label = "value",
+  marker?: Pick<DbErrorKinds["validation"], "source" | "function">,
 ): Promise<Result<StandardSchemaV1.InferOutput<S>>> {
   let outcome = schema["~standard"].validate(value);
 
@@ -23,6 +27,7 @@ export async function validate<S extends StandardSchemaV1>(
   if (outcome.issues) {
     return err(
       dbError("validation", `Invalid ${label}`, {
+        ...marker,
         issues: toIssues(outcome.issues),
       }),
     );
