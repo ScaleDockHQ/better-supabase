@@ -127,6 +127,14 @@ assumed schemas, so a change inside them plans again too.
 The Supabase CLI path (migra, or a database that isn't local) does not read
 `assumed`: it diffs against the migrations, where runtime objects never appear.
 
+Strict coverage leaves the assumed schemas alone too: an operator, text search
+object or statistics object that pg-delta cannot model stops the diff only
+when one of its kind lies outside them, and the warning still shows. `--prove`
+works with a scope; the clone keeps the rows of the assumed tables and queues.
+`doctor` skips the assumed schemas where it skips the platform's: BS721
+accepts a file that uses their objects, BS376 and BS377 leave them out of the
+migration coverage, and BS236 does not validate their constraints.
+
 A migration from the library plan starts with a comment that asks you to
 review it: it compares two databases, so check the order of the statements
 before you apply it. The JSON envelope names the engine in `data.engine`, lists
