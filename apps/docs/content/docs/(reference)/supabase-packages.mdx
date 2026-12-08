@@ -13,18 +13,15 @@ better-supabase works around, with what to remove when each one ships.
 ## Runtime packages
 
 These run in your app. Only the first four are dependencies of
-`better-supabase`; you install `@supabase/supabase-js` yourself. One more
-dependency is not a Supabase package: [`jose`](https://github.com/panva/jose)
-verifies user access tokens. `@supabase/server` depends on it too, with the
-same range, so an app installs one copy.
+`better-supabase`; you install `@supabase/supabase-js` yourself.
 
-| Package                                                                                                    | What better-supabase uses it for                                                                              | How it is installed | Docs                                |
-| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------- | ----------------------------------- |
-| [`@supabase/server`](https://github.com/supabase/server)                                                   | Checks API keys, defines the claim, auth-mode and env types, and builds the RFC 9728 metadata for MCP servers | Dependency          | [Auth](/docs/auth)                  |
-| [`@supabase/middleware`](https://github.com/supabase/middleware)                                           | The request pipeline (`ctx.supabase`, `ctx.postgres`) and the bridge for each framework                       | Dependency          | [Middleware](/docs/auth/middleware) |
-| [`@supabase/ssr`](https://github.com/supabase/ssr)                                                         | The browser client and the session cookie format                                                              | Dependency          | [Auth](/docs/auth)                  |
-| [`@supabase/postgrest-js`](https://github.com/supabase/supabase-js/tree/master/packages/core/postgrest-js) | A bare PostgREST client for `ctx.db` when no shared supabase-js client is passed                              | Dependency          | [Repository](/docs/repository)      |
-| [`@supabase/supabase-js`](https://github.com/supabase/supabase-js)                                         | Per-request user, anon and service clients, Storage, Realtime and the auth admin calls                        | Required peer       | [Quickstart](/docs/getting-started) |
+| Package                                                                                                    | What better-supabase uses it for                                                                                             | How it is installed | Docs                                |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------- | ----------------------------------- |
+| [`@supabase/server`](https://github.com/supabase/server)                                                   | Verifies access tokens locally, defines the claim, auth-mode and env types, and builds the RFC 9728 metadata for MCP servers | Dependency          | [Auth](/docs/auth)                  |
+| [`@supabase/middleware`](https://github.com/supabase/middleware)                                           | The request pipeline (`ctx.supabase`, `ctx.postgres`) and the bridge for each framework                                      | Dependency          | [Middleware](/docs/auth/middleware) |
+| [`@supabase/ssr`](https://github.com/supabase/ssr)                                                         | The browser client and the session cookie format                                                                             | Dependency          | [Auth](/docs/auth)                  |
+| [`@supabase/postgrest-js`](https://github.com/supabase/supabase-js/tree/master/packages/core/postgrest-js) | A bare PostgREST client for `ctx.db` when no shared supabase-js client is passed                                             | Dependency          | [Repository](/docs/repository)      |
+| [`@supabase/supabase-js`](https://github.com/supabase/supabase-js)                                         | Per-request user, anon and service clients, Storage, Realtime and the auth admin calls                                       | Required peer       | [Quickstart](/docs/getting-started) |
 
 supabase-js brings the service clients along. better-supabase never imports
 them directly; it reaches each one through the supabase-js client:

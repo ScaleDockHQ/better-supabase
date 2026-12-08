@@ -32,10 +32,9 @@ stays a raw client and is not covered by this.
 
 ## No needless work
 
-- A valid token costs **no network call**. It is verified locally with
-  `jose` against the project's JWKS (`<url>/auth/v1/.well-known/jwks.json`),
-  which is fetched once and cached. Each signing key is imported once and
-  kept until the key set is fetched again.
+- A valid token costs **no network call**. It is verified locally against
+  the project's JWKS (`<url>/auth/v1/.well-known/jwks.json`), which is
+  fetched once and cached.
 - Nothing is written while the token is valid: no cookie churn, no
   `Set-Cookie` on every response.
 - A Bearer token that fails verification is `invalid`, never silently

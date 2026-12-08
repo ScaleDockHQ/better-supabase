@@ -1,6 +1,6 @@
 # 1313: Verify user access tokens with jose and keep the imported keys
 
-- Status: accepted
+- Status: superseded by 1314
 - Date: 2026-12-08
 - Supersedes: the "key import stays with `@supabase/server`" part of 1247
 
