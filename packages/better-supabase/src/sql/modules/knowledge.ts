@@ -2,6 +2,7 @@ import type { BlockSqlContext, BlockSqlNames } from "../context.ts";
 import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { httpPostCall, PG_NET_DEFAULT_TIMEOUT_MS } from "../http-post.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   raise,
@@ -993,7 +994,9 @@ begin
   select decrypted_secret into v_url from vault.decrypted_secrets where name = 'embedding_worker_url';
   select decrypted_secret into v_token from vault.decrypted_secrets where name = 'embedding_worker_token';
 
-  if v_url is null or v_token is null then
+  -- While pg_net holds more than 10 seconds of requests it sends nothing; the
+  -- chunks stay pending for the next run.
+  if v_url is null or v_token is null or better_supabase.http_capacity(10) < 1 then
     return;
   end if;
 
@@ -1011,11 +1014,16 @@ begin
     return;
   end if;
 
-  perform net.http_post(
-    url := v_url,
-    headers := jsonb_build_object('content-type', 'application/json', 'authorization', 'Bearer ' || v_token),
-    body := jsonb_build_object('queue', 'knowledge', 'table', 'knowledge', 'jobs', v_jobs)
-  );
+  perform ${httpPostCall({
+    url: "v_url",
+    body: "jsonb_build_object('queue', 'knowledge', 'table', 'knowledge', 'jobs', v_jobs)",
+    headers:
+      "jsonb_build_object('content-type', 'application/json', 'authorization', 'Bearer ' || v_token)",
+    timeoutMs: PG_NET_DEFAULT_TIMEOUT_MS,
+    source: "knowledge.process_knowledge_embeddings",
+    maxWaitSeconds: 10,
+    skipOnReject: true,
+  })};
 end;
 $$;
 

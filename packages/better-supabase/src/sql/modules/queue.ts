@@ -4,7 +4,13 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import { sqlIdent } from "../../core/template.ts";
 import { schemaPreamble, serviceOnly, revokeTable } from "../shared.ts";
 import { LEASE_FUNCTIONS, LEASES_TABLE, leasesSql } from "./queue-leases.ts";
-import { MESSAGES_TABLE, table } from "./queue-table.ts";
+import {
+  MESSAGES_TABLE,
+  QUEUE_AUTOVACUUM,
+  readyIndexUpgrade,
+  table,
+} from "./queue-table.ts";
+import { HTTP_TICK, HTTP_TICK_JOB } from "./queue-tick.ts";
 import { workNotifyFunction } from "./work-notify.ts";
 
 export type JobsBackend = "pgmq" | "table";
@@ -86,7 +92,7 @@ begin
   -- pgmq sets no storage options. Every claim and archive leaves a dead row,
   -- so vacuum after 1,000 of them instead of after 20% of the table.
   execute format(
-    'alter table pgmq.%I set (autovacuum_vacuum_scale_factor = 0, autovacuum_vacuum_threshold = 1000, autovacuum_analyze_scale_factor = 0, autovacuum_analyze_threshold = 1000)',
+    'alter table pgmq.%I set (${QUEUE_AUTOVACUUM})',
     'q_' || queue
   );
   execute format(
@@ -566,73 +572,6 @@ exception when others then
 end;
 $$;`;
 
-/** The Vault secrets `http_tick` posts with. */
-const JOBS_TICK_SECRETS = {
-  url: "jobs_tick_url",
-  token: "jobs_tick_token",
-} as const;
-
-/** The pg_cron job `blocks.queue.options.httpTick` registers. */
-const JOBS_TICK_JOB = "bsb_jobs_tick";
-
-const HTTP_TICK = `-- Supabase Cron as the clock: with blocks.queue.options.httpTick, pg_cron calls
--- this every minute (job ${JOBS_TICK_JOB}). It posts to the URL in the Vault secret
--- ${JOBS_TICK_SECRETS.url} (the drain route on pgmq, jobs.schedulesRoute on Vercel Queues)
--- with the bearer token in ${JOBS_TICK_SECRETS.token}, usually CRON_SECRET. Returns the
--- pg_net request id, or null with a warning while a secret is missing.
-create or replace function better_supabase.http_tick()
-returns bigint
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  -- pg_net and Vault are looked up, not named, so plpgsql_check (supabase db
-  -- lint) passes without them.
-  v_post regprocedure := pg_catalog.to_regprocedure('net.http_post(text, jsonb, jsonb, jsonb, integer)');
-  v_url text;
-  v_token text;
-  v_id bigint;
-begin
-  if v_post is null then
-    raise exception 'the queue tick needs pg_net: create extension pg_net'
-      using hint = 'QUEUE_TICK_NO_PG_NET';
-  end if;
-  if pg_catalog.to_regclass('vault.decrypted_secrets') is null then
-    raise exception 'the queue tick reads its URL and token from Vault: create extension supabase_vault'
-      using hint = 'QUEUE_TICK_NO_VAULT';
-  end if;
-  execute 'select decrypted_secret from vault.decrypted_secrets where name = $1'
-    into v_url using '${JOBS_TICK_SECRETS.url}';
-  execute 'select decrypted_secret from vault.decrypted_secrets where name = $1'
-    into v_token using '${JOBS_TICK_SECRETS.token}';
-  if coalesce(v_url, '') = '' or coalesce(v_token, '') = '' then
-    raise warning 'http_tick skipped: set the Vault secrets ${JOBS_TICK_SECRETS.url} and ${JOBS_TICK_SECRETS.token}';
-    return null;
-  end if;
-  execute format('select %s(url := $1, body := $2, headers := $3, timeout_milliseconds := $4)', v_post::oid::regproc)
-    into v_id
-    using v_url, '{}'::jsonb, jsonb_build_object(
-      'content-type', 'application/json',
-      'authorization', 'Bearer ' || v_token
-    ), 55000;
-  return v_id;
-end;
-$$;`;
-
-/** Registers the tick with pg_cron, for `blocks.queue.options.httpTick`. */
-const HTTP_TICK_JOB = `do $$
-begin
-  if pg_catalog.to_regnamespace('cron') is null then
-    raise exception 'blocks.queue.options.httpTick needs pg_cron: create extension pg_cron with schema pg_catalog'
-      using hint = 'QUEUE_TICK_NO_PG_CRON';
-  end if;
-end;
-$$;
-
--- A plain statement, so pg-delta reads the job (BS725).
-select cron.schedule('${JOBS_TICK_JOB}', '* * * * *', 'select better_supabase.http_tick()');`;
-
 const ensureQueue = (backend: JobsBackend): string =>
   backend === "pgmq"
     ? "\n  perform better_supabase.ensure_job_queue(queue);"
@@ -1032,7 +971,7 @@ export const JOBS: BlockSqlDefinition = {
   requires: ["housekeeping"],
   integrates: ["data-lifecycle"],
   target: "schema",
-  version: 17,
+  version: 18,
   upgrades: [
     {
       from: 16,
@@ -1040,6 +979,12 @@ export const JOBS: BlockSqlDefinition = {
         "Each pgmq queue table gets autovacuum settings for a table every claim updates. The data migration applies them to the queues that already exist.",
       sql: () => "",
       data: true,
+    },
+    {
+      from: 17,
+      description:
+        "The table backend's ready index adds id to match the claim order (visible_at, id), and its messages table gets the pgmq queues' autovacuum settings.",
+      sql: (ctx) => (jobsBackend(ctx) === "pgmq" ? "" : readyIndexUpgrade(ctx)),
     },
   ],
   names: NAMES,

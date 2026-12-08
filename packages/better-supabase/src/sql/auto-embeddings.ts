@@ -1,3 +1,9 @@
+import {
+  httpHelperSql,
+  httpPostCall,
+  PG_NET_DEFAULT_TIMEOUT_MS,
+} from "./http-post.ts";
+
 /**
  * What an app table's `embedding` option declares: the text columns that are
  * embedded and the vector column that holds the result.
@@ -26,6 +32,11 @@ export interface AutoEmbeddingConfig {
   readonly urlSecret?: string;
   /** The Vault secret that holds the bearer token the worker checks. */
   readonly tokenSecret?: string;
+  /**
+   * Include `better_supabase.http_post`, which the drain sends with. Defaults
+   * to true; the app-tables module sets false because its prelude defines it.
+   */
+  readonly httpHelper?: boolean;
 }
 
 const IDENT = /^[a-z_][a-z0-9_]{0,62}$/;
@@ -92,6 +103,8 @@ export function renderAutoEmbedding(config: AutoEmbeddingConfig): string {
     );
   }
 
+  // One drain is one request, so a batch never exceeds pg_net's default
+  // batch_size of 200.
   if (!Number.isInteger(batch) || batch < 1 || batch > 200) {
     throw new Error("embedding.batch must be an integer from 1 to 200");
   }
@@ -116,7 +129,7 @@ create extension if not exists vector with schema ${quote(vectorSchema)};
 create extension if not exists pgmq;
 create extension if not exists pg_net;
 create extension if not exists pg_cron;
-
+${config.httpHelper === false ? "" : `\ncreate schema if not exists better_supabase;\n\n${httpHelperSql({ rerunnable: true })}\n`}
 alter table ${t} add column if not exists ${col} ${vtype};
 create index if not exists ${name("embedding_idx")} on ${t} using hnsw (${col} ${opclass});
 
@@ -154,6 +167,8 @@ create trigger ${name("embedding_queue")} after insert or update of ${config.con
 
 -- Sends up to ${batch} queued rows to the worker. A message the worker doesn't
 -- apply becomes visible again after 60 seconds, so a failed batch retries.
+-- While pg_net holds more than 10 seconds of requests it reads nothing, and a
+-- refused URL skips the batch with a warning.
 create or replace function ${fn("process_embeddings")}() returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -164,7 +179,7 @@ begin
   select decrypted_secret into v_url from vault.decrypted_secrets where name = ${literal(urlSecret)};
   select decrypted_secret into v_token from vault.decrypted_secrets where name = ${literal(tokenSecret)};
 
-  if v_url is null or v_token is null then
+  if v_url is null or v_token is null or better_supabase.http_capacity(10) < 1 then
     return;
   end if;
 
@@ -182,11 +197,16 @@ begin
     return;
   end if;
 
-  perform net.http_post(
-    url := v_url,
-    headers := jsonb_build_object('content-type', 'application/json', 'authorization', 'Bearer ' || v_token),
-    body := jsonb_build_object('queue', ${literal(queue)}, 'table', ${literal(config.table)}, 'jobs', v_jobs)
-  );
+  perform ${httpPostCall({
+    url: "v_url",
+    body: `jsonb_build_object('queue', ${literal(queue)}, 'table', ${literal(config.table)}, 'jobs', v_jobs)`,
+    headers:
+      "jsonb_build_object('content-type', 'application/json', 'authorization', 'Bearer ' || v_token)",
+    timeoutMs: PG_NET_DEFAULT_TIMEOUT_MS,
+    source: `embeddings.${config.table}`,
+    maxWaitSeconds: 10,
+    skipOnReject: true,
+  })};
 end;
 $$;
 

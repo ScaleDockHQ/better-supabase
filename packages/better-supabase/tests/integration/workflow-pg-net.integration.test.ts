@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SupabaseWorld } from "../../src/workflow-sdk/world/index.ts";
 
+import { HTTP_ALLOW_HOSTS_SECRET } from "../../src/sql/http-post.ts";
 import {
   WORKFLOW_DELIVERY_QUEUE,
   WORKFLOW_VAULT_SECRETS,
@@ -152,6 +153,8 @@ beforeAll(async () => {
     `http://${HOST}:${String(port)}/.well-known/workflow/v1/flow`,
   );
   await setSecret(WORKFLOW_VAULT_SECRETS.deliverySecret, SECRET);
+  // http_post refuses a plain http URL on a local host unless it is listed.
+  await setSecret(HTTP_ALLOW_HOSTS_SECRET, HOST);
 });
 
 afterAll(async () => {
@@ -166,6 +169,7 @@ afterAll(async () => {
       WORKFLOW_VAULT_SECRETS.flowUrl,
       WORKFLOW_VAULT_SECRETS.deliverySecret,
       WORKFLOW_VAULT_SECRETS.deliveryHeaders,
+      HTTP_ALLOW_HOSTS_SECRET,
     ],
   ]);
   await new Promise((resolve) => {
@@ -251,6 +255,20 @@ describe.skipIf(!live)("pg_net delivery", () => {
     await pool.query("delete from vault.secrets where name = $1", [
       WORKFLOW_VAULT_SECRETS.deliveryHeaders,
     ]);
+  });
+
+  it("refuses a flow URL outside the allow list before it claims a job", async () => {
+    await pool.query("delete from vault.secrets where name = $1", [
+      HTTP_ALLOW_HOSTS_SECRET,
+    ]);
+
+    try {
+      await expect(
+        pool.query("select better_supabase.dispatch_workflow_deliveries()"),
+      ).rejects.toMatchObject({ hint: "WORKFLOW_DELIVERY_UNCONFIGURED" });
+    } finally {
+      await setSecret(HTTP_ALLOW_HOSTS_SECRET, HOST);
+    }
   });
 
   it("refuses a delivery whose signature does not match", async () => {

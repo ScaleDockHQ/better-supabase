@@ -22,6 +22,23 @@ describe("renderAutoEmbedding", () => {
     expect(sql).toContain('"articles_apply_embedding"');
   });
 
+  it("sends with http_post after checking pg_net's backlog", () => {
+    const base = { table: "articles", content: ["body"], dimensions: 8 };
+    const sql = renderAutoEmbedding(base);
+
+    expect(sql).toContain(
+      "create or replace function better_supabase.http_post(",
+    );
+    expect(sql).toContain("better_supabase.http_capacity(10) < 1");
+    expect(sql).toContain("perform better_supabase.http_post(");
+    expect(sql).toContain("timeout_ms := 5000,");
+    expect(sql).toContain("skip_on_reject := true");
+    expect(sql).not.toContain("perform net.http_post");
+    expect(renderAutoEmbedding({ ...base, httpHelper: false })).not.toContain(
+      "create or replace function better_supabase.http_post(",
+    );
+  });
+
   it("rejects bad names and sizes", () => {
     const base = { table: "a", content: ["t"], dimensions: 8 };
 

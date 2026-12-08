@@ -297,18 +297,30 @@ describe.skipIf(!live)("queues and schedulers", () => {
         "select vault.create_secret('http://127.0.0.1:9/api/jobs/drain', 'jobs_tick_url'), vault.create_secret('tick-token', 'jobs_tick_token')",
       );
 
+      // http_post refuses a plain http URL on a local host until it is listed.
+      expect(await s.value("better_supabase.http_tick()")).toBeNull();
+
+      await s.rows(
+        "select vault.create_secret('127.0.0.1', 'bsb_http_allow_hosts')",
+      );
+
       const id = await s.value<string>("better_supabase.http_tick()");
 
       expect(Number(id)).toBeGreaterThan(0);
 
-      const [sent] = await s.rows<{ url: string; auth: string }>(
-        "select url, headers ->> 'authorization' as auth from net.http_request_queue where id = $1",
+      const [sent] = await s.rows<{
+        url: string;
+        auth: string;
+        timeout: number;
+      }>(
+        "select url, headers ->> 'authorization' as auth, timeout_milliseconds as timeout from net.http_request_queue where id = $1",
         [id],
       );
 
       expect(sent).toEqual({
         url: "http://127.0.0.1:9/api/jobs/drain",
         auth: "Bearer tick-token",
+        timeout: 55_000,
       });
     } finally {
       await s.close();

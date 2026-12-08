@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
--- @bsb-block queue@17 managed
--- @bsb-hash sha256:f46f183792f7b8ea068faf7a160533e074d5339f4518150ca41b54f9a5e96562
+-- @bsb-block queue@18 managed
+-- @bsb-hash sha256:f5476f9330abeaf55351b7bcf44325462e0cc609c9d60d5a121282a98570328a
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -659,14 +659,16 @@ security definer
 set search_path = ''
 as $$
 declare
-  -- pg_net and Vault are looked up, not named, so plpgsql_check (supabase db
-  -- lint) passes without them.
-  v_post regprocedure := pg_catalog.to_regprocedure('net.http_post(text, jsonb, jsonb, jsonb, integer)');
   v_url text;
   v_token text;
   v_id bigint;
 begin
-  if v_post is null then
+  -- Vault is looked up, not named, so plpgsql_check (supabase db lint) passes
+  -- without it; http_post looks pg_net up by name.
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.proname = 'http_post' and p.pronamespace = pg_catalog.to_regnamespace('net')
+  ) then
     raise exception 'the queue tick needs pg_net: create extension pg_net'
       using hint = 'QUEUE_TICK_NO_PG_NET';
   end if;
@@ -682,12 +684,21 @@ begin
     raise warning 'http_tick skipped: set the Vault secrets jobs_tick_url and jobs_tick_token';
     return null;
   end if;
-  execute format('select %s(url := $1, body := $2, headers := $3, timeout_milliseconds := $4)', v_post::oid::regproc)
-    into v_id
-    using v_url, '{}'::jsonb, jsonb_build_object(
+  -- 55 seconds: the drain route runs for up to a minute, and the next tick
+  -- comes a minute later. A refused URL or a pg_net backlog of more than 30
+  -- seconds skips this tick with a warning, as a missing secret does.
+  v_id := better_supabase.http_post(
+    url := v_url,
+    body := '{}'::jsonb,
+    headers := jsonb_build_object(
       'content-type', 'application/json',
       'authorization', 'Bearer ' || v_token
-    ), 55000;
+    ),
+    timeout_ms := 55000,
+    source := 'queue.http_tick',
+    max_wait_seconds := 30,
+    skip_on_reject := true
+  );
   return v_id;
 end;
 $$;
@@ -857,7 +868,7 @@ grant execute on function better_supabase.release_lease_claim(text, text, uuid) 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
 -- @bsb-block-data queue
--- @bsb-hash sha256:61f4849bc857494b2b4bef334d9fc977b287b625c5bfc1d4219a88be7eae3630
+-- @bsb-hash sha256:c02fb32a64f2b61affc75ef70c18c3c1f906d64718f393dc17348ea969818b0c
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -869,14 +880,14 @@ create extension if not exists "pgmq";
 select better_supabase.index_job_queue(q.queue_name) from pgmq.list_queues() q;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('queue', 17, 'managed')
+values ('queue', 18, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
--- @bsb-block queue@17 managed
--- @bsb-hash sha256:4a3860323f14fcbda0fd88f10483ca71e53bf008f57e61044e1f2471d2e5ad77
+-- @bsb-block queue@18 managed
+-- @bsb-hash sha256:48bd78465bc849a22f75400d9f7b07c0b4c65724b11ef8024b0c3208b881ba72
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1538,14 +1549,16 @@ security definer
 set search_path = ''
 as $$
 declare
-  -- pg_net and Vault are looked up, not named, so plpgsql_check (supabase db
-  -- lint) passes without them.
-  v_post regprocedure := pg_catalog.to_regprocedure('net.http_post(text, jsonb, jsonb, jsonb, integer)');
   v_url text;
   v_token text;
   v_id bigint;
 begin
-  if v_post is null then
+  -- Vault is looked up, not named, so plpgsql_check (supabase db lint) passes
+  -- without it; http_post looks pg_net up by name.
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.proname = 'http_post' and p.pronamespace = pg_catalog.to_regnamespace('net')
+  ) then
     raise exception 'the queue tick needs pg_net: create extension pg_net'
       using hint = 'QUEUE_TICK_NO_PG_NET';
   end if;
@@ -1561,12 +1574,21 @@ begin
     raise warning 'http_tick skipped: set the Vault secrets jobs_tick_url and jobs_tick_token';
     return null;
   end if;
-  execute format('select %s(url := $1, body := $2, headers := $3, timeout_milliseconds := $4)', v_post::oid::regproc)
-    into v_id
-    using v_url, '{}'::jsonb, jsonb_build_object(
+  -- 55 seconds: the drain route runs for up to a minute, and the next tick
+  -- comes a minute later. A refused URL or a pg_net backlog of more than 30
+  -- seconds skips this tick with a warning, as a missing secret does.
+  v_id := better_supabase.http_post(
+    url := v_url,
+    body := '{}'::jsonb,
+    headers := jsonb_build_object(
       'content-type', 'application/json',
       'authorization', 'Bearer ' || v_token
-    ), 55000;
+    ),
+    timeout_ms := 55000,
+    source := 'queue.http_tick',
+    max_wait_seconds := 30,
+    skip_on_reject := true
+  );
   return v_id;
 end;
 $$;
@@ -1736,7 +1758,7 @@ grant execute on function better_supabase.release_lease_claim(text, text, uuid) 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
 -- @bsb-block-data queue
--- @bsb-hash sha256:61f4849bc857494b2b4bef334d9fc977b287b625c5bfc1d4219a88be7eae3630
+-- @bsb-hash sha256:c02fb32a64f2b61affc75ef70c18c3c1f906d64718f393dc17348ea969818b0c
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -1748,7 +1770,7 @@ create extension if not exists "pgmq";
 select better_supabase.index_job_queue(q.queue_name) from pgmq.list_queues() q;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('queue', 17, 'managed')
+values ('queue', 18, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
@@ -1757,8 +1779,8 @@ on conflict (name) do update
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
--- @bsb-block queue@17 managed
--- @bsb-hash sha256:b2144f4decc6ec09f21cc6c947feaa8899b4356a466fca03e6ff3e10381792da
+-- @bsb-block queue@18 managed
+-- @bsb-hash sha256:7d40b7faef7727653f7a12d74d73c33c2c72ef25038cee288f82664879da71a6
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2416,14 +2438,16 @@ security definer
 set search_path = ''
 as $$
 declare
-  -- pg_net and Vault are looked up, not named, so plpgsql_check (supabase db
-  -- lint) passes without them.
-  v_post regprocedure := pg_catalog.to_regprocedure('net.http_post(text, jsonb, jsonb, jsonb, integer)');
   v_url text;
   v_token text;
   v_id bigint;
 begin
-  if v_post is null then
+  -- Vault is looked up, not named, so plpgsql_check (supabase db lint) passes
+  -- without it; http_post looks pg_net up by name.
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.proname = 'http_post' and p.pronamespace = pg_catalog.to_regnamespace('net')
+  ) then
     raise exception 'the queue tick needs pg_net: create extension pg_net'
       using hint = 'QUEUE_TICK_NO_PG_NET';
   end if;
@@ -2439,12 +2463,21 @@ begin
     raise warning 'http_tick skipped: set the Vault secrets jobs_tick_url and jobs_tick_token';
     return null;
   end if;
-  execute format('select %s(url := $1, body := $2, headers := $3, timeout_milliseconds := $4)', v_post::oid::regproc)
-    into v_id
-    using v_url, '{}'::jsonb, jsonb_build_object(
+  -- 55 seconds: the drain route runs for up to a minute, and the next tick
+  -- comes a minute later. A refused URL or a pg_net backlog of more than 30
+  -- seconds skips this tick with a warning, as a missing secret does.
+  v_id := better_supabase.http_post(
+    url := v_url,
+    body := '{}'::jsonb,
+    headers := jsonb_build_object(
       'content-type', 'application/json',
       'authorization', 'Bearer ' || v_token
-    ), 55000;
+    ),
+    timeout_ms := 55000,
+    source := 'queue.http_tick',
+    max_wait_seconds := 30,
+    skip_on_reject := true
+  );
   return v_id;
 end;
 $$;
@@ -2866,7 +2899,7 @@ grant execute on function "api"."release_lease_claim"(text, text, uuid) to servi
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
 -- @bsb-block-data queue
--- @bsb-hash sha256:61f4849bc857494b2b4bef334d9fc977b287b625c5bfc1d4219a88be7eae3630
+-- @bsb-hash sha256:c02fb32a64f2b61affc75ef70c18c3c1f906d64718f393dc17348ea969818b0c
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -2878,14 +2911,14 @@ create extension if not exists "pgmq";
 select better_supabase.index_job_queue(q.queue_name) from pgmq.list_queues() q;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('queue', 17, 'managed')
+values ('queue', 18, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
--- @bsb-block queue@17 managed
--- @bsb-hash sha256:d560b081cd85334f30c1535f4b2622836ce05c18b6e25dce7c70639d3f534d33
+-- @bsb-block queue@18 managed
+-- @bsb-hash sha256:151a86c1645a5863463ad275ecf06befd81a49ca02d7b98d704f020c3cb3e325
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3543,14 +3576,16 @@ security definer
 set search_path = ''
 as $$
 declare
-  -- pg_net and Vault are looked up, not named, so plpgsql_check (supabase db
-  -- lint) passes without them.
-  v_post regprocedure := pg_catalog.to_regprocedure('net.http_post(text, jsonb, jsonb, jsonb, integer)');
   v_url text;
   v_token text;
   v_id bigint;
 begin
-  if v_post is null then
+  -- Vault is looked up, not named, so plpgsql_check (supabase db lint) passes
+  -- without it; http_post looks pg_net up by name.
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.proname = 'http_post' and p.pronamespace = pg_catalog.to_regnamespace('net')
+  ) then
     raise exception 'the queue tick needs pg_net: create extension pg_net'
       using hint = 'QUEUE_TICK_NO_PG_NET';
   end if;
@@ -3566,12 +3601,21 @@ begin
     raise warning 'http_tick skipped: set the Vault secrets jobs_tick_url and jobs_tick_token';
     return null;
   end if;
-  execute format('select %s(url := $1, body := $2, headers := $3, timeout_milliseconds := $4)', v_post::oid::regproc)
-    into v_id
-    using v_url, '{}'::jsonb, jsonb_build_object(
+  -- 55 seconds: the drain route runs for up to a minute, and the next tick
+  -- comes a minute later. A refused URL or a pg_net backlog of more than 30
+  -- seconds skips this tick with a warning, as a missing secret does.
+  v_id := better_supabase.http_post(
+    url := v_url,
+    body := '{}'::jsonb,
+    headers := jsonb_build_object(
       'content-type', 'application/json',
       'authorization', 'Bearer ' || v_token
-    ), 55000;
+    ),
+    timeout_ms := 55000,
+    source := 'queue.http_tick',
+    max_wait_seconds := 30,
+    skip_on_reject := true
+  );
   return v_id;
 end;
 $$;
@@ -3739,7 +3783,7 @@ grant execute on function better_supabase.release_lease_claim(text, text, uuid) 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
 -- @bsb-block-data queue
--- @bsb-hash sha256:61f4849bc857494b2b4bef334d9fc977b287b625c5bfc1d4219a88be7eae3630
+-- @bsb-hash sha256:c02fb32a64f2b61affc75ef70c18c3c1f906d64718f393dc17348ea969818b0c
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -3751,14 +3795,14 @@ create extension if not exists "pgmq";
 select better_supabase.index_job_queue(q.queue_name) from pgmq.list_queues() q;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('queue', 17, 'managed')
+values ('queue', 18, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
--- @bsb-block queue@17 managed
--- @bsb-hash sha256:f46f183792f7b8ea068faf7a160533e074d5339f4518150ca41b54f9a5e96562
+-- @bsb-block queue@18 managed
+-- @bsb-hash sha256:f5476f9330abeaf55351b7bcf44325462e0cc609c9d60d5a121282a98570328a
 -- Typed jobs on Supabase Queues (pgmq) or a plain table (blocks.queue.options.backend): leases, retries with backoff, dead letters, deduplication keys, queue stats, and schedules with pg_cron or the drain route.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4416,14 +4460,16 @@ security definer
 set search_path = ''
 as $$
 declare
-  -- pg_net and Vault are looked up, not named, so plpgsql_check (supabase db
-  -- lint) passes without them.
-  v_post regprocedure := pg_catalog.to_regprocedure('net.http_post(text, jsonb, jsonb, jsonb, integer)');
   v_url text;
   v_token text;
   v_id bigint;
 begin
-  if v_post is null then
+  -- Vault is looked up, not named, so plpgsql_check (supabase db lint) passes
+  -- without it; http_post looks pg_net up by name.
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.proname = 'http_post' and p.pronamespace = pg_catalog.to_regnamespace('net')
+  ) then
     raise exception 'the queue tick needs pg_net: create extension pg_net'
       using hint = 'QUEUE_TICK_NO_PG_NET';
   end if;
@@ -4439,12 +4485,21 @@ begin
     raise warning 'http_tick skipped: set the Vault secrets jobs_tick_url and jobs_tick_token';
     return null;
   end if;
-  execute format('select %s(url := $1, body := $2, headers := $3, timeout_milliseconds := $4)', v_post::oid::regproc)
-    into v_id
-    using v_url, '{}'::jsonb, jsonb_build_object(
+  -- 55 seconds: the drain route runs for up to a minute, and the next tick
+  -- comes a minute later. A refused URL or a pg_net backlog of more than 30
+  -- seconds skips this tick with a warning, as a missing secret does.
+  v_id := better_supabase.http_post(
+    url := v_url,
+    body := '{}'::jsonb,
+    headers := jsonb_build_object(
       'content-type', 'application/json',
       'authorization', 'Bearer ' || v_token
-    ), 55000;
+    ),
+    timeout_ms := 55000,
+    source := 'queue.http_tick',
+    max_wait_seconds := 30,
+    skip_on_reject := true
+  );
   return v_id;
 end;
 $$;
@@ -4614,7 +4669,7 @@ grant execute on function better_supabase.release_lease_claim(text, text, uuid) 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_007_queue.sql
 -- better-supabase module: queue
 -- @bsb-block-data queue
--- @bsb-hash sha256:61f4849bc857494b2b4bef334d9fc977b287b625c5bfc1d4219a88be7eae3630
+-- @bsb-hash sha256:c02fb32a64f2b61affc75ef70c18c3c1f906d64718f393dc17348ea969818b0c
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -4626,6 +4681,6 @@ create extension if not exists "pgmq";
 select better_supabase.index_job_queue(q.queue_name) from pgmq.list_queues() q;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('queue', 17, 'managed')
+values ('queue', 18, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
