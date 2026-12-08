@@ -19,14 +19,12 @@ import { moduleOperations } from "./permissions-model.ts";
 export type EndpointAction = "manage" | "read" | "create" | "update" | "delete";
 
 /** The extra endpoint fields `options.endpointFields` turns on. */
-export type EndpointField = "recordTables" | "createdBy";
+type EndpointField = "recordTables" | "createdBy";
 
 const ENDPOINT_FIELDS: readonly EndpointField[] = ["recordTables", "createdBy"];
 
 /** `blocks.webhooks.options.endpointFields`, checked. */
-export function endpointFieldsOf(
-  ctx: BlockSqlContext,
-): readonly EndpointField[] {
+function endpointFieldsOf(ctx: BlockSqlContext): readonly EndpointField[] {
   const raw: unknown = ctx.option("endpointFields") ?? [];
 
   if (
