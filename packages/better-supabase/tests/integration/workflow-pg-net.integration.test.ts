@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SupabaseWorld } from "../../src/workflow-sdk/world/index.ts";
 
-import { HTTP_ALLOW_HOSTS_SECRET } from "../../src/sql/http-post.ts";
+import { HTTP_ALLOW_HOSTS_SECRET } from "../../src/sql/http-post-call.ts";
 import {
   WORKFLOW_DELIVERY_QUEUE,
   WORKFLOW_VAULT_SECRETS,

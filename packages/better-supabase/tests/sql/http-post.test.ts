@@ -5,8 +5,10 @@ import { describe, expect, it } from "vitest";
 import { isPublicAddress } from "../../src/blocks/webhooks/url-policy.ts";
 import {
   HTTP_MAX_TIMEOUT_MS,
-  httpHelperSql,
   httpPostCall,
+} from "../../src/sql/http-post-call.ts";
+import {
+  httpHelperSql,
   PRIVATE_V4_CIDRS,
   PRIVATE_V6_CIDRS,
 } from "../../src/sql/http-post.ts";
@@ -89,7 +91,7 @@ describe("httpHelperSql", () => {
 
   it("checks headers, the timeout, the URL, pg_net and the backlog before it queues", () => {
     const body = sql.slice(sql.indexOf("function better_supabase.http_post("));
-    const queued = body.indexOf("select %I.http_post(");
+    const queued = body.indexOf("select %s(url := $1");
 
     for (const hint of [
       "HTTP_POST_TIMEOUT",

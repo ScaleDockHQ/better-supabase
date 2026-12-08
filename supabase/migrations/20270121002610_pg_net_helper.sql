@@ -92,11 +92,15 @@ declare
     coalesce(nullif(pg_catalog.current_setting('pg_net.batch_size', true), '')::integer, 200), 1
   ) * greatest(coalesce(max_wait_seconds, 1), 1);
   v_backlog integer;
+  v_queue regclass;
 begin
-  if pg_catalog.to_regclass('net.http_request_queue') is null then
+  -- The table comes from a lookup, not a literal, so the function installs and
+  -- passes plpgsql_check where pg_net is absent.
+  v_queue := pg_catalog.to_regclass('net.http_request_queue');
+  if v_queue is null then
     return v_room;
   end if;
-  execute 'select count(*)::integer from (select 1 from net.http_request_queue limit $1) q'
+  execute format('select count(*)::integer from (select 1 from %s limit $1) q', v_queue)
     into v_backlog using v_room;
   return greatest(v_room - v_backlog, 0);
 end;
@@ -112,21 +116,23 @@ CREATE OR REPLACE FUNCTION better_supabase.http_cleanup (
   AS $function$
 declare
   v_count integer := 0;
+  v_responses regclass;
 begin
-  if pg_catalog.to_regclass('net._http_response') is not null then
-    execute $sql$
+  v_responses := pg_catalog.to_regclass('net._http_response');
+  if v_responses is not null then
+    execute format($sql$
       with done as (
         select r.id
-        from net._http_response r
+        from %1$s r
         join better_supabase.http_requests q on q.id = r.id
         where (r.error_msg is null and r.timed_out is not true and r.status_code < 400)
           or r.created < now() - interval '1 hour'
         limit $1
       ), gone as (
-        delete from net._http_response r using done where r.id = done.id returning r.id
+        delete from %1$s r using done where r.id = done.id returning r.id
       )
       delete from better_supabase.http_requests q using gone where q.id = gone.id
-    $sql$ using greatest(coalesce(batch, 1000), 1);
+    $sql$, v_responses) using greatest(coalesce(batch, 1000), 1);
     get diagnostics v_count = row_count;
   end if;
   delete from better_supabase.http_requests q
@@ -163,6 +169,7 @@ declare
   v_hint text;
   v_t text;
   v_id bigint;
+  v_post regproc;
 begin
   if timeout_ms is null or timeout_ms < 1 or timeout_ms > 60000 then
     v_problem := 'timeout_ms must be from 1 to 60000, not ' || coalesce(timeout_ms::text, 'null');
@@ -185,16 +192,19 @@ begin
     if v_problem is not null then
       v_problem := 'the URL is refused: ' || v_problem;
       v_hint := 'HTTP_POST_URL';
-    elsif not exists (
-      select 1 from pg_catalog.pg_proc p
+    else
+      select p.oid::regproc into v_post
+      from pg_catalog.pg_proc p
       where p.proname = 'http_post' and p.pronamespace = pg_catalog.to_regnamespace('net')
-    ) then
-      v_problem := 'pg_net is not installed: create extension pg_net';
-      v_hint := 'HTTP_POST_NO_PG_NET';
-    elsif better_supabase.http_capacity(max_wait_seconds) < 1 then
-      v_problem := 'pg_net already holds ' || greatest(coalesce(max_wait_seconds, 1), 1)
-        || ' seconds of requests at pg_net.batch_size a second';
-      v_hint := 'HTTP_POST_BACKLOG';
+      limit 1;
+      if v_post is null then
+        v_problem := 'pg_net is not installed: create extension pg_net';
+        v_hint := 'HTTP_POST_NO_PG_NET';
+      elsif better_supabase.http_capacity(max_wait_seconds) < 1 then
+        v_problem := 'pg_net already holds ' || greatest(coalesce(max_wait_seconds, 1), 1)
+          || ' seconds of requests at pg_net.batch_size a second';
+        v_hint := 'HTTP_POST_BACKLOG';
+      end if;
     end if;
   end if;
   if v_problem is not null then
@@ -226,8 +236,10 @@ begin
     );
   end if;
   -- Named arguments, so the call survives pg_net 0.21.0 dropping the
-  -- positional signature (supabase/pg_net#303); recheck the names then.
-  execute 'select net.http_post(url := $1, body := $2, headers := $3, timeout_milliseconds := $4)'
+  -- positional signature (supabase/pg_net#303); recheck the names then. The
+  -- function comes from the lookup above, not a literal, so plpgsql_check passes
+  -- where pg_net is not installed.
+  execute format('select %s(url := $1, body := $2, headers := $3, timeout_milliseconds := $4)', v_post)
     into v_id using url, v_body, v_headers, timeout_ms;
   if v_id is not null then
     insert into better_supabase.http_requests (id, source) values (v_id, coalesce(source, 'better_supabase'))
@@ -278,14 +290,16 @@ CREATE OR REPLACE FUNCTION better_supabase.http_response (
   AS $function$
 declare
   v_response jsonb;
+  v_responses regclass;
 begin
-  if pg_catalog.to_regclass('net._http_response') is null
+  v_responses := pg_catalog.to_regclass('net._http_response');
+  if v_responses is null
     or not exists (select 1 from better_supabase.http_requests q where q.id = request_id) then
     return null;
   end if;
-  execute 'delete from net._http_response r where r.id = $1
+  execute format('delete from %s r where r.id = $1
     returning jsonb_build_object(''status'', r.status_code, ''content_type'', r.content_type,
-      ''headers'', r.headers, ''body'', r.content, ''timed_out'', r.timed_out, ''error'', r.error_msg)'
+      ''headers'', r.headers, ''body'', r.content, ''timed_out'', r.timed_out, ''error'', r.error_msg)', v_responses)
     into v_response using request_id;
   if v_response is not null then
     delete from better_supabase.http_requests q where q.id = request_id;

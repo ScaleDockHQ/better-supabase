@@ -2,7 +2,7 @@ import type { BlockSqlContext, BlockSqlNames } from "../context.ts";
 import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
-import { httpPostCall, PG_NET_DEFAULT_TIMEOUT_MS } from "../http-post.ts";
+import { httpPostCall, PG_NET_DEFAULT_TIMEOUT_MS } from "../http-post-call.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   raise,

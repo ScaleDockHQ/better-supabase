@@ -6,7 +6,7 @@ import {
   HTTP_ALLOW_HOSTS_SECRET,
   HTTP_MAX_TIMEOUT_MS,
   httpPostCall,
-} from "../http-post.ts";
+} from "../http-post-call.ts";
 import { schemaPreamble } from "../shared.ts";
 import {
   EVE_SERVICE_FUNCTIONS,

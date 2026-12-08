@@ -2,7 +2,7 @@
  * `better_supabase.http_tick()`, Supabase Cron as the clock of the queue
  * (`blocks.queue.options.httpTick`), and the pg_cron job that calls it.
  */
-import { httpPostCall } from "../http-post.ts";
+import { httpPostCall } from "../http-post-call.ts";
 
 /** The Vault secrets `http_tick` posts with. */
 const JOBS_TICK_SECRETS = {

@@ -11,11 +11,8 @@ import { columnTypeFunctions } from "../column-type.ts";
 import { DECLARED_DEFAULTS } from "../declared-defaults.ts";
 import { grantTable } from "../emit/grant.ts";
 import { createTable, enableRowSecurity } from "../emit/table.ts";
-import {
-  HTTP_FUNCTIONS,
-  HTTP_POST_FUNCTION,
-  httpHelperSql,
-} from "../http-post.ts";
+import { HTTP_POST_FUNCTION } from "../http-post-call.ts";
+import { HTTP_FUNCTIONS, httpHelperSql } from "../http-post.ts";
 import { MEMO_FUNCTIONS } from "../memo.ts";
 import { moduleContext } from "../module-context.ts";
 import { NORMALIZE_SQL } from "../normalize-sql.ts";

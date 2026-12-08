@@ -1,11 +1,8 @@
 import type { SchemaMeta, TableMeta } from "../schema/types.ts";
 
 import { sqlIdent, sqlString } from "../core/template.ts";
-import {
-  httpHelperSql,
-  httpPostCall,
-  PG_NET_DEFAULT_TIMEOUT_MS,
-} from "./http-post.ts";
+import { httpPostCall, PG_NET_DEFAULT_TIMEOUT_MS } from "./http-post-call.ts";
+import { httpHelperSql } from "./http-post.ts";
 
 /** Vault secret names `better_supabase.notify_cache()` reads. */
 export const CACHE_NOTIFY_URL_SECRET = "bsb_cache_url";

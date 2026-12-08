@@ -1,8 +1,5 @@
-import {
-  httpHelperSql,
-  httpPostCall,
-  PG_NET_DEFAULT_TIMEOUT_MS,
-} from "./http-post.ts";
+import { httpPostCall, PG_NET_DEFAULT_TIMEOUT_MS } from "./http-post-call.ts";
+import { httpHelperSql } from "./http-post.ts";
 
 /**
  * What an app table's `embedding` option declares: the text columns that are

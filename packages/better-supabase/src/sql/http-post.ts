@@ -14,26 +14,10 @@
  * name so the SQL installs without pg_net.
  */
 import { sqlString } from "../core/template.ts";
-
-/** The schema-qualified helper every caller uses. */
-export const HTTP_POST_FUNCTION = "better_supabase.http_post";
-
-/**
- * The Vault secret with the hosts `http_post` sends to without the URL policy,
- * comma or space separated: `publicUrl()`'s `allowHosts`, for example
- * `127.0.0.1` for a listener on a local stack.
- */
-export const HTTP_ALLOW_HOSTS_SECRET = "bsb_http_allow_hosts";
-
-/**
- * The longest timeout `http_post` accepts. pg_net sends a batch and waits for
- * all of it, so one slow request delays every request queued behind it by up to
- * its timeout. The queue tick needs 55 seconds (see `HTTP_TICK`).
- */
-export const HTTP_MAX_TIMEOUT_MS = 60_000;
-
-/** Pg_net's own default timeout, which three callers relied on before 0.102. */
-export const PG_NET_DEFAULT_TIMEOUT_MS = 5000;
+import {
+  HTTP_ALLOW_HOSTS_SECRET,
+  HTTP_MAX_TIMEOUT_MS,
+} from "./http-post-call.ts";
 
 /** Failed responses stay this long for doctor BS242 to read. */
 const FAILED_RESPONSE_RETENTION = "1 hour";
@@ -226,12 +210,15 @@ declare
     coalesce(nullif(pg_catalog.current_setting('pg_net.batch_size', true), '')::integer, 200), 1
   ) * greatest(coalesce(max_wait_seconds, 1), 1);
   v_backlog integer;
+  v_queue regclass;
 begin
-  if pg_catalog.to_regclass('net.http_request_queue') is null then
+  -- The table comes from a lookup, not a literal, so the function installs and
+  -- passes plpgsql_check where pg_net is absent.
+  v_queue := pg_catalog.to_regclass('net.http_request_queue');
+  if v_queue is null then
     return v_room;
   end if;
-  -- format() keeps plpgsql_check from resolving pg_net's tables when pg_net is absent.
-  execute format('select count(*)::integer from (select 1 from %I.http_request_queue limit $1) q', 'net')
+  execute format('select count(*)::integer from (select 1 from %s limit $1) q', v_queue)
     into v_backlog using v_room;
   return greatest(v_room - v_backlog, 0);
 end;
@@ -249,21 +236,23 @@ set search_path = ''
 as $$
 declare
   v_count integer := 0;
+  v_responses regclass;
 begin
-  if pg_catalog.to_regclass('net._http_response') is not null then
+  v_responses := pg_catalog.to_regclass('net._http_response');
+  if v_responses is not null then
     execute format($sql$
       with done as (
         select r.id
-        from %I._http_response r
+        from %1$s r
         join better_supabase.http_requests q on q.id = r.id
         where (r.error_msg is null and r.timed_out is not true and r.status_code < 400)
           or r.created < now() - interval '${FAILED_RESPONSE_RETENTION}'
         limit $1
       ), gone as (
-        delete from %I._http_response r using done where r.id = done.id returning r.id
+        delete from %1$s r using done where r.id = done.id returning r.id
       )
       delete from better_supabase.http_requests q using gone where q.id = gone.id
-    $sql$, 'net', 'net') using greatest(coalesce(batch, 1000), 1);
+    $sql$, v_responses) using greatest(coalesce(batch, 1000), 1);
     get diagnostics v_count = row_count;
   end if;
   delete from better_supabase.http_requests q
@@ -287,14 +276,16 @@ set search_path = ''
 as $$
 declare
   v_response jsonb;
+  v_responses regclass;
 begin
-  if pg_catalog.to_regclass('net._http_response') is null
+  v_responses := pg_catalog.to_regclass('net._http_response');
+  if v_responses is null
     or not exists (select 1 from better_supabase.http_requests q where q.id = request_id) then
     return null;
   end if;
-  execute format('delete from %I._http_response r where r.id = $1
+  execute format('delete from %s r where r.id = $1
     returning jsonb_build_object(''status'', r.status_code, ''content_type'', r.content_type,
-      ''headers'', r.headers, ''body'', r.content, ''timed_out'', r.timed_out, ''error'', r.error_msg)', 'net')
+      ''headers'', r.headers, ''body'', r.content, ''timed_out'', r.timed_out, ''error'', r.error_msg)', v_responses)
     into v_response using request_id;
   if v_response is not null then
     delete from better_supabase.http_requests q where q.id = request_id;
@@ -334,6 +325,7 @@ declare
   v_hint text;
   v_t text;
   v_id bigint;
+  v_post regproc;
 begin
   if timeout_ms is null or timeout_ms < 1 or timeout_ms > ${String(HTTP_MAX_TIMEOUT_MS)} then
     v_problem := 'timeout_ms must be from 1 to ${String(HTTP_MAX_TIMEOUT_MS)}, not ' || coalesce(timeout_ms::text, 'null');
@@ -356,16 +348,19 @@ begin
     if v_problem is not null then
       v_problem := 'the URL is refused: ' || v_problem;
       v_hint := 'HTTP_POST_URL';
-    elsif not exists (
-      select 1 from pg_catalog.pg_proc p
+    else
+      select p.oid::regproc into v_post
+      from pg_catalog.pg_proc p
       where p.proname = 'http_post' and p.pronamespace = pg_catalog.to_regnamespace('net')
-    ) then
-      v_problem := 'pg_net is not installed: create extension pg_net';
-      v_hint := 'HTTP_POST_NO_PG_NET';
-    elsif better_supabase.http_capacity(max_wait_seconds) < 1 then
-      v_problem := 'pg_net already holds ' || greatest(coalesce(max_wait_seconds, 1), 1)
-        || ' seconds of requests at pg_net.batch_size a second';
-      v_hint := 'HTTP_POST_BACKLOG';
+      limit 1;
+      if v_post is null then
+        v_problem := 'pg_net is not installed: create extension pg_net';
+        v_hint := 'HTTP_POST_NO_PG_NET';
+      elsif better_supabase.http_capacity(max_wait_seconds) < 1 then
+        v_problem := 'pg_net already holds ' || greatest(coalesce(max_wait_seconds, 1), 1)
+          || ' seconds of requests at pg_net.batch_size a second';
+        v_hint := 'HTTP_POST_BACKLOG';
+      end if;
     end if;
   end if;
   if v_problem is not null then
@@ -397,9 +392,10 @@ begin
     );
   end if;
   -- Named arguments, so the call survives pg_net 0.21.0 dropping the
-  -- positional signature (supabase/pg_net#303); recheck the names then. format() keeps
-  -- plpgsql_check from resolving net.http_post where pg_net is not installed.
-  execute format('select %I.http_post(url := $1, body := $2, headers := $3, timeout_milliseconds := $4)', 'net')
+  -- positional signature (supabase/pg_net#303); recheck the names then. The
+  -- function comes from the lookup above, not a literal, so plpgsql_check passes
+  -- where pg_net is not installed.
+  execute format('select %s(url := $1, body := $2, headers := $3, timeout_milliseconds := $4)', v_post)
     into v_id using url, v_body, v_headers, timeout_ms;
   if v_id is not null then
     insert into better_supabase.http_requests (id, source) values (v_id, coalesce(source, 'better_supabase'))
@@ -462,53 +458,4 @@ ${SIGNATURES.map(
   ) => `revoke execute on function better_supabase.${signature} from public, anon, authenticated;
 grant execute on function better_supabase.${signature} to service_role;`,
 ).join("\n")}`;
-}
-
-export interface HttpPostCall {
-  /** SQL expressions for the URL, the jsonb body and the jsonb headers. */
-  readonly url: string;
-  readonly body: string;
-  readonly headers: string;
-  /** Required: from 1 to {@link HTTP_MAX_TIMEOUT_MS}. */
-  readonly timeoutMs: number;
-  /** Who sends it, recorded with the request id and named in warnings. */
-  readonly source: string;
-  /** SQL expressions for the HMAC secret and the signed id. */
-  readonly signingSecret?: string;
-  readonly signingId?: string;
-  readonly maxWaitSeconds?: number;
-  readonly skipOnReject?: boolean;
-}
-
-/** A call of `better_supabase.http_post` with named arguments. */
-export function httpPostCall(call: HttpPostCall): string {
-  if (
-    !Number.isInteger(call.timeoutMs) ||
-    call.timeoutMs < 1 ||
-    call.timeoutMs > HTTP_MAX_TIMEOUT_MS
-  ) {
-    throw new RangeError(
-      `http_post timeouts are whole milliseconds from 1 to ${String(HTTP_MAX_TIMEOUT_MS)}, not ${String(call.timeoutMs)}`,
-    );
-  }
-
-  const args = [
-    `url := ${call.url}`,
-    `body := ${call.body}`,
-    `headers := ${call.headers}`,
-    `timeout_ms := ${String(call.timeoutMs)}`,
-    `source := ${sqlString(call.source)}`,
-    ...(call.signingSecret === undefined
-      ? []
-      : [`signing_secret := ${call.signingSecret}`]),
-    ...(call.signingId === undefined
-      ? []
-      : [`signing_id := ${call.signingId}`]),
-    ...(call.maxWaitSeconds === undefined
-      ? []
-      : [`max_wait_seconds := ${String(call.maxWaitSeconds)}`]),
-    ...(call.skipOnReject === true ? ["skip_on_reject := true"] : []),
-  ];
-
-  return `${HTTP_POST_FUNCTION}(\n    ${args.join(",\n    ")}\n  )`;
 }

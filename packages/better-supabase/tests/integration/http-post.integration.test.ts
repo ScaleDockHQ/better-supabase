@@ -9,7 +9,7 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { publicUrl } from "../../src/blocks/webhooks/url-policy.ts";
-import { HTTP_ALLOW_HOSTS_SECRET } from "../../src/sql/http-post.ts";
+import { HTTP_ALLOW_HOSTS_SECRET } from "../../src/sql/http-post-call.ts";
 import { dbUrl, reachable } from "./block-session.ts";
 
 const live = await reachable();
