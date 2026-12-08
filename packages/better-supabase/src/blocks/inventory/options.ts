@@ -11,10 +11,32 @@ export type InventorySqlOptions = {
   readonly receiptInspection?: string;
   /** Purchase orders can be template rows. ADR 0244. */
   readonly templates?: boolean;
+  /**
+   * Where reorder settings live. `location` (the default) keeps them on each
+   * stock level. `variant` also keeps one setting per variant across all its
+   * locations (`stock_reorder_settings`), set with a null location.
+   */
+  readonly reorder?: "location" | "variant";
+  /**
+   * `false` leaves out the purchase order functions (save, place, receive,
+   * cancel, requisitions and drop ship into an order) for an app that writes
+   * its own purchase orders. The mapped tables stay readable, so the invoices
+   * block's three-way match and the purchase order document still work.
+   */
+  readonly purchaseOrderFunctions?: boolean;
+  /**
+   * `true` lets one purchase order carry a variant on several lines: the
+   * block's own lines table drops its unique key on order and variant, and
+   * saving an order accepts a repeated variant.
+   */
+  readonly repeatPurchaseVariants?: boolean;
 };
 
 export const inventorySqlOptions: BlockOptionsSchema<InventorySqlOptions> =
   blockOptions<InventorySqlOptions>({
     receiptInspection: option.string(),
     templates: option.boolean({ default: false }),
+    reorder: option.string({ default: "location" }),
+    purchaseOrderFunctions: option.boolean({ default: true }),
+    repeatPurchaseVariants: option.boolean({ default: false }),
   });

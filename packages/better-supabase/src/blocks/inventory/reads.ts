@@ -29,6 +29,7 @@ import {
 export type {
   InventoryExpiringLot,
   InventoryLowStock,
+  InventoryLowVariant,
   InventoryOverview,
 } from "../../sql/modules/inventory-reads.ts";
 
@@ -113,6 +114,19 @@ export interface StockVariantRead {
   readonly allocated: string;
   readonly available: string;
   readonly incoming: string;
+  /**
+   * The variant-wide reorder setting (`options.reorder: "variant"`), compared
+   * with `available`. Null without one; a level's own setting is on the level.
+   */
+  readonly reorderPoint: string | null;
+  readonly reorderQuantity: string | null;
+  readonly maxLevel: string | null;
+  readonly supplierType: string | null;
+  readonly supplierId: string | null;
+  /** What to order while the variant is low. Null while it is not low. */
+  readonly suggestedQuantity: string | null;
+  /** `out` at or below zero, `low` at or below the variant-wide point. */
+  readonly status: StockLevelStatus;
 }
 
 /** One stock level on a page: the level plus its `variant:location` id. */
@@ -208,6 +222,13 @@ const VARIANT_ROW: ReadType = {
   allocated: "text",
   available: "text",
   incoming: "text",
+  reorderPoint: "text?",
+  reorderQuantity: "text?",
+  maxLevel: "text?",
+  supplierType: "text?",
+  supplierId: "text?",
+  suggestedQuantity: "text?",
+  status: "text",
 };
 
 /** The composed reads of the inventory client. */

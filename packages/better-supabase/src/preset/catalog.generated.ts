@@ -3100,6 +3100,21 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "suggestedQuantity": "text?"
               }
             ],
+            "lowVariantCount": "number",
+            "lowVariants": [
+              {
+                "variantId": "text",
+                "onHand": "text",
+                "available": "text",
+                "incoming": "text",
+                "reorderPoint": "text",
+                "reorderQuantity": "text?",
+                "maxLevel": "text?",
+                "supplierType": "text?",
+                "supplierId": "text?",
+                "suggestedQuantity": "text?"
+              }
+            ],
             "expiring": [
               {
                 "lotId": "text",
@@ -3111,7 +3126,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               }
             ]
           },
-          "summary": "The stock page in one call: how many levels exist, the levels at or below their reorder point and the lots that expire soon.",
+          "summary": "The stock page in one call: how many levels exist, the levels and variants at or below their reorder point and the lots that expire soon.",
           "tables": [
             "levels",
             "lots",

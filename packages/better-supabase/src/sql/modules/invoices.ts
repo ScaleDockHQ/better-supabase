@@ -225,6 +225,7 @@ const NAMES: BlockSqlNames = {
     "purchasePrefix",
     "purchaseCreditPrefix",
     "matchTolerance",
+    "matchVariantColumn",
     "correctionEvents",
     "templates",
     "requireParty",

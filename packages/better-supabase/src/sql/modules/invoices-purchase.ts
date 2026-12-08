@@ -2,7 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 import type { InvoiceNames } from "./invoices-names.ts";
 import type { BlockSqlOperations } from "./permissions-model.ts";
 
-import { sqlString } from "../../core/template.ts";
+import { sqlIdent, sqlString } from "../../core/template.ts";
 import { lineAmount, lineColumn, lineDiscount } from "../line-items-sql.ts";
 import { fail, userGrant } from "../shared.ts";
 import { linked } from "./manufacturing-sql.ts";
@@ -285,6 +285,43 @@ ${userGrant(`${fn("invoice_aging")}(${ctx.idType}, text, date${enabled ? ", text
   };
 }
 
+const COLUMN = /^[a-z_][a-z0-9_$]{0,62}$/u;
+
+/**
+ * `options.matchVariantColumn` as the line alias `il`'s column, or undefined
+ * when unset. Only an app's lines table can have one, and a table whose columns
+ * are known must have it.
+ */
+function matchVariant(ctx: BlockSqlContext): string | undefined {
+  const value = ctx.option("matchVariantColumn");
+  const at = "blocks.invoices.options.matchVariantColumn";
+
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (typeof value !== "string" || !COLUMN.test(value)) {
+    throw new TypeError(`${at} must be a lowercase column name`);
+  }
+
+  if (ctx.owns("lines")) {
+    throw new TypeError(
+      `${at} needs blocks.invoices.tables.lines to be the app's table; the block's own lines keep no variant`,
+    );
+  }
+
+  const table = ctx.tableName("lines");
+  const name = `${table.schema}.${table.name}`;
+
+  const known = ctx.declaredColumns?.[name];
+
+  if (known !== undefined && !known.includes(value)) {
+    throw new TypeError(`${at}: ${name} has no column "${value}"`);
+  }
+
+  return `il.${sqlIdent(value)}`;
+}
+
 /**
  * `invoice_match_result`, the three-way match the payment gate reads, and
  * `purchase_bill_match`, which runs it for a reader and records
@@ -301,7 +338,9 @@ function matchFunctions(
   const inventory = linked(ctx, "inventory");
   const l = (column: string): string => ctx.col("lines", column);
   const amount = lineAmount(ctx, "lines", "il");
-  const product = lineColumn(ctx, "lines", "il", "productId");
+
+  const product =
+    matchVariant(ctx) ?? lineColumn(ctx, "lines", "il", "productId");
 
   const order = ctx.has("invoices", "purchaseOrder")
     ? `v_row.${i("purchaseOrder")}`

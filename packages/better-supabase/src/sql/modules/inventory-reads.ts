@@ -4,6 +4,7 @@ import type { BlockSqlRead } from "../reads.ts";
 
 import { declareRead } from "../reads.ts";
 import { userGrant } from "../shared.ts";
+import { lowVariantsSql } from "./inventory-reorder.ts";
 import { columns } from "./inventory-stock.ts";
 
 /** What `inventory_overview` returns. */
@@ -16,6 +17,21 @@ export const INVENTORY_OVERVIEW_RESULT: ReadType = {
       locationId: "text",
       onHand: "text",
       available: "text",
+      reorderPoint: "text",
+      reorderQuantity: "text?",
+      maxLevel: "text?",
+      supplierType: "text?",
+      supplierId: "text?",
+      suggestedQuantity: "text?",
+    },
+  ],
+  lowVariantCount: "number",
+  lowVariants: [
+    {
+      variantId: "text",
+      onHand: "text",
+      available: "text",
+      incoming: "text",
       reorderPoint: "text",
       reorderQuantity: "text?",
       maxLevel: "text?",
@@ -53,6 +69,24 @@ export interface InventoryLowStock {
   readonly supplierId: string | null;
 }
 
+/**
+ * A variant at or below its variant-wide reorder point (`options.reorder:
+ * "variant"`). Quantities are summed over the variant's locations.
+ */
+export interface InventoryLowVariant {
+  readonly variantId: string;
+  readonly onHand: string;
+  readonly available: string;
+  readonly incoming: string;
+  readonly reorderPoint: string;
+  /** What to order: up to the maximum, else the reorder quantity. */
+  readonly suggestedQuantity: string | null;
+  readonly reorderQuantity: string | null;
+  readonly maxLevel: string | null;
+  readonly supplierType: string | null;
+  readonly supplierId: string | null;
+}
+
 export interface InventoryExpiringLot {
   readonly lotId: string;
   readonly code: string;
@@ -70,6 +104,13 @@ export interface InventoryOverview {
   readonly lowStockCount: number;
   /** The emptiest levels first, up to `limit`. */
   readonly lowStock: readonly InventoryLowStock[];
+  /**
+   * All variants at or below their variant-wide reorder point; 0 without
+   * `options.reorder: "variant"`.
+   */
+  readonly lowVariantCount: number;
+  /** The emptiest of those variants first, up to `limit`. */
+  readonly lowVariants: readonly InventoryLowVariant[];
   /** Lots with stock that expire within `expiryDays`, soonest first. */
   readonly expiring: readonly InventoryExpiringLot[];
 }
@@ -84,7 +125,7 @@ export const INVENTORY_READS: readonly BlockSqlRead[] = [
       expiryDays: { param: "expiry_days", type: "int", optional: true },
     },
     INVENTORY_OVERVIEW_RESULT,
-    "The stock page in one call: how many levels exist, the levels at or below their reorder point and the lots that expire soon.",
+    "The stock page in one call: how many levels exist, the levels and variants at or below their reorder point and the lots that expire soon.",
     ["levels", "lots", "buckets"],
   ),
 ];
@@ -93,7 +134,8 @@ export const INVENTORY_READS: readonly BlockSqlRead[] = [
  * The reorder fields of a level row: the quantity, maximum and supplier, and
  * what to order while the level is at or below its reorder point. The maximum
  * orders up to it, less what is available and incoming; without one the reorder
- * quantity is the suggestion.
+ * quantity is the suggestion (`greatest` skips a null, so the maximum is
+ * checked first).
  */
 export function reorderJson(ctx: BlockSqlContext, alias: string): string {
   const lv = columns(ctx, "levels");
@@ -106,7 +148,7 @@ export function reorderJson(ctx: BlockSqlContext, alias: string): string {
     : "null::numeric";
 
   const suggested = `case when ${alias}.${lv("reorderPoint")} is not null and ${alias}.${lv("available")} <= ${alias}.${lv("reorderPoint")}
-      then coalesce(greatest(${max} - ${alias}.${lv("available")} - ${alias}.${lv("incoming")}, 0), ${alias}.${lv("reorderQuantity")}) end`;
+      then case when ${max} is not null then greatest(${max} - ${alias}.${lv("available")} - ${alias}.${lv("incoming")}, 0) else ${alias}.${lv("reorderQuantity")} end end`;
 
   return `'reorderQuantity', ${alias}.${lv("reorderQuantity")}::text, 'maxLevel', ${max}::text,
     'supplierType', ${col("reorderSupplierType")}, 'supplierId', ${col("reorderSupplierId")},
@@ -127,7 +169,9 @@ export function inventoryReads(ctx: BlockSqlContext): string {
 
   return `
 -- The stock page in one call: the level count, the levels at or below their
--- reorder point (the emptiest first) and the lots that expire soon.
+-- reorder point (the emptiest first), the variants at or below their
+-- variant-wide point (stock summed over the locations) and the lots that
+-- expire soon.
 create or replace function ${fn}(tenant ${ctx.idType}, row_limit integer default 20, expiry_days integer default 30)
 returns jsonb
 language plpgsql
@@ -139,6 +183,8 @@ declare
   v_low jsonb;
   v_low_count integer;
   v_level_count integer;
+  v_low_variants jsonb;
+  v_low_variant_count integer;
   v_expiring jsonb;
 begin
   select count(*)::integer into v_level_count
@@ -163,6 +209,8 @@ begin
     limit greatest(coalesce(inventory_overview.row_limit, 20), 0)
   ) x;
 
+  ${lowVariantsSql(ctx, "inventory_overview")}
+
   ${
     ctx.hasTable("lots") && ctx.hasTable("buckets")
       ? `select coalesce(jsonb_agg(jsonb_build_object(
@@ -175,7 +223,8 @@ begin
   }
 
   return jsonb_build_object('levelCount', v_level_count, 'lowStockCount', v_low_count,
-    'lowStock', v_low, 'expiring', v_expiring);
+    'lowStock', v_low, 'lowVariantCount', v_low_variant_count, 'lowVariants', v_low_variants,
+    'expiring', v_expiring);
 end;
 $$;
 ${userGrant(`${fn}(${ctx.idType}, integer, integer)`)}

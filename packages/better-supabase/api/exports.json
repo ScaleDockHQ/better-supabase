@@ -10216,6 +10216,7 @@
       "InventoryEvents",
       "InventoryExpiringLot",
       "InventoryLowStock",
+      "InventoryLowVariant",
       "InventoryOptions",
       "InventoryOverview",
       "InventoryProcurement",

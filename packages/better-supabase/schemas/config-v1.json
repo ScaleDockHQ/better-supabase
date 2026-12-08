@@ -6855,6 +6855,18 @@
               "templates": {
                 "type": "boolean",
                 "default": false
+              },
+              "reorder": {
+                "type": "string",
+                "default": "location"
+              },
+              "purchaseOrderFunctions": {
+                "type": "boolean",
+                "default": true
+              },
+              "repeatPurchaseVariants": {
+                "type": "boolean",
+                "default": false
               }
             }
           }
@@ -6993,6 +7005,9 @@
                 "default": "BCN-"
               },
               "matchTolerance": {},
+              "matchVariantColumn": {
+                "type": "string"
+              },
               "discountMatrix": {
                 "type": "boolean",
                 "default": false

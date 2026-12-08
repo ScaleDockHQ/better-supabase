@@ -1,0 +1,224 @@
+import { describe, expect, it } from "vitest";
+
+import type { BlockSqlLayout } from "../../../src/sql/module-types.ts";
+
+import { renderBlocks } from "../../../src/sql/render.ts";
+import { liteStack } from "../../../src/testing/lite.ts";
+
+const sqlOf = (layout: BlockSqlLayout = {}): string =>
+  renderBlocks(["catalog", "inventory", "outbox"], layout)
+    .filter((file) => file.module === "inventory")
+    .map((file) => file.contents)
+    .join("\n");
+
+/** The body of the function `name`, up to its closing `$$`. */
+const bodyOf = (sql: string, name: string): string => {
+  const start = sql.indexOf(`function "better_supabase"."${name}"(`);
+
+  return sql.slice(start, sql.indexOf("$$;", start));
+};
+
+const variantWide: BlockSqlLayout = {
+  modules: { inventory: { options: { reorder: "variant" } } },
+};
+
+describe("variant-wide reorder settings", () => {
+  it("adds nothing without options.reorder", () => {
+    const sql = sqlOf();
+
+    expect(sql).not.toContain("stock_reorder_settings");
+    expect(sql).toContain("'lowVariantCount', v_low_variant_count");
+    expect(sql).toContain("v_low_variants := '[]'::jsonb;");
+    expect(sql).toContain("'status', case when t.available <= 0 then 'out'");
+    expect(
+      sqlOf({ modules: { inventory: { options: { reorder: "location" } } } }),
+    ).toBe(sql);
+  });
+
+  it("keeps one setting per variant, readable by inventory.read", () => {
+    const sql = sqlOf(variantWide);
+
+    expect(sql).toContain(
+      'create table "better_supabase"."stock_reorder_settings"',
+    );
+    expect(sql).toContain('"variant_id" uuid primary key references');
+    expect(sql).toContain(
+      'stock_reorder_settings_tenant_idx on "better_supabase"."stock_reorder_settings" ("tenant_id", "variant_id")',
+    );
+    expect(sql).toMatch(
+      /create policy bsb_stock_reorder_settings_read on "better_supabase"\."stock_reorder_settings"/u,
+    );
+  });
+
+  it("writes the variant-wide setting when the location is null", () => {
+    const sql = sqlOf(variantWide);
+
+    for (const name of [
+      "set_reorder_point",
+      "set_reorder_quantity",
+      "set_reorder_maximum",
+      "set_reorder_supplier",
+    ]) {
+      const body = bodyOf(sql, name);
+
+      expect(body).toContain(`if ${name}.location is null then`);
+      expect(body).toContain(
+        'insert into "better_supabase"."stock_reorder_settings" as x',
+      );
+      expect(body).toContain('on conflict ("variant_id") do update');
+    }
+  });
+
+  it("reads low variants against their stock summed over the locations", () => {
+    const sql = sqlOf(variantWide);
+    const overview = bodyOf(sql, "inventory_overview");
+
+    expect(overview).toContain("into v_low_variant_count");
+    expect(overview).toContain('coalesce(sum(y."available"), 0) as available');
+    expect(overview).toContain("where t.available <= t.reorder_point");
+
+    const page = bodyOf(sql, "page_stock_variants");
+
+    expect(page).toContain(
+      'left join "better_supabase"."stock_reorder_settings" r on r."variant_id" = x."id"',
+    );
+    expect(page).toContain("'reorderPoint', r.\"reorder_point\"::text");
+  });
+
+  it("records the event without a location when the summed stock reaches the point", () => {
+    const sql = sqlOf(variantWide);
+    const move = bodyOf(sql, "move_stock");
+
+    expect(move).toContain("'locationId', null::uuid");
+    expect(move).toContain("'stock-levels/' || move_stock.variant::text");
+    expect(sqlOf()).not.toContain("'locationId', null::uuid");
+  });
+
+  it("follows an app table that lacks the optional columns", () => {
+    const sql = sqlOf({
+      modules: {
+        inventory: {
+          options: { reorder: "variant" },
+          columns: {
+            variantReorder: {
+              maxLevel: null,
+              reorderSupplierType: null,
+              reorderSupplierId: null,
+            },
+          },
+        },
+      },
+    });
+
+    const maximum = bodyOf(sql, "set_reorder_maximum");
+
+    expect(maximum).not.toContain("stock_reorder_settings");
+    expect(sql).toContain("'maxLevel', null::numeric::text");
+  });
+
+  it("refuses an unknown options.reorder", () => {
+    expect(() =>
+      sqlOf({ modules: { inventory: { options: { reorder: "bin" } } } }),
+    ).toThrow(/options\.reorder/u);
+  });
+});
+
+const TENANT = "11111111-1111-4111-8111-111111111111";
+
+const ROLES = `do $$ begin
+  if not exists (select 1 from pg_roles where rolname = 'supabase_auth_admin') then
+    create role supabase_auth_admin;
+  end if;
+end $$;`;
+
+/** Lite migrates and seeds PGlite in process; booting takes a second or more. */
+const BOOT = { timeout: 60_000 };
+
+describe("variant-wide reorder settings in Postgres", BOOT, () => {
+  it("compares the setting with stock summed over the locations", async () => {
+    const files = renderBlocks(["catalog", "inventory", "outbox"], variantWide);
+
+    const check = `do $$
+declare
+  v_product uuid;
+  v_variant uuid;
+  v_warehouse uuid;
+  v_store uuid;
+  v_overview jsonb;
+  v_row jsonb;
+begin
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  perform set_config('request.jwt.claim.role', 'service_role', true);
+  v_product := (better_supabase.upsert_product('${TENANT}', null, 'Tee', null, null, 'physical') ->> 'id')::uuid;
+  v_variant := (better_supabase.upsert_variant(v_product, null, 'TEE', '{}'::uuid[], null, null, null, true, false) ->> 'id')::uuid;
+  v_warehouse := (better_supabase.upsert_location('${TENANT}', null, 'WH', 'Warehouse', 'warehouse') ->> 'id')::uuid;
+  v_store := (better_supabase.upsert_location('${TENANT}', null, 'ST', 'Store', 'store') ->> 'id')::uuid;
+  perform better_supabase.adjust_stock(v_variant, v_warehouse, 8, 'receipt', null);
+  perform better_supabase.adjust_stock(v_variant, v_store, 6, 'receipt', null);
+  perform better_supabase.set_reorder_point(v_variant, null, 10);
+  perform better_supabase.set_reorder_quantity(v_variant, null, 20);
+  -- The warehouse keeps its own point, which decides only its own level.
+  perform better_supabase.set_reorder_point(v_variant, v_warehouse, 2);
+  v_overview := better_supabase.inventory_overview('${TENANT}');
+  if (v_overview ->> 'lowVariantCount')::integer <> 0 then
+    raise exception 'low at 14 of 10: %', v_overview;
+  end if;
+  -- 9 left over both locations: the variant is low, the warehouse level is not.
+  perform better_supabase.adjust_stock(v_variant, v_store, -5, 'damage', null);
+  v_overview := better_supabase.inventory_overview('${TENANT}');
+  v_row := v_overview -> 'lowVariants' -> 0;
+  if (v_overview ->> 'lowVariantCount')::integer <> 1 or (v_overview ->> 'lowStockCount')::integer <> 0
+    or (v_row ->> 'available')::numeric <> 9 or (v_row ->> 'suggestedQuantity')::numeric <> 20 then
+    raise exception 'low variants %', v_overview;
+  end if;
+  if (select count(*) from better_supabase.outbox_events e
+      where e.type = 'stock.reorder_point_reached' and not e.payload ? 'locationId') <> 1 then
+    raise exception 'variant event %', (select jsonb_agg(e.payload) from better_supabase.outbox_events e);
+  end if;
+  -- Another drop below the point records no second event.
+  perform better_supabase.adjust_stock(v_variant, v_store, -1, 'damage', null);
+  if (select count(*) from better_supabase.outbox_events e
+      where e.type = 'stock.reorder_point_reached' and not e.payload ? 'locationId') <> 1 then
+    raise exception 'second variant event';
+  end if;
+  v_row := better_supabase.page_stock_variants('${TENANT}') -> 'items' -> 0;
+  if v_row ->> 'status' <> 'low' or (v_row ->> 'reorderPoint')::numeric <> 10 then
+    raise exception 'variant page %', v_row;
+  end if;
+  perform better_supabase.set_reorder_point(v_variant, null, null);
+  if (better_supabase.inventory_overview('${TENANT}') ->> 'lowVariantCount')::integer <> 0 then
+    raise exception 'cleared point still low';
+  end if;
+  -- A level without a maximum suggests its reorder quantity.
+  perform better_supabase.set_reorder_quantity(v_variant, v_warehouse, 7);
+  perform better_supabase.adjust_stock(v_variant, v_warehouse, -6, 'damage', null);
+  v_row := better_supabase.inventory_overview('${TENANT}') -> 'lowStock' -> 0;
+  if (v_row ->> 'suggestedQuantity')::numeric <> 7 then
+    raise exception 'level suggestion %', v_row;
+  end if;
+end $$;`;
+
+    await using stack = await liteStack({
+      driver: "pglite",
+      migrations: [
+        ROLES,
+        ...files
+          .filter((file) => file.kind === "schema")
+          .map((file) =>
+            file.contents.replaceAll(
+              /^create extension[^;]*btree_gist[^;]*;$/gimu,
+              "",
+            ),
+          ),
+      ],
+      seed: [
+        ...files
+          .filter((file) => file.kind === "data")
+          .map((file) => file.contents),
+        check,
+      ],
+    });
+
+    expect(stack.url).not.toBe("");
+  });
+});
