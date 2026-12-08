@@ -480,7 +480,7 @@
     "raw": 3931822
   },
   "/[locale]/(app)/my-work/page": {
-    "raw": 3931335
+    "raw": 3931853
   },
   "/[locale]/(app)/notifications/page": {
     "raw": 3916894
@@ -840,7 +840,7 @@
     "raw": 436737
   },
   "/[locale]/(auth)/invite/[token]/page": {
-    "raw": 1641107
+    "raw": 1641620
   },
   "/[locale]/(auth)/login/page": {
     "raw": 1625140
@@ -1008,7 +1008,7 @@
     "raw": 1408114
   },
   "/api/customers/records/route": {
-    "raw": 1765700
+    "raw": 1766216
   },
   "/api/customers/route": {
     "raw": 1394248
@@ -1185,7 +1185,7 @@
     "raw": 2893820
   },
   "/api/realtime/route": {
-    "raw": 1429625
+    "raw": 1430214
   },
   "/api/referral-codes/list/route": {
     "raw": 2893628
