@@ -32,10 +32,16 @@ import type { AnyTriggerValue } from "./topic-sql.ts";
 import type { TriggerPayloadSql, TriggerTopicSql } from "./topic-trigger.ts";
 
 import { accessCheck, resolveProviderSql } from "../core/access-sql.ts";
-import { tenantClaimPaths } from "../core/claims.ts";
+import { decodeJwtPayload } from "../core/base64.ts";
+import {
+  DEFAULT_CLAIMS,
+  tenantClaimPaths,
+  truncatedMarker,
+} from "../core/claims.ts";
+import { DbException } from "../core/db-exception.ts";
 import { dbError } from "../core/errors.ts";
 import { topicStatus } from "../core/realtime-status.ts";
-import { AsyncResult, err, ok } from "../core/result.ts";
+import { AsyncResult, err, ok, toDbError } from "../core/result.ts";
 import {
   parseTemplate,
   slug,
@@ -46,7 +52,7 @@ import {
 import { toApp } from "../schema/casing.ts";
 import { refreshRealtimeAuth } from "./auth.ts";
 import { joinTopic } from "./channels.ts";
-import { fanOutTopic } from "./fan-out.ts";
+import { BROADCAST_MANY, fanOutTopic } from "./fan-out.ts";
 import {
   changedSql,
   eventSql,
@@ -135,6 +141,15 @@ export interface TopicOptions<
    */
   readonly presence?: R;
   /**
+   * The largest presence state `track` sends, in bytes of its JSON (UTF-8). A
+   * larger state returns a `validation` error with the hint
+   * `REALTIME_PRESENCE_TOO_LARGE` and is not sent. Defaults to 256,000, the
+   * smallest payload limit (`max_payload_size_in_kb`) a Supabase plan sets for
+   * presence; every member receives the whole state on each change, so keep it
+   * far below this.
+   */
+  readonly presenceMaxBytes?: number;
+  /**
    * After a rejoin, asks Realtime to replay the broadcasts sent while the
    * channel was down (private topics, and only stored broadcasts: those from
    * `realtime.send` in the database or `httpSend` with `persist`). Handlers get
@@ -159,6 +174,14 @@ export interface TopicPermission {
   readonly resource?: string;
   /** `{scope}` in the `permitted` template. Defaults to `tenant`. */
   readonly scope?: string;
+  /**
+   * Skip a join the Realtime token shows will be refused: its `permissions`
+   * claim lists the caller's keys in the topic's tenant and none covers `key`.
+   * Defaults to `true`. Set `false` when the provider's `permitted` template
+   * grants the key on single instances (a shared record) to callers who don't
+   * hold it in the tenant, since the claim can't show those grants.
+   */
+  readonly guard?: boolean;
 }
 
 export interface TopicMessage {
@@ -707,6 +730,76 @@ async function validate(
   return { ok: true, value: result.value };
 }
 
+/**
+ * Realtime refuses a presence payload above the project's
+ * `max_payload_size_in_kb` times 1,000 bytes (`Realtime.Tenants.
+ * validate_payload_size`, called from the presence handler's `track`). The
+ * server defaults it to 3,000 and the Free plan sets 256, so 256,000 bytes
+ * passes on every plan. The server measures the decoded term, which is close to
+ * the JSON size and has 500 bytes of padding.
+ */
+const PRESENCE_MAX_BYTES = 256_000;
+
+const encoder = new TextEncoder();
+
+/**
+ * The key list the `permissions` claim holds for `tenant`, or `undefined` when
+ * it can't say: no entry, the truncated marker, or the bitset form (whose
+ * catalog the client doesn't have). The rules of `permissionsOf`, without the
+ * bitset reader, which would add 5 KB gzip to the realtime entry.
+ */
+function claimedKeys(
+  claims: Readonly<Record<string, unknown>>,
+  tenant: string,
+): readonly string[] | undefined {
+  const claim = DEFAULT_CLAIMS.permissions;
+  const byTenant = claims[claim];
+
+  if (
+    claims[truncatedMarker(claim)] === true ||
+    typeof byTenant !== "object" ||
+    byTenant === null
+  ) {
+    return undefined;
+  }
+
+  // SAFETY: a non-null object, read by key; the value is checked below.
+  const keys: unknown = (byTenant as Readonly<Record<string, unknown>>)[tenant];
+
+  return Array.isArray(keys) && keys.every((key) => typeof key === "string")
+    ? keys
+    : undefined;
+}
+
+/** `*` grants every key and `prefix.*` every key under it, as in SQL. */
+const grantsKey = (granted: string, wanted: string): boolean =>
+  granted === "*" ||
+  granted === wanted ||
+  (granted.endsWith(".*") && wanted.startsWith(granted.slice(0, -1)));
+
+const jsonBytes = (value: unknown): number =>
+  encoder.encode(JSON.stringify(value)).byteLength;
+
+/**
+ * The claims of the token realtime-js holds, which a private join sends, or
+ * `undefined` without one or once it expired (a refresh is on its way).
+ */
+function heldClaims(realtime: object): Record<string, unknown> | undefined {
+  const token =
+    "accessTokenValue" in realtime ? realtime.accessTokenValue : undefined;
+
+  if (typeof token !== "string" || token === "") {
+    return undefined;
+  }
+
+  const claims = decodeJwtPayload(token);
+  const exp = claims?.["exp"];
+
+  return typeof exp === "number" && exp * 1000 > Date.now()
+    ? claims
+    : undefined;
+}
+
 function sendError(status: number, message: string): DbError {
   if (status === 401) {
     return dbError("unauthorized", message);
@@ -757,6 +850,14 @@ export function defineTopic<
 
   const presenceSchema =
     typeof options.presence === "object" ? options.presence : undefined;
+
+  const presenceMaxBytes = options.presenceMaxBytes ?? PRESENCE_MAX_BYTES;
+
+  if (!Number.isInteger(presenceMaxBytes) || presenceMaxBytes <= 0) {
+    throw new TypeError(
+      `defineTopic(${template}): presenceMaxBytes must be a positive integer`,
+    );
+  }
 
   const segment = (param: string, kind: string): number => {
     const index = parsed.segmentOf(param);
@@ -866,6 +967,54 @@ export function defineTopic<
   })();
 
   const topicOf = (values: TemplateValues<P>): string => parsed.build(values);
+
+  const guardParam =
+    permission !== undefined &&
+    permission.guard !== false &&
+    isPrivate &&
+    tenantParam !== undefined &&
+    parsed.params.includes(tenantParam)
+      ? tenantParam
+      : undefined;
+
+  // Only a join that is certain to be refused is skipped: the token must be
+  // current and its claim must list the caller's keys in the tenant. Anything
+  // else joins, and the realtime.messages policy decides as before.
+  const joinGuard = (
+    client: RealtimeClient,
+    values: TemplateValues<P>,
+    topic: string,
+  ): (() => Error | undefined) | undefined => {
+    if (guardParam === undefined || permission === undefined) {
+      return undefined;
+    }
+
+    const { key } = permission;
+    // SAFETY: guardParam is one of the template's placeholders.
+    const tenant = (values as Readonly<Record<string, unknown>>)[guardParam];
+
+    return () => {
+      const claims = heldClaims(client.realtime);
+
+      if (claims === undefined || typeof tenant !== "string") {
+        return;
+      }
+
+      const keys = claimedKeys(claims, tenant);
+
+      if (keys === undefined || keys.some((held) => grantsKey(held, key))) {
+        return;
+      }
+
+      return new DbException(
+        dbError(
+          "forbidden",
+          `Skipped the join to ${topic}: the token does not grant ${key} in this tenant`,
+          { hint: "REALTIME_JOIN_FORBIDDEN" },
+        ),
+      );
+    };
+  };
 
   const triggerStatement = (
     table: string,
@@ -1208,6 +1357,8 @@ export function defineTopic<
           : {}),
       };
 
+      const guard = joinGuard(client, values, topic);
+
       const { shared, leave } = joinTopic(
         client,
         topic,
@@ -1228,6 +1379,7 @@ export function defineTopic<
           ...(subscribeOptions.caller === undefined
             ? {}
             : { caller: subscribeOptions.caller }),
+          ...(guard === undefined ? {} : { guard }),
         },
       );
 
@@ -1259,6 +1411,10 @@ export function defineTopic<
           try {
             await shared.ready;
           } catch (cause) {
+            if (cause instanceof DbException) {
+              return err(cause.error);
+            }
+
             return err(
               dbError(
                 "network",
@@ -1302,6 +1458,25 @@ export function defineTopic<
                       "validation",
                       `Invalid presence state for ${topic}`,
                       { issues: checked.issues },
+                    ),
+                  );
+                }
+
+                const bytes = jsonBytes(checked.value);
+
+                if (bytes > presenceMaxBytes) {
+                  return err(
+                    dbError(
+                      "validation",
+                      `Presence state too large for ${topic}`,
+                      {
+                        hint: "REALTIME_PRESENCE_TOO_LARGE",
+                        issues: [
+                          {
+                            message: `The presence state is ${String(bytes)} bytes as JSON, above the limit of ${String(presenceMaxBytes)} bytes`,
+                          },
+                        ],
+                      },
                     ),
                   );
                 }
@@ -1371,14 +1546,95 @@ export function defineTopic<
       });
     },
     fanOut(client, fanOutOptions) {
-      return fanOutTopic(options.subscribers, fanOutOptions, (subscriber) =>
+      const send = (subscriber: Parameters<typeof fanOutOptions.values>[0]) =>
         api.send(
           client,
           fanOutOptions.values(subscriber),
           fanOutOptions.event,
           fanOutOptions.payload,
-        ),
-      );
+        );
+
+      const { transport } = fanOutOptions;
+
+      if (transport === undefined) {
+        return fanOutTopic(options.subscribers, fanOutOptions, send);
+      }
+
+      let checked: ReturnType<typeof validate> | undefined;
+
+      return fanOutTopic(options.subscribers, fanOutOptions, send, {
+        batch: fanOutOptions.batch,
+        send: async (batch) => {
+          checked ??= validate(
+            schemas[fanOutOptions.event],
+            fanOutOptions.payload,
+          );
+          const payload = await checked;
+
+          if (!payload.ok) {
+            const error = dbError(
+              "validation",
+              `Invalid payload for ${fanOutOptions.event}`,
+              { issues: payload.issues },
+            );
+
+            return ok(batch.map((subscriber) => ({ subscriber, error })));
+          }
+
+          const left: { subscriber: (typeof batch)[number]; error: DbError }[] =
+            [];
+
+          const messages: Record<string, unknown>[] = [];
+
+          for (const subscriber of batch) {
+            try {
+              messages.push({
+                topic: topicOf(fanOutOptions.values(subscriber)),
+                event: fanOutOptions.event,
+                payload: payload.value,
+                private: isPrivate,
+              });
+            } catch (cause) {
+              left.push({
+                subscriber,
+                error: dbError(
+                  "invalid_request",
+                  cause instanceof Error ? cause.message : String(cause),
+                ),
+              });
+            }
+          }
+
+          if (messages.length === 0) {
+            return ok(left);
+          }
+
+          try {
+            await transport.call(
+              fanOutOptions.schema ?? "better_supabase",
+              BROADCAST_MANY,
+              { messages },
+            );
+          } catch (cause) {
+            // Transports reject with an Error carrying the database error's
+            // fields; as a plain object toDbError maps its code.
+            return err(
+              toDbError(
+                cause instanceof Error &&
+                  !(cause instanceof DbException) &&
+                  "code" in cause
+                  ? {
+                      ...Object.fromEntries(Object.entries(cause)),
+                      message: cause.message,
+                    }
+                  : cause,
+              ),
+            );
+          }
+
+          return ok(left);
+        },
+      });
     },
   };
 

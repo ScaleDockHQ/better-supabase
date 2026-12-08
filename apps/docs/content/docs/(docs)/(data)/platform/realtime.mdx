@@ -57,7 +57,7 @@ can broadcast too, and `presence` authorizes [presence](#presence).
 `access` replaces the tenant check with permissions: joining needs `receive`
 in the scope named by the `{organizationId}` segment, and sending needs
 `send`. Without `sql`, the policies call the [access contract](/docs/repository/permissions)
-(`tenant_ids_with`, or `is_platform` for `scope: 'platform'`). With an
+(`tenant_ids_with`x`is_platform` for `scope: 'platform'`). With an
 [authorization provider](/docs/extending/authorization-providers),
 `sql: "provider"` calls its `idsWith` and `isPlatform` functions for any
 scope:
@@ -114,17 +114,18 @@ export const post = defineTopic(
 Joining and sending then also need `posts.read` on the post in the last
 segment. The check adds to the tenant and owner checks.
 
-| Field      | Default                                  |
-| ---------- | ---------------------------------------- |
-| `key`      | Required; the string form sets only this |
-| `param`    | The template's last placeholder          |
-| `resource` | The part of `key` before the first `.`   |
-| `scope`    | `tenant`                                 |
+| Field      | Default                                     |
+| ---------- | ------------------------------------------- |
+| `key`      | Required; the string form sets only this    |
+| `param`    | The template's last placeholder             |
+| `resource` | The part of `key` before the first `.`      |
+| `scope`    | `tenant`                                    |
+| `guard`    | `true`; see [Skipped joins](#skipped-joins) |
 
 `param` must be a whole segment. With an
 [authorization provider](/docs/extending/authorization-providers), the policy
 calls its `permitted` template with `{permission}`, `{id}` (the instance
-segment), `{tenant}` (the tenant segment, or `null` without one),
+segment), `{tenant}` (the tenant segmentx`null` without one),
 `{resource}` and `{scope}`; a `null` answer denies. `better-supabase upgrade`
 passes the config's `authorization.functions`; anywhere else pass them to
 `topic.sql({ functions })`. Without `permitted`, the policy falls back to the
@@ -246,7 +247,7 @@ threadTopic.trigger("deliveries", {
 
 `event` names the broadcast event, for every operation or per operation
 (`INSERT`, `UPDATE` or `DELETE` otherwise). A `payload` object replaces the
-key payload: each key is a column, a lookup, or `{ sql }`, an expression on
+key payload: each key is a column, a lookupx`{ sql }`, an expression on
 the row `{row}` with `tg_op` for the operation. Handle a custom payload with
 its own event schema.
 
@@ -315,7 +316,7 @@ still get the change.
 
 A bulk write fires a row trigger once per row, so updating 500 rows sends 500
 messages, and so does a table such as an audit log that another trigger fills
-row by row. A trigger in `database.realtime.triggers`, or a `broadcast` entry
+row by row. A trigger in `database.realtime.triggers`xa `broadcast` entry
 of a topic, takes `dedupe: "transaction"` to send each message once per
 transaction. `upgrade` writes its function with
 `better_supabase.broadcast_once()` in place of `realtime.send()`, and writes
@@ -361,7 +362,7 @@ nothing. The trigger then raises a warning that starts with
 missing parent, and skips the topics that need it. The delete goes through.
 
 To still reach subscribers on a cascade, keep the topic value on the row
-itself (a denormalized `organization_id`, say), which needs no lookup, or add
+itself (a denormalized `organization_id`, say), which needs no lookupxadd
 a topic trigger on the parent so its own delete is broadcast.
 
 Both kinds of trigger run after the write. Attached as a `before` trigger
@@ -471,14 +472,14 @@ export default defineConfig({
 `topics` names each extra topic by its template, which a module in `from`
 also exports, and takes its own `values`.
 
-`upgrade` refuses `database.realtime.triggers` without `realtime.policies`, or for a
+`upgrade` refuses `database.realtime.triggers` without `realtime.policies`xfor a
 template no module in `from` exports. A trigger that calls
 `better_supabase.broadcast_topic()` also needs `realtime-tables` in `blocks`;
 one with a function of its own does not.
 
 ### On the client
 
-`rowKeys` reads the key payload, or returns `null` for other tables:
+`rowKeys` reads the key payloadxreturns `null` for other tables:
 
 ```ts
 const change = rowKeys(betterSupabase, "customers", message);
@@ -534,6 +535,44 @@ a dropped socket read the session once instead of 2,002 times. An auth event
 clears the memo and hands Realtime the new token at once. For a supabase-js
 client you build yourself, call `memoizeRealtimeToken(supabase)` from
 `better-supabase/realtime` once after creating it.
+
+### Skipped joins
+
+A private topic with a `permission` checks the Realtime token before it joins.
+When the token's `permissions` claim lists the caller's keys in the topic's
+tenant and none of them covers the key (`posts.read`, `posts.*` or `*`), the
+server is certain to refuse the join, so `subscribe` doesn't send it. Each
+refused join would still cost an authorization query at the join and another
+at every token refresh. The subscription reports it the way it reports a join
+the server refuses: `onStatus("error", error)` runs and `ready` rejects, with a
+`DbException` whose `kind` is `forbidden` and whose `hint` is
+`REALTIME_JOIN_FORBIDDEN`. `track` on such a subscription returns that
+`forbidden` error.
+
+```ts
+const sub = post.subscribe(supabase, { organizationId, postId }, handlers);
+try {
+  await sub.ready;
+} catch (error) {
+  if (error instanceof DbException && error.kind === "forbidden")
+    hideLiveBadge();
+}
+```
+
+The guard only skips joins; the `realtime.messages` policy stays the
+authority and decides every join it lets through. It joins as before when the
+token can't answer: no token, an expired token, no entry for the tenant, a
+claim the hook marked truncated, a bitset claim, a renamed claimxa topic
+without a tenant segment. Set `guard: false` on the permission when your
+authorization provider's `permitted` template grants the key on one instance
+(a shared record) to callers who don't hold it in the tenant, because the claim
+can't show those grants:
+
+```ts
+const doc = defineTopic("org:{organizationId}:docs:{docId}", {
+  permission: { key: "docs.read", guard: false },
+});
+```
 
 ### One channel per organization
 
@@ -591,7 +630,7 @@ using sub = orders.subscribe(supabase, { organizationId }, handlers, {
 ```
 
 `onResync` runs after a rejoin whenever messages may still be missing: the
-topic has no `replay`, the replay returned its limit, or the gap was longer
+topic has no `replay`, the replay returned its limitxthe gap was longer
 than an hour.
 
 ## Send
@@ -654,6 +693,56 @@ a `forbidden` error with the hint `REALTIME_SUBSCRIBER_POLICY_FAILED`. Sends
 run one at a time; a failed send lands in `failed` with its error and the
 rest continue.
 
+### Fan-out from the database
+
+With a `transport`, `fanOut` sends through `better_supabase.broadcast_many()`
+from the realtime-tables module instead: one statement per batch, each message
+stored with `realtime.send()` (13 to 25 microseconds each), in place of one
+HTTP request per subscriber. The payload is validated once. A failed batch
+puts its subscribers in `failed` with the error, and a subscriber whose topic
+value topics don't allow fails alone. Only the service role may call the
+function, since it sends to any topic:
+
+```ts
+import { createPostgres } from "better-supabase/postgres";
+import { sqlTransport } from "better-supabase/blocks";
+
+const postgres = createPostgres(process.env.SUPABASE_DB_URL!);
+
+await inbox
+  .fanOut(admin, {
+    subscribers,
+    values: (subscriber) => ({ userId: subscriber.principal }),
+    event: "created",
+    payload: { id, title },
+    source,
+    transport: sqlTransport(postgres.asService()),
+  })
+  .orThrow();
+```
+
+Over the Data API, pass `rpcTransport(admin, { schema })` with an exposed
+schema that holds the functionxexpose `better_supabase`. Without a
+transport each subscriber still gets its own `send`.
+
+Batches go out at 40 messages a second by default (`batch: { size: 40,
+pauseMs: 1000 }`). Realtime counts every message once when it arrives and once
+for each subscriber it reaches against the project's messages per second, 100
+on the Free plan and the local stack, averaged over a minute. Past that limit
+it drops every broadcast of the project until the average falls. On a local
+stack, with one socket joined to 100 topics:
+
+| Send                                | Received | Time               |
+| ----------------------------------- | -------- | ------------------ |
+| 3,000 at 40 a second (the default)  | 3,000    | 75 s               |
+| 3,000 at 100 a second               | 1,500    | stopped after 24 s |
+| 20,000 in one statement             | 20,000   | 3.8 s              |
+| 1,000 sent right after those 20,000 | 0        |                    |
+
+The burst arrived, but it used up the project's budget, and every broadcast
+in the next minute, from any feature, was dropped. Raise `size` only as far as
+your plan's limit divided by one plus the subscribers per topic.
+
 ## Presence
 
 Pass a schema as `presence` to show who is on a topic. The policies then
@@ -711,7 +800,25 @@ Realtime closes a channel on the sixth presence event from one client within
 seconds on a channel. A call past that waits for room, a later call replaces a
 waiting one, and every waiting call resolves with the outcome of the call that
 was sent, so the last state wins. Keep presence rooms small as well: every
-member receives every change, so 100 members produce 10,000 frames per round.
+member receives every change, so 100 members produce 10,000 frames per round,
+and 1,000 members produced 1,000,000 frames and 313 MB.
+
+Keep each state small too: 200 members with 2 KB states sent 89 MB. `track`
+refuses a state whose JSON is larger than `presenceMaxBytes` (UTF-8 bytes) with
+a `validation` error whose `hint` is `REALTIME_PRESENCE_TOO_LARGE`, and sends
+nothing. The default, 256,000 bytes, is the smallest presence payload a
+Supabase project accepts: Realtime refuses a presence payload above the
+project's `max_payload_size_in_kb` times 1,000 bytes, which is 256 on the Free
+plan and 3,000 on paid plans and in the Realtime server's own default
+([Realtime limits](https://supabase.com/docs/guides/realtime/limits)). Set a
+lower cap to keep states to an id and a name:
+
+```ts
+const viewers = defineTopic("org:{organizationId}:viewers", {
+  presence: viewerState,
+  presenceMaxBytes: 512,
+});
+```
 
 ### Who has a record open
 
@@ -835,15 +942,15 @@ using sub = notifications.subscribe(
   A stream ends with an `end` event when the session or the support session
   expires (`expired`), after `maxDurationMs` (240000, `max_duration`), when
   the client falls more than `maxQueued` (256) events behind (`overflow`),
-  when the upstream join fails (`upstream_error`), or when access can't be
+  when the upstream join fails (`upstream_error`)xwhen access can't be
   checked now (`unavailable`). After a join, the client reconnects on its
   own, every reconnect checks access again, and the rejoin it reports makes
   live queries refetch what they missed.
 - **First join.** Until a channel has joined, every failed attempt (a
-  refused or failed request, or an `end` before `subscribed`) reports
+  refused or failed requestxan `end` before `subscribed`) reports
   `CHANNEL_ERROR` and is retried with a backoff that doubles from one
   second up to `maxBackoffMs` (30000). So a Realtime service that is still
-  starting, or a short outage, costs a few retries instead of a dead
+  startingxa short outage, costs a few retries instead of a dead
   subscription. `timeoutMs` (15000), counted from `subscribe()`, caps this
   phase: when it passes without a join, the channel reports `TIMED_OUT`
   and stops. If an attempt failed, the client first fetches the stream URL

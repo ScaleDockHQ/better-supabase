@@ -187793,6 +187793,34 @@
         }
       },
       {
+        "id": 2847304103852717,
+        "schema": "better_supabase",
+        "name": "broadcast_many",
+        "language": "plpgsql",
+        "definition": "\ndeclare\n  sent integer;\nbegin\n  if jsonb_typeof(messages) is distinct from 'array' then\n    raise exception 'better_supabase.broadcast_many() takes a jsonb array of messages'\n      using errcode = '22023';\n  end if;\n  if exists (\n    select 1 from jsonb_array_elements(messages) as m\n    where jsonb_typeof(m -> 'topic') is distinct from 'string'\n      or jsonb_typeof(m -> 'event') is distinct from 'string'\n      or m ->> 'topic' = ''\n  ) then\n    raise exception 'better_supabase.broadcast_many() needs a topic and an event on every message'\n      using errcode = '22023';\n  end if;\n  perform realtime.send(\n    coalesce(m -> 'payload', '{}'::jsonb),\n    m ->> 'event',\n    m ->> 'topic',\n    coalesce((m ->> 'private')::boolean, true)\n  )\n  from jsonb_array_elements(messages) as m;\n  get diagnostics sent = row_count;\n  return sent;\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.broadcast_many(messages jsonb)\n RETURNS integer\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\ndeclare\n  sent integer;\nbegin\n  if jsonb_typeof(messages) is distinct from 'array' then\n    raise exception 'better_supabase.broadcast_many() takes a jsonb array of messages'\n      using errcode = '22023';\n  end if;\n  if exists (\n    select 1 from jsonb_array_elements(messages) as m\n    where jsonb_typeof(m -> 'topic') is distinct from 'string'\n      or jsonb_typeof(m -> 'event') is distinct from 'string'\n      or m ->> 'topic' = ''\n  ) then\n    raise exception 'better_supabase.broadcast_many() needs a topic and an event on every message'\n      using errcode = '22023';\n  end if;\n  perform realtime.send(\n    coalesce(m -> 'payload', '{}'::jsonb),\n    m ->> 'event',\n    m ->> 'topic',\n    coalesce((m ->> 'private')::boolean, true)\n  )\n  from jsonb_array_elements(messages) as m;\n  get diagnostics sent = row_count;\n  return sent;\nend;\n$function$\n",
+        "args": [
+          {
+            "mode": "in",
+            "name": "messages",
+            "type_id": 8227894881689444,
+            "has_default": false
+          }
+        ],
+        "argument_types": "messages jsonb",
+        "identity_argument_types": "messages jsonb",
+        "return_type_id": 1135353274569209,
+        "return_type": "integer",
+        "return_type_relation_id": null,
+        "is_set_returning_function": false,
+        "prorows": null,
+        "behavior": "VOLATILE",
+        "security_definer": false,
+        "config_params": {
+          "search_path": "\"\""
+        }
+      },
+      {
         "id": 4466027503115179,
         "schema": "better_supabase",
         "name": "bsb_record_visible",
@@ -331433,6 +331461,38 @@
             "returns": {
               "type_id": 8227894881689444,
               "format": "jsonb",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "broadcast_many",
+        "overloads": [
+          {
+            "function_id": 2847304103852717,
+            "args": [
+              {
+                "name": "messages",
+                "mode": "in",
+                "type_id": 8227894881689444,
+                "format": "jsonb",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1135353274569209,
+              "format": "int4",
               "type_schema": "pg_catalog",
               "relation_id": null,
               "columns": null
@@ -633781,6 +633841,16 @@
         "execute": [],
         "policy": false,
         "trigger": true
+      },
+      {
+        "schema": "better_supabase",
+        "name": "broadcast_many",
+        "signature": "messages jsonb",
+        "execute": [
+          "service_role"
+        ],
+        "policy": false,
+        "trigger": false
       },
       {
         "schema": "better_supabase",

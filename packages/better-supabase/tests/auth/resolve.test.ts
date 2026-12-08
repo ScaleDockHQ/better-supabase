@@ -10,11 +10,17 @@ import type {
 import type { StoredSession } from "../../src/auth/session.ts";
 
 import { authContext } from "../../src/auth/context.ts";
+import { markSessionEnded } from "../../src/auth/ended-sessions.ts";
 import {
   clearKeyCaches,
   prefetchJwks,
   resolveAuth,
 } from "../../src/auth/resolve.ts";
+import {
+  clearSessionChecks,
+  endSession,
+  forgetActiveSessions,
+} from "../../src/auth/session-checks.ts";
 import { sessionMemo } from "../../src/auth/snapshot.ts";
 import { createTestSigner } from "../../src/testing/jwt.ts";
 import { writeSession } from "../fixtures/session-cookies.ts";
@@ -827,5 +833,217 @@ describe("shared JWKS", () => {
     expect(proxy.auth.kind).toBe("user");
     expect(server.auth.kind).toBe("user");
     expect(fetch).toHaveBeenCalledOnce();
+  });
+});
+
+describe("bearer session check", () => {
+  const SESSION = "22222222-2222-4222-8222-222222222222";
+
+  afterEach(() => {
+    clearSessionChecks();
+  });
+
+  const authAnswering = (status: number, body: Record<string, unknown> = {}) =>
+    vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json(status === 200 ? { id: USER, ...body } : body, { status }),
+    );
+
+  const checked = (
+    fetch: typeof globalThis.fetch,
+    extra: Partial<ResolveAuthOptions> = {},
+  ): ResolveAuthOptions => ({
+    env,
+    jwks: signer.jwks,
+    fetch,
+    verifyBearerSession: true,
+    ...extra,
+  });
+
+  it("refuses a bearer token whose session ended", async () => {
+    const fetch = authAnswering(403, {
+      code: 403,
+      error_code: "session_not_found",
+      msg: "Session from session_id claim in JWT does not exist",
+    });
+
+    const token = await signer.sign({ sub: USER, session_id: SESSION });
+    const resolved = await resolveAuth(bearer(token), checked(fetch));
+
+    expect(resolved.auth).toMatchObject({
+      kind: "invalid",
+      reason: "token",
+      error: { kind: "unauthorized", code: "SESSION_REVOKED" },
+    });
+    expect(resolved).toMatchObject({
+      sessionVerified: false,
+      reason: "session_not_found",
+    });
+    expect(String(fetch.mock.calls[0]![0])).toBe(`${PROJECT_URL}/auth/v1/user`);
+
+    // The ended session is remembered: another token of it is refused without
+    // a second Auth call.
+    const again = await signer.sign({ sub: USER, session_id: SESSION, n: 2 });
+    expect((await resolveAuth(bearer(again), checked(fetch))).auth.kind).toBe(
+      "invalid",
+    );
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it("refuses a banned user's token with the user_banned reason", async () => {
+    const fetch = authAnswering(403, {
+      code: 403,
+      error_code: "user_banned",
+      msg: "User is banned",
+    });
+
+    const token = await signer.sign({ sub: USER, session_id: SESSION });
+    const resolved = await resolveAuth(bearer(token), checked(fetch));
+
+    expect(resolved.auth).toMatchObject({
+      kind: "invalid",
+      error: { code: "USER_BANNED" },
+    });
+    expect(resolved.reason).toBe("user_banned");
+  });
+
+  it("accepts an active session and asks Auth once while the answer is fresh", async () => {
+    let now = Date.now();
+    const fetch = authAnswering(200);
+    const options = checked(fetch, { now: () => now });
+    const token = await signer.sign({ sub: USER, session_id: SESSION });
+
+    expect((await resolveAuth(bearer(token), options)).auth).toMatchObject({
+      kind: "user",
+      source: "bearer",
+    });
+    expect((await resolveAuth(bearer(token), options)).auth.kind).toBe("user");
+    expect(fetch).toHaveBeenCalledOnce();
+
+    // Past the 30-second lifetime the session is checked again.
+    now += 30_001;
+    expect((await resolveAuth(bearer(token), options)).auth.kind).toBe("user");
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares one Auth call between concurrent requests of a session", async () => {
+    const fetch = authAnswering(200);
+    const token = await signer.sign({ sub: USER, session_id: SESSION });
+
+    const states = await Promise.all(
+      [1, 2, 3].map(() => resolveAuth(bearer(token), checked(fetch))),
+    );
+
+    expect(states.map((state) => state.auth.kind)).toEqual([
+      "user",
+      "user",
+      "user",
+    ]);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it("takes a ttlMs for the active answer", async () => {
+    let now = Date.now();
+    const fetch = authAnswering(200);
+
+    const options = checked(fetch, {
+      now: () => now,
+      verifyBearerSession: { ttlMs: 1000 },
+    });
+
+    const token = await signer.sign({ sub: USER, session_id: SESSION });
+    await resolveAuth(bearer(token), options);
+    now += 1001;
+    await resolveAuth(bearer(token), options);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses at once when this process ended the session", async () => {
+    const fetch = authAnswering(200);
+    const token = await signer.sign({ sub: USER, session_id: SESSION });
+    expect((await resolveAuth(bearer(token), checked(fetch))).auth.kind).toBe(
+      "user",
+    );
+
+    // What a sign-out in this process records.
+    endSession(SESSION, "ended", exp(token));
+
+    const other = await signer.sign({ sub: USER, session_id: SESSION, n: 2 });
+    expect((await resolveAuth(bearer(other), checked(fetch))).auth.kind).toBe(
+      "invalid",
+    );
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it("refuses a token bsb.currentUser() found ended, without an Auth call", async () => {
+    const fetch = authAnswering(200);
+    const token = await signer.sign({ sub: USER, session_id: SESSION, n: 3 });
+
+    markSessionEnded(token, "banned");
+
+    const resolved = await resolveAuth(bearer(token), checked(fetch));
+    expect(resolved.reason).toBe("user_banned");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("checks again after a sign-out in this process", async () => {
+    const fetch = authAnswering(200);
+    const token = await signer.sign({ sub: USER, session_id: SESSION });
+    await resolveAuth(bearer(token), checked(fetch));
+
+    // Signing out every other session drops the cached answers of the user.
+    forgetActiveSessions(USER);
+    await resolveAuth(bearer(token), checked(fetch));
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the session when Auth can't answer, without caching that", async () => {
+    const fetch = authAnswering(500, { msg: "down" });
+    const token = await signer.sign({ sub: USER, session_id: SESSION });
+
+    expect((await resolveAuth(bearer(token), checked(fetch))).auth.kind).toBe(
+      "user",
+    );
+    expect((await resolveAuth(bearer(token), checked(fetch))).auth.kind).toBe(
+      "user",
+    );
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves an OAuth client token as it is today, without an Auth call", async () => {
+    const fetch = authAnswering(401, { code: 401, msg: "invalid" });
+
+    const token = await signer.sign({
+      sub: USER,
+      session_id: SESSION,
+      client_id: "33333333-3333-4333-8333-333333333333",
+    });
+
+    expect(
+      (await resolveAuth(bearer(token), checked(fetch))).auth,
+    ).toMatchObject({ kind: "user", source: "bearer" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing without verifyBearerSession", async () => {
+    const fetch = authAnswering(403, { error_code: "session_not_found" });
+    const token = await signer.sign({ sub: USER, session_id: SESSION });
+
+    expect(
+      (await resolveAuth(bearer(token), { env, jwks: signer.jwks, fetch })).auth
+        .kind,
+    ).toBe("user");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("reports the Auth call as the ended phase", async () => {
+    const phases: string[] = [];
+    const token = await signer.sign({ sub: USER, session_id: SESSION });
+
+    await resolveAuth(
+      bearer(token),
+      checked(authAnswering(200), { onTiming: (phase) => phases.push(phase) }),
+    );
+
+    expect(phases).toEqual(["verify", "ended"]);
   });
 });

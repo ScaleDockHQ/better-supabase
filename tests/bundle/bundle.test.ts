@@ -737,6 +737,23 @@ describe("bundle", () => {
     }
   });
 
+  it("loads supabase-js in the proxy only for a session check", async () => {
+    // The proxy reaches supabase-js through `@supabase/ssr` alone; the Auth
+    // session check (`src/auth/session-checks.ts`) loads on its first use.
+    const eager = await closure(
+      join(PACKAGE, "dist/next/proxy/index.js"),
+      false,
+    );
+
+    expect(eager.externals).not.toContain("@supabase/supabase-js");
+    expect(eager.files.some((file) => file.includes("session-checks"))).toBe(
+      false,
+    );
+
+    const lazy = closures.get("./next/proxy")!;
+    expect(lazy.externals).toContain("@supabase/supabase-js");
+  });
+
   it("keeps the executor, query builder and account code out of a bundled proxy", async () => {
     await mkdir(WORK, { recursive: true });
     await copyFile(
