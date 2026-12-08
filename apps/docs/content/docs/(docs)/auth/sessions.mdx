@@ -202,6 +202,36 @@ headers must be mutable: `NextResponse.redirect` and `NextResponse.next` are,
 `Response.redirect` is not. Pass `cookie` with the `domain` or `path` the
 session was written at when it is not the default.
 
+## Ended sessions on bearer calls
+
+A request with `Authorization: Bearer <token>` (an API client, a mobile app,
+MCP) is accepted until the token expires, even after its session was signed
+out or revoked. Set `auth.verifyBearerSession` to refuse those tokens sooner:
+
+```ts
+const bsb = createServer(betterSupabase, {
+  auth: { verifyBearerSession: true },
+});
+```
+
+The first request of a session asks Auth (`getUser`, one round trip), and an
+`active` answer holds for 30 seconds per session and per runtime, so later
+requests cost a map lookup. Concurrent requests of one session share the
+call. Pass `{ ttlMs }` to change the 30 seconds. A session this process ended
+(`signOut` of `createNext`, or `bsb.currentUser()` finding it ended) is
+refused at once; one another instance ended is refused when that instance's
+cached answer runs out, within `ttlMs`.
+
+An ended session resolves to `{ kind: "invalid", reason: "token" }` with the
+error code `SESSION_REVOKED` (or `USER_BANNED`), `sessionVerified: false` and
+`reason: "session_not_found"` (or `"user_banned"`), so route handlers answer 401. When Auth can't be reached the token stays valid and the answer isn't
+cached, as with `verifySession`. Tokens of an OAuth client (with a
+`client_id` claim) are not asked about, because auth-js has no method for
+Auth's UserInfo endpoint yet
+([supabase/supabase-js#3042](https://github.com/supabase/supabase-js/issues/3042)).
+The option is off by default: with it off, a valid token never costs a call
+to Auth.
+
 ## Claims in the session
 
 The access token inside the cookie carries every claim your custom access
