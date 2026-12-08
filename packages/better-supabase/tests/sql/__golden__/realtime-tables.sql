@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_010_realtime_tables.sql
 -- better-supabase module: realtime-tables
 -- @bsb-block realtime-tables@1 managed
--- @bsb-hash sha256:442d3086291cc3b971681c32c9ed6e8b8f0a3734dff222eed52d881735fc6070
+-- @bsb-hash sha256:34fe2b4ed1e6d8168220ec18b0f98c53563086af3895ad05cefd06e61705e6c5
 -- Broadcasts a change signal (no row data) once per statement on bsb:t:<schema>.<table>[:<tenant>], or bsb:t:<schema>.<table>:u:<user> for realtime.users tables, for live queries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -167,6 +167,47 @@ end;
 $$;
 
 revoke execute on function better_supabase.broadcast_topic() from public, anon, authenticated;
+
+-- Sends a batch of broadcasts in one statement (topic.fanOut with a transport):
+-- messages is a jsonb array of { topic, event, payload, private }, private
+-- defaulting to true. Returns how many messages it handed to realtime.send,
+-- which reports a failed insert as a warning, not an error. It runs as the
+-- caller, and only the service role may call it: any topic is allowed.
+create or replace function better_supabase.broadcast_many(messages jsonb)
+returns integer
+language plpgsql
+set search_path = ''
+as $$
+declare
+  sent integer;
+begin
+  if jsonb_typeof(messages) is distinct from 'array' then
+    raise exception 'better_supabase.broadcast_many() takes a jsonb array of messages'
+      using errcode = '22023';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(messages) as m
+    where jsonb_typeof(m -> 'topic') is distinct from 'string'
+      or jsonb_typeof(m -> 'event') is distinct from 'string'
+      or m ->> 'topic' = ''
+  ) then
+    raise exception 'better_supabase.broadcast_many() needs a topic and an event on every message'
+      using errcode = '22023';
+  end if;
+  perform realtime.send(
+    coalesce(m -> 'payload', '{}'::jsonb),
+    m ->> 'event',
+    m ->> 'topic',
+    coalesce((m ->> 'private')::boolean, true)
+  )
+  from jsonb_array_elements(messages) as m;
+  get diagnostics sent = row_count;
+  return sent;
+end;
+$$;
+
+revoke execute on function better_supabase.broadcast_many(jsonb) from public, anon, authenticated;
+grant execute on function better_supabase.broadcast_many(jsonb) to service_role;
 
 -- select better_supabase.track_realtime('public.customers', 'organization_id');
 -- tenant_column => null broadcasts on one topic every signed-in user receives;
@@ -270,7 +311,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_010_realtime_tables.sql
 -- better-supabase module: realtime-tables
 -- @bsb-block realtime-tables@1 managed
--- @bsb-hash sha256:95516d4962f3d5fc1149f1c2a7ba98a4c304639070605d90efb306a0ef1b8394
+-- @bsb-hash sha256:50c3ecbf9e2ca4a8f2d7c75215a99c845891e4c4b2ee4c53922a1cfe27c65585
 -- Broadcasts a change signal (no row data) once per statement on bsb:t:<schema>.<table>[:<tenant>], or bsb:t:<schema>.<table>:u:<user> for realtime.users tables, for live queries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -436,6 +477,47 @@ end;
 $$;
 
 revoke execute on function better_supabase.broadcast_topic() from public, anon, authenticated;
+
+-- Sends a batch of broadcasts in one statement (topic.fanOut with a transport):
+-- messages is a jsonb array of { topic, event, payload, private }, private
+-- defaulting to true. Returns how many messages it handed to realtime.send,
+-- which reports a failed insert as a warning, not an error. It runs as the
+-- caller, and only the service role may call it: any topic is allowed.
+create or replace function better_supabase.broadcast_many(messages jsonb)
+returns integer
+language plpgsql
+set search_path = ''
+as $$
+declare
+  sent integer;
+begin
+  if jsonb_typeof(messages) is distinct from 'array' then
+    raise exception 'better_supabase.broadcast_many() takes a jsonb array of messages'
+      using errcode = '22023';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(messages) as m
+    where jsonb_typeof(m -> 'topic') is distinct from 'string'
+      or jsonb_typeof(m -> 'event') is distinct from 'string'
+      or m ->> 'topic' = ''
+  ) then
+    raise exception 'better_supabase.broadcast_many() needs a topic and an event on every message'
+      using errcode = '22023';
+  end if;
+  perform realtime.send(
+    coalesce(m -> 'payload', '{}'::jsonb),
+    m ->> 'event',
+    m ->> 'topic',
+    coalesce((m ->> 'private')::boolean, true)
+  )
+  from jsonb_array_elements(messages) as m;
+  get diagnostics sent = row_count;
+  return sent;
+end;
+$$;
+
+revoke execute on function better_supabase.broadcast_many(jsonb) from public, anon, authenticated;
+grant execute on function better_supabase.broadcast_many(jsonb) to service_role;
 
 -- select better_supabase.track_realtime('public.customers', 'organization_id');
 -- tenant_column => null broadcasts on one topic every signed-in user receives;
@@ -542,7 +624,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_010_realtime_tables.sql
 -- better-supabase module: realtime-tables
 -- @bsb-block realtime-tables@1 managed
--- @bsb-hash sha256:442d3086291cc3b971681c32c9ed6e8b8f0a3734dff222eed52d881735fc6070
+-- @bsb-hash sha256:34fe2b4ed1e6d8168220ec18b0f98c53563086af3895ad05cefd06e61705e6c5
 -- Broadcasts a change signal (no row data) once per statement on bsb:t:<schema>.<table>[:<tenant>], or bsb:t:<schema>.<table>:u:<user> for realtime.users tables, for live queries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -708,6 +790,47 @@ end;
 $$;
 
 revoke execute on function better_supabase.broadcast_topic() from public, anon, authenticated;
+
+-- Sends a batch of broadcasts in one statement (topic.fanOut with a transport):
+-- messages is a jsonb array of { topic, event, payload, private }, private
+-- defaulting to true. Returns how many messages it handed to realtime.send,
+-- which reports a failed insert as a warning, not an error. It runs as the
+-- caller, and only the service role may call it: any topic is allowed.
+create or replace function better_supabase.broadcast_many(messages jsonb)
+returns integer
+language plpgsql
+set search_path = ''
+as $$
+declare
+  sent integer;
+begin
+  if jsonb_typeof(messages) is distinct from 'array' then
+    raise exception 'better_supabase.broadcast_many() takes a jsonb array of messages'
+      using errcode = '22023';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(messages) as m
+    where jsonb_typeof(m -> 'topic') is distinct from 'string'
+      or jsonb_typeof(m -> 'event') is distinct from 'string'
+      or m ->> 'topic' = ''
+  ) then
+    raise exception 'better_supabase.broadcast_many() needs a topic and an event on every message'
+      using errcode = '22023';
+  end if;
+  perform realtime.send(
+    coalesce(m -> 'payload', '{}'::jsonb),
+    m ->> 'event',
+    m ->> 'topic',
+    coalesce((m ->> 'private')::boolean, true)
+  )
+  from jsonb_array_elements(messages) as m;
+  get diagnostics sent = row_count;
+  return sent;
+end;
+$$;
+
+revoke execute on function better_supabase.broadcast_many(jsonb) from public, anon, authenticated;
+grant execute on function better_supabase.broadcast_many(jsonb) to service_role;
 
 -- select better_supabase.track_realtime('public.customers', 'organization_id');
 -- tenant_column => null broadcasts on one topic every signed-in user receives;
@@ -811,7 +934,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_010_realtime_tables.sql
 -- better-supabase module: realtime-tables
 -- @bsb-block realtime-tables@1 managed
--- @bsb-hash sha256:442d3086291cc3b971681c32c9ed6e8b8f0a3734dff222eed52d881735fc6070
+-- @bsb-hash sha256:ecae95d895d776d54b3783d6de0544de5c076f08f8eae8762121f2c57ee3fd07
 -- Broadcasts a change signal (no row data) once per statement on bsb:t:<schema>.<table>[:<tenant>], or bsb:t:<schema>.<table>:u:<user> for realtime.users tables, for live queries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -978,6 +1101,47 @@ $$;
 
 revoke execute on function better_supabase.broadcast_topic() from public, anon, authenticated;
 
+-- Sends a batch of broadcasts in one statement (topic.fanOut with a transport):
+-- messages is a jsonb array of { topic, event, payload, private }, private
+-- defaulting to true. Returns how many messages it handed to realtime.send,
+-- which reports a failed insert as a warning, not an error. It runs as the
+-- caller, and only the service role may call it: any topic is allowed.
+create or replace function better_supabase.broadcast_many(messages jsonb)
+returns integer
+language plpgsql
+set search_path = ''
+as $$
+declare
+  sent integer;
+begin
+  if jsonb_typeof(messages) is distinct from 'array' then
+    raise exception 'better_supabase.broadcast_many() takes a jsonb array of messages'
+      using errcode = '22023';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(messages) as m
+    where jsonb_typeof(m -> 'topic') is distinct from 'string'
+      or jsonb_typeof(m -> 'event') is distinct from 'string'
+      or m ->> 'topic' = ''
+  ) then
+    raise exception 'better_supabase.broadcast_many() needs a topic and an event on every message'
+      using errcode = '22023';
+  end if;
+  perform realtime.send(
+    coalesce(m -> 'payload', '{}'::jsonb),
+    m ->> 'event',
+    m ->> 'topic',
+    coalesce((m ->> 'private')::boolean, true)
+  )
+  from jsonb_array_elements(messages) as m;
+  get diagnostics sent = row_count;
+  return sent;
+end;
+$$;
+
+revoke execute on function better_supabase.broadcast_many(jsonb) from public, anon, authenticated;
+grant execute on function better_supabase.broadcast_many(jsonb) to service_role;
+
 -- select better_supabase.track_realtime('public.customers', 'organization_id');
 -- tenant_column => null broadcasts on one topic every signed-in user receives;
 -- a tenant column the table lacks is an error, so no tenant table goes global.
@@ -1062,6 +1226,19 @@ create policy bsb_realtime_tables_receive on realtime.messages
       or (split_part((select realtime.topic()), ':', 4) = 'u'
         and split_part((select realtime.topic()), ':', 5) = (select auth.uid())::text)
     ));
+
+-- blocks.realtime-tables.api: entry points for the Data API.
+create schema if not exists "api";
+grant usage on schema "api" to anon, authenticated, service_role;
+
+create or replace function "api"."broadcast_many"(messages jsonb)
+returns integer
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."broadcast_many"($1) $$;
+revoke execute on function "api"."broadcast_many"(jsonb) from public, anon, authenticated;
+grant execute on function "api"."broadcast_many"(jsonb) to service_role;
 
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_010_realtime_tables.sql
 -- better-supabase module: realtime-tables
