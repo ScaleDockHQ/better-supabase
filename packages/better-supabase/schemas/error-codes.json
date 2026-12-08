@@ -4330,6 +4330,14 @@
     "message": "A legal hold covers this organization, so it can"
   },
   {
+    "code": "ORGANIZATION_MEMBER_IDENTITY",
+    "message": "A membership keeps its user and organization"
+  },
+  {
+    "code": "ORGANIZATION_MEMBER_INSERT",
+    "message": "Add members through an invitation or the organization functions"
+  },
+  {
     "code": "ORGANIZATION_MEMBER_SUSPENDED",
     "message": "The new owner is suspended"
   },
@@ -4350,7 +4358,7 @@
   },
   {
     "code": "ORGANIZATION_ROLE_CEILING",
-    "message": "That member"
+    "message": "That role is above your own"
   },
   {
     "code": "ORGANIZATION_ROLE_LAST",
