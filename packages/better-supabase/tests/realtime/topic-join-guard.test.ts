@@ -210,54 +210,47 @@ describe("the join guard on a topic with a permission", () => {
     expect(joins()).toBe(unknown.length);
   });
 
-  it("joins as before when the token has expired", async () => {
-    const client = socketClient(
-      token({
-        permissions: { o1: [] },
-        exp: Math.floor(Date.now() / 1000) - 1,
-      }),
-    );
-
-    const sub = posts.subscribe(client, VALUES, {}, { lingerMs: 0 });
-
-    expect(await settle(sub.ready)).toBeUndefined();
-    expect(joins()).toBe(1);
-    await sub.unsubscribe();
-  });
-
-  it("joins as before on a topic without a permission", async () => {
+  it("joins as before on an expired token, a plain topic or guard: false", async () => {
+    const empty = { permissions: { o1: [] } };
+    const expired = { ...empty, exp: Math.floor(Date.now() / 1000) - 1 };
     const plain = defineTopic("organization:{organizationId}:feed");
-    const client = socketClient(token({ permissions: { o1: [] } }));
 
-    const sub = plain.subscribe(
-      client,
-      { organizationId: "o1" },
-      {},
-      { lingerMs: 0 },
-    );
-
-    expect(await settle(sub.ready)).toBeUndefined();
-    expect(joins()).toBe(1);
-    await sub.unsubscribe();
-  });
-
-  it("joins as before when the permission sets guard: false", async () => {
     const shared = defineTopic("organization:{organizationId}:docs:{docId}", {
       permission: { key: "docs.read", guard: false },
     });
 
-    const client = socketClient(token({ permissions: { o1: [] } }));
+    const cases = [
+      () =>
+        posts.subscribe(
+          socketClient(token(expired)),
+          VALUES,
+          {},
+          { lingerMs: 0 },
+        ),
+      () =>
+        plain.subscribe(
+          socketClient(token(empty)),
+          { organizationId: "o1" },
+          {},
+          { lingerMs: 0 },
+        ),
+      () =>
+        shared.subscribe(
+          socketClient(token(empty)),
+          { organizationId: "o1", docId: "d1" },
+          {},
+          { lingerMs: 0 },
+        ),
+    ];
 
-    const sub = shared.subscribe(
-      client,
-      { organizationId: "o1", docId: "d1" },
-      {},
-      { lingerMs: 0 },
-    );
+    for (const open of cases) {
+      const sub = open();
 
-    expect(await settle(sub.ready)).toBeUndefined();
-    expect(joins()).toBe(1);
-    await sub.unsubscribe();
+      expect(await settle(sub.ready)).toBeUndefined();
+      await sub.unsubscribe();
+    }
+
+    expect(joins()).toBe(cases.length);
   });
 
   it("sends no join for any of many refused subscriptions on one socket", async () => {

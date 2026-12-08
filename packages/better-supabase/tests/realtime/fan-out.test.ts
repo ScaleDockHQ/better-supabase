@@ -78,23 +78,34 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+type FanOutInput = Parameters<typeof inbox.fanOut>[1];
+
+function send(
+  client: RealtimeClient,
+  transport: BlockTransport,
+  options: Partial<FanOutInput> = {},
+) {
+  return inbox.fanOut(client, {
+    subscribers: people(1),
+    values: (subscriber) => ({ userId: subscriber.principal }),
+    event: "created",
+    payload: { title: "Hi" },
+    source,
+    transport,
+    ...options,
+  });
+}
+
 describe("topic.fanOut with a transport", () => {
   it("sends every kept subscriber through broadcast_many in batches", async () => {
     const { client, httpSend } = httpClient();
     const { transport, calls } = recorder();
     const subscribers = people(5);
 
-    const result = await inbox
-      .fanOut(client, {
-        subscribers,
-        values: (subscriber) => ({ userId: subscriber.principal }),
-        event: "created",
-        payload: { title: "Hi" },
-        source,
-        transport,
-        batch: { size: 2, pauseMs: 0 },
-      })
-      .orThrow();
+    const result = await send(client, transport, {
+      subscribers,
+      batch: { size: 2, pauseMs: 0 },
+    }).orThrow();
 
     expect(result).toEqual({ sent: subscribers, skipped: [], failed: [] });
     expect(httpSend).not.toHaveBeenCalled();
@@ -126,17 +137,7 @@ describe("topic.fanOut with a transport", () => {
     const { client } = httpClient();
     const { transport, calls } = recorder();
 
-    await inbox
-      .fanOut(client, {
-        subscribers: people(1),
-        values: (subscriber) => ({ userId: subscriber.principal }),
-        event: "created",
-        payload: { title: "Hi" },
-        source,
-        transport,
-        schema: "api",
-      })
-      .orThrow();
+    await send(client, transport, { schema: "api" }).orThrow();
 
     expect(calls[0]?.schema).toBe("api");
   });
@@ -146,17 +147,10 @@ describe("topic.fanOut with a transport", () => {
     const { client } = httpClient();
     const { transport, calls } = recorder();
 
-    const pending = inbox
-      .fanOut(client, {
-        subscribers: people(3),
-        values: (subscriber) => ({ userId: subscriber.principal }),
-        event: "created",
-        payload: { title: "Hi" },
-        source,
-        transport,
-        batch: { size: 1, pauseMs: 100 },
-      })
-      .orThrow();
+    const pending = send(client, transport, {
+      subscribers: people(3),
+      batch: { size: 1, pauseMs: 100 },
+    }).orThrow();
 
     await vi.advanceTimersByTimeAsync(0);
     expect(calls).toHaveLength(1);
@@ -180,17 +174,10 @@ describe("topic.fanOut with a transport", () => {
 
     const subscribers = people(3);
 
-    const result = await inbox
-      .fanOut(client, {
-        subscribers,
-        values: (subscriber) => ({ userId: subscriber.principal }),
-        event: "created",
-        payload: { title: "Hi" },
-        source,
-        transport,
-        batch: { size: 2, pauseMs: 0 },
-      })
-      .orThrow();
+    const result = await send(client, transport, {
+      subscribers,
+      batch: { size: 2, pauseMs: 0 },
+    }).orThrow();
 
     expect(result.sent).toEqual([subscribers[2]]);
     expect(result.failed.map((each) => each.subscriber)).toEqual(
@@ -203,16 +190,10 @@ describe("topic.fanOut with a transport", () => {
     const { client } = httpClient();
     const { transport, calls } = recorder();
 
-    const result = await inbox
-      .fanOut(client, {
-        subscribers: people(2),
-        values: (subscriber) => ({ userId: subscriber.principal }),
-        event: "created",
-        payload: { title: 1 },
-        source,
-        transport,
-      })
-      .orThrow();
+    const result = await send(client, transport, {
+      subscribers: people(2),
+      payload: { title: 1 },
+    }).orThrow();
 
     expect(calls).toEqual([]);
     expect(result.sent).toEqual([]);
@@ -227,16 +208,7 @@ describe("topic.fanOut with a transport", () => {
     const { transport, calls } = recorder();
     const subscribers = [{ principal: "u1" }, { principal: "bad value" }];
 
-    const result = await inbox
-      .fanOut(client, {
-        subscribers,
-        values: (subscriber) => ({ userId: subscriber.principal }),
-        event: "created",
-        payload: { title: "Hi" },
-        source,
-        transport,
-      })
-      .orThrow();
+    const result = await send(client, transport, { subscribers }).orThrow();
 
     expect(result.sent).toEqual([subscribers[0]]);
     expect(result.failed[0]?.subscriber).toBe(subscribers[1]);
@@ -252,16 +224,9 @@ describe("topic.fanOut with a transport", () => {
     const sizes = () =>
       calls.map((call) => (call.args["messages"] as unknown[]).length);
 
-    const pending = inbox
-      .fanOut(client, {
-        subscribers: people(100),
-        values: (subscriber) => ({ userId: subscriber.principal }),
-        event: "created",
-        payload: { title: "Hi" },
-        source,
-        transport,
-      })
-      .orThrow();
+    const pending = send(client, transport, {
+      subscribers: people(100),
+    }).orThrow();
 
     await vi.advanceTimersByTimeAsync(999);
     expect(sizes()).toEqual([40]);
@@ -275,15 +240,7 @@ describe("topic.fanOut with a transport", () => {
     const { transport } = recorder();
 
     for (const batch of [{ size: 0 }, { size: 1.5 }, { pauseMs: -1 }]) {
-      const result = await inbox.fanOut(client, {
-        subscribers: people(1),
-        values: (subscriber) => ({ userId: subscriber.principal }),
-        event: "created",
-        payload: { title: "Hi" },
-        source,
-        transport,
-        batch,
-      });
+      const result = await send(client, transport, { batch });
 
       expect(result.ok ? null : result.error.kind).toBe("invalid_request");
     }
