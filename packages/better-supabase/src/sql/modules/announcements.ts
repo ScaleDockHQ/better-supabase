@@ -203,7 +203,7 @@ function build(ctx: BlockSqlContext): string {
 
   // Purging falls back to the manage key until the app names its own.
   const purge = sqlString(
-    ctx.config.permissions["purge"] ??
+    ctx.namedKey("purge") ??
       ctx.permissionKey("manage", OPERATIONS["announcements.manage"]),
   );
 

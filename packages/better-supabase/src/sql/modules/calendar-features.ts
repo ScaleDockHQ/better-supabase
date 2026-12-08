@@ -919,9 +919,8 @@ export function eventGuards(
     actionCheck: (action, tenant) => {
       const key =
         action === "purge"
-          ? (ctx.config.permissions["purge"] ??
-            ctx.config.permissions["delete"])
-          : ctx.config.permissions[action];
+          ? (ctx.namedKey("purge") ?? ctx.namedKey("delete"))
+          : ctx.namedKey(action);
 
       return key === undefined
         ? ""

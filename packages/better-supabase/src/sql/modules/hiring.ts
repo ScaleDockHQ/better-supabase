@@ -245,10 +245,10 @@ function build(ctx: BlockSqlContext): string {
   const manage = ctx.permission("manage", keys.manage);
   const writeKey = ctx.permissionKey("write", keys.write);
   const manageKey = ctx.permissionKey("manage", keys.manage);
-  const createKey = sqlString(ctx.config.permissions["create"] ?? writeKey);
-  const scoreKey = sqlString(ctx.config.permissions["score"] ?? writeKey);
-  const jobsCreate = ctx.config.permissions["jobsCreate"];
-  const jobsUpdate = ctx.config.permissions["jobsUpdate"];
+  const createKey = sqlString(ctx.namedKey("create") ?? writeKey);
+  const scoreKey = sqlString(ctx.namedKey("score") ?? writeKey);
+  const jobsCreate = ctx.namedKey("jobsCreate");
+  const jobsUpdate = ctx.namedKey("jobsUpdate");
   const candidate = ctx.text("candidate", "person");
   const extras = ctx.extraColumns("jobs");
   const appExtras = applicationExtras(ctx);

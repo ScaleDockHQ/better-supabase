@@ -972,20 +972,37 @@ describe("BS427 notNull", () => {
 });
 
 describe("BS427 provider actionKeys", () => {
-  // teams reads `create` from the config only and falls back to the manage
-  // key, so the provider's `create` key never reaches its SQL.
-  it("keeps a block key the SQL reads from the config only", async () => {
-    const result = await findings("BS427", {
-      auth: {
-        authorization: withProvider({
-          actionKeys: { blocks: { teams: { create: "team.create" } } },
-        }),
-      },
-      blocks: {
-        permissions: { model: "provider" as const },
-        teams: { permissions: { create: "team.create" } },
-      },
-    });
+  const config = (create: string) => ({
+    auth: {
+      authorization: withProvider({
+        // The access model renders only keys the provider answers in SQL.
+        permissions: [
+          "teams.manage",
+          "teams.read",
+          "team.create",
+          "team.own",
+        ].map((key) => ({ key, sqlComplete: true, scopes: ["organization"] })),
+        actionKeys: { blocks: { teams: { create: "team.create" } } },
+      }),
+    },
+    blocks: {
+      permissions: { model: "provider" as const },
+      teams: { permissions: { create } },
+    },
+  });
+
+  // The render probe judges a block key: without the entry, teams `create`
+  // reads the provider's key, so the files stay the same.
+  it("reports a block key equal to the provider's once the SQL reads it", async () => {
+    const result = await findings("BS427", config("team.create"));
+
+    expect(result.map((finding) => finding.target)).toContain(
+      "blocks.teams.permissions.create",
+    );
+  });
+
+  it("keeps a block key that differs from the provider's", async () => {
+    const result = await findings("BS427", config("team.own"));
 
     expect(result.map((finding) => finding.target)).not.toContain(
       "blocks.teams.permissions.create",

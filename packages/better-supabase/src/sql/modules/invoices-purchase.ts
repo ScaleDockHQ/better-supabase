@@ -77,7 +77,7 @@ export function purchaseNames(
     purchase: ctx.permission("purchase", keys.purchase),
     overrideMatch: ctx.permission("overrideMatch", keys.overrideMatch),
     overrideCredit: sqlString(
-      ctx.config.permissions["overrideCredit"] ??
+      ctx.namedKey("overrideCredit") ??
         orders?.permissionKey(
           "overrideCredit",
           OPERATIONS["orders.overrideCredit"],

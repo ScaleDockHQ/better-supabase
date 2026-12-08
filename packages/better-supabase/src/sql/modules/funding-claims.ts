@@ -99,10 +99,9 @@ export function fundingClaimFunctions(ctx: BlockSqlContext): string {
   const invalid = (message: string): string =>
     fail("FUNDING_INVALID", message, "22023");
 
-  const purgeKey =
-    ctx.config.permissions["purge"] === undefined
-      ? claim
-      : sqlString(ctx.config.permissions["purge"]);
+  const namedPurge = ctx.namedKey("purge");
+
+  const purgeKey = namedPurge === undefined ? claim : sqlString(namedPurge);
 
   const purgeAllowed = (tenant: string): string =>
     `(${SERVICE_CALLER} or ${ctx.can("tenant", tenant, purgeKey)})`;

@@ -152,10 +152,9 @@ function postWrites(ctx: BlockSqlContext): string {
   const { fn, b, p, boards, posts, subject, invalid, forbidden, postMissing } =
     q;
 
-  const purgeKey =
-    ctx.config.permissions["purge"] === undefined
-      ? undefined
-      : sqlString(ctx.config.permissions["purge"]);
+  const namedPurge = ctx.namedKey("purge");
+
+  const purgeKey = namedPurge === undefined ? undefined : sqlString(namedPurge);
 
   const track = q.moderation.fn("moderation_track");
   const banned = q.moderation.fn("moderation_banned");

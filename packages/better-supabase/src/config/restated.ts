@@ -331,9 +331,9 @@ function providerEntries(input: RestatedInput): RestatedEntry[] {
 
   const keys = provider.actionKeys;
 
-  // A block entry equal to `actionKeys.blocks` is left to the render probe:
-  // some block actions read their key from the config only and fall back to
-  // another action's key, so removing the entry can change the SQL.
+  // A block entry equal to `actionKeys.blocks` is left to the render probe,
+  // which calls it restated only when the files stay the same without it, so
+  // the rule and the SQL can't disagree.
   for (const [type, actions] of Object.entries(keys?.recordTypes ?? {})) {
     const set = input.subjects?.[type]?.permissions;
 

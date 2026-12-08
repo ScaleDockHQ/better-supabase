@@ -103,7 +103,7 @@ export function maintenanceSql(ctx: BlockSqlContext): MaintenanceSql {
     record: ctx.permission("record", OPERATIONS["maintenance.record"]),
     manage: ctx.permission("manage", OPERATIONS["maintenance.manage"]),
     purge: sqlString(
-      ctx.config.permissions["purge"] ??
+      ctx.namedKey("purge") ??
         ctx.permissionKey("manage", OPERATIONS["maintenance.manage"]),
     ),
     allowed,

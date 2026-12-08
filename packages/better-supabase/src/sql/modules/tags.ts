@@ -267,9 +267,9 @@ function build(ctx: BlockSqlContext): string {
   const updatedAt = ctx.col("tags", "updatedAt");
   const manage = ctx.permission("manage", OPERATIONS["tags.manage"]);
   const manageKey = ctx.permissionKey("manage", OPERATIONS["tags.manage"]);
-  const create = sqlString(ctx.config.permissions["create"] ?? manageKey);
-  const update = sqlString(ctx.config.permissions["update"] ?? manageKey);
-  const remove = sqlString(ctx.config.permissions["delete"] ?? manageKey);
+  const create = sqlString(ctx.namedKey("create") ?? manageKey);
+  const update = sqlString(ctx.namedKey("update") ?? manageKey);
+  const remove = sqlString(ctx.namedKey("delete") ?? manageKey);
   const read = ctx.permission("read", OPERATIONS["tags.read"]);
   const applyKey = ctx.permission("apply", OPERATIONS["tags.apply"]);
 

@@ -28,7 +28,7 @@ export function archiveSql(
   const entries = ctx.table("entries");
   const e = (column: string): string => ctx.col("entries", column);
   const fn = (name: string): string => ctx.fn(name);
-  const purgeKey = ctx.config.permissions["purge"];
+  const purgeKey = ctx.namedKey("purge");
 
   const purgeGuard =
     purgeKey === undefined
