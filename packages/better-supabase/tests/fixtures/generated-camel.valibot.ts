@@ -569,6 +569,12 @@ export const importCustomerBatchArgs: v.GenericSchema<{ items: Json; run: string
   run: v.pipe(v.string(), v.uuid()),
 }), v.title("import_customer_batch arguments"));
 
+export const importCustomerNoteArgs: v.GenericSchema<{ item: Json; run: string; subject_id: string }> = v.pipe(v.object({
+  item: json,
+  run: v.pipe(v.string(), v.uuid()),
+  subject_id: v.string(),
+}), v.title("import_customer_note arguments"));
+
 export const importCustomerUpdatedAtArgs: v.GenericSchema<{ subject_id: string }> = v.pipe(v.object({
   subject_id: v.string(),
 }), v.title("import_customer_updated_at arguments"));
@@ -640,6 +646,8 @@ export const customerNoteCountsResult: v.GenericSchema<({ customerId: string | n
 export const importCustomerResult: v.GenericSchema<Json> = json;
 
 export const importCustomerBatchResult: v.GenericSchema<Json> = json;
+
+export const importCustomerNoteResult: v.GenericSchema<Json> = json;
 
 export const importCustomerUpdatedAtResult: v.GenericSchema<string | null> = v.nullable(v.pipe(v.string(), v.isoTimestamp()));
 

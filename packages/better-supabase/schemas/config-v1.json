@@ -6758,7 +6758,13 @@
               "audit": {
                 "type": "string"
               },
-              "chunks": {}
+              "chunks": {},
+              "clientHash": {
+                "type": "boolean"
+              },
+              "pulls": {
+                "type": "string"
+              }
             }
           }
         }
@@ -6890,7 +6896,8 @@
               "repeatPurchaseVariants": {
                 "type": "boolean",
                 "default": false
-              }
+              },
+              "defaultCountLocation": {}
             }
           }
         }

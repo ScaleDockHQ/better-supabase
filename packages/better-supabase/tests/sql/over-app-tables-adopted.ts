@@ -39,8 +39,13 @@ const TABLES = (
 function specOf(module: string, table: string) {
   const ctx = moduleContext(module, {}, [module]);
 
+  // A table `omitUnless` leaves out has no name to look up.
   return Object.entries(SQL_MODULES[module]?.names?.tables ?? {}).find(
     ([logical]) => {
+      if (!ctx.hasTable(logical)) {
+        return false;
+      }
+
       const parts = ctx.tableName(logical);
 
       return `${parts.schema}.${parts.name}` === table;

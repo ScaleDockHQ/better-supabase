@@ -634,6 +634,12 @@ const posted = await db.inventory.postStockCount(count.id).orThrow();
 
 The `stock_count` import target creates an open count from `{ locationId or location (a code), note, lines: [{ variantId, binId, lotId or lot, serial, counted, expected }] }`, so a count sheet can be loaded repeatedly by its external key. An imported count stays open until `postStockCount`, and a posted one refuses a second import.
 
+A count without `locationId` or `location` goes to the organization's only active location. Set `options.defaultCountLocation: { code, name }` to give an organization with no active location one: the target creates it, or reactivates the archived location with that code. It needs inventory's own locations table; with the assets block's locations, create the location there.
+
+```ts title="better-supabase.config.ts"
+{ block: "inventory", options: { defaultCountLocation: { code: "MAIN", name: "Main warehouse" } } },
+```
+
 ## Stock overview
 
 `overview({ organizationId, limit?, expiryDays? })` reads the stock page in one call from the SQL function `inventory_overview`: `levelCount`, the levels at or below their reorder point (`lowStockCount` counts all of them, `lowStock` lists the emptiest `limit`, default 20), the variants at or below their [variant-wide point](#one-reorder-point-per-variant) (`lowVariantCount` and `lowVariants`), and the lots with stock that expire within `expiryDays` (default 30), soonest first. Quantities are text, in each variant's unit. The function runs as the caller, so row security decides which levels are counted, and it reads lots through `expiring_lots`, which checks the `inventory.read` permission. `levelPage({ organizationId, filters })` returns on hand, allocated, available, incoming, the reorder point and a status (`in_stock`, `low` or `out`), and `filters: { variantId: [...] }` reads a page of products in one query. `movementPage({ organizationId, filters })` pages ledger movements of kind `stock.%`, newest first, filtered by `kind`, `variantId`, `productId`, `locationId`, `binId`, `lotId`, `documentType` and `documentId`. `inventory_status_counts` counts in-stock, low and out. Open purchase orders already add their remaining quantity to `stock_levels.incoming`.

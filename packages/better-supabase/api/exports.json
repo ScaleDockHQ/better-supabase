@@ -8474,6 +8474,7 @@
       "ImportDescription",
       "ImportDryRunAction",
       "ImportDryRunKey",
+      "ImportDryRunOutcome",
       "ImportEntityCounts",
       "ImportItem",
       "ImportKey",

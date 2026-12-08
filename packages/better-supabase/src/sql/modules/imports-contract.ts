@@ -1,10 +1,13 @@
-import type { BlockSqlContractFunction } from "../context.ts";
+import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
 import { CHUNK_CONTRACT } from "./imports-chunks.ts";
 import { HASH_CONTRACT } from "./imports-hashes.ts";
+import { pullContract } from "./imports-pulls.ts";
 
 /** The functions the imports module grants. */
-export function importContract(): readonly BlockSqlContractFunction[] {
+export function importContract(
+  ctx: BlockSqlContext,
+): readonly BlockSqlContractFunction[] {
   return [
     { name: "start_import", args: ["{id}", "text", "jsonb"], returns: "jsonb" },
     {
@@ -81,7 +84,9 @@ export function importContract(): readonly BlockSqlContractFunction[] {
       args: ["uuid", "text", "integer"],
       returns: "integer",
     },
+    { name: "process_import_dry_run", args: ["uuid"], returns: "jsonb" },
     ...CHUNK_CONTRACT,
     ...HASH_CONTRACT,
+    ...pullContract(ctx),
   ];
 }

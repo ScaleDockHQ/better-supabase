@@ -566,6 +566,12 @@ export const importCustomerBatchArgs: z.ZodType<{ items: Json; run: string }> = 
   run: z.guid(),
 }).meta({ title: "import_customer_batch arguments" });
 
+export const importCustomerNoteArgs: z.ZodType<{ item: Json; run: string; subject_id: string }> = z.object({
+  item: z.json(),
+  run: z.guid(),
+  subject_id: z.string(),
+}).meta({ title: "import_customer_note arguments" });
+
 export const importCustomerUpdatedAtArgs: z.ZodType<{ subject_id: string }> = z.object({
   subject_id: z.string(),
 }).meta({ title: "import_customer_updated_at arguments" });
@@ -1849,6 +1855,8 @@ export const customerNoteCountsResult: z.ZodType<({ customerId: string | null; l
 export const importCustomerResult: z.ZodType<Json> = z.json();
 
 export const importCustomerBatchResult: z.ZodType<Json> = z.json();
+
+export const importCustomerNoteResult: z.ZodType<Json> = z.json();
 
 export const importCustomerUpdatedAtResult: z.ZodType<string | null> = z.iso.datetime({ offset: true }).nullable();
 

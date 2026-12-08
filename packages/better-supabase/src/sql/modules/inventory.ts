@@ -224,6 +224,7 @@ const NAMES: BlockSqlNames = {
     "reorder",
     "purchaseOrderFunctions",
     "repeatPurchaseVariants",
+    "defaultCountLocation",
   ],
   hooks: [
     "before_stock_adjust",

@@ -55,6 +55,14 @@ export default {
     "returnsSet": false,
     "volatility": "volatile"
   },
+  "import_customer_note": {
+    "name": "import_customer_note",
+    "schema": "public",
+    "args": [{"name":"item","type":"jsonb"},{"name":"run","type":"uuid"},{"name":"subject_id","type":"text"}],
+    "returns": "jsonb",
+    "returnsSet": false,
+    "volatility": "volatile"
+  },
   "import_customer_updated_at": {
     "name": "import_customer_updated_at",
     "schema": "public",

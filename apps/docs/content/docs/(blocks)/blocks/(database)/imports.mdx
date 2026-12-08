@@ -67,6 +67,54 @@ comes from the rolled-back write and does not exist afterwards, and a target
 that matches an existing row by a natural key still reports `create`.
 `imports.finish` deletes the map, and the map is erased with its tenant.
 
+### Dry runs across entities
+
+Each `upsertBatch` call is its own transaction, so a dry run rolls every batch
+back before the next one starts. A later entity then finds no row behind an
+earlier entity's key: a built-in `refs` field comes back missing, and an id
+from `imports.resolve` points at a row that is gone, so a target with a foreign
+key to it fails. A contact of a customer created earlier in the same run is
+the typical case.
+
+Store every chunk of a dry run first, then call
+`imports.chunks.processDryRun(runId)` (`process_import_dry_run(run)`, service
+role). It writes every pending chunk in one transaction, in the run's wave
+order, each chunk in its own savepoint, and rolls the whole transaction back
+at the end. A later entity sees the rows an earlier one wrote, so its foreign
+keys and refs resolve as they would in the real run. Afterwards the run keeps
+what the chunks found: the key map, the issues, the counts and each chunk's
+result, and the chunks are done. A chunk that fails is marked failed, and a
+chunk whose earlier wave failed stays pending. Then call `runs.finish`.
+
+```ts
+for (const [chunk, items] of chunksOf(customers, 500).entries()) {
+  await imports.chunks
+    .store({ runId, entity: "customer", chunk, items })
+    .orThrow();
+}
+for (const [chunk, items] of chunksOf(contacts, 500).entries()) {
+  await imports.chunks
+    .store({ runId, entity: "contact", chunk, items })
+    .orThrow();
+}
+const { processed, failed } = await imports.chunks
+  .processDryRun(runId)
+  .orThrow();
+await imports.runs.finish(runId).orThrow();
+```
+
+The call lasts as long as the whole import, so run it where no short statement
+timeout applies, for example from a worker with the service role. A real run
+is refused with `IMPORT_NOT_DRY_RUN`.
+
+### Client hashes
+
+With `imports.options.clientHash: true`, an item may carry `hash`, a string of
+up to 256 characters, and the run stores it as the record's content hash
+instead of hashing `data`. A source that already hashes its rows then skips the
+unchanged ones on the next run, even when `data` carries volatile fields. An
+item without `hash` is hashed as before, and the option off ignores `hash`.
+
 ### Import targets
 
 An entity is written by a target: `{ subjectType, write, updatedAt? }`. A
@@ -445,7 +493,35 @@ it when a run has more conflicts than the 100 keys of `conflictKeys`.
 
 The `stock_count` target writes a count without `location` or `locationId` to
 the organization's only active location, and refuses it when the organization
-has more than one.
+has more than one. With
+`inventory.options.defaultCountLocation: { code, name }`, an organization with
+no active location gets that location: the target creates it, or reactivates
+the archived one with that code. It works with inventory's own locations table
+only.
+
+## Pull state for API sources
+
+An API source pulls pages from another system on a schedule. With
+`imports.options.pulls: "cursor"`, the block keeps one `import_pulls` row per
+tenant and source: the cursor, the claim of the worker that pulls, the last
+success, the last error with a failure count, and when the next pull is due.
+Members with the imports manage permission read the rows; only the service
+role writes them, through these functions:
+
+| Function                                                             | What it does                                                                                                                                                                             |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `claim_import_pull(tenant, source, lease?)`                          | Claims the pull for `lease` seconds (default 300) and answers `{ claim, cursor, runId, lastSuccessAt, failures }`, or null while a live claim holds it. The first claim creates the row. |
+| `advance_import_pull(tenant, source, claim, cursor, stage?)`         | Moves the cursor and renews the lease. `stage` `{ run, entity, chunk, items }` also stores that chunk, in the same transaction, so the cursor never runs ahead of its page.              |
+| `complete_import_pull(tenant, source, claim, cursor?, next_due_at?)` | Releases the claim, clears the error and sets when the next pull is due.                                                                                                                 |
+| `fail_import_pull(tenant, source, claim, message, retry_at?)`        | Releases the claim, keeps the last advanced cursor, records the error and counts the failure.                                                                                            |
+| `due_import_pulls(row_limit?)`                                       | The due pulls that no live claim holds, oldest first, for a scheduler.                                                                                                                   |
+| `import_hashes(tenant, source, entity, keys)`                        | The stored content hash of each known key, as `{ "<key>": "<hash>" }` (keys given as `{ key, scope }` answer `"<scope>\u001f<key>"`), up to 1,000 keys.                                  |
+
+A wrong or expired claim fails with `IMPORT_PULL_NOT_HELD` (PT409). The row is
+keyed by source text, so an app that keys its pulls by an installation uses the
+installation id as the source. `import_hashes` lets a pull compare one page
+with what was imported instead of exporting every hash with
+`export_import_hashes`.
 
 ### Replacing a copied runner
 

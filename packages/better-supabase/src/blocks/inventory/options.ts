@@ -30,6 +30,16 @@ export type InventorySqlOptions = {
    * saving an order accepts a repeated variant.
    */
   readonly repeatPurchaseVariants?: boolean;
+  /**
+   * The location an imported stock count without a location goes to when the
+   * organization has no active location: `import_stock_count` creates it, or
+   * reactivates the archived one with this code. Inventory's own locations
+   * table only. Unset, such a count fails as before.
+   */
+  readonly defaultCountLocation?: {
+    readonly code: string;
+    readonly name: string;
+  };
 };
 
 export const inventorySqlOptions: BlockOptionsSchema<InventorySqlOptions> =
@@ -39,4 +49,8 @@ export const inventorySqlOptions: BlockOptionsSchema<InventorySqlOptions> =
     reorder: option.string({ default: "location" }),
     purchaseOrderFunctions: option.boolean({ default: true }),
     repeatPurchaseVariants: option.boolean({ default: false }),
+    defaultCountLocation: option.unknown<{
+      readonly code: string;
+      readonly name: string;
+    }>(),
   });
