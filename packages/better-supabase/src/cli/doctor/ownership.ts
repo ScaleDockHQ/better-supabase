@@ -8,6 +8,7 @@ import {
   duplicatePolicies,
   ownerOf,
 } from "../declaration-model.ts";
+import { assumedSchemas } from "../plan-scope.ts";
 import { statementsOf } from "../schema-reader/index.ts";
 import { overridesIn } from "./overrides.ts";
 import { workflowOf } from "./shared.ts";
@@ -113,9 +114,18 @@ const plain = (name: string): string => {
   return parts.length === 1 ? `public.${parts[0]!}` : parts.join(".");
 };
 
-/** Whether `name` (`schema.name`) is in a schema Supabase manages. */
-const inManagedSchema = (name: string): boolean =>
-  MANAGED_SCHEMAS.has(name.slice(0, name.indexOf(".")));
+/**
+ * Whether `name` (`schema.name`) is in a schema Supabase manages or one the
+ * config assumes (`sql.assumed`, ADR 1318).
+ */
+const inManagedSchema = (
+  name: string,
+  assumed: ReadonlySet<string>,
+): boolean => {
+  const schema = name.slice(0, name.indexOf("."));
+
+  return MANAGED_SCHEMAS.has(schema) || assumed.has(schema);
+};
 
 const bare = (name: string): string => name.replace(/\/\d+$/, "");
 
@@ -195,6 +205,7 @@ function coverage(context: DoctorContext): {
 
   const migrated = migratedObjects(migrations);
   const declared = buildModel(files);
+  const assumed = assumedSchemas(context.config.sql.assumed);
 
   // A `do` block can rename or create an object by name, which this reading
   // can't follow, so a history that has one reports nothing.
@@ -211,14 +222,18 @@ function coverage(context: DoctorContext): {
       .map((list) => list[0]!)
       .filter(
         (object) =>
-          COVERED_KINDS.has(object.kind) && !inManagedSchema(object.name),
+          COVERED_KINDS.has(object.kind) &&
+          !inManagedSchema(object.name, assumed),
       )
       .map((object) => [bare(object.name), object] as const),
   );
 
   return {
     migrationOnly: [...migrated]
-      .filter(([name]) => !inManagedSchema(name) && !declaredObjects.has(name))
+      .filter(
+        ([name]) =>
+          !inManagedSchema(name, assumed) && !declaredObjects.has(name),
+      )
       .map(([, object]) => object),
     fileOnly: [...declaredObjects]
       .filter(([name]) => !migrated.has(name))

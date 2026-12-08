@@ -5,6 +5,7 @@ import type { DoctorContext } from "../../../src/cli/doctor/rules.ts";
 
 import { NOT_VALID_RULES } from "../../../src/cli/doctor/not-valid.ts";
 import { RULE_CODES } from "../../../src/cli/doctor/rules.ts";
+import { resolveConfig } from "../../../src/config/index.ts";
 
 const CHECKS = [
   {
@@ -49,9 +50,13 @@ const database = (
 
 const run = (
   db: DoctorContext["database"],
+  config: Parameters<typeof resolveConfig>[0] = {},
 ): ReturnType<(typeof NOT_VALID_RULES)[number]["check"]> =>
-  // SAFETY: the rule reads only the database of the context.
-  NOT_VALID_RULES[0]!.check({ database: db } as unknown as DoctorContext);
+  // SAFETY: the rule reads only the database and the config of the context.
+  NOT_VALID_RULES[0]!.check({
+    database: db,
+    config: resolveConfig(config, "/p"),
+  } as unknown as DoctorContext);
 
 describe("BS236", () => {
   it("is registered", () => {
@@ -103,6 +108,17 @@ describe("BS236", () => {
         /rows still fail it\. Fix those rows, then run `better-supabase doctor --yes`\.$/u,
       ),
     ]);
+  });
+
+  it("leaves the schemas sql.assumed names out of the query", async () => {
+    const seen: string[] = [];
+
+    await run(database(new Set(), seen), {
+      database: { sql: { assumed: { schemas: ["stripe"] } } },
+    });
+
+    expect(seen[0]).toContain("'stripe'");
+    expect(seen[0]).toContain("'auth'");
   });
 
   it("skips a saved snapshot", async () => {

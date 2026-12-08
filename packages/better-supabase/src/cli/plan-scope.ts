@@ -32,6 +32,17 @@ export function normalizeScope(
   return { schemas: sorted(scope?.schemas), queues: sorted(scope?.queues) };
 }
 
+/**
+ * The assumed schema names, for the doctor rules that skip the platform
+ * schemas: an object there belongs to something other than the schema files, as
+ * it does for the plan.
+ */
+export function assumedSchemas(
+  assumed: Partial<PlanScope> | undefined,
+): ReadonlySet<string> {
+  return new Set(normalizeScope(assumed).schemas);
+}
+
 function isEmptyScope(scope: PlanScope): boolean {
   return scope.schemas.length === 0 && scope.queues.length === 0;
 }
