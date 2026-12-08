@@ -373,6 +373,16 @@ export const CONFIG_ANNOTATIONS: Readonly<Record<string, Annotation>> = {
   "database.sql.dir": { default: "supabase/schemas" },
   "database.sql.prefix": { default: "900_better_supabase" },
   "database.sql.testsDir": { default: "supabase/tests" },
+  "database.sql.assumed": {
+    description:
+      "Schemas and pgmq queues in the database that the schema files do not own, such as a schema a sync engine creates at runtime or queues made with pgmq.create. db diff never plans them, so it never drops them, and the schema files may still reference their objects.",
+  },
+  "database.sql.assumed.schemas": {
+    description: "Schema names, exactly as in the database.",
+  },
+  "database.sql.assumed.queues": {
+    description: "pgmq queue names. An asterisk matches any run of characters.",
+  },
   "database.sql.schema": {
     description:
       "The schema of every block's functions and managed tables, unless the block sets its own.",

@@ -16,12 +16,14 @@ import type { Issue, PlanGate, RenameHint } from "../create/index.ts";
 import type { PlanCache, StoredPlan } from "./cache/plan-store.ts";
 import type { PgQueryable } from "./db.ts";
 import type { CliEnv } from "./env.ts";
+import type { PlanScope } from "./plan-scope.ts";
 
 import { gatePlan } from "../create/index.ts";
 import { isStoredPlan, planKey } from "./cache/plan-store.ts";
 import { targetFingerprint } from "./cache/target-fingerprint.ts";
 import { CliError } from "./core/errors.ts";
 import { connect } from "./db.ts";
+import { normalizeScope, scopedProfile, scopeKeyPart } from "./plan-scope.ts";
 
 /**
  * Schemas the platform owns. The declarative files may add policies to their
@@ -124,6 +126,11 @@ export interface InStackDiffOptions {
   readonly migrations: readonly string[];
   /** Let destructive actions through (`--allow-data-loss`). */
   readonly allowDataLoss?: boolean;
+  /**
+   * Schemas and pgmq queues the files do not own (`sql.assumed`). pg-delta
+   * leaves them out of the plan, and the scope is part of the cache key.
+   */
+  readonly assumed?: Partial<PlanScope>;
   /**
    * Refuse a diff while a user object pg-delta cannot manage exists, instead of
    * leaving it out of the migration. On unless `--no-strict-coverage`.
@@ -371,6 +378,8 @@ export async function inStackDiff(
 
   const delta = await loadDelta();
   const hints = options.hints ?? [];
+  const scope = normalizeScope(options.assumed);
+  const profile = scopedProfile(delta.supabaseProfile, scope);
 
   const files = await Promise.all(
     options.files.map(async (file) => ({
@@ -421,7 +430,11 @@ export async function inStackDiff(
         ? undefined
         : planKey({
             files,
-            options: { profile: delta.supabaseProfile.id, ...PLAN_OPTIONS },
+            options: {
+              profile: profile.id,
+              scope: scopeKeyPart(scope),
+              ...PLAN_OPTIONS,
+            },
             accepted: accept.map(
               (pair) =>
                 `${delta.encodeId(pair.from)}>${delta.encodeId(pair.to)}`,
@@ -449,11 +462,7 @@ export async function inStackDiff(
       pair.target,
       pair.scratch,
       files,
-      {
-        profile: delta.supabaseProfile,
-        ...PLAN_OPTIONS,
-        acceptRenames: accept,
-      },
+      { profile, ...PLAN_OPTIONS, acceptRenames: accept },
     );
 
     const entry = key === undefined ? undefined : toStored(delta, result);

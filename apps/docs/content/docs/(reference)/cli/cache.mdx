@@ -44,7 +44,7 @@ those.
 `db diff` on a local pg-delta project keeps each plan pg-delta makes in
 `plans/plans.json`, with its diagnostics, and serves it again when the key
 matches. The key is a hash of the schema files (path, content and load order),
-the plan options and accepted renames, the installed pg-delta, pg-topo and
+the plan options, the [assumed scope](/docs/cli/db#objects-the-files-do-not-own) with the rules made from it, the accepted renames, the installed pg-delta, pg-topo and
 Node.js versions, and a fingerprint of the stack's database. The file is salted
 with the CLI version.
 
@@ -61,7 +61,9 @@ plan 36 to 76 seconds.
 
 Two changes are not seen: an extension's install files replaced on disk under
 the same version and server build, and a change to `template0`. Run
-`db diff --no-cache` after either. Decision record 1317 has the reasoning.
+`db diff --no-cache` after either. Decision record 1317 has the reasoning, and
+decision record 1318 explains why an assumed scope does not narrow the
+fingerprint.
 
 ## Pruning
 
