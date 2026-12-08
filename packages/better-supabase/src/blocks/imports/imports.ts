@@ -826,6 +826,15 @@ export function createImports(options: ImportsOptions): Imports {
           { run: runId, entity, chunk, message, final: final === true },
           (value) => value === true,
         ),
+      processDryRun: (runId) =>
+        call("process_import_dry_run", { run: runId }, (value) => {
+          const row = recordOf(value, "process_import_dry_run");
+
+          return {
+            processed: toCount(row["processed"]),
+            failed: toCount(row["failed"]),
+          };
+        }),
       progress: (runId) =>
         call("import_chunk_progress", { run: runId }, (value) => {
           const row = recordOf(value, "import_chunk_progress");

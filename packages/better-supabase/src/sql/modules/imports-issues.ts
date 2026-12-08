@@ -103,6 +103,10 @@ end;
 $$;
 revoke execute on function ${fn("import_note_issue")}(uuid, text, text, text, text, text) from public, anon, authenticated;
 revoke execute on function ${fn("import_note_warnings")}(uuid, text, jsonb) from public, anon, authenticated;
+-- process_import_dry_run (security invoker, service role) re-records a dry
+-- run's issues after its rollback.
+grant execute on function ${fn("import_note_issue")}(uuid, text, text, text, text, text) to service_role;
+grant execute on function ${fn("import_note_warnings")}(uuid, text, jsonb) to service_role;
 
 create or replace function ${fn("import_clear_issues")}(run uuid, entity text, key text)
 returns void
