@@ -1,7 +1,11 @@
 import type { DoctorContext, FindingInput, Rule, TextFile } from "./rules.ts";
 
+import { isNoDatabase } from "../config.ts";
+import { errorText } from "../core/errors.ts";
+import { PLATFORM_SCHEMAS } from "../in-stack-diff.ts";
 import { withoutComments } from "../schema-reader/index.ts";
 import { declarativeSchemasDir } from "../supabase-config.ts";
+import { ident, literal } from "./live.ts";
 import { lineAt, pgdeltaToml } from "./pgdelta.ts";
 
 const GENERATED = /^-- @bsb-block(?:-data)? /m;
@@ -55,6 +59,174 @@ function matches(
 
 const VALIDATE = /\balter\s+table\b[^;]*?\bvalidate\s+constraint\s+([\w"$]+)/gi;
 
+const NAME = String.raw`(?:"(?:[^"]|"")+"|[\w$]+)`;
+
+/**
+ * A constraint declared with a kind that can be `not valid`: a check, a foreign
+ * key or (Postgres 18) a not-null constraint.
+ */
+const DECLARED_CONSTRAINT = new RegExp(
+  String.raw`\bconstraint\s+(${NAME})\s+(?:check|foreign\s+key|not\s+null)\b`,
+  "gi",
+);
+
+const TABLE_HEAD = new RegExp(
+  String.raw`^\s*(?:create\s+(?:(?:global|local)\s+)?(?:temp(?:orary)?\s+|unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?|alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?)(${NAME}(?:\s*\.\s*${NAME})?)`,
+  "i",
+);
+
+const NOT_VALID = /\bnot\s+valid\b/i;
+
+interface Declaration {
+  /** `schema.table:constraint`, unquoted, the schema `public` when unwritten. */
+  readonly key: string;
+  readonly file: string;
+  readonly line: number;
+  readonly notValid: boolean;
+}
+
+/**
+ * The end of a constraint clause that starts at `from`: the first comma or
+ * closing parenthesis outside parentheses, or the end of the statement.
+ */
+function clauseEnd(text: string, from: number, end: number): number {
+  let depth = 0;
+
+  for (let index = from; index < end; index += 1) {
+    const char = text[index];
+
+    if (char === "(") {
+      depth += 1;
+    } else if (char === ")") {
+      if (depth === 0) {
+        return index;
+      }
+
+      depth -= 1;
+    } else if (char === "," && depth === 0) {
+      return index;
+    }
+  }
+
+  return end;
+}
+
+/**
+ * The check, foreign key and not-null constraints the managed schema files
+ * declare by name in `create table` or `alter table ... add constraint`.
+ */
+function declaredConstraints(context: DoctorContext): Declaration[] {
+  return managedFiles(context).flatMap((file) => {
+    const text = withoutComments(file.text);
+
+    return [...text.matchAll(DECLARED_CONSTRAINT)].flatMap((match) => {
+      const start = text.lastIndexOf(";", match.index) + 1;
+      const semicolon = text.indexOf(";", match.index);
+      const end = semicolon === -1 ? text.length : semicolon;
+      const table = TABLE_HEAD.exec(text.slice(start, match.index))?.[1];
+
+      if (table === undefined) {
+        return [];
+      }
+
+      const parts = table.split(/\s*\.\s*/u).map(unquote);
+      const qualified = parts.length === 1 ? ["public", ...parts] : parts;
+
+      const clause = text.slice(
+        match.index,
+        clauseEnd(text, match.index + match[0].length, end),
+      );
+
+      return [
+        {
+          key: `${qualified.join(".")}:${unquote(match[1]!)}`,
+          file: file.path,
+          line: lineAt(text, match.index),
+          notValid: NOT_VALID.test(clause),
+        },
+      ];
+    });
+  });
+}
+
+interface NotValidConstraint {
+  readonly schema: string;
+  readonly table: string;
+  readonly name: string;
+}
+
+/**
+ * Constraints the database holds as not valid that a managed schema file
+ * declares without `not valid`. pg-delta plans the difference as a drop and an
+ * add, the same as an explicit `validate constraint` in the file. Silent
+ * without a database: a saved snapshot does not record `convalidated`.
+ */
+async function validatedByDeclaration(
+  context: DoctorContext,
+): Promise<FindingInput[]> {
+  const db = context.database;
+
+  if (db === undefined || "skipped" in db) {
+    return [];
+  }
+
+  const declared = declaredConstraints(context).filter(
+    (declaration) => !declaration.notValid,
+  );
+
+  if (declared.length === 0) {
+    return [];
+  }
+
+  let rows: NotValidConstraint[];
+
+  try {
+    rows = await db.query<NotValidConstraint>(
+      `select n.nspname as schema, t.relname as table, c.conname as name
+from pg_catalog.pg_constraint c
+join pg_catalog.pg_class t on t.oid = c.conrelid
+join pg_catalog.pg_namespace n on n.oid = t.relnamespace
+where c.contype in ('c', 'f', 'n') and not c.convalidated
+  and n.nspname not like 'pg\\_%'
+  and n.nspname not in (${[...PLATFORM_SCHEMAS].map(literal).join(", ")})
+order by 1, 2, 3`,
+    );
+  } catch (cause) {
+    if (isNoDatabase(cause)) {
+      return [];
+    }
+
+    return [
+      {
+        message: `Could not read the not valid constraints (${db.describe}): ${errorText(cause)}`,
+      },
+    ];
+  }
+
+  const held = new Map(
+    rows.map((row) => [`${row.schema}.${row.table}:${row.name}`, row]),
+  );
+
+  return declared.flatMap((declaration) => {
+    const row = held.get(declaration.key);
+
+    if (row === undefined) {
+      return [];
+    }
+
+    const where = `${row.schema}.${row.table}`;
+
+    return [
+      {
+        message: `The database holds the constraint ${row.name} on ${where} as not valid, but ${declaration.file} declares it without \`not valid\`. A declarative sync plans that as a drop and an add, which validates it under an exclusive lock and leaves the table without the constraint in between (supabase/pg-toolbelt#726). Validate it first in a hand-written migration with \`alter table ${ident(row.schema)}.${ident(row.table)} validate constraint ${ident(row.name)};\`, which keeps writes running, or keep \`not valid\` in the schema file until then.`,
+        target: declaration.key,
+        object: { kind: "table" as const, schema: row.schema, name: row.table },
+        location: { file: declaration.file, line: declaration.line },
+      },
+    ];
+  });
+}
+
 const ENUM_RENAME =
   /\balter\s+type\s+([\w."$]+)\s+rename\s+value\s+('(?:[^']|'')*')\s+to\s+('(?:[^']|'')*')/gi;
 
@@ -90,14 +262,16 @@ export const PGDELTA_TRAP_RULES: readonly Rule[] = [
     severity: "warning",
     title: "Constraint validated in a schema file",
     description:
-      "A schema file under pg-delta runs `alter table ... validate constraint`. pg-delta compares the end state, and a constraint that changes from not valid to valid is planned as a drop and an add, which rescans the table under an exclusive lock and leaves a window without the constraint (supabase/pg-toolbelt#726). Keep `not valid` in the schema file and validate in a hand-written migration, or let `doctor --yes` validate it (BS236).",
-    check: (context) =>
-      matches(
+      "A schema file under pg-delta runs `alter table ... validate constraint`, or declares a check, foreign key or not-null constraint without `not valid` that the database still holds as not valid. pg-delta compares the end state, and a constraint that changes from not valid to valid is planned as a drop and an add, which rescans the table under an exclusive lock and leaves a window without the constraint (supabase/pg-toolbelt#726). Validate it in a hand-written migration first and keep `not valid` in the schema file until then, or let `doctor --yes` validate a check (BS236). The second case needs a database; saved snapshots skip it.",
+    check: async (context) => [
+      ...matches(
         context,
         VALIDATE,
         (file, match) =>
           `${file} validates the constraint ${match[1]} in a schema file. pg-delta plans that as a drop and an add of the constraint (supabase/pg-toolbelt#726). Keep \`not valid\` in the schema file and put \`alter table ... validate constraint ${match[1]};\` in a hand-written migration.`,
       ),
+      ...(await validatedByDeclaration(context)),
+    ],
   },
   {
     // Workaround for supabase/pg-toolbelt#727. Retire once pg-delta plans
