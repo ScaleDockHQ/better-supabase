@@ -24,7 +24,7 @@ function insertKeys(ctx: BlockSqlContext): {
 }
 
 /** Whether the app named a key that lets a client insert a membership. */
-export function clientInserts(ctx: BlockSqlContext): boolean {
+function clientInserts(ctx: BlockSqlContext): boolean {
   const keys = insertKeys(ctx);
 
   return keys.tenant !== undefined || keys.platform !== undefined;
