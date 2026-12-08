@@ -2,7 +2,7 @@
 -- driven through the fixture target `customer` (public.import_customer) as
 -- the admin (…00a1) of Acme (…0001) and the service role.
 begin;
-select plan(33);
+select plan(36);
 
 select set_config(
   'request.jwt.claims',
@@ -289,15 +289,32 @@ select better_supabase.mark_import_running(current_setting('bsb.run5')::uuid);
 select is(
   (select better_supabase.import_upsert_batch(
     current_setting('bsb.run5')::uuid, 'customer', '[{"key":"d1","data":{"name":"Dry","kvk":"7"}}]'::jsonb
-  ) - 'errors'),
+  ) - 'errors' - 'keys'),
   '{"inserted":1,"updated":0,"unchanged":0,"conflicted":0,"dryRun":true}'::jsonb,
   'a dry run reports what would insert'
+);
+select is(
+  (select count(*)::int from better_supabase.import_dry_run_keys
+    where run_id = current_setting('bsb.run5')::uuid and external_key = 'd1' and action = 'create'),
+  1,
+  'a dry run keeps the key it would create'
+);
+select is(
+  (select jsonb_array_length(better_supabase.import_resolve(current_setting('bsb.run5')::uuid, 'customer', '["d1"]'::jsonb))),
+  1,
+  'the run resolves the key it would create'
 );
 select is(
   (select count(*)::int from public.customers where name = 'Dry')
     + (select count(*)::int from better_supabase.import_records where source = 'erp-dry'),
   0,
   'a dry run writes neither the target nor the map'
+);
+select better_supabase.finish_import_run(current_setting('bsb.run5')::uuid);
+select is(
+  (select count(*)::int from better_supabase.import_dry_run_keys where run_id = current_setting('bsb.run5')::uuid),
+  0,
+  'finishing a dry run drops its key map'
 );
 
 select * from finish();

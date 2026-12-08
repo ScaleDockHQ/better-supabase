@@ -488,10 +488,12 @@ create table sealed_it.secrets (
 
         await s.service();
 
-        const id = await s.value<string>(
-          "(insert into sealed_it.secrets (org_id, token, note) values ($1, 'hunter2', 'plain') returning id::text)",
+        const [inserted] = await s.rows<{ id: string }>(
+          "insert into sealed_it.secrets (org_id, token, note) values ($1, 'hunter2', 'plain') returning id::text as id",
           [annOrg],
         );
+
+        const id = inserted?.id;
 
         const read = async () =>
           s.rows<{ stored: string; plain: string; note: string }>(
