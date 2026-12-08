@@ -2825,7 +2825,10 @@
     "values": [
       "createMcpAuth",
       "DEFAULT_SUPABASE_MCP_FEATURES",
+      "explainPermissionHandler",
+      "explainPermissionInputSchema",
       "MCP_AUTH_STATE_KEY",
+      "registerExplainPermission",
       "supabaseMcpHandler",
       "withBetterSupabaseMcp"
     ],
@@ -2837,6 +2840,8 @@
       "BetterToolConfig",
       "BetterToolContext",
       "BetterToolExtra",
+      "ExplainPermissionInput",
+      "ExplainPermissionRegistration",
       "GuardOptions",
       "McpAuthOptions",
       "McpFetchHandler",
@@ -5227,6 +5232,7 @@
       "StartOnEventOptions",
       "WakeOnApprovalOptions",
       "WebhookProvider",
+      "WorkflowApprovalWaiter",
       "WorkflowContextOptions",
       "WorkflowFn",
       "WorkflowLifecycleOptions",
@@ -5238,6 +5244,17 @@
       "WorkflowSdkRunEventData",
       "WorkflowStarterOptions",
       "WorkflowTerminalStatus"
+    ]
+  },
+  "./workflow-sdk/workflow": {
+    "values": [
+      "approvalWaiter"
+    ],
+    "types": [
+      "ApprovalHandle",
+      "ApprovalWaitOptions",
+      "ApprovalWaitResult",
+      "WorkflowApprovalWaiter"
     ]
   },
   "./workflow-sdk/world": {

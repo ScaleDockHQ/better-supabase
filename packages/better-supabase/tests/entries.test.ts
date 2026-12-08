@@ -212,6 +212,7 @@ const PURE_BARRELS = [
   "better-result",
   "blocks/workflows",
   "workflow-sdk",
+  "workflow-sdk/workflow",
   "blocks/workflow-editor",
   "workflow-sdk/builder",
   "blocks/inbox",

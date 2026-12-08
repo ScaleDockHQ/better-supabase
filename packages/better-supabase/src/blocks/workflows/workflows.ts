@@ -296,6 +296,15 @@ export interface Workflows<F extends object = Record<never, never>> {
       readonly lease?: number;
     }): AsyncResult<WorkflowRun<F> | undefined>;
     /**
+     * Extends the lease `claimForDispatch` gave by `lease` seconds (default 60;
+     * service role). Resolves `false` when the lease already ran out or the run
+     * has its engine run.
+     */
+    renewDispatch(input: {
+      readonly run: string;
+      readonly lease?: number;
+    }): AsyncResult<boolean>;
+    /**
      * Records the engine's run id on a queued run and ends its lease (service
      * role). When the engine already reported the run, that row keeps its id
      * and takes the key.
@@ -618,6 +627,12 @@ export function createWorkflows<
       claimForDispatch: ({ run, lease = 60 }) =>
         call("claim_workflow_run_dispatch", { run, lease }, rawValue).andThen(
           optionalRun,
+        ),
+      renewDispatch: ({ run, lease = 60 }) =>
+        call(
+          "renew_workflow_run_dispatch",
+          { run, lease },
+          (value) => value === true,
         ),
       setEngine: ({ run, engine, externalId }) =>
         call(

@@ -535,3 +535,126 @@ create table sealed_it.secrets (
     });
   },
 );
+
+describe.skipIf(!live)("field encryption: a reveal for sealed columns", () => {
+  const pool = new Pool({ connectionString: dbUrl, max: 2 });
+
+  afterAll(async () => {
+    await pool.end();
+  });
+
+  it("reveals to the service role, to callers the guard allows, and to no one else", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      await s.client.query(`create schema reveal_it;
+create table reveal_it.secrets (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null,
+  connection_id uuid not null,
+  owner_user uuid not null,
+  token text
+);
+create table reveal_it.keys (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null,
+  token text
+);
+grant select on reveal_it.secrets to authenticated;
+create function reveal_it.reveal_allowed(owner uuid, key uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from reveal_it.secrets s
+    where s.org_id = owner and s.connection_id = key and s.owner_user = (select auth.uid())
+  );
+$$;
+grant usage on schema reveal_it to authenticated;
+grant execute on function reveal_it.reveal_allowed(uuid, uuid) to authenticated;`);
+      await s.install(BLOCKS, {
+        modules: {
+          "field-encryption": {
+            options: {
+              sealed: [
+                {
+                  table: "reveal_it.secrets",
+                  columns: ["token"],
+                  owner: "tenant",
+                  column: "org_id",
+                  trigger: true,
+                  reveal: {
+                    by: "connection_id",
+                    guard: "reveal_it.reveal_allowed",
+                  },
+                },
+                {
+                  table: "reveal_it.keys",
+                  columns: ["token"],
+                  owner: "tenant",
+                  column: "org_id",
+                  trigger: true,
+                  reveal: true,
+                },
+              ],
+            },
+          },
+        },
+      });
+
+      const ann = await s.user("ann");
+      const bea = await s.user("bea");
+      const org = await s.organization(ann, { member: bea });
+      const connection = crypto.randomUUID();
+
+      await s.service();
+      await s.client.query(
+        "insert into reveal_it.secrets (org_id, connection_id, owner_user, token) values ($1, $2, $3, 'hunter2')",
+        [org, connection, ann.id],
+      );
+
+      const [inserted] = await s.rows<{ id: string }>(
+        "insert into reveal_it.keys (org_id, token) values ($1, 's3cret') returning id::text",
+        [org],
+      );
+
+      const key = inserted?.id;
+
+      const reveal = `select connection_id::text, token from public.reveal_it__secrets_reveal($1::uuid, array[$2::uuid])`;
+
+      expect(await s.rows(reveal, [org, connection])).toEqual([
+        { connection_id: connection, token: "hunter2" },
+      ]);
+      expect(
+        await s.rows(
+          "select id::text, token from public.reveal_it__keys_reveal($1::uuid, array[$2::uuid])",
+          [org, key],
+        ),
+      ).toEqual([{ id: key, token: "s3cret" }]);
+
+      await s.asRole(ann);
+      expect(await s.rows(reveal, [org, connection])).toEqual([
+        { connection_id: connection, token: "hunter2" },
+      ]);
+      expect(
+        await s.hint(
+          "select * from public.reveal_it__keys_reveal($1::uuid, array[$2::uuid])",
+          [org, key],
+        ),
+      ).toMatch(/permission denied|FIELD_REVEAL_FORBIDDEN/u);
+
+      await s.asRole(bea);
+      expect(await s.rows(reveal, [org, connection])).toEqual([]);
+
+      await s.asRole("anon");
+      expect(await s.hint(reveal, [org, connection])).toMatch(
+        /permission denied/u,
+      );
+    } finally {
+      await s.close();
+    }
+  });
+});
