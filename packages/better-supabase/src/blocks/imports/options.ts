@@ -40,7 +40,9 @@ export type ImportsSqlOptions = {
    * `true` stores an item's own `hash` (a string up to 256 characters) as its
    * content hash instead of hashing `data`, so a source that already hashes its
    * rows skips the unchanged ones and `importHashes` answers with its values.
-   * An item without `hash` is hashed as before. Default `false`.
+   * An item without `hash` is hashed as before. The stored hashes were the
+   * server's until then, so the first run that sends `hash` counts every hashed
+   * item as updated once. Default `false`.
    */
   readonly clientHash?: boolean;
   /**

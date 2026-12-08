@@ -928,7 +928,8 @@ begin
   end if;
 
   if v_run.${r("plan")} is not null and jsonb_typeof(v_run.${r("plan")}) = 'object' then
-    for v_entity in select k.key from jsonb_object_keys(v_run.${r("plan")}) k(key) loop
+    -- The plan's entity counts; waves and unordered are its other keys.
+    for v_entity in select k.key from jsonb_each(v_run.${r("plan")}) k where jsonb_typeof(k.value) = 'number' loop
       v_expected := coalesce((v_run.${r("plan")} ->> v_entity)::integer, 0);
       v_applied := coalesce((v_counts -> v_entity ->> 'inserted')::integer, 0)
         + coalesce((v_counts -> v_entity ->> 'updated')::integer, 0)
