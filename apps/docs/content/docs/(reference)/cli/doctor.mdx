@@ -3746,10 +3746,15 @@ names the keys the provider checks.
 **Warning: stacks of removed checkouts.** Stacks in `~/.supabase/stacks` (or
 `$SUPABASE_HOME/stacks`) belong to a folder that no longer exists, and the
 finding names the ones whose services still run and hold a shared memory
-segment. It also counts the empty stack folders that `supabase stack destroy`
-leaves. Run [`dev stack prune`](/docs/cli/dev#prune), which destroys the
-stacks of this repository and removes the empty folders; add `--all-projects`
-for the stacks of other repositories.
+segment. Run [`dev stack prune`](/docs/cli/dev#prune), which destroys the
+stacks of this repository; add `--all-projects` for the stacks of other
+repositories.
+
+The empty stack folders that `supabase stack destroy` leaves behind are
+reported in a separate finding at info severity, because they hold no memory
+and no shared memory segment, so `--fail-on warning` passes on a CI runner
+whose job destroyed its own stack. `dev stack prune` removes them, and the
+scratch stacks of `baseline` remove their own folder after the destroy.
 
 ### BS720
 
@@ -3907,11 +3912,22 @@ data that exercises the set form.
 ### BS735
 
 **Warning: a constraint is validated in a schema file.** A schema file under
-pg-delta runs `alter table ... validate constraint`. pg-delta compares end
-states, so a constraint that loses `not valid` is planned as a drop and an add.
-That rescans the table under an exclusive lock and leaves the table without the
-constraint in between. Keep `not valid` in the schema file and validate in a
-hand-written migration, or let `doctor --yes` validate it ([BS236](#bs236)).
+pg-delta runs `alter table ... validate constraint`, or declares a check,
+foreign key or not-null constraint without `not valid` while the database still
+holds that constraint as not valid. pg-delta compares end states, so a
+constraint that loses `not valid` is planned as a drop and an add. That rescans
+the table under an exclusive lock and leaves the table without the constraint in
+between.
+
+The safe route is to validate the constraint in a hand-written migration first,
+with `alter table <table> validate constraint <name>;`, which scans the table
+without blocking writes, and to keep `not valid` in the schema file until that
+migration has run. For a check, `doctor --yes` validates it in the local
+database ([BS236](#bs236)). The finding names the table, the constraint, the
+schema file and the line of the declaration.
+
+The second case reads `pg_constraint` from the database doctor checks, so it
+needs one; without a database or on a saved snapshot only the first case runs.
 The rule goes away when pg-delta plans `validate constraint`
 ([supabase/pg-toolbelt#726](https://github.com/supabase/pg-toolbelt/issues/726)).
 

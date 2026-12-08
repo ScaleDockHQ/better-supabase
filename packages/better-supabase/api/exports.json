@@ -685,6 +685,7 @@
   },
   "./create/lite": {
     "values": [
+      "ACCESS_MATRIX_SETUP_FILE",
       "accessMatrix",
       "accessMatrixTests",
       "catalogQuery",

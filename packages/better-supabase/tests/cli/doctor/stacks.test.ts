@@ -102,7 +102,13 @@ describe("BS700", () => {
 });
 
 describe("BS716", () => {
-  it("names the running stacks of removed folders and the empty folders", () => {
+  const EMPTY_FOLDERS = (count: number) => ({
+    severity: "info",
+    target: "~/.supabase/stacks/empty",
+    message: `${String(count)} empty stack folder(s) are left from supabase stack destroy. They hold no memory and no shared memory segment; better-supabase dev stack prune removes them.`,
+  });
+
+  it("warns about the stacks of removed folders and notes the empty folders apart", () => {
     expect(
       check("BS716", {
         memory: { supported: true, limit: 32, segments: [] },
@@ -114,9 +120,34 @@ describe("BS716", () => {
       {
         target: "~/.supabase/stacks",
         message:
-          "2 stack(s) belong to a folder that no longer exists, 1 of them still running: aed6a8a0a5c3 (/code/cloud). 3 empty stack folder(s) are left from supabase stack destroy. Run better-supabase dev stack prune.",
+          "2 stack(s) belong to a folder that no longer exists, 1 of them still running: aed6a8a0a5c3 (/code/cloud). Run better-supabase dev stack prune.",
       },
+      EMPTY_FOLDERS(3),
     ]);
+  });
+
+  it("reports empty folders alone at info, so --fail-on warning passes", () => {
+    expect(
+      check("BS716", {
+        memory: { supported: true, limit: 32, segments: [] },
+        stacks: [],
+        orphaned: [],
+        emptyFolders: 2,
+      }),
+    ).toEqual([EMPTY_FOLDERS(2)]);
+  });
+
+  it("keeps the warning for orphaned stacks alone", async () => {
+    const findings = await check("BS716", {
+      memory: { supported: true, limit: 32, segments: [] },
+      stacks: [STACK],
+      orphaned: [STACK],
+      emptyFolders: 0,
+    });
+
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).not.toHaveProperty("severity");
+    expect(findings[0]?.target).toBe("~/.supabase/stacks");
   });
 
   it("names stopped stacks when none runs, and counts only folders", async () => {
@@ -143,9 +174,7 @@ describe("BS716", () => {
       emptyFolders: 2,
     });
 
-    expect(folders?.message).toBe(
-      "2 empty stack folder(s) are left from supabase stack destroy. Run better-supabase dev stack prune.",
-    );
+    expect(folders).toEqual(EMPTY_FOLDERS(2));
     expect(check("BS716", undefined)).toEqual([]);
   });
 
