@@ -18,11 +18,9 @@ export async function validate<S extends StandardSchemaV1>(
   label = "value",
   marker?: Pick<DbErrorKinds["validation"], "source" | "function">,
 ): Promise<Result<StandardSchemaV1.InferOutput<S>>> {
-  let outcome = schema["~standard"].validate(value);
-
-  if (outcome instanceof Promise) {
-    outcome = await outcome;
-  }
+  // Awaiting a synchronous result only costs a tick, and keeps the bundle
+  // small.
+  const outcome = await schema["~standard"].validate(value);
 
   if (outcome.issues) {
     return err(
