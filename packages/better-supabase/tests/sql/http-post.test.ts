@@ -89,7 +89,7 @@ describe("httpHelperSql", () => {
 
   it("checks headers, the timeout, the URL, pg_net and the backlog before it queues", () => {
     const body = sql.slice(sql.indexOf("function better_supabase.http_post("));
-    const queued = body.indexOf("select net.http_post(");
+    const queued = body.indexOf("select %I.http_post(");
 
     for (const hint of [
       "HTTP_POST_TIMEOUT",

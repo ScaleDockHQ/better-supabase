@@ -230,7 +230,8 @@ begin
   if pg_catalog.to_regclass('net.http_request_queue') is null then
     return v_room;
   end if;
-  execute 'select count(*)::integer from (select 1 from net.http_request_queue limit $1) q'
+  -- format() keeps plpgsql_check from resolving pg_net's tables when pg_net is absent.
+  execute format('select count(*)::integer from (select 1 from %I.http_request_queue limit $1) q', 'net')
     into v_backlog using v_room;
   return greatest(v_room - v_backlog, 0);
 end;
@@ -250,19 +251,19 @@ declare
   v_count integer := 0;
 begin
   if pg_catalog.to_regclass('net._http_response') is not null then
-    execute $sql$
+    execute format($sql$
       with done as (
         select r.id
-        from net._http_response r
+        from %I._http_response r
         join better_supabase.http_requests q on q.id = r.id
         where (r.error_msg is null and r.timed_out is not true and r.status_code < 400)
           or r.created < now() - interval '${FAILED_RESPONSE_RETENTION}'
         limit $1
       ), gone as (
-        delete from net._http_response r using done where r.id = done.id returning r.id
+        delete from %I._http_response r using done where r.id = done.id returning r.id
       )
       delete from better_supabase.http_requests q using gone where q.id = gone.id
-    $sql$ using greatest(coalesce(batch, 1000), 1);
+    $sql$, 'net', 'net') using greatest(coalesce(batch, 1000), 1);
     get diagnostics v_count = row_count;
   end if;
   delete from better_supabase.http_requests q
@@ -291,9 +292,9 @@ begin
     or not exists (select 1 from better_supabase.http_requests q where q.id = request_id) then
     return null;
   end if;
-  execute 'delete from net._http_response r where r.id = $1
+  execute format('delete from %I._http_response r where r.id = $1
     returning jsonb_build_object(''status'', r.status_code, ''content_type'', r.content_type,
-      ''headers'', r.headers, ''body'', r.content, ''timed_out'', r.timed_out, ''error'', r.error_msg)'
+      ''headers'', r.headers, ''body'', r.content, ''timed_out'', r.timed_out, ''error'', r.error_msg)', 'net')
     into v_response using request_id;
   if v_response is not null then
     delete from better_supabase.http_requests q where q.id = request_id;
@@ -396,8 +397,9 @@ begin
     );
   end if;
   -- Named arguments, so the call survives pg_net 0.21.0 dropping the
-  -- positional signature (supabase/pg_net#303); recheck the names then.
-  execute 'select net.http_post(url := $1, body := $2, headers := $3, timeout_milliseconds := $4)'
+  -- positional signature (supabase/pg_net#303); recheck the names then. format() keeps
+  -- plpgsql_check from resolving net.http_post where pg_net is not installed.
+  execute format('select %I.http_post(url := $1, body := $2, headers := $3, timeout_milliseconds := $4)', 'net')
     into v_id using url, v_body, v_headers, timeout_ms;
   if v_id is not null then
     insert into better_supabase.http_requests (id, source) values (v_id, coalesce(source, 'better_supabase'))
