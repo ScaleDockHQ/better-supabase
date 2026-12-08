@@ -119,6 +119,18 @@ together, because signing keys rotate. After you revoke a signing key, call
 `purgeKeys()` for every set and imported secret), and the next request
 fetches it again.
 
+Tokens verify with `jose` (`jwtVerify`), the library `@supabase/server` uses
+for the same check, and the token must pass the same checks: `exp` and `nbf`
+with no clock tolerance, `aud` (`authenticated` unless you set `audience`),
+`iss` when you set `issuer`, a header with `alg` and `kid`, and a string
+`sub`. The difference is the key import. better-supabase keeps each imported
+key with the key set it came from, so a `kid` is imported once per fetched
+set instead of once per token. A refetched set is a new set, so a revoked key
+stops verifying as soon as the set that dropped it arrives. On Node 26 this
+takes a verification from 70 to 51 microseconds; it only applies to a token
+the session memo has not seen (ADR 1313).
+API keys (`sb_secret_...`) still verify through `@supabase/server`.
+
 ### Custom access token hook
 
 A custom access token hook runs on every sign-in and every refresh, inside the

@@ -844,6 +844,9 @@ catalogs:
     '@supabase/ssr':
       specifier: ^0.12.7
       version: 0.12.7
+    jose:
+      specifier: ^6.2.0
+      version: 6.2.18
     oxc-parser:
       specifier: 0.161.0
       version: 0.161.0
@@ -1967,6 +1970,9 @@ importers:
       '@supabase/ssr':
         specifier: catalog:deps
         version: 0.12.7(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.9.1))
+      jose:
+        specifier: catalog:deps
+        version: 6.2.18
       oxc-parser:
         specifier: catalog:deps
         version: 0.161.0

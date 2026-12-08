@@ -45,6 +45,7 @@ import {
   NO_STORE,
   refreshCookieSession,
 } from "./ssr-client.ts";
+import { clearTokenKeys, verifyAccessToken } from "./verify-token.ts";
 
 /**
  * Who is calling. `C` is the claims type from `betterSupabase.claims(schema)`;
@@ -394,10 +395,12 @@ function sharedOptionsOf(options: ResolveAuthOptions): JwksSourceOptions {
 
 /**
  * The keys to verify `token` with. A JWKS URL goes through the process-wide
- * cache (`sharedJwks`) and is passed inline, so `@supabase/server` never keeps
- * a resolver of its own; a `kid` the cached set lacks refetches it once per
- * cooldown, for key rotations. Workaround for supabase/server#198: pass the URL
- * once `@supabase/server` keeps one resolver per URL.
+ * cache (`sharedJwks`), which keeps the same set object until it fetches again,
+ * so `verifyAccessToken` keeps its imported keys until then; a `kid` the cached
+ * set lacks refetches it once per cooldown, for key rotations, and a `kid`
+ * still unknown inside the cooldown fails without a fetch. Workaround for
+ * supabase/server#198: pass the URL once `@supabase/server` keeps one resolver
+ * per URL and honors a custom fetch and a shared store.
  */
 async function keysFor(
   options: ResolveAuthOptions,
@@ -448,6 +451,7 @@ function serverEnv(options: ResolveAuthOptions, jwks: InlineJwks): SupabaseEnv {
  */
 export function clearKeyCaches(): void {
   clearHs256Keys();
+  clearTokenKeys();
   clearJwksCache();
 }
 
@@ -699,6 +703,46 @@ async function verifyOnce(
 
   if (!("keys" in keys)) {
     return { kind: "invalid", reason: "token", error: keys };
+  }
+
+  // A user token goes to jose with the key set kept between calls (ADR 1313);
+  // API keys, a missing token and a missing URL keep `verifyCredentials`'s
+  // answers.
+  if (
+    token &&
+    !token.startsWith("sb_") &&
+    options.env.url &&
+    modes.length === 1 &&
+    modes[0] === "user"
+  ) {
+    const verified = await verifyAccessToken(token, keys, {
+      audience: options.audience ?? USER_AUDIENCE,
+      ...(issuer === undefined ? {} : { issuer }),
+    });
+
+    if (!verified.ok) {
+      return {
+        kind: "invalid",
+        reason: "token",
+        error: dbError(
+          verified.code === "JWKS_FETCH_FAILED" ? "network" : "unauthorized",
+          verified.message,
+          { code: verified.code },
+        ),
+      };
+    }
+
+    return (
+      foreignIssuer(options, verified.claims) ?? {
+        kind: "user",
+        token,
+        claims: verified.claims,
+        user: verified.user,
+        source,
+        expiresAt:
+          typeof verified.claims.exp === "number" ? verified.claims.exp : null,
+      }
+    );
   }
 
   const { data, error } = await verifyCredentials(credentials, {

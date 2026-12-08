@@ -52,7 +52,7 @@ every lint and format rule; each workspace config extends the root one.
 
 The full text is in `.agents/rules/architecture.mdc`.
 
-1. The core depends only on `@standard-schema/spec` and the Supabase packages; the CLI and Node entries add four pinned parsers and planners (ADR 1171).
+1. The core depends only on `@standard-schema/spec`, the Supabase packages and `jose` (ADR 1313); the CLI and Node entries add four pinned parsers and planners (ADR 1171).
 2. Generated code never uses `declare module`; it calls inferring functions.
 3. Rows keep the configured casing; `$client` and `queryRaw` use database names.
 4. Repository methods return a `Result` with plain `DbError`s; only `.orThrow()` throws.
