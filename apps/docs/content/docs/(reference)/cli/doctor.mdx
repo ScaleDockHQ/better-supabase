@@ -1267,6 +1267,14 @@ default.
 
 ## Drift
 
+### BS250
+
+**Error: a doctor rule failed.** A rule stopped with an internal error, so its
+own findings are missing from the run. Doctor reports the rule's code as the
+target with the error's message and runs the other rules, so one broken check
+never ends the run. This is a bug in better-supabase: report it with the
+message. `--ignore <code>` leaves the failing rule out until a fix ships.
+
 ### BS245
 
 **Warning: a task pipeline lacks a stage an option names.**

@@ -9,6 +9,7 @@ import {
 import { primeSchemaFacts } from "../sql-facts.ts";
 import { adoptionContext, appTablesOf } from "./app-tables.ts";
 import { hookTokenFiles } from "./hooks.ts";
+import { taggedBlocks } from "./tagged-blocks.ts";
 
 /**
  * Reads the context's SQL files with the parser so the rules can scan them. A
@@ -35,8 +36,10 @@ export async function primeDoctorFacts(
     ].map((file) => file.text),
   );
 
+  // BS330 asks about the blocks with the app's mapping tags applied, so the
+  // module SQL it reads is rendered from those, not from `config.blocks`.
   await primeAdoption(
-    context.config.blocks,
+    taggedBlocks(context),
     appTablesOf(context),
     adoptionContext(context).subjects,
   );

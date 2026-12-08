@@ -78,6 +78,7 @@ import { REALTIME_RULES } from "./realtime.ts";
 import { receiverIsNotClient } from "./receiver-types.ts";
 import { appliesTo, RLS_RULES } from "./rls.ts";
 import { ROUND_TRIP_RULES } from "./round-trips.ts";
+import { checkRule, RULE_FAILURE } from "./rule-failure.ts";
 import { SCALE_RULES } from "./scale-rules.ts";
 import { SCHEMA_DESIGN_RULES } from "./schema-design.ts";
 import { SCHEMA_READ_RULES } from "./schema-read.ts";
@@ -1129,6 +1130,7 @@ export const RULES: readonly Rule[] = [
   ...DECLARATIVE_SAFETY_RULES,
   ...PGDELTA_TRAP_RULES,
   ...SCHEMA_READ_RULES,
+  RULE_FAILURE,
   ...LITE_RULES,
   ...DEPENDENCY_RULES,
   ...WORKFLOW_BUILDER_RULES,
@@ -1202,14 +1204,6 @@ async function checkAll(
       continue;
     }
 
-    for (const input of await rule.check(context)) {
-      findings.push({
-        code: rule.code,
-        severity: rule.severity,
-        title: rule.title,
-        help,
-        ...input,
-      });
-    }
+    findings.push(...(await checkRule(rule, context, help, DOCS_URL)));
   }
 }
