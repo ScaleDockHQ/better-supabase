@@ -470,7 +470,7 @@ create trigger ${approvals.trigger("approval_memo")} after insert or update or d
 }
 
 function optionalKey(ctx: BlockSqlContext, action: string): string | undefined {
-  const key = ctx.config.permissions[action];
+  const key = ctx.namedKey(action);
 
   return key === undefined ? undefined : sqlString(key);
 }
@@ -515,14 +515,13 @@ function build(ctx: BlockSqlContext): string {
     write: ctx.permission("write", keys.write),
     sensitive: ctx.permission("readSensitive", keys.readSensitive),
     create: sqlString(
-      ctx.config.permissions["create"] ??
-        ctx.permissionKey("write", keys.write),
+      ctx.namedKey("create") ?? ctx.permissionKey("write", keys.write),
     ),
     purge: sqlString(
-      ctx.config.permissions["purge"] ?? ctx.permissionKey("write", keys.write),
+      ctx.namedKey("purge") ?? ctx.permissionKey("write", keys.write),
     ),
     contractsRead: sqlString(
-      ctx.config.permissions["contractsRead"] ??
+      ctx.namedKey("contractsRead") ??
         ctx.permissionKey("readSensitive", keys.readSensitive),
     ),
     contractsWrite: optionalKey(ctx, "contractsWrite"),

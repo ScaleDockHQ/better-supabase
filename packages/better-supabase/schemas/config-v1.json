@@ -228,6 +228,29 @@
               "type": "string",
               "default": "supabase/tests"
             },
+            "assumed": {
+              "type": "object",
+              "properties": {
+                "schemas": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[^*]+$"
+                  },
+                  "description": "Schema names, exactly as in the database."
+                },
+                "queues": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": "pgmq queue names. An asterisk matches any run of characters."
+                }
+              },
+              "additionalProperties": false,
+              "description": "Schemas and pgmq queues in the database that the schema files do not own, such as a schema a sync engine creates at runtime or queues made with pgmq.create. db diff never plans them, so it never drops them, and the schema files may still reference their objects."
+            },
             "schema": {
               "type": "string",
               "description": "The schema of every block's functions and managed tables, unless the block sets its own.",

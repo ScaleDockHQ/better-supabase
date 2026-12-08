@@ -101,6 +101,40 @@ plan again, for example after replacing an extension's files on disk without
 a new version, and see [cache](/docs/cli/cache#plans) for how the key is
 built.
 
+### Objects the files do not own
+
+Some objects in the database belong to something other than the schema files:
+a schema that a sync engine creates when it starts, or pgmq queues that the
+app makes with `pgmq.create`. Without a scope, the library plan treats them
+like any object the files no longer declare and plans their drops. Name them
+in `database.sql.assumed`:
+
+```ts title="better-supabase.config.ts"
+export default defineConfig({
+  database: { sql: { assumed: { schemas: ["stripe"], queues: ["stripe_*"] } } },
+});
+```
+
+pg-delta then leaves every object in those schemas, the schemas themselves,
+their grants and comments, and the matching queues out of the plan, so the diff
+never creates, changes or drops them. The schema files may still reference
+them: a view or foreign key on `stripe.customers` loads, because pg-delta seeds
+the assumed schemas into its shadow database, as it does for `auth`. Schema
+names are exact; a queue name may use `*`. The scope is part of the plan cache
+key, so changing it plans again, and the database fingerprint still covers the
+assumed schemas, so a change inside them plans again too.
+
+The Supabase CLI path (migra, or a database that isn't local) does not read
+`assumed`: it diffs against the migrations, where runtime objects never appear.
+
+Strict coverage leaves the assumed schemas alone too: an operator, text search
+object or statistics object that pg-delta cannot model stops the diff only
+when one of its kind lies outside them, and the warning still shows. `--prove`
+works with a scope; the clone keeps the rows of the assumed tables and queues.
+`doctor` skips the assumed schemas where it skips the platform's: BS721
+accepts a file that uses their objects, BS376 and BS377 leave them out of the
+migration coverage, and BS236 does not validate their constraints.
+
 A migration from the library plan starts with a comment that asks you to
 review it: it compares two databases, so check the order of the statements
 before you apply it. The JSON envelope names the engine in `data.engine`, lists

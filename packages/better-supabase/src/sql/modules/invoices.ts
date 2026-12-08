@@ -646,9 +646,7 @@ function build(ctx: BlockSqlContext): string {
   }
 
   const finer = (action: string, base: "write" | "manage"): string =>
-    sqlString(
-      ctx.config.permissions[action] ?? ctx.permissionKey(base, keys[base]),
-    );
+    sqlString(ctx.namedKey(action) ?? ctx.permissionKey(base, keys[base]));
 
   const n: InvoiceNames = {
     fn: (name) => ctx.fn(name),
@@ -662,8 +660,8 @@ function build(ctx: BlockSqlContext): string {
     issue: finer("issue", "write"),
     payment: finer("payment", "write"),
     settle: sqlString(
-      ctx.config.permissions["settle"] ??
-        ctx.config.permissions["payment"] ??
+      ctx.namedKey("settle") ??
+        ctx.namedKey("payment") ??
         ctx.permissionKey("write", keys.write),
     ),
     credit: finer("credit", "write"),
@@ -672,8 +670,8 @@ function build(ctx: BlockSqlContext): string {
     writeOff: finer("writeOff", "manage"),
     reverse: finer("reverse", "manage"),
     remove: sqlString(
-      ctx.config.permissions["delete"] ??
-        ctx.config.permissions["update"] ??
+      ctx.namedKey("delete") ??
+        ctx.namedKey("update") ??
         ctx.permissionKey("write", keys.write),
     ),
     company: ctx.text("company", "company"),

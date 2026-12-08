@@ -9,6 +9,7 @@ import type * as PgTopoModule from "@supabase/pg-topo";
 import type { DoctorContext, FindingInput, Rule, TextFile } from "./rules.ts";
 
 import { PLATFORM_SCHEMAS } from "../in-stack-diff.ts";
+import { assumedSchemas } from "../plan-scope.ts";
 import { declarativeSchemasDir } from "../supabase-config.ts";
 
 type PgTopo = typeof PgTopoModule;
@@ -154,9 +155,15 @@ const PG_TOPO_BUILTIN_TYPES: ReadonlySet<string> = new Set([
  * built-in calls resolve to `pg_catalog`, and the platform schemas once pg-topo
  * takes schema-level providers.
  */
-function isPlatformRef(ref: ObjectRef): boolean {
+function isPlatformRef(
+  ref: ObjectRef,
+  assumed: ReadonlySet<string> = new Set(),
+): boolean {
+  const external = (schema: string): boolean =>
+    PLATFORM_SCHEMAS.has(schema) || assumed.has(schema);
+
   // A `schema` ref names the schema in `name`.
-  if (ref.kind === "schema" && PLATFORM_SCHEMAS.has(ref.name)) {
+  if (ref.kind === "schema" && external(ref.name)) {
     return true;
   }
 
@@ -173,7 +180,7 @@ function isPlatformRef(ref: ObjectRef): boolean {
     return true;
   }
 
-  if (ref.schema !== undefined && PLATFORM_SCHEMAS.has(ref.schema)) {
+  if (ref.schema !== undefined && external(ref.schema)) {
     return true;
   }
 
@@ -265,8 +272,12 @@ export const PG_TOPO_RULES: readonly Rule[] = [
         ),
       );
 
+      // `sql.assumed` schemas exist at runtime and pg-delta seeds them into
+      // its shadow, so a file may use their objects (ADR 1318).
+      const assumed = assumedSchemas(context.config.sql.assumed);
+
       const missing = (ref: ObjectRef): boolean =>
-        !isPlatformRef(ref) &&
+        !isPlatformRef(ref, assumed) &&
         !(
           (ref.kind === "function" || ref.kind === "procedure") &&
           created.has(`${ref.schema ?? "public"}.${ref.name}`)

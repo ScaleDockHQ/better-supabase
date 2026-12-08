@@ -16,12 +16,20 @@ import type { Issue, PlanGate, RenameHint } from "../create/index.ts";
 import type { PlanCache, StoredPlan } from "./cache/plan-store.ts";
 import type { PgQueryable } from "./db.ts";
 import type { CliEnv } from "./env.ts";
+import type { PlanScope } from "./plan-scope.ts";
 
 import { gatePlan } from "../create/index.ts";
 import { isStoredPlan, planKey } from "./cache/plan-store.ts";
 import { targetFingerprint } from "./cache/target-fingerprint.ts";
 import { CliError } from "./core/errors.ts";
 import { connect } from "./db.ts";
+import {
+  assumedSchemas,
+  assumedUnmodeledKinds,
+  normalizeScope,
+  scopedProfile,
+  scopeKeyPart,
+} from "./plan-scope.ts";
 
 /**
  * Schemas the platform owns. The declarative files may add policies to their
@@ -124,6 +132,11 @@ export interface InStackDiffOptions {
   readonly migrations: readonly string[];
   /** Let destructive actions through (`--allow-data-loss`). */
   readonly allowDataLoss?: boolean;
+  /**
+   * Schemas and pgmq queues the files do not own (`sql.assumed`). pg-delta
+   * leaves them out of the plan, and the scope is part of the cache key.
+   */
+  readonly assumed?: Partial<PlanScope>;
   /**
    * Refuse a diff while a user object pg-delta cannot manage exists, instead of
    * leaving it out of the migration. On unless `--no-strict-coverage`.
@@ -290,8 +303,14 @@ export async function openPgPool(url: string): Promise<PoolHandle> {
     const mod: { default?: PoolModule } & PoolModule = await import("pg");
 
     const { Pool } = mod.default ?? mod;
+    const pool = new Pool({ connectionString: url });
 
-    return new Pool({ connectionString: url });
+    // `--prove` clones the stack, which ends every session on its database,
+    // the idle clients of this pool included. pg reports that on the pool,
+    // and without a listener the process exits; the pool replaces the client.
+    pool.on("error", () => {});
+
+    return pool;
   } catch {
     throw new CliError(
       "dependency_missing",
@@ -371,6 +390,8 @@ export async function inStackDiff(
 
   const delta = await loadDelta();
   const hints = options.hints ?? [];
+  const scope = normalizeScope(options.assumed);
+  const profile = scopedProfile(delta.supabaseProfile, scope);
 
   const files = await Promise.all(
     options.files.map(async (file) => ({
@@ -421,7 +442,11 @@ export async function inStackDiff(
         ? undefined
         : planKey({
             files,
-            options: { profile: delta.supabaseProfile.id, ...PLAN_OPTIONS },
+            options: {
+              profile: profile.id,
+              scope: scopeKeyPart(scope),
+              ...PLAN_OPTIONS,
+            },
             accepted: accept.map(
               (pair) =>
                 `${delta.encodeId(pair.from)}>${delta.encodeId(pair.to)}`,
@@ -449,11 +474,7 @@ export async function inStackDiff(
       pair.target,
       pair.scratch,
       files,
-      {
-        profile: delta.supabaseProfile,
-        ...PLAN_OPTIONS,
-        acceptRenames: accept,
-      },
+      { profile, ...PLAN_OPTIONS, acceptRenames: accept },
     );
 
     const entry = key === undefined ? undefined : toStored(delta, result);
@@ -499,8 +520,19 @@ export async function inStackDiff(
 
     const strictCoverage = options.strictCoverage !== false;
 
-    const blocking = diagnostics.filter((diagnostic) =>
+    const stops = diagnostics.filter((diagnostic) =>
       delta.isBlockingDiagnostic(diagnostic, { strictCoverage }),
+    );
+
+    // Objects pg-delta can't model in an assumed schema are never planned,
+    // so they don't stop the diff; they stay among the diagnostics.
+    const exempt = stops.some(isUnmodeledKind)
+      ? await exemptKinds(delta, scope.schemas, target, options.url, openPool)
+      : new Set<string>();
+
+    const blocking = stops.filter(
+      (diagnostic) =>
+        !(isUnmodeledKind(diagnostic) && exempt.has(unmodeledKind(diagnostic))),
     );
 
     const sql =
@@ -680,6 +712,51 @@ export async function cloneStackDatabase(
       await pool.end();
     },
   };
+}
+
+const isUnmodeledKind = (diagnostic: Diagnostic): boolean =>
+  diagnostic.code === "unmodeled_kind";
+
+const unmodeledKind = (diagnostic: Diagnostic): string => {
+  const kind = diagnostic.context?.["kind"];
+
+  return typeof kind === "string" ? kind : "";
+};
+
+/**
+ * The unmodeled kinds that lie wholly in the assumed schemas, read from the
+ * target with pg-delta's identity probe, on the plan's own pool or, after a
+ * cached plan, on one opened for it.
+ */
+async function exemptKinds(
+  delta: PgDelta,
+  schemas: readonly string[],
+  open: PoolHandle | undefined,
+  url: string,
+  openPool: (url: string) => Promise<PoolHandle>,
+): Promise<ReadonlySet<string>> {
+  if (schemas.length === 0) {
+    return new Set();
+  }
+
+  const pool = open ?? (await openPool(url));
+
+  try {
+    const { rows } = await pool.query<{ major: number }>(
+      "select current_setting('server_version_num')::int / 10000 as major",
+    );
+
+    const identities = await delta.probeUnmodeledIdentitiesPinned(
+      pool,
+      rows[0]?.major ?? 0,
+    );
+
+    return assumedUnmodeledKinds(identities, assumedSchemas({ schemas }));
+  } finally {
+    if (open === undefined) {
+      await pool.end();
+    }
+  }
 }
 
 /**

@@ -32,6 +32,7 @@ export const OPTIONAL_MODULE_PERMISSIONS: Readonly<
   meetings: { purge: "tenant" },
   posts: { purge: "tenant" },
   quotes: {
+    decide: "tenant",
     send: "tenant",
     accept: "tenant",
     reject: "tenant",
@@ -88,7 +89,9 @@ export const OPTIONAL_MODULE_PERMISSIONS: Readonly<
     writeOff: "tenant",
     reverse: "tenant",
     delete: "tenant",
+    overrideCredit: "tenant",
   },
+  approvals: { platform: "platform" },
   leave: { readConfidential: "tenant", reapprove: "tenant" },
   expenses: {
     create: "tenant",

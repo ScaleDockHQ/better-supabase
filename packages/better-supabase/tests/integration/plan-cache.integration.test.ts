@@ -240,3 +240,224 @@ describe.skipIf(!live)("the in-stack plan cache on a live stack", () => {
     }
   }, 60_000);
 });
+
+const SCOPED_DATABASE = `bsb_plan_scope_${process.pid}`;
+
+// The files own `app` and the pgmq extension. A sync engine owns `stripe`, and
+// the app makes its queues at runtime; the declared view reads a stripe table.
+const SCOPED_SCHEMA = `create extension if not exists pgmq;
+create schema app;
+create table app.items (id bigint primary key);
+`;
+
+const SCOPED_FILES = `${SCOPED_SCHEMA}create view app.customer_ids as select id from stripe.customers;
+`;
+
+const RUNTIME = `create schema stripe;
+create table stripe.customers (id text primary key);
+select pgmq.create('stripe_events');
+`;
+
+const ASSUMED = { schemas: ["stripe"], queues: ["stripe_*"] };
+
+/**
+ * `printed`, with pg-delta's diagnostics in a fixed order: it reports the pgmq
+ * warnings in either order, fresh run or not.
+ */
+const settled = (result: InStackDiffResult): string =>
+  printed({
+    ...result,
+    diagnostics: result.diagnostics.toSorted((a, b) =>
+      JSON.stringify(a).localeCompare(JSON.stringify(b)),
+    ),
+  });
+
+/** Whether the SQL touches anything the files leave to someone else. */
+const touchesAssumed = (sql: string): boolean =>
+  /stripe|drop_queue|drop extension/iu.test(sql);
+
+describe.skipIf(!live)("the plan cache with an assumed scope", () => {
+  let root = "";
+  let admin: Pool;
+  let target: Pool;
+
+  const url = (): string => {
+    const next = new URL(dbUrl);
+
+    next.pathname = `/${SCOPED_DATABASE}`;
+
+    return next.toString();
+  };
+
+  const run = (
+    cached: boolean,
+    assumed: { schemas?: string[]; queues?: string[] } | null = ASSUMED,
+  ) =>
+    inStackDiff({
+      url: url(),
+      root,
+      env: {},
+      files: ["supabase/schemas/app.sql"],
+      schemasDir: "supabase/schemas",
+      migrations: [],
+      allowDataLoss: true,
+      ...(assumed === null ? {} : { assumed }),
+      ...(cached
+        ? {
+            planCache: {
+              store: createPlanStore(join(root, "cache"), "test"),
+              tools: "pg-delta@test:pg-topo@test",
+            },
+          }
+        : {}),
+    });
+
+  beforeAll(async () => {
+    root = await mkdtemp(join(tmpdir(), "bsb-plan-scope-"));
+    await mkdir(join(root, "supabase/schemas"), { recursive: true });
+    await writeFile(join(root, "supabase/schemas/app.sql"), SCOPED_FILES);
+    admin = new Pool({ connectionString: dbUrl, max: 1 });
+    await admin.query(
+      `drop database if exists ${SCOPED_DATABASE} with (force)`,
+    );
+    await admin.query(`create database ${SCOPED_DATABASE}`);
+    target = new Pool({ connectionString: url(), max: 2 });
+    // The proof clones the database, which ends every session on it, idle
+    // pooled ones included; the pool opens a new one on the next query.
+    target.on("error", () => {});
+    await target.query(SCOPED_SCHEMA);
+    await target.query(RUNTIME);
+    await target.query(
+      "create view app.customer_ids as select id from stripe.customers",
+    );
+  }, 120_000);
+
+  afterAll(async () => {
+    await target.end();
+    await admin.query(
+      `drop database if exists ${SCOPED_DATABASE} with (force)`,
+    );
+    await admin.end();
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it("can't load the files without a scope: the view's table is missing", async () => {
+    // Assumed schemas are seeded into the shadow, so the view loads with one.
+    await expect(run(false, null)).rejects.toThrow(/shadow load/u);
+  }, 120_000);
+
+  it("plans nothing outside the scope, fresh or cached", async () => {
+    const fresh = await run(false);
+    const first = await run(true);
+    const again = await run(true);
+
+    expect(touchesAssumed(fresh.sql)).toBe(false);
+    expect(fresh.blocking).toEqual([]);
+    expect(first.cache).toBe("miss");
+    expect(again.cache).toBe("hit");
+    expect(settled(first)).toBe(settled(fresh));
+    expect(settled(again)).toBe(settled(fresh));
+  }, 120_000);
+
+  it("misses after a change outside the scope and still plans no drop", async () => {
+    await run(true);
+    await target.query("alter table stripe.customers add column email text");
+    await target.query("select pgmq.create('stripe_refunds')");
+
+    const cached = await run(true);
+    const fresh = await run(false);
+
+    // The fingerprint stays database-wide (ADR 1318), so no stale hit.
+    expect(cached.cache).toBe("miss");
+    expect(settled(cached)).toBe(settled(fresh));
+    expect(touchesAssumed(fresh.sql)).toBe(false);
+  }, 120_000);
+
+  it("misses after a change inside the scope and plans it", async () => {
+    await run(true);
+    await target.query("create table app.extra (id int)");
+
+    const cached = await run(true);
+    const fresh = await run(false);
+
+    expect(cached.cache).toBe("miss");
+    expect(settled(cached)).toBe(settled(fresh));
+    expect(fresh.sql).toContain('DROP TABLE "app"."extra"');
+    expect(touchesAssumed(fresh.sql)).toBe(false);
+  }, 120_000);
+
+  it("proves a scoped plan on a clone of the stack", async () => {
+    await target.query("create table app.proved (id int)");
+    // Rows the proof's no-row-loss check has to keep in the assumed objects.
+    await target.query("insert into stripe.customers (id) values ('cus_1')");
+    await target.query("select pgmq.send('stripe_events', '{}'::jsonb)");
+
+    const result = await inStackDiff({
+      url: url(),
+      root,
+      env: {},
+      files: ["supabase/schemas/app.sql"],
+      schemasDir: "supabase/schemas",
+      migrations: [],
+      allowDataLoss: true,
+      assumed: ASSUMED,
+      prove: true,
+    });
+
+    expect(result.sql).toContain('DROP TABLE "app"."proved"');
+    expect(touchesAssumed(result.sql)).toBe(false);
+    expect(result.proof).toStrictEqual({ status: "proved" });
+  }, 180_000);
+
+  it("misses when the scope changes between two runs", async () => {
+    await run(true);
+
+    const narrower = { schemas: ["stripe"] };
+    const cached = await run(true, narrower);
+    const fresh = await run(false, narrower);
+
+    // Without the queues in scope the same database plans their drops.
+    expect(cached.cache).toBe("miss");
+    expect(settled(cached)).toBe(settled(fresh));
+    expect(fresh.sql).toContain("pgmq.drop_queue('stripe_events')");
+    expect(fresh.sql).not.toContain('"stripe"."customers"');
+
+    const back = await run(true);
+
+    expect(back.cache).toBe("hit");
+    expect(touchesAssumed(back.sql)).toBe(false);
+  }, 120_000);
+
+  it("does not stop on objects pg-delta can't model in an assumed schema", async () => {
+    await target.query(
+      "create text search configuration stripe.search (copy = english)",
+    );
+    await target.query(
+      "create operator stripe.=== (leftarg = int, rightarg = int, function = int4eq)",
+    );
+
+    const assumedOnly = await run(false);
+
+    // Strict coverage is on by default; the warnings stay visible.
+    expect(assumedOnly.blocking).toEqual([]);
+    expect(
+      assumedOnly.diagnostics.filter((item) => item.code === "unmodeled_kind"),
+    ).toHaveLength(2);
+
+    await target.query(
+      "create operator public.=== (leftarg = int, rightarg = int, function = int4eq)",
+    );
+
+    try {
+      const mixed = await run(false);
+
+      // One operator outside the scope keeps the kind blocking.
+      expect(mixed.blocking.map((item) => item.context?.["kind"])).toEqual([
+        "operator",
+      ]);
+      expect(mixed.sql).toBe("");
+    } finally {
+      await target.query("drop operator public.=== (int, int)");
+    }
+  }, 120_000);
+});

@@ -138,10 +138,9 @@ export function courseAuthoringFunctions(ctx: BlockSqlContext): string {
       ? `case when upsert_course_lesson.lesson ? '${value}' then ${old} else v_old.${l(column)} end`
       : "null";
 
-  const purgeKey =
-    ctx.config.permissions["purge"] === undefined
-      ? q.manage
-      : sqlString(ctx.config.permissions["purge"]);
+  const namedPurge = ctx.namedKey("purge");
+
+  const purgeKey = namedPurge === undefined ? q.manage : sqlString(namedPurge);
 
   const manageCourse = (
     row: string,

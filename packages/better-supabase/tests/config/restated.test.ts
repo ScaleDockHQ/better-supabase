@@ -142,9 +142,7 @@ describe("restatedEntries", () => {
     ).toEqual(["provider:blocks.impersonation.options.claimsHook"]);
   });
 
-  // Some blocks read an action's key from the config only and fall back to
-  // another action's key, so a block entry equal to actionKeys can still be
-  // the one the SQL checks. Only the render probe may call it restated.
+  // A block entry equal to actionKeys is the render probe's to judge.
   it("reports recordTypes keys equal to the provider's actionKeys, not block keys", () => {
     const provider = {
       name: "stub",

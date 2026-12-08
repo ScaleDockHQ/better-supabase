@@ -51,6 +51,7 @@ import { HOOK_RULES } from "./hooks.ts";
 import { IMPORT_GUARD_RULES } from "./import-guard.ts";
 import { INLINE_SCHEMA_RULES } from "./inline-schemas.ts";
 import { authSetting, tomlLocation } from "./inputs.ts";
+import { KEY_CHANGE_RULE } from "./key-changes.ts";
 import { LITE_RULES } from "./lite.ts";
 import { LIVE_STATE_RULES } from "./live-state-rules.ts";
 import { LIVE_RULES } from "./live.ts";
@@ -1131,6 +1132,7 @@ export const RULES: readonly Rule[] = [
   ...PGDELTA_TRAP_RULES,
   ...SCHEMA_READ_RULES,
   RULE_FAILURE,
+  KEY_CHANGE_RULE,
   ...LITE_RULES,
   ...DEPENDENCY_RULES,
   ...WORKFLOW_BUILDER_RULES,

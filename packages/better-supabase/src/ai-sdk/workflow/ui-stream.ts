@@ -1,11 +1,11 @@
 import type { ModelCallStreamPart } from "@ai-sdk/workflow";
-import type { UIMessageChunk } from "ai";
+import type { UIMessage, UIMessageChunk } from "ai";
 
 import {
   createModelCallToUIChunkTransform,
   normalizeUIMessageStreamParts,
 } from "@ai-sdk/workflow";
-import { JsonToSseTransformStream } from "ai";
+import { createUIMessageStreamResponse } from "ai";
 import { getRun } from "workflow/api";
 
 import { STREAM_TAIL_INDEX_HEADER } from "../../workflow-sdk/runs.ts";
@@ -221,7 +221,12 @@ async function* streamAsync<T>(stream: ReadableStream<T>): AsyncGenerator<T> {
   }
 }
 
-export interface ResumeUIStreamOptions {
+/** The metadata type of a UI message, as `start` and `finish` chunks carry it. */
+type MetadataOf<UI_MESSAGE extends UIMessage> = UI_MESSAGE["metadata"];
+
+export interface ResumeUIStreamOptions<
+  UI_MESSAGE extends UIMessage = UIMessage,
+> {
   /** The run's named stream (`getWritable({ namespace })`). */
   readonly namespace?: string;
   /**
@@ -240,6 +245,102 @@ export interface ResumeUIStreamOptions {
   readonly missingStatus?: number;
   /** Cancels the World's stream when the client leaves. */
   readonly signal?: AbortSignal;
+  /**
+   * The message metadata to send with a chunk, as in `toUIMessageStream`:
+   * called for every chunk the resumed stream sends, the value goes on a
+   * `start` or `finish` chunk, and after any other chunk it is sent as a
+   * `message-metadata` chunk. `undefined` sends none.
+   */
+  readonly messageMetadata?: (options: {
+    readonly part: UIMessageChunk;
+  }) => MetadataOf<UI_MESSAGE> | undefined;
+  /**
+   * The text the client sees for an error: called with the text of each `error`
+   * chunk the run wrote, and with the error when reading the World's stream
+   * fails, which then ends the stream with an `error` chunk. Without it, a
+   * run's error text passes through and a read failure aborts the response
+   * body.
+   */
+  readonly onError?: (error: unknown) => string;
+  /**
+   * Sends an SSE comment every `keepAliveMs` while the stream is idle, and one
+   * at once, through `createUIMessageStreamResponse`. The AI SDK's parser skips
+   * comments.
+   */
+  readonly keepAliveMs?: number;
+}
+
+/**
+ * The resumed chunks with the options applied: message metadata, mapped error
+ * texts, a read failure as an `error` chunk, and a closing `finish` chunk when
+ * the stream ends before it sent anything, such as a client that resumes after
+ * the run's last chunk.
+ */
+function resumedChunks<UI_MESSAGE extends UIMessage>(
+  source: ReadableStream<UIMessageChunk>,
+  options: ResumeUIStreamOptions<UI_MESSAGE>,
+): ReadableStream<UIMessageChunk> {
+  const reader = source.getReader();
+  const { messageMetadata, onError } = options;
+  let sent = false;
+
+  const send = (
+    controller: ReadableStreamDefaultController<UIMessageChunk>,
+    chunk: UIMessageChunk,
+  ): void => {
+    sent = true;
+
+    const mapped: UIMessageChunk =
+      chunk.type === "error" && onError !== undefined
+        ? { ...chunk, errorText: onError(chunk.errorText) }
+        : chunk;
+
+    const metadata = messageMetadata?.({ part: mapped });
+
+    if (metadata === undefined) {
+      controller.enqueue(mapped);
+    } else if (mapped.type === "start" || mapped.type === "finish") {
+      controller.enqueue({ ...mapped, messageMetadata: metadata });
+    } else {
+      controller.enqueue(mapped);
+      controller.enqueue({
+        type: "message-metadata",
+        messageMetadata: metadata,
+      });
+    }
+  };
+
+  return new ReadableStream<UIMessageChunk>({
+    async pull(controller) {
+      let next: ReadableStreamReadResult<UIMessageChunk>;
+
+      try {
+        next = await reader.read();
+      } catch (error) {
+        if (onError === undefined) {
+          throw error;
+        }
+
+        controller.enqueue({ type: "error", errorText: onError(error) });
+        controller.close();
+
+        return;
+      }
+
+      if (next.done) {
+        if (!sent) {
+          send(controller, { type: "finish" });
+        }
+
+        controller.close();
+      } else {
+        send(controller, next.value);
+      }
+    },
+    async cancel(reason) {
+      await reader.cancel(reason);
+    },
+  });
 }
 
 /**
@@ -248,12 +349,16 @@ export interface ResumeUIStreamOptions {
  * chunks, so the stream is read from its start and converted with
  * `createModelCallToUIChunkTransform({ uiStartIndex })`, and the
  * `x-workflow-stream-tail-index` header reports the newest UI chunk's index.
+ * The response comes from `createUIMessageStreamResponse` as soon as the
+ * stream's tail is known, before the run writes its next chunk.
  * `resumeStreamResponse` from `better-supabase/workflow-sdk` answers in raw
  * positions instead.
  */
-export async function resumeUIStreamResponse(
+export async function resumeUIStreamResponse<
+  UI_MESSAGE extends UIMessage = UIMessage,
+>(
   workflowRunId: string,
-  options: ResumeUIStreamOptions = {},
+  options: ResumeUIStreamOptions<UI_MESSAGE> = {},
 ): Promise<Response> {
   const missing = (): Response =>
     new Response(null, { status: options.missingStatus ?? 204 });
@@ -271,31 +376,29 @@ export async function resumeUIStreamResponse(
     requested < 0 ? tail + 1 + requested : requested,
   );
 
-  let live: ReadableStream<string> | undefined;
+  let chunks: ReadableStream<UIMessageChunk>;
 
   try {
-    live = await opened(
-      segmentChunks(
-        workflowRunId,
-        options.namespace,
-        options.messageId,
-        startIndex,
-        options.signal,
-      ).pipeThrough(new JsonToSseTransformStream()),
+    chunks = segmentChunks(
+      workflowRunId,
+      options.namespace,
+      options.messageId,
+      startIndex,
+      options.signal,
     );
   } catch {
-    live = undefined;
-  }
-
-  if (live === undefined) {
     return missing();
   }
 
-  const response = runSse(live, workflowRunId, tail);
-
-  for (const [name, value] of Object.entries(options.headers ?? {})) {
-    response.headers.set(name, value);
-  }
-
-  return response;
+  return createUIMessageStreamResponse({
+    stream: resumedChunks(chunks, options),
+    headers: {
+      [WORKFLOW_RUN_ID_HEADER]: workflowRunId,
+      [STREAM_TAIL_INDEX_HEADER]: String(tail),
+      ...options.headers,
+    },
+    ...(options.keepAliveMs === undefined
+      ? {}
+      : { keepAliveMs: options.keepAliveMs }),
+  });
 }

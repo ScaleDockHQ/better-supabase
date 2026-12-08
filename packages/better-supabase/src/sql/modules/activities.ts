@@ -270,10 +270,9 @@ function build(ctx: BlockSqlContext): string {
       ? `(${editableAny(alias)} and ${live(alias)})`
       : editableAny(alias);
 
-  const purgeKey =
-    ctx.config.permissions["purge"] === undefined
-      ? undefined
-      : sqlString(ctx.config.permissions["purge"]);
+  const namedPurge = ctx.namedKey("purge");
+
+  const purgeKey = namedPurge === undefined ? undefined : sqlString(namedPurge);
 
   /**
    * Row `p` (a prefix such as `x.`, or empty in a policy) is readable: its
