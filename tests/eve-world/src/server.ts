@@ -227,7 +227,7 @@ async function setSecret(
 
 /**
  * Points the database's dispatcher at this server: pg_net posts to the URL in
- * the Vault.
+ * the Vault, and the server's host is allowed past the URL policy.
  */
 async function configurePgNet(flowUrl: string, secret: string): Promise<void> {
   const pool = new Pool({ connectionString: dbUrl(), max: 1 });
@@ -237,6 +237,9 @@ async function configurePgNet(flowUrl: string, secret: string): Promise<void> {
     await pool.query("create extension if not exists pg_net");
     await setSecret(pool, "workflow_flow_url", flowUrl);
     await setSecret(pool, "workflow_delivery_secret", secret);
+    // better_supabase.http_post refuses a plain HTTP or loopback URL unless its
+    // host is in this allow list (ADR 1309).
+    await setSecret(pool, "bsb_http_allow_hosts", new URL(flowUrl).hostname);
   } finally {
     await pool.end();
   }
