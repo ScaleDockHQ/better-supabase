@@ -331,16 +331,9 @@ function providerEntries(input: RestatedInput): RestatedEntry[] {
 
   const keys = provider.actionKeys;
 
-  for (const [name, actions] of Object.entries(keys?.blocks ?? {})) {
-    const set = input.blocks[name]?.permissions;
-
-    for (const [action, key] of Object.entries(actions)) {
-      if (set?.[action] === key) {
-        add(`blocks.${name}.permissions.${action}`, "an actionKeys entry", key);
-      }
-    }
-  }
-
+  // A block entry equal to `actionKeys.blocks` is left to the render probe:
+  // some block actions read their key from the config only and fall back to
+  // another action's key, so removing the entry can change the SQL.
   for (const [type, actions] of Object.entries(keys?.recordTypes ?? {})) {
     const set = input.subjects?.[type]?.permissions;
 
