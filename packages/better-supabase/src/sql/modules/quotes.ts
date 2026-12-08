@@ -587,14 +587,12 @@ function build(ctx: BlockSqlContext): string {
   const keys = moduleOperations("quotes");
 
   const finer = (action: string): string =>
-    sqlString(
-      ctx.config.permissions[action] ?? ctx.permissionKey("write", keys.write),
-    );
+    sqlString(ctx.namedKey(action) ?? ctx.permissionKey("write", keys.write));
 
   const decide = finer("decide");
 
   const answer = (action: string): string => {
-    const key = ctx.config.permissions[action];
+    const key = ctx.namedKey(action);
 
     return key === undefined ? decide : sqlString(key);
   };

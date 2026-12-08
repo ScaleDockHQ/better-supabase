@@ -47,7 +47,7 @@ export function leaveConfidential(ctx: BlockSqlContext): boolean {
 
 export const leaveConfidentialKey = (ctx: BlockSqlContext): string =>
   sqlString(
-    ctx.config.permissions["readConfidential"] ??
+    ctx.namedKey("readConfidential") ??
       ctx.permissionKey("manage", moduleOperations("leave").manage),
   );
 

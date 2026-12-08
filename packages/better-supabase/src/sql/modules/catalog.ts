@@ -744,9 +744,7 @@ const actionKey = (
   action: string,
   fallback: string,
 ): string =>
-  sqlString(
-    ctx.config.permissions[action] ?? ctx.permissionKey("manage", fallback),
-  );
+  sqlString(ctx.namedKey(action) ?? ctx.permissionKey("manage", fallback));
 
 function build(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom") {

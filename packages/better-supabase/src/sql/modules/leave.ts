@@ -804,7 +804,7 @@ ${
   v_me := v_row.${q("user")};`;
 
   const reapproveOwn = ctx.flag("reapprove", false);
-  const reapproveKey = ctx.config.permissions["reapprove"];
+  const reapproveKey = ctx.namedKey("reapprove");
   const reapproves = reapproveOwn || reapproveKey !== undefined;
 
   const reapproveHolder =
