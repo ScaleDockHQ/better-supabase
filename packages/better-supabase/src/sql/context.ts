@@ -339,6 +339,15 @@ export interface BlockSqlContractFunction {
   readonly returns: string;
 }
 
+/** `ResolvedBlock` as a module sees it: its keys come from `namedKey`. */
+export type BlockSqlConfig = Omit<ResolvedBlock, "permissions">;
+
+function withoutPermissions(config: ResolvedBlock): BlockSqlConfig {
+  const { permissions: _permissions, ...rest } = config;
+
+  return rest;
+}
+
 /** What a module's `build` reads: resolved names for one layout. */
 export interface BlockSqlContext extends BlockSqlValueMethods {
   readonly module: string;
@@ -353,7 +362,12 @@ export interface BlockSqlContext extends BlockSqlValueMethods {
    */
   readonly on: InstanceOn | undefined;
   readonly mode: BlockMode;
-  readonly config: ResolvedBlock;
+  /**
+   * The resolved block entry without `permissions`: a module reads a key only
+   * through `permissionKey`, `permission` or `namedKey`, so the app's key and
+   * the provider's `actionKeys` reach every check the same way.
+   */
+  readonly config: BlockSqlConfig;
   /** The quoted schema of the module's functions and managed tables. */
   readonly schema: string;
   readonly schemaName: string;
@@ -480,6 +494,13 @@ export interface BlockSqlContext extends BlockSqlValueMethods {
   permission(action: string, fallback: string): string;
   /** The permission key for a module action. */
   permissionKey(action: string, fallback: string): string;
+  /**
+   * The key the app names for `action`: `blocks.<instance>.permissions`, then
+   * the provider's `actionKeys.blocks`, or `undefined` when neither does. A
+   * module whose action falls back to another action's key, or turns a check on
+   * only when a key is named, reads it here.
+   */
+  namedKey(action: string): string | undefined;
   /**
    * The layout is the migrations workflow, which applies each statement over an
    * installed database. A schema diff handles the same changes, so a module
@@ -1041,9 +1062,14 @@ export function createModuleContext(
       ? written
       : `${prefix}_${written}`;
 
-  const permissionKey = (action: string, fallback: string): string =>
+  // The app's key wins over the provider's, and the provider's over the
+  // module's fallback. This is the only place a module's keys are read.
+  const namedKey = (action: string): string | undefined =>
     config.permissions[action] ??
-    source.providerActionKeys?.[instance]?.[action] ??
+    source.providerActionKeys?.[instance]?.[action];
+
+  const permissionKey = (action: string, fallback: string): string =>
+    namedKey(action) ??
     resourcePermissionKey(
       ownKey(fallback),
       action,
@@ -1482,7 +1508,7 @@ export function createModuleContext(
     instance,
     on: modules[module]?.on,
     mode: config.mode,
-    config,
+    config: withoutPermissions(config),
     schema,
     schemaName: config.schema,
     idType,
@@ -1601,6 +1627,7 @@ export function createModuleContext(
       return config.tables[table] !== null;
     },
     permissionKey,
+    namedKey,
     wildcards: source.permissionWildcards ?? "all",
     rerunnable: source.rerunnable === true,
     exposed(table) {

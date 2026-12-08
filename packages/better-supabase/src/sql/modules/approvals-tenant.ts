@@ -530,7 +530,7 @@ function tenantPoliciesSql(
 
   const { manage, read } = helpers.permissions;
   const platform = platformPoliciesOn(ctx);
-  const platformKey = ctx.config.permissions["platform"];
+  const platformKey = ctx.namedKey("platform");
 
   const platformManage =
     platformKey === undefined ? manage : sqlString(platformKey);

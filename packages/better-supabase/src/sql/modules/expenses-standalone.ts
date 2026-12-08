@@ -45,7 +45,7 @@ import { ownerIsEmployee, recordOwner } from "./record-owner.ts";
 
 export const expenseKey = (ctx: BlockSqlContext, action: string): string =>
   sqlString(
-    ctx.config.permissions[action] ??
+    ctx.namedKey(action) ??
       ctx.permissionKey("manage", moduleOperations("expenses").manage),
   );
 
@@ -128,8 +128,8 @@ export function expenseStandaloneSql(ctx: BlockSqlContext): string {
 
   // permissions.purge, then the delete key it replaces, then manage.
   const purgeOthers = sqlString(
-    ctx.config.permissions["purge"] ??
-      ctx.config.permissions["delete"] ??
+    ctx.namedKey("purge") ??
+      ctx.namedKey("delete") ??
       ctx.permissionKey("manage", ops.manage),
   );
 
@@ -137,12 +137,12 @@ export function expenseStandaloneSql(ctx: BlockSqlContext): string {
   const invoiced = invoicedCheck(ctx);
 
   const withdrawOthers = sqlString(
-    ctx.config.permissions["withdraw"] ??
-      ctx.config.permissions["update"] ??
+    ctx.namedKey("withdraw") ??
+      ctx.namedKey("update") ??
       ctx.permissionKey("manage", ops.manage),
   );
 
-  const deleteSubmitted = ctx.config.permissions["deleteSubmitted"];
+  const deleteSubmitted = ctx.namedKey("deleteSubmitted");
   const extras = ctx.extraColumns("expenses", EXPENSE_RESERVED);
   const extra = extraFieldsArg(extras);
   const statusColumn = has("status");

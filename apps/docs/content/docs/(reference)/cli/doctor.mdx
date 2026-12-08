@@ -1275,6 +1275,24 @@ target with the error's message and runs the other rules, so one broken check
 never ends the run. This is a bug in better-supabase: report it with the
 message. `--ignore <code>` leaves the failing rule out until a fix ships.
 
+### BS251
+
+**Warning: a block function will check another permission key.** The installed
+block SQL and this release's render name different permission keys in one
+function or policy, so the next `upgrade` or `gen` changes who passes that
+check. Doctor compares the block files on disk, or the latest module migration
+under the migrations workflow, with the render. It needs no database. It reads
+as keys only the string literals that are permission keys of the installed
+blocks, of the provider's `actionKeys.blocks` or of the config, and reports
+each function or policy with the keys it checks today and the keys it will
+check.
+
+Since 0.103.0 a block action without a key in `blocks.<name>.permissions`
+checks the provider's `actionKeys.blocks` key before the block's own fallback,
+so an app with a provider sees this once after upgrading. Grant the new key to
+the roles that should keep the action, or set the old key in
+`blocks.<name>.permissions` to keep it.
+
 ### BS245
 
 **Warning: a task pipeline lacks a stage an option names.**
@@ -3818,9 +3836,7 @@ resolves to and whether the config, the provider or the block's default named
 it. A `recordTypes` key equal to the provider's is BS427, and so is a block
 key once a render without it gives the same files; BS715 is about keys the
 provider does not name yet. Move each key into the provider's `actionKeys` so
-one place names the keys the provider checks, and keep a block entry until
-BS427 reports it, because some block actions read their key from the config
-only.
+one place names the keys the provider checks.
 
 ### BS716
 

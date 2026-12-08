@@ -1965,6 +1965,35 @@ entity renames, so the step renames the right table under any config. The
 [stability page](/docs/extending/stability#sql-module-objects-and-claims) lists
 what each module guarantees.
 
+### Permission keys from the provider (0.103)
+
+Before 0.103 some block actions read their permission key from
+`blocks.<name>.permissions` only and skipped the provider's
+`actionKeys.blocks`: actions that fall back to another action's key, such as
+teams `create`, `update`, `purge` and `members` falling back to the manage key,
+and actions whose check is on only when a key is named, such as employees
+`contractsWrite`. From 0.103 every block action reads the app's key first, then
+the provider's key, then the block's fallback. The generated TypeScript, the
+permission catalog, `config actions` and the SQL now name the same key.
+
+An app whose provider names a key for one of those actions, and whose config
+does not, checks a different key after `gen` or `upgrade`. A config that names
+the key renders the same SQL as before. Before you upgrade the files:
+
+1. Run `better-supabase doctor`. BS251 lists each function or policy whose
+   checked key changes, with the key it checks today and the key it will check.
+   It reads the files on disk and needs no database.
+2. For each change, check which roles hold the new key, for example with
+   `better-supabase config actions --json` and the provider's role grants. Grant
+   it to the roles that should keep the action.
+3. To keep the old key instead, set it in the config, such as
+   `blocks.teams.permissions.create: "teams.manage"`. The config's key wins over
+   the provider's.
+
+Then run `better-supabase upgrade` (or `gen`) and create the migration as usual.
+Once the SQL reads the provider's key, BS427 reports a config entry that only
+repeats it, so it can go.
+
 ## Existing triggers
 
 `track_updated_at()` and `audit()` warn when the table already has a trigger
