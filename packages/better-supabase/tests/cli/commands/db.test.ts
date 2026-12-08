@@ -338,6 +338,25 @@ describe("db diff", () => {
     expect(fresh.inStack[0]?.planCache).toBeUndefined();
   });
 
+  it("passes sql.assumed to the plan, and nothing without it", async () => {
+    const harness = deps({ code: 0 });
+    const assumed = { schemas: ["stripe"], queues: ["stripe_*"] };
+
+    await runDbDiff(
+      resolveConfig(
+        { database: { sql: { workflow: "pg-delta", assumed } } },
+        root,
+      ),
+      parseCommandArgs(dbDiffCommand, []),
+      env,
+      harness.deps,
+    );
+    await diff([], harness);
+
+    expect(harness.inStack[0]?.assumed).toStrictEqual(assumed);
+    expect(harness.inStack[1]).not.toHaveProperty("assumed");
+  });
+
   it("tells you which _custom/ files no migration delivers", async () => {
     const harness = deps({ code: 0 }, "create table a ();", {
       custom: [

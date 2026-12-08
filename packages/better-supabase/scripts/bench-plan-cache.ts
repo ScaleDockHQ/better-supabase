@@ -9,6 +9,8 @@
  *
  * It plans `supabase/schemas/**\/*.sql` of the current directory, writes the
  * cache into a temporary folder and changes nothing in the database.
+ * `--assumed-schema` and `--assumed-queue`, each repeatable, plan with that
+ * `sql.assumed` scope (ADR 1318).
  */
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -28,8 +30,15 @@ const { values } = parseArgs({
   options: {
     "db-url": { type: "string" },
     runs: { type: "string", default: "5" },
+    "assumed-schema": { type: "string", multiple: true, default: [] },
+    "assumed-queue": { type: "string", multiple: true, default: [] },
   },
 });
+
+const assumed = {
+  schemas: values["assumed-schema"],
+  queues: values["assumed-queue"],
+};
 
 const url = values["db-url"];
 const runs = Number(values.runs);
@@ -70,6 +79,7 @@ const diff = (cache: string | undefined) =>
     files,
     schemasDir: "supabase/schemas",
     migrations: [],
+    assumed,
     ...(cache === undefined
       ? {}
       : { planCache: { store: createPlanStore(cache, "bench"), tools } }),
