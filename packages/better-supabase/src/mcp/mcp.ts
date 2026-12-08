@@ -18,10 +18,7 @@ import type { BetterSupabase } from "../core/define.ts";
 import type { DbError } from "../core/errors.ts";
 import type { OperationTable } from "../core/operations.ts";
 import type { AnyFunctions, AnyModels, TableKey } from "../schema/types.ts";
-import type {
-  ResourceHandler,
-  ResourceRouteOptions,
-} from "../server/resource-types.ts";
+import type { ResourceRouteOptions } from "../server/resource-types.ts";
 import type { GuardOptions } from "../server/respond.ts";
 import type {
   BetterServer,
@@ -38,7 +35,8 @@ import type {
   ToolInfo,
   ToolResult,
 } from "./protocol.ts";
-import type { ListBudget } from "./result-budget.ts";
+import type { ListBudget, ResultBudget } from "./result-budget.ts";
+import type { TableOperations } from "./table-tools.ts";
 
 import { dbError } from "../core/errors.ts";
 import { jsonResponse } from "../core/json.ts";
@@ -55,7 +53,6 @@ import { withExtra } from "../server/extra.ts";
 import { defineResource } from "../server/resource.ts";
 import { guard, settle } from "../server/respond.ts";
 import { createServer, extendServer } from "../server/server.ts";
-import { pageInputSchema, pageSchema } from "../spec/resource-schemas.ts";
 import { tableJsonDefs } from "../spec/table-json-defs.ts";
 import { schemaTargetFor, toolDialects } from "./dialect.ts";
 import {
@@ -97,11 +94,19 @@ import {
   SUPPORTED_VERSIONS,
   textResult,
 } from "./protocol.ts";
-import { budgetFor, listWithin, rowResult } from "./result-budget.ts";
+import {
+  budgetedResult,
+  budgetFor,
+  DEFAULT_RESULT_BUDGET,
+  listWithin,
+} from "./result-budget.ts";
+import { defaultOperations, tableTools } from "./table-tools.ts";
 
 export { MCP_PROTOCOL_VERSION } from "./protocol.ts";
 
 export type { ToolAnnotations, ToolInfo, ToolResult } from "./protocol.ts";
+
+export type { TableOperations } from "./table-tools.ts";
 
 /** The host's hostname is in the list; a missing or malformed host is not. */
 function hostAllowed(host: string | null, allowed: readonly string[]): boolean {
@@ -160,6 +165,13 @@ export interface McpTool<
   readonly enforcement?: AuthorizationEnforcement;
   /** The provider operation the tool checks, in place of `mcp.tool.<name>`. */
   readonly operation?: string;
+  /** The tool's byte budget, over `McpOptions.resultBudget`. */
+  readonly resultBudget?: ResultBudget;
+  /**
+   * Whether the result text marks the value as untrusted data. Defaults to
+   * true.
+   */
+  readonly untrusted?: boolean;
   run(args: never, ctx: ToolContext<M, F, E, C, P, B>): unknown;
 }
 
@@ -230,6 +242,18 @@ export interface ToolDefinition<
    * `mcp.tool.<name>` (`invoices.void`).
    */
   readonly operation?: string;
+  /**
+   * The most bytes of result JSON one call returns, over
+   * `McpOptions.resultBudget` (32,768 by default). A larger result is cut and
+   * the text says what was cut.
+   */
+  readonly resultBudget?: ResultBudget;
+  /**
+   * Whether the result text wraps the value in `<untrusted-data-{id}>` tags, so
+   * the model treats it as data, never as instructions. Defaults to true; turn
+   * it off only for a tool whose result holds no stored or third-party text.
+   */
+  readonly untrusted?: boolean;
   run(args: I, ctx: ToolContext<M, F, E, C, P, B>): unknown;
 }
 
@@ -253,6 +277,11 @@ export type ToolResourceOptions<
    * unset.
    */
   readonly listBudget?: ListBudget;
+  /**
+   * The byte budget of the `<table>_get`, `_create` and `_update` tools;
+   * `McpOptions.resultBudget` when unset.
+   */
+  readonly resultBudget?: ResultBudget;
 };
 
 export type ToolResources<M extends AnyModels, Ref = string> = {
@@ -275,10 +304,25 @@ export interface McpOptions<
   /** Sent to clients on `initialize`, e.g. how the tools fit together. */
   readonly instructions?: string;
   /**
-   * Tables exposed as tools: `<table>_list`, `_get`, `_create`, `_update`,
-   * `_delete`.
+   * Tables exposed as tools: `<table>_list` and `_get` by default, and
+   * `_create`, `_update` and `_delete` when the table's `operations` or
+   * `tableOperations` name them.
    */
   readonly resources?: ToolResources<M, Ref>;
+  /**
+   * The operations each table in `resources` gets tools for unless it sets its
+   * own `operations`. Defaults to `read` (`list` and `get`), which keeps
+   * `tools/list` small and the server read-only; `all` restores every operation
+   * the table serves.
+   */
+  readonly tableOperations?: TableOperations;
+  /**
+   * The byte budget of every tool result other than a `<table>_list` page:
+   * `<table>_get`, `_create`, `_update` and custom tools. Defaults to 32,768
+   * bytes of result JSON. A result over it is cut, and its text names what was
+   * cut.
+   */
+  readonly resultBudget?: ResultBudget;
   /**
    * The row and byte budget of every generated `<table>_list` tool: 100 rows
    * and 32,768 bytes of row JSON by default. A page over the byte budget keeps
@@ -502,137 +546,19 @@ export function defineTool<
     ...(definition.operation === undefined
       ? {}
       : { operation: definition.operation }),
+    ...(definition.resultBudget === undefined
+      ? {}
+      : { resultBudget: definition.resultBudget }),
+    ...(definition.untrusted === undefined
+      ? {}
+      : { untrusted: definition.untrusted }),
     run: (args: never, ctx) => definition.run(args, ctx),
   };
 }
 
-const ANNOTATIONS: { readonly [K in ResourceOperation]: ToolAnnotations } = {
-  list: { readOnlyHint: true, openWorldHint: false },
-  get: { readOnlyHint: true, openWorldHint: false },
-  create: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-  update: {
-    readOnlyHint: false,
-    destructiveHint: true,
-    idempotentHint: true,
-    openWorldHint: false,
-  },
-  delete: {
-    readOnlyHint: false,
-    destructiveHint: true,
-    idempotentHint: true,
-    openWorldHint: false,
-  },
-};
-
-function tableTools(
-  resource: ResourceHandler<unknown>,
-  defs: Readonly<Record<string, Json>>,
-  { maxRows }: Required<ListBudget>,
-): { info: ToolInfo; operation: ResourceOperation }[] {
-  const { table, keyParam } = resource;
-  const row = defs[`${table}Row`] ?? { type: "object" };
-
-  // SAFETY: toJsonSchema writes row schemas with a properties object of JSON Schemas.
-  const key: Json | undefined = keyParam
-    ? ((row["properties"] as Record<string, Json> | undefined)?.[keyParam] ?? {
-        type: "string",
-      })
-    : undefined;
-
-  const keyInput = (more: Json = {}): Json => ({
-    type: "object",
-    properties: { [keyParam!]: key, ...more },
-    required: [keyParam!, ...Object.keys(more)],
-    additionalProperties: false,
-  });
-
-  const cursor = resource.pagination === "cursor";
-  const page: Json = pageSchema(row, cursor);
-  const tools: { info: ToolInfo; operation: ResourceOperation }[] = [];
-
-  const add = (
-    operation: ResourceOperation,
-    description: string,
-    inputSchema: Json,
-    outputSchema?: Json,
-  ): void => {
-    tools.push({
-      operation,
-      info: {
-        name: `${table}_${operation}`,
-        title: `${operation[0]!.toUpperCase()}${operation.slice(1)} ${table}`,
-        description,
-        inputSchema,
-        ...(outputSchema ? { outputSchema } : {}),
-        annotations: ANNOTATIONS[operation],
-      },
-    });
-  };
-
-  for (const operation of resource.operations) {
-    switch (operation) {
-      case "list": {
-        // SAFETY: list schemas are JSON Schema objects.
-        const { $schema: _, ...listSchema } = (resource.list?.jsonSchema ??
-          pageInputSchema(cursor, maxRows)) as Record<string, unknown>;
-
-        add(
-          "list",
-          `List ${table} rows visible to the caller, one page at a time, at most ${String(maxRows)} rows per call.`,
-          listSchema,
-          page,
-        );
-        break;
-      }
-
-      case "get": {
-        if (keyParam) {
-          add("get", `Get one ${table} row by ${keyParam}.`, keyInput(), row);
-        }
-
-        break;
-      }
-
-      case "create": {
-        add(
-          "create",
-          `Create a ${table} row. Returns the created row.`,
-          defs[`${table}Insert`] ?? { type: "object" },
-          row,
-        );
-        break;
-      }
-
-      case "update": {
-        if (keyParam) {
-          add(
-            "update",
-            `Update the columns in "patch" on one ${table} row.`,
-            keyInput({ patch: defs[`${table}Update`] ?? { type: "object" } }),
-            row,
-          );
-        }
-
-        break;
-      }
-
-      case "delete": {
-        if (keyParam) {
-          add("delete", `Delete one ${table} row by ${keyParam}.`, keyInput());
-        }
-
-        break;
-      }
-
-      default: {
-        const unknown: never = operation;
-        throw new TypeError(`Unknown operation ${String(unknown)}`);
-      }
-    }
-  }
-
-  return tools;
-}
+/** What a model can do about a custom tool result that was cut. */
+const CUSTOM_CUT_HINT =
+  "Do not treat the cut values as complete. Call the tool again with narrower arguments, such as a filter or a smaller page, if it takes them.";
 
 /** Callers whose visible tool lists are kept; the oldest goes first. */
 const VISIBLE_LISTS_MAX = 1000;
@@ -750,15 +676,28 @@ export function createMcp<
     const entry = raw as ToolResourceOptions<M, TableKey<M>> | true;
     const { meta, ...route } = entry === true ? {} : entry;
 
+    const operations =
+      route.operations ??
+      defaultOperations(
+        options.tableOperations ?? "read",
+        betterSupabase.meta.tables[key]?.kind === "view",
+      );
+
     const resource = defineResource(
       betterSupabase,
       key,
-      route,
+      operations === undefined ? route : { ...route, operations },
       server.authorizer,
     );
 
     const own = entry === true ? undefined : entry.listBudget;
     const budget = budgetFor(resource, options.listBudget, own);
+
+    const { maxBytes } = {
+      ...DEFAULT_RESULT_BUDGET,
+      ...options.resultBudget,
+      ...(entry === true ? undefined : entry.resultBudget),
+    };
 
     for (const { info, operation } of tableTools(resource, defs, budget)) {
       const ref: ToolRef = { info, meta: meta?.[operation] };
@@ -793,7 +732,7 @@ export function createMcp<
 
           return operation === "delete"
             ? textResult({ deleted: true })
-            : rowResult(result.data, crypto.randomUUID());
+            : budgetedResult(result.data, { maxBytes });
         },
       });
     }
@@ -842,7 +781,17 @@ export function createMcp<
         // tool's input type.
         const outcome = await settle(() => tool.run(value as never, ctx));
 
-        return outcome.ok ? textResult(outcome.data) : failure(outcome.error);
+        return outcome.ok
+          ? budgetedResult(outcome.data, {
+              ...DEFAULT_RESULT_BUDGET,
+              ...options.resultBudget,
+              ...tool.resultBudget,
+              ...(tool.untrusted === undefined
+                ? {}
+                : { untrusted: tool.untrusted }),
+              hint: CUSTOM_CUT_HINT,
+            })
+          : failure(outcome.error);
       },
     });
   };

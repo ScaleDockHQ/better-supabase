@@ -563,6 +563,21 @@ tenant B, read-only support and the service role) to `--dir`, by default
 personas carry no setup SQL: add the rows and claims they need before you rely
 on those files.
 
+The files call one helper, `extensions.bsb_attempt(text)`, which the setup file
+`000_access_matrix_setup.test.sql` in the same folder defines and commits. Its
+name sorts it first, so `supabase test db` runs it before the persona files and
+`db test` runs it once before its shards (ADR 1316). `pg_prove -j` starts files
+in any order, so run the setup file alone first:
+
+```bash
+pg_prove supabase/tests/database/000_*.sql
+pg_prove -j 4 supabase/tests/database/*.sql
+```
+
+A persona file that runs while the helper is missing stops with an error that
+names the setup file. Files written by an older version define the helper
+themselves; run `db verify --write-tests` again to replace them.
+
 When the config has an `authorization` provider with `personas` (or
 `personas: "roles"` and `fixtureRoles`), it also writes one file per role
 persona, `access_matrix_provider_<name>.test.sql`. Each file runs the persona's

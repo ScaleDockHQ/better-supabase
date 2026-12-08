@@ -37,11 +37,13 @@ import type {
   ScopeOptions,
 } from "./types.ts";
 
-import { markSessionEnded } from "../auth/ended.ts";
+import { markSessionEnded } from "../auth/ended-sessions.ts";
+import { endTokenSession } from "../auth/session-checks.ts";
 import { sessionCookieName } from "../auth/session.ts";
 import { isSessionSnapshot, snapshotOf } from "../auth/snapshot.ts";
 import { SUPPORT_COOKIE, supportCookieMaxAge } from "../auth/support-cookie.ts";
 import { tenantOf, toSession } from "../auth/view.ts";
+import { decodeJwtPayload } from "../core/base64.ts";
 import { claimsOf } from "../core/claims.ts";
 import { coldRecord, recordCold } from "../core/cold-start.ts";
 import { dbError } from "../core/errors.ts";
@@ -651,10 +653,10 @@ export function createNext<
         evictSession,
         versions: base.versions,
         onEnded: (token, reason) => {
-          markSessionEnded(
-            token,
-            reason === "user_banned" ? "banned" : "ended",
-          );
+          const status = reason === "user_banned" ? "banned" : "ended";
+
+          markSessionEnded(token, status);
+          endTokenSession(token, decodeJwtPayload(token), status);
         },
       },
       ctx,

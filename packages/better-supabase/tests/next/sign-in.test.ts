@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { resolveAuth } from "../../src/auth/resolve.ts";
 import { ssrSession } from "../../src/auth/session.ts";
 import { createSupabase } from "../../src/core/define.ts";
 import { createNext, postAuthPath } from "../../src/next/index.ts";
@@ -519,6 +520,24 @@ describe("auth flows", () => {
     expect(await bsb.getClaims()).toBeNull();
     expect((await bsb.claims()).kind).toBe("none");
     expect((await bsb.context({ tenant: "org-1" })).auth.kind).toBe("none");
+    // A bearer check in this process refuses the ended session at once.
+    expect(
+      await resolveAuth(
+        new Request("https://api.test/", {
+          headers: { authorization: `Bearer ${token}` },
+        }),
+        {
+          env: {
+            url: PROJECT_URL,
+            publishableKey: "pk",
+            jwksUrl: new URL(`${PROJECT_URL}/auth/v1/.well-known/jwks.json`),
+          },
+          jwks: signer.jwks,
+          verifyBearerSession: true,
+          fetch: () => Promise.reject(new Error("no Auth call")),
+        },
+      ),
+    ).toMatchObject({ reason: "session_not_found" });
   });
 
   it("treats a session Auth already ended as signed out", async () => {

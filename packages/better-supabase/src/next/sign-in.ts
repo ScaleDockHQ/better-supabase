@@ -29,6 +29,7 @@ import type {
 } from "./types.ts";
 
 import { clientIp } from "../auth/resolve.ts";
+import { endSession, forgetActiveSessions } from "../auth/session-checks.ts";
 import { applyCookieWrites, sessionCookieName } from "../auth/session.ts";
 import {
   authFailure,
@@ -666,8 +667,20 @@ function authFlows<C, P>(deps: AuthFlowDeps<C, P>): AuthFlows {
       }
 
       // The other sessions' tokens stay valid until they expire, so the memo
-      // and the cache tags built on them go for every scope.
+      // and the cache tags built on them go for every scope. A bearer check
+      // (`verifyBearerSession`) refuses the ended session at once and asks
+      // Auth again about the user's others.
       if (current) {
+        forgetActiveSessions(current.userId);
+
+        if (scope !== "others" && current.expiresAt !== null) {
+          endSession(
+            current.sessionId ?? current.accessToken,
+            "ended",
+            current.expiresAt,
+          );
+        }
+
         deps.signedOut(current.userId);
       }
 

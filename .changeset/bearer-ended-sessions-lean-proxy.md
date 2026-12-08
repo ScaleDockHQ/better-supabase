@@ -1,0 +1,9 @@
+---
+"better-supabase": minor
+---
+
+Bearer tokens of an ended session can now be refused, and the Next.js proxy no longer imports `@supabase/supabase-js` directly.
+
+- New `auth.verifyBearerSession` option. With `true`, a request with `Authorization: Bearer <token>` whose session was signed out, revoked or deleted, or whose user is banned, resolves to `invalid` with the code `SESSION_REVOKED` (or `USER_BANNED`) and `sessionVerified: false`, so route handlers answer 401 instead of accepting the token until it expires. The first request of a session asks Auth once through auth-js `getUser`; an `active` answer is cached for 30 seconds per session and per runtime (`{ ttlMs }` changes it), and concurrent requests share the call. A cache hit costs no measurable time per request; a miss costs one Auth round trip. A sign-out through `createNext`, or `bsb.currentUser()` finding a session ended, refuses that session at once in the same process. OAuth client tokens (with a `client_id` claim) are not asked about until auth-js has a method for Auth's UserInfo endpoint (supabase/supabase-js#3042).
+- The option is off by default, so this release changes nothing for existing apps: a valid bearer token still costs no call to Auth unless you opt in. It is opt-in because the check adds an Auth round trip per session every 30 seconds, and because an Auth outage or a self-hosted Auth without the session check would otherwise change what every API caller sees.
+- The proxy entry (`better-supabase/next/proxy`) loads the Auth session check only on its first use (`verifySession` or `verifyBearerSession`), and reaches the redirect guard without the sign-in helpers. Its own code no longer imports `@supabase/supabase-js`; supabase-js still arrives through `@supabase/ssr`'s `createServerClient` until supabase/ssr#326 ships a refresh-only client. The proxy of the Next.js example shrank from 721,103 to 720,104 raw bytes (local build).
