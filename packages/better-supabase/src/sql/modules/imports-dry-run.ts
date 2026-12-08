@@ -223,6 +223,9 @@ export function dryRunProcess(
 -- Writes every pending chunk of a dry run in one transaction and rolls it back
 -- at the end, so a later entity resolves the rows an earlier one would create
 -- (ADR 1294). Store all chunks first; the call is as long as the whole import.
+-- It locks the run and its chunks for the whole call, so a second call waits
+-- and a queue worker's process_import_chunk skips them; don't also enqueue the
+-- chunks of a dry run.
 create or replace function ${fn("process_import_dry_run")}(run uuid)
 returns jsonb
 language plpgsql
@@ -246,7 +249,7 @@ declare
   v_failed integer := 0;
   v_previous text := coalesce(current_setting('better_supabase.import_dry_run_hold', true), '');
 begin
-  select * into v_run from ${runs} r where r.${r("id")} = v_run_id;
+  select * into v_run from ${runs} r where r.${r("id")} = v_run_id for update;
   if not found then
     ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
   end if;
@@ -256,6 +259,20 @@ begin
   if v_run.${r("status")} <> 'running' then
     ${conflict("IMPORT_RUN_NOT_RUNNING", "the import is not running")}
   end if;
+
+  -- A chunk a worker claimed within the default lease is still being written
+  -- in another transaction, so its rows would be missing here.
+  if exists (
+    select 1 from ${chunks} x
+    where x.${c("run")} = v_run_id and x.${c("status")} = 'claimed'
+      and x.${c("claimedAt")} >= now() - interval '300 seconds'
+  ) then
+    ${conflict("IMPORT_DRY_RUN_BUSY", "a worker holds a chunk of this dry run; process a dry run with process_import_dry_run only")}
+  end if;
+  -- Locked outside the rolled-back block, so the locks outlive its rollback.
+  perform 1 from ${chunks} x
+  where x.${c("run")} = v_run_id and x.${c("status")} in ('pending', 'claimed') and x.${c("items")} is not null
+  for update;
 
   perform set_config('better_supabase.import_dry_run_hold', v_run_id::text, true);
   begin
@@ -304,11 +321,15 @@ begin
     end if;
     v_keys := coalesce(v_result -> 'keys', '[]'::jsonb);
     v_result := v_result - 'keys';
+    update ${chunks} x set ${c("status")} = 'done', ${c("doneAt")} = now(), ${c("result")} = v_result, ${c("items")} = null, ${c("claimedAt")} = null
+    where x.${c("run")} = v_run_id and x.${c("entity")} = v_entity and x.${c("chunk")} = (v_entry ->> 'chunk')::integer
+      and x.${c("status")} in ('pending', 'claimed');
+    if not found then
+      continue;
+    end if;
     ${dryRunKeep(ctx)}
 ${dryRunIssues(ctx)}
     ${mergeCounts}
-    update ${chunks} x set ${c("status")} = 'done', ${c("doneAt")} = now(), ${c("result")} = v_result, ${c("items")} = null, ${c("claimedAt")} = null
-    where x.${c("run")} = v_run_id and x.${c("entity")} = v_entity and x.${c("chunk")} = (v_entry ->> 'chunk')::integer;
     v_processed := v_processed + 1;
   end loop;
 

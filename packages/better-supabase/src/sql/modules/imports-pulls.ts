@@ -11,7 +11,8 @@ export const PULL_TABLE = {
   app: {},
   optionalTable: true,
   omitUnless: { option: "pulls", value: "cursor" },
-  lifecycle: { tenant: "tenant", export: true },
+  // The claim is a lease token, not the tenant's data.
+  lifecycle: { tenant: "tenant", export: true, omit: ["claim"] },
   columns: {
     tenant: "tenant_id",
     source: "source",
@@ -154,7 +155,8 @@ ${renderPolicy(
 
 -- Claims the pull of a tenant's source for lease seconds and answers { claim,
 -- cursor, runId, lastSuccessAt, failures }, or null while another worker holds
--- a live claim. The first claim creates the row.
+-- a live claim. The first claim creates the row. A worker that needs longer
+-- renews the lease with advance_import_pull.
 create or replace function ${fn("claim_import_pull")}(tenant ${id}, source text, lease integer default 300)
 returns jsonb
 language plpgsql
@@ -165,8 +167,8 @@ as $$
 declare
   v_row ${pulls};
 begin
-  if coalesce(claim_import_pull.source, '') = '' or coalesce(claim_import_pull.lease, 0) < 1 then
-    ${fail("IMPORT_ITEM_INVALID", "a pull needs a source and a lease of 1 second or more", "22023")}
+  if coalesce(claim_import_pull.source, '') = '' or coalesce(claim_import_pull.lease, 0) not between 1 and 3600 then
+    ${fail("IMPORT_ITEM_INVALID", "a pull needs a source and a lease of 1 to 3600 seconds", "22023")}
   end if;
   insert into ${pulls} (${p("tenant")}, ${p("source")})
   values (claim_import_pull.tenant, claim_import_pull.source)
@@ -213,6 +215,11 @@ begin
     v_run := (advance_import_pull.stage ->> 'run')::uuid;
     if not exists (select 1 from ${runs} r where r.${ctx.col("runs", "id")} = v_run and r.${ctx.col("runs", "tenant")} = advance_import_pull.tenant) then
       ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
+    end if;
+    -- A page belongs to a run of the same source, so its keys map to the
+    -- records that source imported.
+    if not exists (select 1 from ${runs} r where r.${ctx.col("runs", "id")} = v_run and r.${ctx.col("runs", "source")} = advance_import_pull.source) then
+      ${fail("IMPORT_PULL_SOURCE_MISMATCH", "the staged run imports another source than the pull", "22023")}
     end if;
     v_stored := ${fn("store_import_chunk")}(v_run, advance_import_pull.stage ->> 'entity', (advance_import_pull.stage ->> 'chunk')::integer, advance_import_pull.stage -> 'items');
   end if;

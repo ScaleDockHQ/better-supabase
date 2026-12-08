@@ -2658,6 +2658,10 @@
     "message": "a fulfilled or released stock allocation is kept as imported"
   },
   {
+    "code": "IMPORT_DRY_RUN_BUSY",
+    "message": "a worker holds a chunk of this dry run; process a dry run with process_import_dry_run only"
+  },
+  {
     "code": "IMPORT_FORBIDDEN",
     "message": "not allowed to check this import"
   },
@@ -2684,6 +2688,10 @@
   {
     "code": "IMPORT_PULL_NOT_HELD",
     "message": "the pull is not claimed with this claim, or its lease ran out"
+  },
+  {
+    "code": "IMPORT_PULL_SOURCE_MISMATCH",
+    "message": "the staged run imports another source than the pull"
   },
   {
     "code": "IMPORT_REF_CREATED"
