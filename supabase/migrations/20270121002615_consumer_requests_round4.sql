@@ -3353,9 +3353,13 @@ begin
 end;
 $function$;
 
+-- The check reads only columns this migration adds, so every row is null and passes.
+-- squawk-ignore constraint-missing-not-valid
 ALTER TABLE "better_supabase"."stock_levels"
   ADD CONSTRAINT "bsb_stock_levels_max_level" CHECK ((max_level > (0)::numeric));
 
+-- The check reads only columns this migration adds, so every row is null and passes.
+-- squawk-ignore constraint-missing-not-valid
 ALTER TABLE "better_supabase"."stock_levels"
   ADD CONSTRAINT "bsb_stock_levels_reorder_supplier" CHECK (((reorder_supplier_type IS NULL) = (reorder_supplier_id IS NULL)));
 
