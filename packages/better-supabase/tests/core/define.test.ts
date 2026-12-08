@@ -805,6 +805,8 @@ describe("$rpc", () => {
       err(
         dbError("validation", "Invalid search_notes() result", {
           issues: [{ message: "Expected a number" }],
+          source: "returns",
+          function: "search_notes",
         }),
       ),
     ],
