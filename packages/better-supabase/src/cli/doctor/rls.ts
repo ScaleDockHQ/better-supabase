@@ -969,7 +969,7 @@ export const RLS_RULES: readonly Rule[] = [
                 ...(policy.command === "insert"
                   ? { severity: "info" as const }
                   : {}),
-                message: `Policy "${policy.name}" on ${qualified(table)} calls ${name}(${column}), ${notInlinable(slow)}, with a column of the row, so it runs once per row. Have a helper return the allowed values once and compare: \`${column} in (select <helper>())\`${fix}.`,
+                message: `Policy "${policy.name}" on ${qualified(table)} calls ${name}(${column}), ${notInlinable(slow)}, with a column of the row, so it runs once per row. Have a helper return the allowed values once and compare: \`${column} = any(array(select <helper>()))\`, with an index that leads with ${column}${fix}.`,
                 target: `${qualified(table)}.${policy.name}`,
                 object: policyObject(table, policy),
               },
@@ -986,7 +986,7 @@ export const RLS_RULES: readonly Rule[] = [
     severity: "warning",
     title: "Security definer policy helper that cannot be inlined",
     description:
-      "A security definer function is used in many policies. Postgres never inlines a security definer function, so a call that takes a column of the row runs once per row. Wrapped in `(select ...)` with constant arguments, or returning a set the policy compares with `in (select ...)`, it runs once per statement.",
+      "A security definer function is used in many policies. Postgres never inlines a security definer function, so a call that takes a column of the row runs once per row. Wrapped in `(select ...)` with constant arguments, or returning a set the policy compares with `= any(array(select ...))` on a column an index leads with, it runs once per statement.",
     check: (context) => {
       const limit = context.config.doctor.policyHelperLimit;
       const functions = functionsByName(context);
@@ -1026,7 +1026,7 @@ export const RLS_RULES: readonly Rule[] = [
 
         return [
           {
-            message: `${name} is a security definer ${fn.language} function used in ${policies.length} policies (${shown}${more}; the limit is ${limit}). Postgres can't inline it, so call it as \`(select ${name}(...))\` when its arguments don't come from the row, or return the allowed ids as a set and compare with \`column in (select ${name}())\`, so it runs once per statement. On a select policy of the table's own rows, keep the row call as the \`or\` fallback after the set (\`id in (select ...) or ${name}(...)\`): the set reads the statement's snapshot and misses a row the statement inserts, so \`insert ... returning\` fails. A helper that is still slow can compute its answer once per transaction with better_supabase.memo_get and memo_set.`,
+            message: `${name} is a security definer ${fn.language} function used in ${policies.length} policies (${shown}${more}; the limit is ${limit}). Postgres can't inline it, so call it as \`(select ${name}(...))\` when its arguments don't come from the row, or return the allowed ids as a set and compare with \`column = any(array(select ${name}()))\` on a column an index leads with, so it runs once per statement. On a select policy of the table's own rows, keep the row call as the \`or\` fallback after the set (\`id in (select ...) or ${name}(...)\`): the set reads the statement's snapshot and misses a row the statement inserts, so \`insert ... returning\` fails. A helper that is still slow can compute its answer once per transaction with better_supabase.memo_get and memo_set.`,
             target: name,
             object: functionObject(fn),
           },

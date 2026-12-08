@@ -391,13 +391,18 @@ select better_supabase.track_updated_at('public.customers');
 select better_supabase.track_actor('public.customers');
 select better_supabase.audit('public.customers', ignore => '{updated_at}');
 
+create index customers_organization_id_idx on public.customers (organization_id);
+
 create policy "admins update" on public.customers for update to authenticated
-  using (organization_id in (select better_supabase.member_organization_ids('{owner,admin}')))
-  with check (organization_id in (select better_supabase.member_organization_ids('{owner,admin}')));
+  using (organization_id = any(array(select better_supabase.member_organization_ids('{owner,admin}'))))
+  with check (organization_id = any(array(select better_supabase.member_organization_ids('{owner,admin}'))));
 ```
 
-`member_organization_ids()` returns the user's organizations as a set, so Postgres runs
-it once per statement and compares each row against the result. Calling
+`member_organization_ids()` returns the user's organizations as a set. In
+`= any(array(select ...))`, Postgres runs it once per statement and uses the
+array as an index condition on `organization_id`, so it needs the index that
+leads with that column; without it, Postgres compares every row with each id
+([BS247](/docs/cli/doctor#bs247)). Calling
 `has_organization_role(organization_id)` in a policy runs it once per row instead; keep
 that one for functions and single checks. `with check` stops an update from
 moving a row into an organization the user can't manage.

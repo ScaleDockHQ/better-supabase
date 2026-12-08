@@ -74,9 +74,15 @@ Children are trashed recursively, so a project trashes its tasks and their own c
 Filter on the `deletedAt` column in queries and policies (`deleted_at is null`). For a policy that can't see the column, `better_supabase.is_trashed(subject_type, subject_id)` tells whether a subject is in the trash:
 
 ```sql
+create index projects_organization_id_idx on public.projects (organization_id);
+
 create policy "projects_read" on public.projects for select to authenticated
-  using (deleted_at is null and organization_id in (select better_supabase.tenant_ids_with('projects.read')));
+  using (deleted_at is null and organization_id = any(array(select better_supabase.tenant_ids_with('projects.read'))));
 ```
+
+The array form lets Postgres use the index that leads with `organization_id`;
+without that index it is slower than no index at all
+([BS247](/docs/cli/doctor#bs247)).
 
 The [subject registry](/docs/blocks/sql#subject-registry) functions (`can_subject`, `subject_title`) already skip rows with `deletedAt` set, and so does the block's repository extension below.
 
