@@ -168,6 +168,36 @@ replays the last five. Every stream response also has the
 `x-workflow-stream-tail-index` header, the index of the newest UI chunk
 written when the response opened.
 
+### Resuming a run without `durableChat`
+
+`resumeUIStreamResponse(workflowRunId, options)` answers the same SSE UI
+message stream for any run that writes model-call parts, such as an agent run
+that keeps its own run table. It reads the run's stream from the start,
+converts it with `createModelCallToUIChunkTransform({ uiStartIndex })`, and
+reports the tail header in UI chunk positions, so the index a client sends
+back as `startIndex` matches the chunks it read.
+
+```ts title="app/api/agent-runs/[id]/stream/route.ts"
+import { resumeUIStreamResponse } from "better-supabase/ai-sdk/workflow";
+
+export async function GET(request: Request, { params }) {
+  const { id } = await params;
+  const from = new URL(request.url).searchParams.get("startIndex");
+  // Check that the caller may read the run first.
+  return resumeUIStreamResponse(id, {
+    namespace: "chat",
+    startIndex: from === null ? 0 : Number(from),
+    missingStatus: 404,
+    signal: request.signal,
+  });
+}
+```
+
+`messageId` sets the answer's id on the `start` chunk, and `headers` adds
+response headers. A run whose stream can't be read answers `missingStatus`,
+204 by default. `resumeStreamResponse` from `better-supabase/workflow-sdk`
+answers in the World's raw chunk positions instead.
+
 Errors are RFC 9457 problem details with a `code`:
 
 | Code                   | When                                                       |

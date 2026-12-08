@@ -390,6 +390,11 @@ named stream (`getWritable({ namespace })`). Pass `sse: true` to answer as
 `TransformStream` that frames them. Check that the caller may read the run
 first, for example through `workflow_runs` under RLS.
 
+For a run that writes AI SDK model-call parts, use
+[`resumeUIStreamResponse`](/docs/ai-sdk/workflow) from
+`better-supabase/ai-sdk/workflow`: it answers an SSE UI message stream and
+counts `startIndex` and the tail header in UI chunks.
+
 ## Approvals with hooks
 
 ```ts title="workflows/approve-invoice.ts"

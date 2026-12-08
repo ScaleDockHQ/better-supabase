@@ -10,8 +10,13 @@ export {
   type DurableChatContext,
   type DurableChatOptions,
   durableChat,
-  WORKFLOW_RUN_ID_HEADER,
 } from "./server.ts";
+
+export {
+  resumeUIStreamResponse,
+  type ResumeUIStreamOptions,
+  WORKFLOW_RUN_ID_HEADER,
+} from "./ui-stream.ts";
 
 export {
   type DurableStepOptions,

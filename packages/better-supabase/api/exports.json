@@ -7458,6 +7458,7 @@
       "durableStopToken",
       "durableTurn",
       "durableTurnToken",
+      "resumeUIStreamResponse",
       "runDurableStep",
       "saveMessagesStep",
       "WORKFLOW_RUN_ID_HEADER"
@@ -7487,6 +7488,7 @@
       "DurableTurnDeps",
       "DurableTurnInput",
       "DurableTurnResult",
+      "ResumeUIStreamOptions",
       "WorkflowAgentRuntimeOptions",
       "WorkflowOmittedOptions"
     ]
