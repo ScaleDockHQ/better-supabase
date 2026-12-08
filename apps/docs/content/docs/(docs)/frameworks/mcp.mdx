@@ -555,6 +555,28 @@ SQL decides who may ask about whom. An `explain` function makes that decision
 itself, so refuse there when the caller may not see another member. With both
 options, `explain` answers.
 
+On a server built with the MCP SDK's `McpServer` (`@modelcontextprotocol/server`)
+instead of `createMcp`, register the same tool with `registerExplainPermission`
+from `better-supabase/mcp/sdk`. It takes the same options, plus `caller(ctx)`
+for the user a call without `userId` explains; by default that is the user
+`createMcpAuth(...).serve` verified. Register it after your own authorization
+wrapper, as any other tool:
+
+```ts
+import { McpServer } from "@modelcontextprotocol/server";
+import { registerExplainPermission } from "better-supabase/mcp/sdk";
+
+const server = new McpServer({ name: "crm", version: "1.0.0" });
+
+registerExplainPermission(server, {
+  explain: (userId, key) => provider.explain(userId, key),
+});
+```
+
+`explainPermissionHandler(options)` and `explainPermissionInputSchema` are the
+callback and the Standard Schema it registers, for a server that wraps
+`registerTool` in a way the function can't call.
+
 ## Errors
 
 Failures are reported as tool results with `isError: true`, so the model can

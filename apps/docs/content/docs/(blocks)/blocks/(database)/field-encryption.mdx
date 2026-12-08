@@ -124,9 +124,9 @@ before the row is written, leaves a value that already starts with `bsf1:`
 alone, and seals an unchanged value again with the new owner's key when the
 row moves to another tenant or user. Read a value back with
 `better_supabase.field_decrypt(owner, value)` in a `security definer`
-function that checks the caller's reach. Unlike an `encrypted` column in
-`tables`, a sealed column gets no read policy and no `_reveal` function, so
-you decide who can read it.
+function that checks the caller's reach, or let the module write that
+function with `reveal`. Unlike an `encrypted` column in `tables`, a sealed
+column gets no read policy, so you decide who can read it.
 
 ```ts title="better-supabase.config.ts"
 sealed: [
@@ -142,6 +142,42 @@ sealed: [
 The function is `better_supabase.<table>_seal()` (`<schema>__<table>_seal()`
 outside `public`) and the trigger `bsb_seal_sealed_fields`. Drop your own seal
 trigger in the same migration, so a value is not sealed twice.
+
+### Revealing sealed columns
+
+Add `reveal` to write `public.<table>_reveal(owner, keys)`, which returns the
+`by` column and the plain value of each sealed column for the owner's rows
+whose `by` value is in `keys`, at most 500 per call. An `owner: "app"` entry
+takes `(keys)` only. Without `guard`, only the service role may call it.
+With `guard`, a signed-in caller may too, and gets the rows for which
+`guard(owner, key)` returns true (`guard(key)` for the app). The module writes
+no policy on the table, so a member who is not allowed by the guard reveals
+nothing.
+
+```ts title="better-supabase.config.ts"
+sealed: [
+  {
+    table: "public.connection_secrets",
+    columns: ["credentials"],
+    owner: "tenant",
+    trigger: true,
+    // public.connection_secrets_reveal(owner uuid, keys uuid[])
+    reveal: {
+      by: "connection_id",
+      guard: "public.connection_secret_reveal_allowed",
+    },
+  },
+  // Service role only, by id.
+  { table: "public.api_secrets", columns: ["token"], owner: "tenant", reveal: true },
+],
+```
+
+`by` defaults to `id` and `type` (`uuid`, `text`, `bigint` or `integer`) to
+`uuid`. The guard is your function, `(owner, key) returns boolean`; it runs
+inside the reveal function, so it may read `auth.uid()` and the tables your
+own rules need. The decrypting function lives in `better_supabase`, and the
+one in `public` is a `security invoker` wrapper that PostgREST exposes.
+Replace a hand-written reveal function with it in the same migration.
 
 ## Searching encrypted values
 

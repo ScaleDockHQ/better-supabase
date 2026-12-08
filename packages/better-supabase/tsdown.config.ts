@@ -271,6 +271,7 @@ const entries = [
   "blocks/workflows/index",
   "blocks/workflow-editor/index",
   "workflow-sdk/index",
+  "workflow-sdk/workflow/index",
   "workflow-sdk/world/index",
   "eve/index",
   "flags-sdk/index",

@@ -2953,6 +2953,30 @@ describe("block on names an unknown record type (BS346)", () => {
     ).toEqual([]);
   });
 
+  it("passes the subjects an installed block contributes to share-links", async () => {
+    const findings = await run(
+      "BS346",
+      context(
+        base,
+        {},
+        {
+          blocks: {
+            calendar: {},
+            teams: {},
+            leave: { options: { feed: { teams: true } } },
+            "share-links": {
+              on: ["calendar", "leave_feed", "leave_team_feed", "ghost"],
+            },
+          },
+        },
+      ),
+    );
+
+    expect(findings.map((finding) => finding.target)).toEqual([
+      "blocks.share-links.on.ghost",
+    ]);
+  });
+
   it("passes registered types and an unset on", async () => {
     expect(
       await run(

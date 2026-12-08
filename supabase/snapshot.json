@@ -269460,6 +269460,40 @@
         }
       },
       {
+        "id": 3317934930188624,
+        "schema": "better_supabase",
+        "name": "renew_workflow_run_dispatch",
+        "language": "plpgsql",
+        "definition": "\n#variable_conflict use_variable\nbegin\n  update \"better_supabase\".\"workflow_runs\" x set \"dispatch_expires_at\" = now() + make_interval(secs => greatest(coalesce(lease, 60), 1)), \"updated_at\" = now()\n  where x.\"id\" = run\n    and x.\"status\" = 'queued'\n    and starts_with(x.\"external_id\", 'pending:')\n    and x.\"dispatch_expires_at\" >= now();\n  return found;\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.renew_workflow_run_dispatch(run uuid, lease integer DEFAULT 60)\n RETURNS boolean\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\n#variable_conflict use_variable\nbegin\n  update \"better_supabase\".\"workflow_runs\" x set \"dispatch_expires_at\" = now() + make_interval(secs => greatest(coalesce(lease, 60), 1)), \"updated_at\" = now()\n  where x.\"id\" = run\n    and x.\"status\" = 'queued'\n    and starts_with(x.\"external_id\", 'pending:')\n    and x.\"dispatch_expires_at\" >= now();\n  return found;\nend;\n$function$\n",
+        "args": [
+          {
+            "mode": "in",
+            "name": "lease",
+            "type_id": 1135353274569209,
+            "has_default": true
+          },
+          {
+            "mode": "in",
+            "name": "run",
+            "type_id": 2234752933116849,
+            "has_default": false
+          }
+        ],
+        "argument_types": "run uuid, lease integer DEFAULT 60",
+        "identity_argument_types": "run uuid, lease integer",
+        "return_type_id": 1699184415256694,
+        "return_type": "boolean",
+        "return_type_relation_id": null,
+        "is_set_returning_function": false,
+        "prorows": null,
+        "behavior": "VOLATILE",
+        "security_definer": false,
+        "config_params": {
+          "search_path": "\"\""
+        }
+      },
+      {
         "id": 4587748097876162,
         "schema": "better_supabase",
         "name": "reopen_accounting_period",
@@ -431729,6 +431763,47 @@
             "returns": {
               "type_id": 8227894881689444,
               "format": "jsonb",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "renew_workflow_run_dispatch",
+        "overloads": [
+          {
+            "function_id": 3317934930188624,
+            "args": [
+              {
+                "name": "lease",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "run",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 1699184415256694,
+              "format": "bool",
               "type_schema": "pg_catalog",
               "relation_id": null,
               "columns": null
@@ -658752,6 +658827,16 @@
         "signature": "task uuid, token uuid, lease integer",
         "execute": [
           "authenticated",
+          "service_role"
+        ],
+        "policy": false,
+        "trigger": false
+      },
+      {
+        "schema": "better_supabase",
+        "name": "renew_workflow_run_dispatch",
+        "signature": "run uuid, lease integer",
+        "execute": [
           "service_role"
         ],
         "policy": false,

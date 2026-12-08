@@ -439,8 +439,16 @@ approval request's id, until a deadline. `wait` runs inside the workflow
 and races a hook against `sleep`; `expiresAt` is a `Temporal.Instant` or
 an RFC 3339 timestamp, since workflow arguments are serialized.
 
+Inside a `"use workflow"` function, import `approvalWaiter` from
+`better-supabase/workflow-sdk/workflow`. That entry imports only `workflow`,
+so the workflow bundle stays free of Node.js modules. Its `approvalWaiter`
+has `create` and `wait`. `better-supabase/workflow-sdk` also loads
+`workflow/api` and `workflow/runtime`, and `next build` rejects it in a
+workflow function with `node-js-module-in-workflow`. Use that entry for `wake`
+and `wakeOnApproval` in server code.
+
 ```ts title="workflows/approve-invoice.ts"
-import { approvalWaiter } from "better-supabase/workflow-sdk";
+import { approvalWaiter } from "better-supabase/workflow-sdk/workflow";
 
 export async function approveInvoice(approvalId: string, expiresAt: string) {
   "use workflow";
@@ -464,6 +472,8 @@ The code that records the decision wakes the run once it has checked the
 approver:
 
 ```ts
+import { approvalWaiter } from "better-supabase/workflow-sdk";
+
 await approvalWaiter.wake(approvalId, { approved: true });
 ```
 
@@ -681,6 +691,22 @@ A second start with the same token creates no run and resolves to the run that o
 and `resumeHook(token)` reaches the run at once. Use `idempotencyKey` when the World has no
 atomic start hooks. The hook needs a World that supports them, and `minRetentionMs` needs hook
 retention.
+
+`startOnce` makes the key a promise: every start with `key` resolves to the run the first one
+created, also when they race. With `registry` (the service-role `createWorkflows(...).runs`) the
+key is claimed on `workflow_runs`, unique per tenant, under a lease of `lease` seconds (default
+60). The start renews that lease while the engine call runs, so a start slower than the lease is
+not started again by a second caller, and a start that takes over a key whose starter died looks
+the key up in `world.analytics` before it starts a run.
+
+```ts
+import { startOnce } from "better-supabase/workflow-sdk";
+
+const run = await startOnce(context, syncWorkflow, [installationId], {
+  key: `sync:${installationId}`,
+  registry: createWorkflows({ transport }).runs,
+});
+```
 
 `cancelTenantRuns` cancels every pending or running run of a tenant, for an offboarded or
 suspended organization. It lists the runs through `world.analytics`, then cancels them in

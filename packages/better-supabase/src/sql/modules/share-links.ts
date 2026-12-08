@@ -918,6 +918,7 @@ export const SHARE_LINKS: BlockSqlDefinition = {
   names: NAMES,
   contract,
   build,
+  ownTypes: (ctx) => blockSubjects(ctx).map(([type]) => type),
   data: (ctx) =>
     ctx
       .contributions("share-links")
