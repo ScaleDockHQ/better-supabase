@@ -22,6 +22,7 @@ pre-commit:
         - "apps/examples/**/lib/supabase/blocks.config.ts"
         - "tests/validation-*/src/blocks.config.ts"
         - "tests/validation-*/src/wiring/*.blocks.config.ts"
+        - "tests/validation-*/src/wiring/*.blocks.reads.ts"
         - "**/database.types.ts"
         - "supabase/snapshot.json"
         - "packages/better-supabase/src/preset/catalog.generated.ts"

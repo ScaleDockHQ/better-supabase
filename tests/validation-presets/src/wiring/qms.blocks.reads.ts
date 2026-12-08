@@ -52,6 +52,11 @@ export type InventoryOverviewResult = {
     readonly onHand: string;
     readonly available: string;
     readonly reorderPoint: string;
+    readonly reorderQuantity: string | null;
+    readonly maxLevel: string | null;
+    readonly supplierType: string | null;
+    readonly supplierId: string | null;
+    readonly suggestedQuantity: string | null;
   }[];
   readonly expiring: readonly {
     readonly lotId: string;
