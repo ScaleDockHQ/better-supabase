@@ -50,7 +50,17 @@ export interface DbErrorKinds {
   network: { retryAfter?: number };
   aborted: Record<never, never>;
   invalid_request: Record<never, never>;
-  validation: { issues: readonly ValidationIssue[] };
+  /**
+   * `issues`: what the schema rejected. `source: "returns"` marks a `$rpc`
+   * result that failed its `returns` schema, a malformed server answer rather
+   * than bad input, and `function` names the function. Other validation errors
+   * leave both out.
+   */
+  validation: {
+    issues: readonly ValidationIssue[];
+    source?: "returns";
+    function?: string;
+  };
   multiple_rows: Record<never, never>;
   stale: Record<never, never>;
   /**

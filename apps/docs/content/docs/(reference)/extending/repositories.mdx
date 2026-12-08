@@ -63,3 +63,25 @@ A function comment `@bsb returns=./file.ts#Schema` points `db.$rpc` at a Zod or
 Valibot schema (any Standard Schema). The generated module registers it, and a
 result that does not match throws. A call can still pass `returns` when the
 function has no tag.
+
+A result that fails the call's `returns` schema comes back as a `validation`
+error with `source: "returns"` and the function's name in `function`. The
+server sent a value the schema rejects, so treat it as a server fault, not as
+bad input:
+
+```ts
+const result = await db.$rpc("order_totals", { orderId }, { returns: Totals });
+
+if (!result.ok) {
+  const serverFault =
+    result.error.kind === "validation" && result.error.source === "returns";
+
+  return problemResponse(
+    serverFault ? { ...result.error, status: 500 } : result.error,
+  );
+}
+```
+
+Its `status` stays 422 and Problem Details leave both fields out, so map it
+yourself before you answer a client. Other validation errors, such as a
+write the validation extension rejects, have no `source`.
