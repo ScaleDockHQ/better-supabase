@@ -2657,15 +2657,15 @@ export interface BlockNameRegistry {
   };
   readonly "webhooks": {
     readonly tables: {
-      readonly "endpoints": "id" | "tenant" | "name" | "url" | "enabled" | "eventTypes" | "permissions" | "batch" | "signing" | "format" | "credentialRef" | "failingSince" | "disabledAt" | "disabledReason" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "endpoints": "id" | "tenant" | "name" | "url" | "enabled" | "eventTypes" | "permissions" | "batch" | "signing" | "format" | "credentialRef" | "failingSince" | "disabledAt" | "disabledReason" | "createdBy" | "createdAt" | "updatedAt" | "recordTables";
       readonly "secrets": "id" | "endpoint" | "tenant" | "secret" | "vaultId" | "expiresAt" | "createdAt";
       readonly "deliveries": "id" | "tenant" | "endpoint" | "event" | "run" | "type" | "subject" | "payload" | "status" | "attempt" | "availableAt" | "leasedUntil" | "responseStatus" | "responseBody" | "durationMs" | "lastError" | "processedAt" | "createdAt" | "updatedAt";
     };
     readonly functions: "claim_webhook_deliveries" | "complete_webhook_delivery" | "create_webhook_endpoint" | "delete_webhook_endpoint" | "dispatch_webhook" | "drop_webhook_vault_secret" | "get_webhook_delivery" | "list_webhook_endpoints" | "publish_webhook_event" | "publish_webhook_events" | "purge_webhook_deliveries" | "redeliver_webhook" | "reset_webhook_endpoint" | "rotate_webhook_secret" | "update_webhook_endpoint" | "webhook_deliveries_has_work" | "webhook_secrets";
-    readonly actions: "manage" | "read";
+    readonly actions: "manage" | "read" | "create" | "update" | "delete";
     readonly hooks: "after_webhook_delivery";
     readonly entities: {
-      readonly "webhook_endpoint": "id" | "tenant_id" | "name" | "url" | "enabled" | "event_types" | "permissions" | "batch" | "signing" | "format" | "credential_ref" | "first_failed_at" | "disabled_at" | "disabled_reason" | "created_by" | "created_at" | "updated_at";
+      readonly "webhook_endpoint": "id" | "tenant_id" | "name" | "url" | "enabled" | "event_types" | "permissions" | "batch" | "signing" | "format" | "credential_ref" | "first_failed_at" | "disabled_at" | "disabled_reason" | "created_by" | "created_at" | "updated_at" | "record_tables";
     };
     readonly primary: "webhook_endpoint";
   };

@@ -52,6 +52,7 @@ const NAMES: BlockSqlNames = {
     "allowHttp",
     "defaultFormat",
     "disableAfter",
+    "endpointFields",
     "eventIdType",
     "partitioned",
     "runIdType",
@@ -61,7 +62,9 @@ const NAMES: BlockSqlNames = {
   tables: {
     endpoints: {
       name: "webhook_endpoints",
-      app: { unused: () => ADDED_COLUMNS["endpoints"] ?? [] },
+      app: {
+        unused: () => [...(ADDED_COLUMNS["endpoints"] ?? []), "recordTables"],
+      },
       lifecycle: { tenant: "tenant", credentials: ["credentialRef"] },
       columns: {
         id: "id",
@@ -81,6 +84,7 @@ const NAMES: BlockSqlNames = {
         createdBy: "created_by",
         createdAt: "created_at",
         updatedAt: "updated_at",
+        recordTables: "record_tables",
       },
       optional: [
         "tenant",
@@ -95,6 +99,7 @@ const NAMES: BlockSqlNames = {
         "disabledReason",
         "createdBy",
         "updatedAt",
+        "recordTables",
       ],
     },
     secrets: {
@@ -222,6 +227,19 @@ function added(
     .join("");
 }
 
+/**
+ * The GIN index on `record_tables`, the record tables an endpoint listens to
+ * (`options.endpointFields`), for the app's own record triggers to match on.
+ */
+function recordTablesIndex(ctx: BlockSqlContext, n: HookNames): string {
+  if (!n.has("endpoints", "recordTables") || !ctx.owns("endpoints")) {
+    return "";
+  }
+
+  return `
+create index if not exists ${ctx.naming.rename("webhook_endpoints_record_tables_idx")} on ${n.table("endpoints")} using gin (${n.col("endpoints", "recordTables")});`;
+}
+
 function tables(ctx: BlockSqlContext, n: HookNames): string {
   if (!ctx.manages) {
     return "";
@@ -281,6 +299,7 @@ create table if not exists ${n.table("endpoints")} (
     ...opt("endpoints", "signing", signingType),
     ...opt("endpoints", "format", formatType),
     ...opt("endpoints", "credentialRef", credentialRefType),
+    ...opt("endpoints", "recordTables", "text[] not null default '{}'"),
     ...opt("endpoints", "failingSince", "timestamptz"),
     ...opt("endpoints", "disabledAt", "timestamptz"),
     ...opt("endpoints", "disabledReason", "text"),
@@ -299,7 +318,8 @@ ${added(n, "endpoints", [
   ["signing", signingType],
   ["format", formatType],
   ["credentialRef", credentialRefType],
-])}${formatDefault(ctx, n)}create index if not exists ${ctx.naming.rename("webhook_endpoints_types_idx")} on ${n.table("endpoints")} using gin (${d("eventTypes")});
+  ["recordTables", "text[] not null default '{}'"],
+])}${formatDefault(ctx, n)}create index if not exists ${ctx.naming.rename("webhook_endpoints_types_idx")} on ${n.table("endpoints")} using gin (${d("eventTypes")});${recordTablesIndex(ctx, n)}
 ${n.has("endpoints", "tenant") ? `create index if not exists ${ctx.naming.rename("webhook_endpoints_tenant_idx")} on ${n.table("endpoints")} (${d("tenant")});\n` : ""}${n.has("endpoints", "createdBy") ? `create index if not exists ${ctx.naming.rename("webhook_endpoints_created_by_idx")} on ${n.table("endpoints")} (${d("createdBy")});\n` : ""}${n.has("endpoints", "updatedAt") ? `${updatedAt(n.table("endpoints"), d("updatedAt"))}\n` : ""}${lockTable(n.table("endpoints"))}${
     scoped
       ? `

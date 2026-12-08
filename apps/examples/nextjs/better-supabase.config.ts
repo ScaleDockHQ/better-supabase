@@ -1217,7 +1217,12 @@ export default defineConfig({
       options: { brand: { table: "public.organizations", column: "brand" } },
     },
     { block: "documents", names: { document: { url: "/documents/{id}" } } },
-    "webhooks",
+    // Endpoints keep the record tables they listen to, for the app's own
+    // record triggers, and a service-role caller may name their creator.
+    {
+      block: "webhooks",
+      options: { endpointFields: ["recordTables", "createdBy"] },
+    },
     "outbox",
     "service-accounts",
     "signing-keys",
