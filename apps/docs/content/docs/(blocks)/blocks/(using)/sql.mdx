@@ -2074,6 +2074,52 @@ pgTAP test that runs `set role authenticated` without setting
 `request.jwt.claims` still connects as `postgres`, so the function returns
 true there. Set the claims (`{"role":"authenticated"}`) to test a client.
 
+## Sending HTTP from SQL with pg_net
+
+Every module that posts from the database (the queue tick, the Workflow SDK
+delivery, `knowledge` with `autoEmbed`, `cacheInvalidationSql` and
+`renderAutoEmbedding`) queues its request through
+`better_supabase.http_post`, and so can your own functions (ADR 1309). The
+prelude defines it when a module calls it; it is granted to the service role
+only, so call it from a security definer function:
+
+```sql
+perform better_supabase.http_post(
+  url := v_url,
+  body := jsonb_build_object('order', new.id),
+  headers := jsonb_build_object('content-type', 'application/json'),
+  timeout_ms := 5000,
+  source := 'orders.notify',
+  signing_secret := v_secret,
+  skip_on_reject := true
+);
+```
+
+It refuses a request before it reaches `net.http_request_queue` when:
+
+| Check                                                                                                                                                                                                            | Hint                  |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `timeout_ms` is missing or outside 1 to 60,000 ms. pg_net sends a batch at a time, so a slow request holds back every request behind it.                                                                         | `HTTP_POST_TIMEOUT`   |
+| `headers` is not a JSON object of string values with token names and no line breaks. A non-object value makes the pg_net 0.20.4 worker restart once a second until the row is deleted.                           | `HTTP_POST_HEADERS`   |
+| The URL fails the `publicUrl({ resolve: false })` policy: not HTTPS, credentials, a local name, a private address, or a host that ends in a number but is not a dotted decimal IPv4 address.                     | `HTTP_POST_URL`       |
+| pg_net is not installed. It looks `net.http_post` up by name and calls it with named arguments.                                                                                                                  | `HTTP_POST_NO_PG_NET` |
+| The request would wait more than `max_wait_seconds` (default 1) behind the queue, which pg_net sends at `pg_net.batch_size` (200) requests a second. `better_supabase.http_capacity(seconds)` says how many fit. | `HTTP_POST_BACKLOG`   |
+
+It raises with that hint, or with `skip_on_reject` returns null and raises a
+warning, so a trigger never fails the write. With `signing_secret` it adds
+`x-bsb-signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of t.[signing_id.]body>`,
+the header the Workflow SDK route checks. Hosts listed in the Vault secret
+`bsb_http_allow_hosts` (comma or space separated) skip the URL policy, as
+`allowHosts` does in TypeScript; a local stack lists `127.0.0.1` to reach a
+listener on the host. There is no DNS lookup and pg_net follows redirects, so a
+public name that points at a private address still passes.
+
+It records each request id in `better_supabase.http_requests` and deletes the
+response rows of its own requests: successful ones on the next send, failed
+ones after an hour, so doctor [BS242](/docs/cli/doctor#bs242) still reads them.
+`better_supabase.http_response(id)` returns one response as jsonb and deletes
+it; `better_supabase.http_cleanup()` runs the deletion on demand.
+
 ## Memoize a value for one transaction
 
 `better_supabase.memo_get(key)` and `better_supabase.memo_set(key, value)` keep

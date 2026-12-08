@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { moduleBody } from "../../../src/sql/render.ts";
+import { upgradePlan } from "../../../src/sql/upgrade.ts";
 
 const jobs = (options?: Readonly<Record<string, unknown>>) =>
   moduleBody("queue", options ? { modules: { queue: { options } } } : {})!;
@@ -61,6 +62,34 @@ describe("queue block", () => {
     expect(jobs()).toContain(
       "after insert on pgmq.%I referencing new table as new_rows for each statement execute function better_supabase.job_queue_notify(%L)",
     );
+  });
+
+  it("orders the table backend's ready index like its claim, and vacuums it like pgmq's", () => {
+    const sql = jobs({ backend: "table" });
+
+    const settings =
+      "autovacuum_vacuum_scale_factor = 0, autovacuum_vacuum_threshold = 1000, autovacuum_analyze_scale_factor = 0, autovacuum_analyze_threshold = 1000";
+
+    expect(sql).toContain(
+      'on "better_supabase"."job_messages" ("queue", "visible_at", "id") where "archived_at" is null;',
+    );
+    expect(sql).toContain('order by m."visible_at", m."id"');
+    expect(sql).toContain(
+      `alter table "better_supabase"."job_messages" set (${settings});`,
+    );
+    expect(jobs()).toContain(`'alter table pgmq.%I set (${settings})'`);
+  });
+
+  it("drops the table backend's old ready index when it upgrades from 17", () => {
+    const step = (backend: string) =>
+      upgradePlan([{ module: "queue", version: 17 }], {
+        modules: { queue: { options: { backend } } },
+      })[0]!.steps.find((each) => each.from === 17)!;
+
+    expect(step("table").sql).toBe(
+      'drop index if exists "better_supabase"."job_messages_ready_idx";',
+    );
+    expect(step("pgmq").sql).toBe("");
   });
 
   it("claims table-backend jobs through indexable conditions", () => {

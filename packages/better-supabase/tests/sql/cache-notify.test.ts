@@ -13,13 +13,32 @@ describe("cacheInvalidationSql", () => {
   it("creates the function once and reads its settings from Vault", () => {
     const sql = cacheInvalidationSql(meta, { tables: ["notes"] });
 
-    expect(sql.match(/create or replace function/gu)).toHaveLength(1);
+    expect(
+      sql.match(/create or replace function better_supabase\.notify_cache\(/gu),
+    ).toHaveLength(1);
     expect(sql).toContain("better_supabase.notify_cache()");
     expect(sql).toContain(`name = '${CACHE_NOTIFY_URL_SECRET}'`);
     expect(sql).toContain(`name = '${CACHE_NOTIFY_BEARER_SECRET}'`);
     expect(sql).toContain("security definer");
     expect(sql).toContain("set search_path = ''");
-    expect(sql).toContain("net.http_post(");
+  });
+
+  it("sends through http_post, which it defines, without failing the write", () => {
+    const sql = cacheInvalidationSql(meta, { tables: ["notes"] });
+
+    expect(sql).toContain(
+      "create table if not exists better_supabase.http_requests (",
+    );
+    expect(sql).toContain(
+      "create or replace function better_supabase.http_post(",
+    );
+    expect(sql).toContain("perform better_supabase.http_post(");
+    expect(sql).toContain("timeout_ms := 5000,");
+    expect(sql).toContain("max_wait_seconds := 60,");
+    expect(sql).toContain("skip_on_reject := true");
+    expect(sql).not.toMatch(
+      /perform net\.http_post|select net\.http_post\(url := route_url/u,
+    );
   });
 
   it("adds statement triggers with transition tables for each event", () => {

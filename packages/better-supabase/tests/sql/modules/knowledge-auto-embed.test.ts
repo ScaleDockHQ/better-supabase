@@ -25,6 +25,10 @@ describe("knowledge autoEmbed", () => {
     expect(sql).toContain("process_knowledge_embeddings");
     expect(sql).toContain("embedding_worker_url");
     expect(sql).toContain("cron.schedule('knowledge_embeddings'");
+    expect(sql).toContain("better_supabase.http_capacity(10) < 1");
+    expect(sql).toContain("perform better_supabase.http_post(");
+    expect(sql).toContain("timeout_ms := 5000,");
+    expect(sql).not.toContain("perform net.http_post");
   });
 
   it("adds nothing by default", () => {
