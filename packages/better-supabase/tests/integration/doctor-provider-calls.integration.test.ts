@@ -10,7 +10,7 @@ import { stackDbUrl } from "./stack-env.ts";
 const provider = {
   tenantScope: "organization",
   functions: {
-    idsWith: "bsb_calls.permitted_{scope}_ids_by_permission({permission})",
+    idsWith: "bsb_calls.allowed_{scope}_ids_by_permission({permission})",
     isPlatform: "bsb_calls.is_platform({permission})",
   },
 } as unknown as AuthorizationProvider;
@@ -18,13 +18,13 @@ const provider = {
 // Each policy is written the way a schema file writes it; Postgres stores the
 // deparsed text that doctor reads back from `pg_policies.qual`.
 const POLICIES = {
-  in: "organization_id in (select bsb_calls.permitted_organization_ids_by_permission('asset.read'))",
+  in: "organization_id in (select bsb_calls.allowed_organization_ids_by_permission('asset.read'))",
   array:
-    "organization_id = any(array(select bsb_calls.permitted_organization_ids_by_permission('asset.read')))",
+    "organization_id = any(array(select bsb_calls.allowed_organization_ids_by_permission('asset.read')))",
   varchar:
-    "organization_id in (select bsb_calls.permitted_organization_ids_by_permission('asset.read'::varchar))",
+    "organization_id in (select bsb_calls.allowed_organization_ids_by_permission('asset.read'::varchar))",
   parenthesized:
-    "organization_id in (select bsb_calls.permitted_organization_ids_by_permission((('asset.read'))))",
+    "organization_id in (select bsb_calls.allowed_organization_ids_by_permission((('asset.read'))))",
 };
 
 describe("providerCalls on live pg_policies.qual", () => {
@@ -36,7 +36,7 @@ describe("providerCalls on live pg_policies.qual", () => {
     await client.query("begin");
     await client.query(`
       create schema bsb_calls;
-      create function bsb_calls.permitted_organization_ids_by_permission(permission text)
+      create function bsb_calls.allowed_organization_ids_by_permission(permission text)
         returns setof uuid language sql stable as 'select null::uuid where false';
       create table bsb_calls.assets (id uuid primary key, organization_id uuid not null);
       alter table bsb_calls.assets enable row level security;
