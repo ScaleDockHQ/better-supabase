@@ -125,6 +125,86 @@ describe("field-encryption module", () => {
     expect(sealed(false)).toBe(sealed());
   });
 
+  it("writes a service-role reveal for a sealed entry with reveal, and a guarded one with guard", () => {
+    const sealed = (reveal?: unknown, owner = "tenant") =>
+      schemaOf({
+        modules: {
+          "field-encryption": {
+            options: {
+              sealed: [
+                {
+                  table: "public.connection_secrets",
+                  columns: ["token"],
+                  owner,
+                  ...(reveal === undefined ? {} : { reveal }),
+                },
+              ],
+            },
+          },
+        },
+      });
+
+    const plain = sealed(true);
+
+    expect(plain).toContain(
+      `create or replace function "better_supabase"."connection_secrets_reveal"(owner uuid, keys uuid[])`,
+    );
+    expect(plain).toContain(`returns table ("id" uuid, "token" text)`);
+    expect(plain).toContain(`if not v_service then`);
+    expect(plain).toContain(
+      `grant execute on function "better_supabase"."connection_secrets_reveal"(uuid, uuid[]) to service_role;`,
+    );
+    expect(plain).toContain(
+      `grant execute on function "public"."connection_secrets_reveal"(uuid, uuid[]) to service_role;`,
+    );
+    expect(plain).not.toContain("create policy");
+
+    const guarded = sealed({
+      by: "connection_id",
+      guard: "public.connection_secret_reveal_allowed",
+    });
+
+    expect(guarded).toContain(
+      `(v_service or coalesce(public.connection_secret_reveal_allowed(connection_secrets_reveal.owner, t."connection_id"), false))`,
+    );
+    expect(guarded).toContain(
+      `grant execute on function "public"."connection_secrets_reveal"(uuid, uuid[]) to authenticated, service_role;`,
+    );
+    expect(sealed(true, "app")).toContain(
+      `"public"."connection_secrets_reveal"(keys uuid[])`,
+    );
+    expect(sealed()).not.toContain("connection_secrets_reveal");
+    expect(sealed(false)).toBe(sealed());
+  });
+
+  it("refuses a reveal with an unknown key type or a guard that is not schema.function", () => {
+    const render = (reveal: unknown) => () =>
+      schemaOf({
+        modules: {
+          "field-encryption": {
+            options: {
+              sealed: [
+                {
+                  table: "public.notes",
+                  columns: ["a"],
+                  owner: "tenant",
+                  reveal,
+                },
+              ],
+            },
+          },
+        },
+      });
+
+    expect(render({ type: "jsonb" })).toThrow(
+      /reveal\.type must be uuid, text, bigint, integer/u,
+    );
+    expect(render({ guard: "allowed" })).toThrow(
+      /reveal\.guard must be a "schema\.function" name/u,
+    );
+    expect(render("yes")).toThrow(/reveal must be true or/u);
+  });
+
   it("refuses a sealed entry that names no schema, columns or owner", () => {
     const render = (sealed: unknown) => () =>
       schemaOf({ modules: { "field-encryption": { options: { sealed } } } });

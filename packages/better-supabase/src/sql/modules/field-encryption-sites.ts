@@ -60,15 +60,80 @@ const identOf = (value: unknown, where: string): string => {
   return value;
 };
 
+/** The key column types a `sealed` entry's reveal function takes. */
+const REVEAL_TYPES: readonly string[] = ["uuid", "text", "bigint", "integer"];
+
+/** A schema-qualified function name in lowercase. */
+const FUNCTION_NAME = /^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$/u;
+
+/** `reveal` of a `sealed` entry: the decrypting function the module writes. */
+export interface SealedReveal {
+  /** The column the function looks rows up by. */
+  readonly by: string;
+  /** That column's type. */
+  readonly type: string;
+  /**
+   * `schema.function(owner, key) returns boolean`; absent for the service role
+   * only.
+   */
+  readonly guard?: string;
+}
+
 /** A `sealed` entry: its cipher table, and whether the module seals it. */
 export interface SealedSite extends AppCipherTable {
   /** `trigger: true`: the module writes the seal trigger. */
   readonly trigger: boolean;
+  /** `reveal`: the module writes the reveal function. */
+  readonly reveal?: SealedReveal;
   /** The table's schema and name. */
   readonly schema: string;
   readonly relation: string;
   /** The column that holds the row's tenant or user; unused for `app`. */
   readonly scopeColumn: string;
+}
+
+/**
+ * The `reveal` of a `sealed` entry, checked: `true` or `{ by?, type?, guard?
+ * }`.
+ */
+function revealOf(value: unknown, where: string): SealedReveal | undefined {
+  if (value === undefined || value === false) {
+    return undefined;
+  }
+
+  if (value === true) {
+    return { by: "id", type: "uuid" };
+  }
+
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new TypeError(
+      `${where} must be true or { by?, type?, guard? }, such as { by: "connection_id", guard: "public.connection_secret_reveal_allowed" }`,
+    );
+  }
+
+  const fields = new Map<string, unknown>(Object.entries(value));
+  const by = fields.get("by") ?? "id";
+  const type = fields.get("type") ?? "uuid";
+  const guard = fields.get("guard");
+
+  if (typeof type !== "string" || !REVEAL_TYPES.includes(type)) {
+    throw new TypeError(`${where}.type must be ${REVEAL_TYPES.join(", ")}`);
+  }
+
+  if (
+    guard !== undefined &&
+    (typeof guard !== "string" || !FUNCTION_NAME.test(guard))
+  ) {
+    throw new TypeError(
+      `${where}.guard must be a "schema.function" name in lowercase`,
+    );
+  }
+
+  return {
+    by: identOf(by, `${where}.by`),
+    type,
+    ...(guard === undefined ? {} : { guard }),
+  };
 }
 
 /** One `sealed` entry, checked. */
@@ -120,8 +185,11 @@ function sealedEntry(
     throw new TypeError(`${where}.trigger must be true or false`);
   }
 
+  const reveal = revealOf(fields.get("reveal"), `${where}.reveal`);
+
   return {
     trigger,
+    ...(reveal === undefined ? {} : { reveal }),
     schema: identOf(schema, `${where}.table`),
     relation: identOf(name, `${where}.table`),
     scopeColumn: column,
