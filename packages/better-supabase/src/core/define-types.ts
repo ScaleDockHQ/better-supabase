@@ -72,6 +72,14 @@ export interface SupabaseOptions {
    */
   readonly urlLengthLimit?: number;
   /**
+   * The most PostgREST requests one connection (one request context, one
+   * browser `db`) has in flight at once; later ones wait for a free slot, in
+   * order. It keeps one wide fan-out from taking the whole PostgREST pool.
+   * Defaults to 8; `Infinity` turns the limit off. The server's
+   * `db.concurrency` replaces it there.
+   */
+  readonly concurrency?: number;
+  /**
    * The PostgREST version the app talks to, as in `postgrestVersion` in the
    * better-supabase config. `maxAffected` needs 13 or later, and fails with
    * `invalid_request` before any request on an older version. Defaults to

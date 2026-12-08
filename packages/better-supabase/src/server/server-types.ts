@@ -71,6 +71,21 @@ export interface ServerDbOptions {
    * `urlLengthLimit`, else 6000.
    */
   readonly urlLengthLimit?: number;
+  /**
+   * The most PostgREST requests one request context (`ctx.db`, `admin()`, a
+   * job's `db`) has in flight at once; later ones wait for a free slot, in
+   * order. It keeps one wide fan-out from taking the whole PostgREST pool from
+   * the other requests. Each database has its own pool, so a read replica gets
+   * its own limit of this size. Off by default; see the server options page for
+   * the measured trade-off and the value to start from.
+   */
+  readonly concurrency?: number;
+  /**
+   * The base wait, in milliseconds, before a read that PostgREST answered with
+   * `PGRST003` (no pool connection free in time) is sent once more. Writes are
+   * never sent twice, and `retry: false` turns it off. Defaults to 100.
+   */
+  readonly readRetryDelayMs?: number;
 }
 
 export interface ServerOptions<
@@ -170,7 +185,10 @@ export interface ServerOptions<
     userId: string,
     context: RequestContext,
   ) => SqlClaims | PromiseLike<SqlClaims>;
-  /** PostgREST request settings: `timeout`, `retry` and `urlLengthLimit`. */
+  /**
+   * PostgREST request settings: `timeout`, `retry`, `urlLengthLimit`,
+   * `concurrency` and `readRetryDelayMs`.
+   */
   readonly db?: ServerDbOptions;
   /**
    * Resolves the `credential_ref`s third-party calls use, e.g.
