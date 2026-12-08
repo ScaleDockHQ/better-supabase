@@ -7,7 +7,7 @@ import {
   allocationMoveOptions,
   closeAllocation,
   dropReleased,
-} from "./inventory-allocation-moves.ts";
+} from "./inventory-release-transfer.ts";
 import {
   columns,
   guard,

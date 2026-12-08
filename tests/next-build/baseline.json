@@ -1200,7 +1200,7 @@
     "brotli": 460441
   },
   "/[locale]/(app)/shop/inventory/[variantId]/page": {
-    "raw": 1422435,
+    "raw": 1422739,
     "gzip": 458727,
     "brotli": 399263
   },

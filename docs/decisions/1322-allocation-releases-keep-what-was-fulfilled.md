@@ -39,7 +39,7 @@ fulfilled allocation splits, and the old document keeps the fulfilled part as
 `fulfilled`. These change the SQL of every install.
 
 Four inventory options, all off by default, cover the rest
-(`src/sql/modules/inventory-allocation-moves.ts`):
+(`src/sql/modules/inventory-release-transfer.ts`):
 
 - `uncheckedAllocations` renders `release_allocation_unchecked` and
   `transfer_allocation_unchecked`: the same body without the permission check,
