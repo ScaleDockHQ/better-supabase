@@ -32,7 +32,7 @@ export const PULL_TABLE = {
 } as const;
 
 /** Whether `imports.options.pulls` turns the pull state on. */
-export function pullsOn(ctx: BlockSqlContext): boolean {
+function pullsOn(ctx: BlockSqlContext): boolean {
   const raw: unknown = ctx.option("pulls");
 
   if (raw === undefined) {
