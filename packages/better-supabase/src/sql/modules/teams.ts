@@ -140,7 +140,7 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   const manage = ctx.permissionKey("manage", OPERATIONS["teams.manage"]);
 
   const key = (action: string): string =>
-    sqlString(ctx.config.permissions[action] ?? manage);
+    sqlString(ctx.namedKey(action) ?? manage);
 
   const create = key("create");
   const update = key("update");

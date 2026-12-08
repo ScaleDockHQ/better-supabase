@@ -901,12 +901,10 @@ function build(ctx: BlockSqlContext): string {
     write: ctx.permission("write", keys.write),
     manage: ctx.permission("manage", keys.manage),
     create: sqlString(
-      ctx.config.permissions["create"] ??
-        ctx.permissionKey("write", keys.write),
+      ctx.namedKey("create") ?? ctx.permissionKey("write", keys.write),
     ),
     remove: sqlString(
-      ctx.config.permissions["delete"] ??
-        ctx.permissionKey("manage", keys.manage),
+      ctx.namedKey("delete") ?? ctx.permissionKey("manage", keys.manage),
     ),
     authorCanDelete: ctx.flag("authorCanDelete", true),
     notify: ctx.flag("notify", true),

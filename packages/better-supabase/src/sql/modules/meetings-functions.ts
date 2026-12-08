@@ -95,10 +95,9 @@ ${serviceGrant(`${fn("meeting_set_attendees")}(uuid, ${ctx.idType}, jsonb)`)}
 function meetingFunctionsSql(ctx: BlockSqlContext, q: MeetingsSql): string {
   const { fn, m, g, meetings, agenda, meetingJson } = q;
 
-  const purgeKey =
-    ctx.config.permissions["purge"] === undefined
-      ? undefined
-      : sqlString(ctx.config.permissions["purge"]);
+  const namedPurge = ctx.namedKey("purge");
+
+  const purgeKey = namedPurge === undefined ? undefined : sqlString(namedPurge);
 
   const idType = ctx.idType;
   const has = (column: string): boolean => ctx.has("meetings", column);
