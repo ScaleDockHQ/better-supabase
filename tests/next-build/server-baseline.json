@@ -57,28 +57,28 @@
     "raw": 3914925
   },
   "/[locale]/(app)/assistant/activity/page": {
-    "raw": 5487329
+    "raw": 5487915
   },
   "/[locale]/(app)/assistant/agents/[id]/page": {
-    "raw": 5514665
+    "raw": 5515251
   },
   "/[locale]/(app)/assistant/agents/approvals/page": {
-    "raw": 5498780
+    "raw": 5499366
   },
   "/[locale]/(app)/assistant/agents/memory/page": {
-    "raw": 5489282
+    "raw": 5489868
   },
   "/[locale]/(app)/assistant/agents/page": {
-    "raw": 5499961
+    "raw": 5500547
   },
   "/[locale]/(app)/assistant/agents/runs/[id]/page": {
-    "raw": 5501392
+    "raw": 5501978
   },
   "/[locale]/(app)/assistant/agents/runs/page": {
     "raw": 3933259
   },
   "/[locale]/(app)/assistant/agents/tools/page": {
-    "raw": 5491323
+    "raw": 5491909
   },
   "/[locale]/(app)/assistant/evals/[name]/page": {
     "raw": 3923824
@@ -159,7 +159,7 @@
     "raw": 3984123
   },
   "/[locale]/(app)/change-requests/page": {
-    "raw": 5449316
+    "raw": 5449902
   },
   "/[locale]/(app)/chat/page": {
     "raw": 3912602
@@ -816,22 +816,22 @@
     "raw": 3929160
   },
   "/[locale]/(app)/workflows/[definition]/page": {
-    "raw": 5449610
+    "raw": 5450196
   },
   "/[locale]/(app)/workflows/builder/[definition]/page": {
-    "raw": 5447178
+    "raw": 5447764
   },
   "/[locale]/(app)/workflows/page": {
-    "raw": 5451531
+    "raw": 5452117
   },
   "/[locale]/(app)/workflows/runs/[run]/page": {
-    "raw": 5452587
+    "raw": 5453173
   },
   "/[locale]/(app)/workflows/runs/page": {
-    "raw": 5450053
+    "raw": 5450639
   },
   "/[locale]/(app)/workflows/templates/page": {
-    "raw": 5445036
+    "raw": 5445622
   },
   "/[locale]/(auth)/book/[token]/page": {
     "raw": 3135334
