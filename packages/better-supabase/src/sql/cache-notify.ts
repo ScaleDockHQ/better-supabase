@@ -1,6 +1,8 @@
 import type { SchemaMeta, TableMeta } from "../schema/types.ts";
 
 import { sqlIdent, sqlString } from "../core/template.ts";
+import { httpPostCall, PG_NET_DEFAULT_TIMEOUT_MS } from "./http-post-call.ts";
+import { httpHelperSql } from "./http-post.ts";
 
 /** Vault secret names `better_supabase.notify_cache()` reads. */
 export const CACHE_NOTIFY_URL_SECRET = "bsb_cache_url";
@@ -21,11 +23,14 @@ const FUNCTION_NAME = "better_supabase.notify_cache";
 /**
  * The shared trigger function. It reads the route URL and the bearer token from
  * Vault, sums up the rows a statement changed (table, primary keys, tenants)
- * and queues one `pg_net` request, which Postgres sends only after the
- * transaction commits. Without the URL secret it does nothing.
+ * and queues one `pg_net` request through `better_supabase.http_post`, which
+ * pg_net sends only after the transaction commits. Without the URL secret it
+ * does nothing.
  */
 function functionSql(): string {
   return `create schema if not exists better_supabase;
+
+${httpHelperSql({ rerunnable: true })}
 
 create or replace function ${FUNCTION_NAME}()
 returns trigger
@@ -82,20 +87,27 @@ begin
       where row_key is not null;
   end if;
 
-  perform net.http_post(
-    url := route_url,
-    body := jsonb_build_object(
+  -- pg_net's own default timeout. A refused URL, a missing pg_net or a pg_net
+  -- backlog of more than a minute skips the notification with a warning
+  -- instead of failing the write.
+  perform ${httpPostCall({
+    url: "route_url",
+    body: `jsonb_build_object(
       'schema', tg_table_schema,
       'table', tg_table_name,
       'op', tg_op,
       'ids', ids,
       'tenants', tenants
-    ),
-    headers := jsonb_build_object(
+    )`,
+    headers: `jsonb_build_object(
       'content-type', 'application/json',
       'authorization', 'Bearer ' || coalesce(route_bearer, '')
-    )
-  );
+    )`,
+    timeoutMs: PG_NET_DEFAULT_TIMEOUT_MS,
+    source: "cache.notify_cache",
+    maxWaitSeconds: 60,
+    skipOnReject: true,
+  })};
 
   return null;
 end;
@@ -144,7 +156,9 @@ create trigger ${name("delete")} after delete on ${target}
  * `better_supabase.notify_cache()` and, per table, statement-level triggers for
  * insert, update and delete. Store the route URL and the bearer token in Vault
  * under `bsb_cache_url` and `bsb_cache_bearer`; without the URL the triggers do
- * nothing. Needs the `pg_net` and `supabase_vault` extensions.
+ * nothing. Needs the `pg_net` and `supabase_vault` extensions. The URL must
+ * pass the `publicUrl()` policy, or its host must be listed in the Vault secret
+ * `bsb_http_allow_hosts`.
  */
 export function cacheInvalidationSql(
   meta: SchemaMeta,

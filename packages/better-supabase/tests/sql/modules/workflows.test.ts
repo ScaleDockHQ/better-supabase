@@ -103,7 +103,7 @@ describe("workflow-sdk module", () => {
     );
     expect(sql).toContain("- 'bsb.tenant' - 'bsb.actor'");
     expect(sql).toContain(
-      `"better_supabase"."claim_jobs"('workflow_deliveries', 60, greatest(coalesce(batch, 20), 1))`,
+      `"better_supabase"."claim_jobs"('workflow_deliveries', 60, v_room)`,
     );
   });
 
@@ -135,14 +135,28 @@ describe("workflow-sdk module", () => {
     })!;
 
     expect(body).toContain(
-      `"claim_jobs"('wf_q', 40, greatest(coalesce(batch, 5), 1))`,
+      "v_room := least(greatest(coalesce(batch, 5), 1), better_supabase.http_capacity(1));",
     );
-    expect(body).toContain(
-      "to_regprocedure('net.http_post(text, jsonb, jsonb, jsonb, integer)')",
-    );
-    expect(body).toContain("timeout_milliseconds := $4)");
-    expect(body).toContain("), 10000;");
-    expect(body).not.toContain("perform net.http_post");
+    expect(body).toContain(`"claim_jobs"('wf_q', 40, v_room)`);
+    expect(body).toContain("perform better_supabase.http_post(");
+    expect(body).toContain("timeout_ms := 10000,");
+    expect(body).toContain("signing_secret := v_secret,");
+    expect(body).toContain("signing_id := v_job_header,");
+    expect(body).toContain("max_wait_seconds := 1");
+    expect(body).not.toContain("net.http_post");
+  });
+
+  it("checks the flow URL before it claims, and caps the timeout at a minute", () => {
+    const body = moduleBody("workflow-sdk", {
+      modules: { "workflow-sdk": { options: { timeout: 120_000 } } },
+    })!;
+
+    expect(
+      body.indexOf("better_supabase.http_url_problem(v_url)"),
+    ).toBeLessThan(body.indexOf('"claim_jobs"('));
+    expect(body).toContain("timeout_ms := 60000,");
+    // The lease follows the capped timeout: 60 seconds plus 30.
+    expect(body).toContain(`"claim_jobs"('workflow_deliveries', 90, v_room)`);
   });
 
   it("keeps the dispatcher but schedules no cron job in vercel-queue mode", () => {

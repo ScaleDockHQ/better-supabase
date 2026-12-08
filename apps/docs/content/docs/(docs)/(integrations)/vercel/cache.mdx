@@ -73,6 +73,14 @@ expires the whole table.
 `pg_net` is at-most-once and doesn't retry a failed request. Keep a short
 `cacheLife` as the backstop for a lost notification.
 
+The trigger sends through
+[`better_supabase.http_post`](/docs/blocks/sql#sending-http-from-sql-with-pg_net),
+which the generated SQL defines, with pg_net's 5,000 ms timeout. When the URL
+fails the `publicUrl()` policy, pg_net is missing or it already holds a minute
+of requests, the trigger skips the notification with a warning and the write
+goes through. To reach a plain HTTP route on the host of a local stack, list
+the host in the Vault secret `bsb_http_allow_hosts`.
+
 ## Receive them
 
 `cacheRoute` from `better-supabase/server` returns a `(request) => Response`

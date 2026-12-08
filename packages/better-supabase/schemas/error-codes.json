@@ -2559,6 +2559,21 @@
     "message": "The platform"
   },
   {
+    "code": "HTTP_POST_BACKLOG"
+  },
+  {
+    "code": "HTTP_POST_HEADERS"
+  },
+  {
+    "code": "HTTP_POST_NO_PG_NET"
+  },
+  {
+    "code": "HTTP_POST_TIMEOUT"
+  },
+  {
+    "code": "HTTP_POST_URL"
+  },
+  {
     "code": "IDENTITY_KIND",
     "message": "kind must be email or chat"
   },

@@ -1181,7 +1181,11 @@ in the Vault secret `jobs_tick_url` (the drain route on Supabase Queues,
 token in `jobs_tick_token`, usually `CRON_SECRET`. It needs pg_cron and
 pg_net; installing without pg_cron raises an error, and the function raises
 one without pg_net or Vault. While a secret is missing it skips the call with
-a warning.
+a warning. It posts through [`better_supabase.http_post`](/docs/blocks/sql#sending-http-from-sql-with-pg_net)
+with a 55 second timeout, and also skips with a warning when the URL fails the
+`publicUrl()` policy or pg_net already holds 30 seconds of requests. To tick a
+plain HTTP route on the host of a local stack, list the host in the Vault
+secret `bsb_http_allow_hosts`, for example `127.0.0.1`.
 
 ```sql
 select vault.create_secret('https://app.example.com/api/jobs/drain', 'jobs_tick_url');

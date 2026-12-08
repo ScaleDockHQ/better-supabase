@@ -87,7 +87,12 @@ searchTool(knowledge, organizationId, {
 current for one table: a `halfvec` column with an HNSW cosine index, a trigger that clears the vector
 and queues the row on pgmq when the content changes, and a pg_cron job that posts queued rows to
 your worker through pg_net. The worker URL and bearer token come from Vault (`embedding_worker_url`
-and `embedding_worker_token`).
+and `embedding_worker_token`). The drain sends with
+[`better_supabase.http_post`](/docs/blocks/sql#sending-http-from-sql-with-pg_net), which the SQL
+defines (pass `httpHelper: false` when a module install already has it): a 5,000 ms timeout, a
+warning instead of a send when the URL fails the `publicUrl()` policy, and no read while pg_net
+holds more than 10 seconds of requests. List the host of a local worker in the Vault secret
+`bsb_http_allow_hosts`.
 
 ```ts
 import { renderAutoEmbedding } from "better-supabase/sql";

@@ -2,6 +2,11 @@ import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlString } from "../../core/template.ts";
+import {
+  HTTP_ALLOW_HOSTS_SECRET,
+  HTTP_MAX_TIMEOUT_MS,
+  httpPostCall,
+} from "../http-post-call.ts";
 import { schemaPreamble } from "../shared.ts";
 import {
   EVE_SERVICE_FUNCTIONS,
@@ -144,7 +149,14 @@ function build(ctx: BlockSqlContext): string {
   const id = ctx.idType;
   const queue = sqlString(deliveryQueueOf(ctx));
   const batch = Math.max(1, Math.trunc(ctx.number("batch", 20)));
-  const timeout = Math.max(1000, Math.trunc(ctx.number("timeout", 30_000)));
+
+  // pg_net holds back every request queued behind a slow one, so http_post
+  // caps the timeout at a minute.
+  const timeout = Math.min(
+    HTTP_MAX_TIMEOUT_MS,
+    Math.max(1000, Math.trunc(ctx.number("timeout", 30_000))),
+  );
+
   const lease = Math.ceil(timeout / 1000) + 30;
   const mirror = ctx.trigger("workflow_sdk_runs_mirror");
 
@@ -289,7 +301,9 @@ create trigger ${mirror} after insert or update of status, attributes, error on 
 -- Vault secret ${WORKFLOW_VAULT_SECRETS.flowUrl}, signed with ${WORKFLOW_VAULT_SECRETS.deliverySecret}
 -- (x-bsb-signature: t=<unix>,v1=hex(hmac_sha256(t.job.body))). The body is
 -- the stored message; the route completes or fails the job, so a delivery
--- whose response is lost runs again after the lease.
+-- whose response is lost runs again after the lease. It claims no more than
+-- pg_net sends in a second, so a claimed job never waits behind a backlog
+-- while its lease runs.
 create or replace function ${fn("dispatch_workflow_deliveries")}(batch integer default ${String(batch)})
 returns integer
 language plpgsql
@@ -302,14 +316,15 @@ declare
   v_extra jsonb;
   v_job record;
   v_body jsonb;
-  v_t text;
   v_job_header text;
   v_count integer := 0;
-  -- pg_net is optional: http_post is looked up, not named, so plpgsql_check
-  -- (supabase db lint) passes without the extension.
-  v_post regprocedure := pg_catalog.to_regprocedure('net.http_post(text, jsonb, jsonb, jsonb, integer)');
+  v_problem text;
+  v_room integer;
 begin
-  if v_post is null then
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.proname = 'http_post' and p.pronamespace = pg_catalog.to_regnamespace('net')
+  ) then
     raise exception 'dispatch_workflow_deliveries needs pg_net: create extension pg_net, or deliver with the poll mode';
   end if;
   select ds.decrypted_secret into v_url from vault.decrypted_secrets ds where ds.name = ${sqlString(WORKFLOW_VAULT_SECRETS.flowUrl)};
@@ -322,16 +337,33 @@ begin
   if v_extra is not null and pg_catalog.jsonb_typeof(v_extra) <> 'object' then
     raise exception 'The Vault secret ${WORKFLOW_VAULT_SECRETS.deliveryHeaders} must be a JSON object of header names and values' using hint = 'WORKFLOW_DELIVERY_UNCONFIGURED';
   end if;
-  for v_job in select * from ${claimJobs}(${queue}, ${String(lease)}, greatest(coalesce(batch, ${String(batch)}), 1)) loop
+  -- Checked before claiming, so a refused URL leaves the jobs waiting.
+  v_problem := better_supabase.http_url_problem(v_url);
+  if v_problem is not null then
+    raise exception 'The Vault secret ${WORKFLOW_VAULT_SECRETS.flowUrl} is refused: %', v_problem
+      using hint = 'WORKFLOW_DELIVERY_UNCONFIGURED',
+        detail = 'List a local host in the Vault secret ${HTTP_ALLOW_HOSTS_SECRET} to send to it.';
+  end if;
+  v_room := least(greatest(coalesce(batch, ${String(batch)}), 1), better_supabase.http_capacity(1));
+  if v_room < 1 then
+    return 0;
+  end if;
+  for v_job in select * from ${claimJobs}(${queue}, ${String(lease)}, v_room) loop
     v_body := coalesce(v_job.message -> 'payload', '{}'::jsonb);
-    v_t := floor(extract(epoch from now()))::bigint::text;
     v_job_header := ${queue} || ':' || v_job.id::text || ':' || v_job.attempts::text;
-    execute format('select %s(url := $1, body := $2, headers := $3, timeout_milliseconds := $4)', v_post::oid::regproc)
-      using v_url, v_body, coalesce(v_extra, '{}'::jsonb) || jsonb_build_object(
+    perform ${httpPostCall({
+      url: "v_url",
+      body: "v_body",
+      headers: `coalesce(v_extra, '{}'::jsonb) || jsonb_build_object(
         'content-type', 'application/json',
-        'x-bsb-job', v_job_header,
-        'x-bsb-signature', 't=' || v_t || ',v1=' || encode(extensions.hmac(v_t || '.' || v_job_header || '.' || v_body::text, v_secret, 'sha256'), 'hex')
-      ), ${String(timeout)};
+        'x-bsb-job', v_job_header
+      )`,
+      timeoutMs: timeout,
+      source: "workflow-sdk.dispatch_workflow_deliveries",
+      signingSecret: "v_secret",
+      signingId: "v_job_header",
+      maxWaitSeconds: 1,
+    }).replaceAll("\n", "\n  ")};
     v_count := v_count + 1;
   end loop;
   return v_count;

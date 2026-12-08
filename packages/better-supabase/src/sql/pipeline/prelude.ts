@@ -11,6 +11,8 @@ import { columnTypeFunctions } from "../column-type.ts";
 import { DECLARED_DEFAULTS } from "../declared-defaults.ts";
 import { grantTable } from "../emit/grant.ts";
 import { createTable, enableRowSecurity } from "../emit/table.ts";
+import { HTTP_POST_FUNCTION } from "../http-post-call.ts";
+import { HTTP_FUNCTIONS, httpHelperSql } from "../http-post.ts";
 import { MEMO_FUNCTIONS } from "../memo.ts";
 import { moduleContext } from "../module-context.ts";
 import { NORMALIZE_SQL } from "../normalize-sql.ts";
@@ -37,6 +39,7 @@ export const PRELUDE_FUNCTIONS: ReadonlySet<string> = new Set([
   "as_column_type",
   "column_default",
   "declared_defaults_of",
+  ...HTTP_FUNCTIONS,
   "import_run",
   "is_service_role",
   "memo_get",
@@ -132,6 +135,13 @@ grant usage on schema better_supabase to anon, authenticated, service_role;`,
     IS_SERVICE_ROLE,
     ROW_VISIBLE,
   ];
+
+  // pg_net's helper, when a module sends HTTP (ADR 1309).
+  if (
+    schemaFiles.some((file) => file.contents.includes(`${HTTP_POST_FUNCTION}(`))
+  ) {
+    parts.push(httpHelperSql({ rerunnable: layout.rerunnable === true }));
+  }
 
   if (!installed.includes("memberships")) {
     const stub = membersStub(layout, installed);

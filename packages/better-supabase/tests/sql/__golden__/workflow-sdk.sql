@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block workflow-sdk@10 managed
--- @bsb-hash sha256:8bf2a0fd730c2e873939cb17821e2dde229b3638cd05cfbd720b25e816ea08d7
+-- @bsb-hash sha256:d02ed2119cec9e49ba45e35888642052b7d256ae51d5ee68b4bb8a4135c26229
 -- The tables of the Workflow SDK World (@workflow/world-postgres 5.5.0) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -425,7 +425,9 @@ create trigger "bsb_workflow_sdk_runs_mirror" after insert or update of status, 
 -- Vault secret workflow_flow_url, signed with workflow_delivery_secret
 -- (x-bsb-signature: t=<unix>,v1=hex(hmac_sha256(t.job.body))). The body is
 -- the stored message; the route completes or fails the job, so a delivery
--- whose response is lost runs again after the lease.
+-- whose response is lost runs again after the lease. It claims no more than
+-- pg_net sends in a second, so a claimed job never waits behind a backlog
+-- while its lease runs.
 create or replace function "better_supabase"."dispatch_workflow_deliveries"(batch integer default 20)
 returns integer
 language plpgsql
@@ -438,14 +440,15 @@ declare
   v_extra jsonb;
   v_job record;
   v_body jsonb;
-  v_t text;
   v_job_header text;
   v_count integer := 0;
-  -- pg_net is optional: http_post is looked up, not named, so plpgsql_check
-  -- (supabase db lint) passes without the extension.
-  v_post regprocedure := pg_catalog.to_regprocedure('net.http_post(text, jsonb, jsonb, jsonb, integer)');
+  v_problem text;
+  v_room integer;
 begin
-  if v_post is null then
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.proname = 'http_post' and p.pronamespace = pg_catalog.to_regnamespace('net')
+  ) then
     raise exception 'dispatch_workflow_deliveries needs pg_net: create extension pg_net, or deliver with the poll mode';
   end if;
   select ds.decrypted_secret into v_url from vault.decrypted_secrets ds where ds.name = 'workflow_flow_url';
@@ -458,16 +461,33 @@ begin
   if v_extra is not null and pg_catalog.jsonb_typeof(v_extra) <> 'object' then
     raise exception 'The Vault secret workflow_delivery_headers must be a JSON object of header names and values' using hint = 'WORKFLOW_DELIVERY_UNCONFIGURED';
   end if;
-  for v_job in select * from "better_supabase"."claim_jobs"('workflow_deliveries', 60, greatest(coalesce(batch, 20), 1)) loop
+  -- Checked before claiming, so a refused URL leaves the jobs waiting.
+  v_problem := better_supabase.http_url_problem(v_url);
+  if v_problem is not null then
+    raise exception 'The Vault secret workflow_flow_url is refused: %', v_problem
+      using hint = 'WORKFLOW_DELIVERY_UNCONFIGURED',
+        detail = 'List a local host in the Vault secret bsb_http_allow_hosts to send to it.';
+  end if;
+  v_room := least(greatest(coalesce(batch, 20), 1), better_supabase.http_capacity(1));
+  if v_room < 1 then
+    return 0;
+  end if;
+  for v_job in select * from "better_supabase"."claim_jobs"('workflow_deliveries', 60, v_room) loop
     v_body := coalesce(v_job.message -> 'payload', '{}'::jsonb);
-    v_t := floor(extract(epoch from now()))::bigint::text;
     v_job_header := 'workflow_deliveries' || ':' || v_job.id::text || ':' || v_job.attempts::text;
-    execute format('select %s(url := $1, body := $2, headers := $3, timeout_milliseconds := $4)', v_post::oid::regproc)
-      using v_url, v_body, coalesce(v_extra, '{}'::jsonb) || jsonb_build_object(
-        'content-type', 'application/json',
-        'x-bsb-job', v_job_header,
-        'x-bsb-signature', 't=' || v_t || ',v1=' || encode(extensions.hmac(v_t || '.' || v_job_header || '.' || v_body::text, v_secret, 'sha256'), 'hex')
-      ), 30000;
+    perform better_supabase.http_post(
+      url := v_url,
+      body := v_body,
+      headers := coalesce(v_extra, '{}'::jsonb) || jsonb_build_object(
+          'content-type', 'application/json',
+          'x-bsb-job', v_job_header
+        ),
+      timeout_ms := 30000,
+      source := 'workflow-sdk.dispatch_workflow_deliveries',
+      signing_secret := v_secret,
+      signing_id := v_job_header,
+      max_wait_seconds := 1
+    );
     v_count := v_count + 1;
   end loop;
   return v_count;
@@ -965,7 +985,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block workflow-sdk@10 managed
--- @bsb-hash sha256:8bf2a0fd730c2e873939cb17821e2dde229b3638cd05cfbd720b25e816ea08d7
+-- @bsb-hash sha256:d02ed2119cec9e49ba45e35888642052b7d256ae51d5ee68b4bb8a4135c26229
 -- The tables of the Workflow SDK World (@workflow/world-postgres 5.5.0) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1389,7 +1409,9 @@ create trigger "bsb_workflow_sdk_runs_mirror" after insert or update of status, 
 -- Vault secret workflow_flow_url, signed with workflow_delivery_secret
 -- (x-bsb-signature: t=<unix>,v1=hex(hmac_sha256(t.job.body))). The body is
 -- the stored message; the route completes or fails the job, so a delivery
--- whose response is lost runs again after the lease.
+-- whose response is lost runs again after the lease. It claims no more than
+-- pg_net sends in a second, so a claimed job never waits behind a backlog
+-- while its lease runs.
 create or replace function "better_supabase"."dispatch_workflow_deliveries"(batch integer default 20)
 returns integer
 language plpgsql
@@ -1402,14 +1424,15 @@ declare
   v_extra jsonb;
   v_job record;
   v_body jsonb;
-  v_t text;
   v_job_header text;
   v_count integer := 0;
-  -- pg_net is optional: http_post is looked up, not named, so plpgsql_check
-  -- (supabase db lint) passes without the extension.
-  v_post regprocedure := pg_catalog.to_regprocedure('net.http_post(text, jsonb, jsonb, jsonb, integer)');
+  v_problem text;
+  v_room integer;
 begin
-  if v_post is null then
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.proname = 'http_post' and p.pronamespace = pg_catalog.to_regnamespace('net')
+  ) then
     raise exception 'dispatch_workflow_deliveries needs pg_net: create extension pg_net, or deliver with the poll mode';
   end if;
   select ds.decrypted_secret into v_url from vault.decrypted_secrets ds where ds.name = 'workflow_flow_url';
@@ -1422,16 +1445,33 @@ begin
   if v_extra is not null and pg_catalog.jsonb_typeof(v_extra) <> 'object' then
     raise exception 'The Vault secret workflow_delivery_headers must be a JSON object of header names and values' using hint = 'WORKFLOW_DELIVERY_UNCONFIGURED';
   end if;
-  for v_job in select * from "better_supabase"."claim_jobs"('workflow_deliveries', 60, greatest(coalesce(batch, 20), 1)) loop
+  -- Checked before claiming, so a refused URL leaves the jobs waiting.
+  v_problem := better_supabase.http_url_problem(v_url);
+  if v_problem is not null then
+    raise exception 'The Vault secret workflow_flow_url is refused: %', v_problem
+      using hint = 'WORKFLOW_DELIVERY_UNCONFIGURED',
+        detail = 'List a local host in the Vault secret bsb_http_allow_hosts to send to it.';
+  end if;
+  v_room := least(greatest(coalesce(batch, 20), 1), better_supabase.http_capacity(1));
+  if v_room < 1 then
+    return 0;
+  end if;
+  for v_job in select * from "better_supabase"."claim_jobs"('workflow_deliveries', 60, v_room) loop
     v_body := coalesce(v_job.message -> 'payload', '{}'::jsonb);
-    v_t := floor(extract(epoch from now()))::bigint::text;
     v_job_header := 'workflow_deliveries' || ':' || v_job.id::text || ':' || v_job.attempts::text;
-    execute format('select %s(url := $1, body := $2, headers := $3, timeout_milliseconds := $4)', v_post::oid::regproc)
-      using v_url, v_body, coalesce(v_extra, '{}'::jsonb) || jsonb_build_object(
-        'content-type', 'application/json',
-        'x-bsb-job', v_job_header,
-        'x-bsb-signature', 't=' || v_t || ',v1=' || encode(extensions.hmac(v_t || '.' || v_job_header || '.' || v_body::text, v_secret, 'sha256'), 'hex')
-      ), 30000;
+    perform better_supabase.http_post(
+      url := v_url,
+      body := v_body,
+      headers := coalesce(v_extra, '{}'::jsonb) || jsonb_build_object(
+          'content-type', 'application/json',
+          'x-bsb-job', v_job_header
+        ),
+      timeout_ms := 30000,
+      source := 'workflow-sdk.dispatch_workflow_deliveries',
+      signing_secret := v_secret,
+      signing_id := v_job_header,
+      max_wait_seconds := 1
+    );
     v_count := v_count + 1;
   end loop;
   return v_count;
@@ -1929,7 +1969,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block workflow-sdk@10 managed
--- @bsb-hash sha256:77ac4d0d3298dfbeca35b9ad27c072f12bdf21df50082b01c9696220fcda72b4
+-- @bsb-hash sha256:0f27eaf7e5c31397cb74dd112d861bd761e1e3a37e55ffb50ddf8d1cf83f0200
 -- The tables of the Workflow SDK World (@workflow/world-postgres 5.5.0) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2358,7 +2398,9 @@ create trigger "bsb_workflow_sdk_runs_mirror" after insert or update of status, 
 -- Vault secret workflow_flow_url, signed with workflow_delivery_secret
 -- (x-bsb-signature: t=<unix>,v1=hex(hmac_sha256(t.job.body))). The body is
 -- the stored message; the route completes or fails the job, so a delivery
--- whose response is lost runs again after the lease.
+-- whose response is lost runs again after the lease. It claims no more than
+-- pg_net sends in a second, so a claimed job never waits behind a backlog
+-- while its lease runs.
 create or replace function "app_private"."dispatch_workflow_deliveries"(batch integer default 20)
 returns integer
 language plpgsql
@@ -2371,14 +2413,15 @@ declare
   v_extra jsonb;
   v_job record;
   v_body jsonb;
-  v_t text;
   v_job_header text;
   v_count integer := 0;
-  -- pg_net is optional: http_post is looked up, not named, so plpgsql_check
-  -- (supabase db lint) passes without the extension.
-  v_post regprocedure := pg_catalog.to_regprocedure('net.http_post(text, jsonb, jsonb, jsonb, integer)');
+  v_problem text;
+  v_room integer;
 begin
-  if v_post is null then
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.proname = 'http_post' and p.pronamespace = pg_catalog.to_regnamespace('net')
+  ) then
     raise exception 'dispatch_workflow_deliveries needs pg_net: create extension pg_net, or deliver with the poll mode';
   end if;
   select ds.decrypted_secret into v_url from vault.decrypted_secrets ds where ds.name = 'workflow_flow_url';
@@ -2391,16 +2434,33 @@ begin
   if v_extra is not null and pg_catalog.jsonb_typeof(v_extra) <> 'object' then
     raise exception 'The Vault secret workflow_delivery_headers must be a JSON object of header names and values' using hint = 'WORKFLOW_DELIVERY_UNCONFIGURED';
   end if;
-  for v_job in select * from "better_supabase"."claim_jobs"('workflow_deliveries', 60, greatest(coalesce(batch, 20), 1)) loop
+  -- Checked before claiming, so a refused URL leaves the jobs waiting.
+  v_problem := better_supabase.http_url_problem(v_url);
+  if v_problem is not null then
+    raise exception 'The Vault secret workflow_flow_url is refused: %', v_problem
+      using hint = 'WORKFLOW_DELIVERY_UNCONFIGURED',
+        detail = 'List a local host in the Vault secret bsb_http_allow_hosts to send to it.';
+  end if;
+  v_room := least(greatest(coalesce(batch, 20), 1), better_supabase.http_capacity(1));
+  if v_room < 1 then
+    return 0;
+  end if;
+  for v_job in select * from "better_supabase"."claim_jobs"('workflow_deliveries', 60, v_room) loop
     v_body := coalesce(v_job.message -> 'payload', '{}'::jsonb);
-    v_t := floor(extract(epoch from now()))::bigint::text;
     v_job_header := 'workflow_deliveries' || ':' || v_job.id::text || ':' || v_job.attempts::text;
-    execute format('select %s(url := $1, body := $2, headers := $3, timeout_milliseconds := $4)', v_post::oid::regproc)
-      using v_url, v_body, coalesce(v_extra, '{}'::jsonb) || jsonb_build_object(
-        'content-type', 'application/json',
-        'x-bsb-job', v_job_header,
-        'x-bsb-signature', 't=' || v_t || ',v1=' || encode(extensions.hmac(v_t || '.' || v_job_header || '.' || v_body::text, v_secret, 'sha256'), 'hex')
-      ), 30000;
+    perform better_supabase.http_post(
+      url := v_url,
+      body := v_body,
+      headers := coalesce(v_extra, '{}'::jsonb) || jsonb_build_object(
+          'content-type', 'application/json',
+          'x-bsb-job', v_job_header
+        ),
+      timeout_ms := 30000,
+      source := 'workflow-sdk.dispatch_workflow_deliveries',
+      signing_secret := v_secret,
+      signing_id := v_job_header,
+      max_wait_seconds := 1
+    );
     v_count := v_count + 1;
   end loop;
   return v_count;
@@ -2898,7 +2958,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_043_workflow_sdk.sql
 -- better-supabase module: workflow-sdk
 -- @bsb-block workflow-sdk@10 managed
--- @bsb-hash sha256:d5bcf27a72b2c5bcb3b324b3b842e20751668a91a4369b0c3b1e75c81c736964
+-- @bsb-hash sha256:1fd97b4ee878db40fc5d9a6c146ab214c6f392f9d09fc86f419ecf7709ee19a3
 -- The tables of the Workflow SDK World (@workflow/world-postgres 5.5.0) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs, the purge backstops of zero-retention runs and the eve projection tables with the jobs that copy eve sessions into the blocks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3322,7 +3382,9 @@ create trigger "bsb_workflow_sdk_runs_mirror" after insert or update of status, 
 -- Vault secret workflow_flow_url, signed with workflow_delivery_secret
 -- (x-bsb-signature: t=<unix>,v1=hex(hmac_sha256(t.job.body))). The body is
 -- the stored message; the route completes or fails the job, so a delivery
--- whose response is lost runs again after the lease.
+-- whose response is lost runs again after the lease. It claims no more than
+-- pg_net sends in a second, so a claimed job never waits behind a backlog
+-- while its lease runs.
 create or replace function "better_supabase"."dispatch_workflow_deliveries"(batch integer default 20)
 returns integer
 language plpgsql
@@ -3335,14 +3397,15 @@ declare
   v_extra jsonb;
   v_job record;
   v_body jsonb;
-  v_t text;
   v_job_header text;
   v_count integer := 0;
-  -- pg_net is optional: http_post is looked up, not named, so plpgsql_check
-  -- (supabase db lint) passes without the extension.
-  v_post regprocedure := pg_catalog.to_regprocedure('net.http_post(text, jsonb, jsonb, jsonb, integer)');
+  v_problem text;
+  v_room integer;
 begin
-  if v_post is null then
+  if not exists (
+    select 1 from pg_catalog.pg_proc p
+    where p.proname = 'http_post' and p.pronamespace = pg_catalog.to_regnamespace('net')
+  ) then
     raise exception 'dispatch_workflow_deliveries needs pg_net: create extension pg_net, or deliver with the poll mode';
   end if;
   select ds.decrypted_secret into v_url from vault.decrypted_secrets ds where ds.name = 'workflow_flow_url';
@@ -3355,16 +3418,33 @@ begin
   if v_extra is not null and pg_catalog.jsonb_typeof(v_extra) <> 'object' then
     raise exception 'The Vault secret workflow_delivery_headers must be a JSON object of header names and values' using hint = 'WORKFLOW_DELIVERY_UNCONFIGURED';
   end if;
-  for v_job in select * from "better_supabase"."claim_jobs"('workflow_deliveries', 60, greatest(coalesce(batch, 20), 1)) loop
+  -- Checked before claiming, so a refused URL leaves the jobs waiting.
+  v_problem := better_supabase.http_url_problem(v_url);
+  if v_problem is not null then
+    raise exception 'The Vault secret workflow_flow_url is refused: %', v_problem
+      using hint = 'WORKFLOW_DELIVERY_UNCONFIGURED',
+        detail = 'List a local host in the Vault secret bsb_http_allow_hosts to send to it.';
+  end if;
+  v_room := least(greatest(coalesce(batch, 20), 1), better_supabase.http_capacity(1));
+  if v_room < 1 then
+    return 0;
+  end if;
+  for v_job in select * from "better_supabase"."claim_jobs"('workflow_deliveries', 60, v_room) loop
     v_body := coalesce(v_job.message -> 'payload', '{}'::jsonb);
-    v_t := floor(extract(epoch from now()))::bigint::text;
     v_job_header := 'workflow_deliveries' || ':' || v_job.id::text || ':' || v_job.attempts::text;
-    execute format('select %s(url := $1, body := $2, headers := $3, timeout_milliseconds := $4)', v_post::oid::regproc)
-      using v_url, v_body, coalesce(v_extra, '{}'::jsonb) || jsonb_build_object(
-        'content-type', 'application/json',
-        'x-bsb-job', v_job_header,
-        'x-bsb-signature', 't=' || v_t || ',v1=' || encode(extensions.hmac(v_t || '.' || v_job_header || '.' || v_body::text, v_secret, 'sha256'), 'hex')
-      ), 30000;
+    perform better_supabase.http_post(
+      url := v_url,
+      body := v_body,
+      headers := coalesce(v_extra, '{}'::jsonb) || jsonb_build_object(
+          'content-type', 'application/json',
+          'x-bsb-job', v_job_header
+        ),
+      timeout_ms := 30000,
+      source := 'workflow-sdk.dispatch_workflow_deliveries',
+      signing_secret := v_secret,
+      signing_id := v_job_header,
+      max_wait_seconds := 1
+    );
     v_count := v_count + 1;
   end loop;
   return v_count;

@@ -22,6 +22,20 @@ export const MESSAGES_TABLE: BlockSqlTableSpec = {
   },
 };
 
+/** The storage options both backends give their queue tables. */
+export const QUEUE_AUTOVACUUM =
+  "autovacuum_vacuum_scale_factor = 0, autovacuum_vacuum_threshold = 1000, autovacuum_analyze_scale_factor = 0, autovacuum_analyze_threshold = 1000";
+
+/**
+ * The upgrade from queue 17: the ready index gained `id`, and `create index if
+ * not exists` keeps an index of the same name, so the old one goes first.
+ */
+export function readyIndexUpgrade(ctx: BlockSqlContext): string {
+  const { schema, name } = ctx.tableName("messages");
+
+  return `drop index if exists ${sqlIdent(schema)}.${sqlIdent(`${name}_ready_idx`)};`;
+}
+
 /** The table backend; `guard` opens `purge_job_archive` (see `archiveGuard`). */
 export function table(ctx: BlockSqlContext, guard: string): string {
   const messages = ctx.table("messages");
@@ -43,8 +57,10 @@ create table if not exists ${messages} (
   ${c("dead")} boolean not null default false,
   ${c("dedupeKey")} text generated always as (${c("message")} ->> 'dedupe_key') stored
 );
+-- The claim order (visible_at, id) in full, so a claim reads the first rows
+-- of the index instead of sorting the ties.
 create index if not exists ${index("ready_idx")}
-  on ${messages} (${c("queue")}, ${c("visibleAt")}) where ${c("archivedAt")} is null;
+  on ${messages} (${c("queue")}, ${c("visibleAt")}, ${c("id")}) where ${c("archivedAt")} is null;
 -- One waiting message per dedupe key; a claimed one can have a follow-up
 -- queued behind it (enqueue_job with dedupe_running false).
 create unique index if not exists ${index("waiting_dedupe_idx")}
@@ -61,6 +77,9 @@ alter table ${messages} add column if not exists ${c("maxAttempts")} integer
   generated always as (coalesce((${c("message")} ->> 'max_attempts')::integer, 5)) stored;
 create index if not exists ${index("exhausted_idx")}
   on ${messages} (${c("queue")}, ${c("visibleAt")}) where ${c("archivedAt")} is null and ${c("attempts")} >= ${c("maxAttempts")};
+-- Every claim, retry and archive updates a row, so vacuum after 1,000 dead
+-- rows instead of after 20% of the table, as on the pgmq queue tables.
+alter table ${messages} set (${QUEUE_AUTOVACUUM});
 alter table ${messages} enable row level security;
 ${revokeTable(messages)}
 

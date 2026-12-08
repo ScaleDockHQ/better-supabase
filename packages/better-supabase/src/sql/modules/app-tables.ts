@@ -370,6 +370,7 @@ function embeddingSql(table: AppTable): string {
     content: embedding.content,
     dimensions: embedding.dimensions,
     vectorSchema: table.vectorSchema,
+    httpHelper: false,
     ...(embedding.type === undefined ? {} : { type: embedding.type }),
     ...(embedding.schedule === undefined
       ? {}
