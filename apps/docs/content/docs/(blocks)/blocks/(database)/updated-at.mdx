@@ -16,9 +16,9 @@ the generated schema, so `createSupabase(schema)` stamps writes with no
 `.use()` call. Rename the columns in the block's options:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "updated-at": { options: { createdAt: "inserted_at", updatedAt: "modified_at" } },
-},
+blocks: [
+  { block: "updated-at", options: { createdAt: "inserted_at", updatedAt: "modified_at" } },
+],
 ```
 
 ## What the extension writes
@@ -60,9 +60,9 @@ Set `options.stamp` to `trigger` to leave the columns to the column defaults
 and the `track_updated_at` trigger:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "updated-at": { options: { stamp: "trigger" } },
-},
+blocks: [
+  { block: "updated-at", options: { stamp: "trigger" } },
+],
 ```
 
 `gen` then installs `updatedAtExtension({ stamp: "trigger" })`. It sends no

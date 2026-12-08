@@ -66,9 +66,9 @@ A table with column-level grants that leave out `created_by` and
 `track_actor` trigger fills them from `auth.uid()`:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "created-by": { options: { stamp: "trigger" } },
-},
+blocks: [
+  { block: "created-by", options: { stamp: "trigger" } },
+],
 ```
 
 `gen` then installs `createdByExtension({ stamp: "trigger" })`, which still

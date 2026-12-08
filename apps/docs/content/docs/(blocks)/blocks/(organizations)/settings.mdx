@@ -315,7 +315,7 @@ import { defineConfig } from "better-supabase/config";
 import { settings } from "./src/lib/settings.ts";
 
 export default defineConfig({
-  blocks: { settings: { options: { schemas: settings } } },
+  blocks: [{ block: "settings", options: { schemas: settings } }],
 });
 ```
 

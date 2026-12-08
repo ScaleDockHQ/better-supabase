@@ -48,9 +48,9 @@ more forgets the oldest, as `forget` does. Core memory files don't count.
 memory and shared record memory still need an organization.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  memory: { options: { tenant: false, maxItems: 500 } },
-},
+blocks: [
+  { block: "memory", options: { tenant: false, maxItems: 500 } },
+],
 ```
 
 ## Server

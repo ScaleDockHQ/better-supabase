@@ -10,7 +10,7 @@ better-supabase add care
 ```
 
 ```ts title="better-supabase.config.ts"
-export default defineConfig({ blocks: { care: {} } });
+export default defineConfig({ blocks: ["care"] });
 ```
 
 `add` lists `care` in `blocks`, writes the modules of every part and wires the client in `lib/blocks.ts`. Import the manifest from `better-supabase/blocks/care` when you build the set with [`createBlocks`](/docs/blocks/create-blocks).

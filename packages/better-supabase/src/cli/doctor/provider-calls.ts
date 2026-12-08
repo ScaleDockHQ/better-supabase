@@ -14,9 +14,11 @@ const LITERAL = String.raw`'(?:[^']|'')*'`;
 /**
  * What `{permission}` matches, captured whole: one literal, `ARRAY['a', 'b']`
  * or `'{a,b}'::text[]`, each with the casts Postgres adds when it deparses a
- * policy (`pg_policies.qual`) or a function body (`pg_get_functiondef`).
+ * policy (`pg_policies.qual`) or a function body (`pg_get_functiondef`). The
+ * deparser may also wrap the literal in parentheses and cast it twice
+ * (`(('a'::character varying)::text)`); those stay outside the capture.
  */
-const PERMISSION = String.raw`(?:\w+\s*=>\s*)?(ARRAY\s*\[[^\]]*\]${CAST}|${LITERAL}${CAST})`;
+const PERMISSION = String.raw`(?:\w+\s*=>\s*)?(?:\(\s*)*(ARRAY\s*\[[^\]]*\]${CAST}|${LITERAL}${CAST})(?:\s*\)${CAST})*`;
 
 /**
  * A pattern for a filled template: `{permission}` captures the key expression

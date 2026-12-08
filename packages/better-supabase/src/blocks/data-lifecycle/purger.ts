@@ -5,13 +5,15 @@ import type {
   CredentialRef,
   CredentialSubject,
 } from "../../credentials/provider.ts";
+import type { StorageBucketApi } from "../../storage/storage-api.ts";
 import type { JobHandler } from "../queue/types.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
 import type { LifecycleBucket, LifecycleStorage } from "./data-lifecycle.ts";
 
-import { dbError } from "../../core/errors.ts";
+import { dbError, DbException } from "../../core/errors.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
 import { credentialRefInTenant } from "../../credentials/provider.ts";
+import { folderLister } from "../../storage/listing.ts";
 import {
   applyTemporal,
   blockCall,
@@ -164,10 +166,65 @@ export interface OrganizationPurger {
 
 const REMOVE_BATCH = 1000;
 
+/**
+ * A bucket with `listV2` is storage-js's `StorageFileApi`, whose `list` also
+ * takes the `sortBy` and fetch parameters the v1 fallback of `folderLister`
+ * passes.
+ */
+function hasListV2(
+  bucket: LifecycleBucket,
+): bucket is LifecycleBucket & StorageBucketApi {
+  return typeof bucket.listV2 === "function";
+}
+
+/**
+ * The file paths under `prefix`, walked with Storage's list v2, which pages by
+ * cursor and falls back to v1 on a server without it (`folderLister`).
+ */
+async function listedV2(
+  bucket: LifecycleBucket & StorageBucketApi,
+  prefix: string,
+): Promise<Result<string[]>> {
+  const list = folderLister(() => bucket, "storage.objects");
+  const files: string[] = [];
+  const folders = [prefix];
+
+  try {
+    while (folders.length > 0) {
+      const folder = folders.pop() ?? prefix;
+      let cursor: string | number | undefined;
+
+      do {
+        const page = await list(folder, cursor, undefined);
+
+        for (const entry of page.entries) {
+          (entry.folder ? folders : files).push(entry.path);
+        }
+
+        cursor = page.next;
+      } while (cursor !== undefined);
+    }
+  } catch (cause) {
+    if (cause instanceof DbException) {
+      return err(cause.error);
+    }
+
+    throw cause;
+  }
+
+  return ok(files);
+}
+
 async function removePrefix(
   bucket: LifecycleBucket,
   prefix: string,
 ): Promise<Result<number>> {
+  if (hasListV2(bucket)) {
+    const listed = await listedV2(bucket, prefix);
+
+    return listed.ok ? removeFiles(bucket, listed.data) : listed;
+  }
+
   const files: string[] = [];
   const folders = [prefix];
 
@@ -199,6 +256,13 @@ async function removePrefix(
     }
   }
 
+  return removeFiles(bucket, files);
+}
+
+async function removeFiles(
+  bucket: LifecycleBucket,
+  files: readonly string[],
+): Promise<Result<number>> {
   for (let start = 0; start < files.length; start += REMOVE_BATCH) {
     const removed = await stored(
       bucket.remove(files.slice(start, start + REMOVE_BATCH)),

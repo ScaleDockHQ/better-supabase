@@ -19,6 +19,7 @@ import { defineCliCommand } from "../core/command.ts";
 import { CliError, errorText } from "../core/errors.ts";
 import { display } from "../core/io.ts";
 import { commandMeta } from "../core/manifest.ts";
+import { negatedFlag } from "../core/negated.ts";
 import { connect } from "../db.ts";
 import { supabaseCli } from "../exec.ts";
 import {
@@ -321,7 +322,7 @@ export async function runDbDiff(
   }
 
   let fellBack = false;
-  const strictCoverage = args["no-strict-coverage"] !== true;
+  const strictCoverage = !negatedFlag(args, "strict-coverage");
   const stack = args.stack ?? env.BETTER_SUPABASE_STACK;
 
   // A local pg-delta project plans with the library, which gates renames and data loss.

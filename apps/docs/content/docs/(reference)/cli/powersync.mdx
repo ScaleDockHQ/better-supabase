@@ -10,12 +10,7 @@ Set `gen.powersync` and `gen` runs it as the `powersync` task.
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    memberships: {},
-    organizations: {},
-    notifications: {},
-    attachments: {},
-  },
+  blocks: ["memberships", "organizations", "notifications", "attachments"],
   gen: {
     powersync: { instances: ["notifications", "attachments", "memberships"] },
   },

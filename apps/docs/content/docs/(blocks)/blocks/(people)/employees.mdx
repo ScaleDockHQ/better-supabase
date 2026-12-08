@@ -59,7 +59,9 @@ Installing the block registers employees as the `employee` subject, so comments,
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: { employees: { names: { employee: { url: "/people/{id}" } } } },
+  blocks: [
+    { block: "employees", names: { employee: { url: "/people/{id}" } } },
+  ],
 });
 ```
 
@@ -285,8 +287,9 @@ keys or the usual `address` object (`line1`, `line2`, `postalCode`, `city`,
 the columns; reads return `address` and `emergency_contacts` built from them.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  employees: {
+blocks: [
+  {
+    block: "employees",
     tables: {
       employees: "public.staff",
       privateDetails: "public.staff_private",
@@ -307,7 +310,7 @@ blocks: {
     values: { contracts: { salaryPeriod: { hour: "hourly", month: "monthly", year: "annual", week: null } } },
     options: { name: "split", privateDetails: "flat", contracts: "editable" },
   },
-},
+],
 ```
 
 ## Events

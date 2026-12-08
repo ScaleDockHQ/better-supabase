@@ -1,5 +1,7 @@
 import { createClient, isAuthSessionMissingError } from "@supabase/supabase-js";
 
+import { sessionKeyOf } from "./ended-sessions.ts";
+
 /**
  * The Auth call that asks whether a session ended, and the bearer session check
  * built on it. `resolveAuth` loads this module on its first check, so it
@@ -113,16 +115,6 @@ function bounded<V>(
   }
 
   map.set(key, value);
-}
-
-/** The key of a token's session: its `session_id`, else the token itself. */
-function sessionKeyOf(
-  token: string,
-  claims: Readonly<Record<string, unknown>> | undefined,
-): string {
-  const id = claims?.["session_id"];
-
-  return typeof id === "string" && id !== "" ? id : token;
 }
 
 /**

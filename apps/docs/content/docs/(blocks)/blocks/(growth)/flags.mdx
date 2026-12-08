@@ -73,15 +73,16 @@ and column that hold a tenant's value; `tenant` names the column with the
 tenant id and defaults to `id`, for a column on the tenant table:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "flags": {
+blocks: [
+  {
+    block: "flags",
     options: {
       contexts: {
         brand: { table: "public.organizations", column: "brand_id" },
       },
     },
   },
-},
+],
 ```
 
 Rules and overrides then name the context:

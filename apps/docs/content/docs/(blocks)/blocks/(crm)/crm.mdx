@@ -10,7 +10,7 @@ better-supabase add crm
 ```
 
 ```ts title="better-supabase.config.ts"
-export default defineConfig({ blocks: { crm: {} } });
+export default defineConfig({ blocks: ["crm"] });
 ```
 
 `add` lists `crm` in `blocks`, writes the modules of every part and wires the client in `lib/blocks.ts`. Import the manifest from `better-supabase/blocks/crm` when you build the set with [`createBlocks`](/docs/blocks/create-blocks).

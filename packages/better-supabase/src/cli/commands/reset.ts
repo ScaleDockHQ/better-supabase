@@ -11,6 +11,7 @@ import { baselineContext } from "../baseline/stack.ts";
 import { defineCliCommand } from "../core/command.ts";
 import { CliError } from "../core/errors.ts";
 import { commandMeta } from "../core/manifest.ts";
+import { negatedFlag } from "../core/negated.ts";
 import {
   DEFAULT_KEEP,
   dropTemplates,
@@ -143,7 +144,7 @@ export async function runDbReset(
   ctx: TemplateContext,
 ): Promise<CommandResult> {
   const result = await resetDatabase(ctx, {
-    seed: args["no-seed"] !== true,
+    seed: !negatedFlag(args, "seed"),
     sqlPaths: sqlPaths(args),
     full: args.full === true,
     keep: keepOf(args),
@@ -158,7 +159,7 @@ export async function runTemplateSave(
   ctx: TemplateContext,
 ): Promise<CommandResult> {
   const result = await saveTemplate(ctx, {
-    seed: args["no-seed"] !== true,
+    seed: !negatedFlag(args, "seed"),
     sqlPaths: sqlPaths(args),
     keep: keepOf(args),
   });

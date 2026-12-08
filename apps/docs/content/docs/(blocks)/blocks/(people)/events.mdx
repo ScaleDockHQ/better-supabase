@@ -10,7 +10,7 @@ better-supabase add events
 ```
 
 ```ts title="better-supabase.config.ts"
-export default defineConfig({ blocks: { events: {} } });
+export default defineConfig({ blocks: ["events"] });
 ```
 
 `add` lists `events` in `blocks`, writes the modules of every part and wires the client in `lib/blocks.ts`. Import the manifest from `better-supabase/blocks/events` when you build the set with [`createBlocks`](/docs/blocks/create-blocks).

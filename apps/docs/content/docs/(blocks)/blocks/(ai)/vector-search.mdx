@@ -74,7 +74,7 @@ Set `blocks.vector-search.options.schema` when pgvector is installed
 another way:
 
 ```ts title="better-supabase.config.ts"
-blocks: { "vector-search": { options: { schema: "public" } } },
+blocks: [{ block: "vector-search", options: { schema: "public" } }],
 ```
 
 The function is `security invoker`, so the caller's RLS policies run inside

@@ -1035,6 +1035,37 @@ describe("bearer session check", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("refuses a session this process ended without verifyBearerSession", async () => {
+    const fetch = authAnswering(200);
+    const token = await signer.sign({ sub: USER, session_id: SESSION, n: 4 });
+    const plain = { env, jwks: signer.jwks, fetch };
+
+    expect((await resolveAuth(bearer(token), plain)).auth.kind).toBe("user");
+
+    endSession(SESSION, "ended", exp(token));
+
+    expect((await resolveAuth(bearer(token), plain)).auth).toMatchObject({
+      kind: "invalid",
+      error: { code: "SESSION_REVOKED" },
+    });
+
+    const marked = await signer.sign({ sub: USER, session_id: "other", n: 5 });
+    markSessionEnded(marked, "banned");
+
+    expect((await resolveAuth(bearer(marked), plain)).reason).toBe(
+      "user_banned",
+    );
+    expect(
+      (
+        await resolveAuth(bearer(await signer.sign({ sub: USER, n: 6 })), {
+          ...plain,
+          endedSession: () => "ended",
+        })
+      ).auth.kind,
+    ).toBe("invalid");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("reports the Auth call as the ended phase", async () => {
     const phases: string[] = [];
     const token = await signer.sign({ sub: USER, session_id: SESSION });

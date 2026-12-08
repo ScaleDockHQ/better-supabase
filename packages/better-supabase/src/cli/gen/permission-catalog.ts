@@ -25,7 +25,7 @@ type CatalogRole = (typeof CATALOG_ROLES)[number];
 
 type CatalogConfig = Pick<
   ResolvedConfig,
-  "blocks" | "blockNames" | "subjects" | "output" | "gen"
+  "authorization" | "blocks" | "blockNames" | "subjects" | "output" | "gen"
 >;
 
 /** One key of the catalog and the role grants it starts with. */
@@ -71,6 +71,7 @@ export function permissionCatalogKeys(config: CatalogConfig): CatalogKey[] {
     config.blocks,
     config.blockNames,
     config.subjects,
+    config.authorization?.actionKeys,
   )) {
     const held = keys.get(entry.key);
 

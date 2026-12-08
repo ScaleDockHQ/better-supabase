@@ -39,6 +39,7 @@ import {
   metadataPreflight,
   withCors,
 } from "../http.ts";
+import { resourceMetadata } from "../resource-metadata.ts";
 
 /** Where `serve` keeps the verified `AuthState` in `AuthInfo.extra`. */
 export const MCP_AUTH_STATE_KEY = "betterSupabase";
@@ -281,18 +282,14 @@ export function createMcpAuth<
   const cors = options.cors ?? true;
 
   const metadata = (request: Request): Response =>
-    Response.json(
-      {
-        resource: urls.resource(request),
-        authorization_servers: [...urls.authorizationServers(request)],
-        bearer_methods_supported: ["header"],
-        ...(advertised.length > 0 ? { scopes_supported: advertised } : {}),
-        ...(options.resourceDocumentation === undefined
-          ? {}
-          : { resource_documentation: options.resourceDocumentation }),
-      },
-      { headers: { "access-control-allow-origin": "*" } },
-    );
+    resourceMetadata(request, {
+      resource: urls.resource(request),
+      authorizationServers: urls.authorizationServers(request),
+      scopes: advertised,
+      ...(options.resourceDocumentation === undefined
+        ? {}
+        : { resourceDocumentation: options.resourceDocumentation }),
+    });
 
   const verifier: OAuthTokenVerifier = {
     async verifyAccessToken(token) {

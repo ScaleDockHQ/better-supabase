@@ -2788,6 +2788,7 @@
       "explainPermissionTool",
       "fitValue",
       "MCP_PROTOCOL_VERSION",
+      "resourceMetadata",
       "rowResult",
       "untrustedText"
     ],
@@ -2801,6 +2802,7 @@
       "McpOptions",
       "McpTool",
       "ProtocolServer",
+      "ResourceMetadataInput",
       "ResourceRouteOptions",
       "ResultBudget",
       "ServerDescription",

@@ -102,14 +102,15 @@ A week is locked while its request is pending and once it is approved: adding or
 ## Configure
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "time-entries": {
+blocks: [
+  {
+    block: "time-entries",
     options: {
       timeZone: "Europe/Amsterdam",
       policy: { steps: [{ approvers: { role: "admin" } }], expiresIn: "P7D" },
     },
   },
-},
+],
 ```
 
 | Option                      | Default                                     | What it does                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -149,8 +150,9 @@ of a start and an end. Map `endedAt` to `null`, `seconds` to the writable
 duration column and `runningSince` to the column that marks a running timer:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "time-entries": {
+blocks: [
+  {
+    block: "time-entries",
     tables: { entries: "public.work_logs" },
     columns: {
       entries: {
@@ -160,7 +162,7 @@ blocks: {
       },
     },
   },
-},
+],
 ```
 
 Stopping a timer adds the running segment to the duration and clears the
@@ -187,8 +189,9 @@ column instead of `subject_type` and `subject_id`. Name the column in
 column, map `subjectType` and `subjectId` to `null`:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "time-entries": {
+blocks: [
+  {
+    block: "time-entries",
     tables: { entries: "public.work_logs" },
     columns: { entries: { subjectType: null, subjectId: null } },
     on: {
@@ -196,7 +199,7 @@ blocks: {
       customer: { table: "public.customers", idType: "uuid", column: "customer_id" },
     },
   },
-},
+],
 ```
 
 The client still passes `subject: { type, id }`. A write sets the column of
@@ -226,13 +229,14 @@ be submitted again. With `approvals: false`, members with
 `time_entries.approve` decide weeks directly, as before.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "time-entries": {
+blocks: [
+  {
+    block: "time-entries",
     tables: { entries: "public.work_logs", timesheets: "public.week_sheets" },
     columns: { timesheets: { approval: null, user: null } },
     options: { approvals: false, owner: "employee" },
   },
-},
+],
 ```
 
 A timer runs for the caller's own employee record (`TIME_EMPLOYEE_MISSING`
@@ -272,10 +276,10 @@ Every entry has a `seconds` column, generated from `ended_at - started_at` and n
 ```ts title="better-supabase.config.ts"
 import { timeEntriesMetrics } from "better-supabase/blocks/time-entries";
 
-blocks: {
-  "time-entries": {},
-  metrics: { options: { metrics: timeEntriesMetrics({ tz: "Europe/Amsterdam" }) } },
-},
+blocks: [
+  "time-entries",
+  { block: "metrics", options: { metrics: timeEntriesMetrics({ tz: "Europe/Amsterdam" }) } },
+],
 ```
 
 Time is often logged for a past day, so the metrics sink buckets entry events by the entry's `startedAt` instead of when the event happened. Pass `TIME_ENTRIES_METRIC_EVENTS` and `timeEntryMetricTime` to the metrics block's `sink` option:

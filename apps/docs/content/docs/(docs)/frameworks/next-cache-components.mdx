@@ -593,9 +593,9 @@ generates a `better_supabase.bootstrap_<name>(args jsonb)` wrapper that runs
 it as the caller:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  sessions: { options: { bootstrap: { home: "app.home_data" } } },
-},
+blocks: [
+  { block: "sessions", options: { bootstrap: { home: "app.home_data" } } },
+],
 ```
 
 ```ts title="src/features/home/home-queries.ts"
@@ -621,15 +621,19 @@ wrapper runs the chosen read set in the same query, and the answer is
 `reads`, decoded as `db.$many(readSet, params)` returns it.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  sessions: {
+blocks: [
+  {
+    block: "sessions",
     options: {
       bootstrap: {
-        home: { readSets: ["customers_hub", "customer_detail"], shell: "app.home_data" },
+        home: {
+          readSets: ["customers_hub", "customer_detail"],
+          shell: "app.home_data",
+        },
       },
     },
   },
-}
+];
 ```
 
 ```ts

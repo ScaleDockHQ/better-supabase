@@ -11,6 +11,7 @@ import {
   renderKey,
 } from "../../sql/index.ts";
 import { configImportsKey } from "../cache/config-imports.ts";
+import { negatedFlag } from "../core/negated.ts";
 import { CACHE_DIR } from "../introspect/cache.ts";
 import { VERSION } from "../version.ts";
 import { generatorHash } from "./generator-hash.ts";
@@ -148,9 +149,9 @@ export async function renderBlocksCached(
 }
 
 /** The cache option of a command's flags. */
-export const cacheOf = (flags: {
-  readonly "no-cache"?: boolean | undefined;
-}): RenderCacheOptions => ({ cache: flags["no-cache"] !== true });
+export const cacheOf = (
+  flags: Readonly<Record<string, unknown>>,
+): RenderCacheOptions => ({ cache: !negatedFlag(flags, "cache") });
 
 /** Forgets the in-process entries, so a test reads the disk. */
 export function clearRenderMemory(): void {

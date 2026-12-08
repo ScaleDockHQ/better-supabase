@@ -117,8 +117,9 @@ drive: {
 ## Configure
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  drive: {
+blocks: [
+  {
+    block: "drive",
     options: {
       roles: ["viewer", "commenter", "editor", "manager", "owner"],
       writeRole: "editor",
@@ -126,7 +127,7 @@ blocks: {
       conflict: "rename",
     },
   },
-},
+],
 ```
 
 | Option          | Default                         | What it does                                                                                                                       |
@@ -334,7 +335,7 @@ A connection is the caller's link to an external account: `connect(organizationI
 A full listing passes `sync_run` on every page and `prune` on the last one. `sync.prune` decides what happens to the nodes the listing did not reach:
 
 ```ts title="better-supabase.config.ts"
-blocks: { drive: { options: { drives: true, sync: { prune: "mark" } } } },
+blocks: [{ block: "drive", options: { drives: true, sync: { prune: "mark" } } }],
 ```
 
 | `sync.prune`       | Unlisted nodes                                                                                                         |
@@ -436,8 +437,9 @@ With `knowledge`, the [knowledge](/docs/blocks/knowledge) block's client, the te
 Set `quota` to a [usage](/docs/blocks/usage) meter in bytes, and `drive_create_file` and `drive_upload_revision` check `within_quota(organization, meter, size)` before they accept an upload. An upload that doesn't fit fails with `quota_exceeded`, SQLSTATE `53400` and the hint `DRIVE_QUOTA_EXCEEDED`, before the object is stored. The service role isn't checked. A computed meter keeps the count true without recording each upload:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  usage: {
+blocks: [
+  {
+    block: "usage",
     options: {
       meters: {
         storage: {
@@ -451,8 +453,8 @@ blocks: {
       },
     },
   },
-  drive: { options: { quota: { meter: "storage" } } },
-},
+  { block: "drive", options: { quota: { meter: "storage" } } },
+],
 ```
 
 Quotas need the usage block in the same set; installing `drive-files` with a quota and without usage fails.

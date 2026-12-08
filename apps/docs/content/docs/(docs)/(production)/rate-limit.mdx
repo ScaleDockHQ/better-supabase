@@ -156,7 +156,7 @@ the check from yours, in a schema the Data API doesn't expose:
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: { "rate-limit": { options: { preRequest: false } } },
+  blocks: [{ block: "rate-limit", options: { preRequest: false } }],
 });
 ```
 

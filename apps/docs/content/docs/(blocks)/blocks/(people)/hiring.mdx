@@ -184,8 +184,9 @@ export default defineConfig({
       idType: "uuid",
     },
   },
-  blocks: {
-    hiring: {
+  blocks: [
+    {
+      block: "hiring",
       options: {
         candidate: "candidate",
         stages: {
@@ -228,7 +229,7 @@ export default defineConfig({
         interviews: { kind: {} },
       },
     },
-  },
+  ],
 });
 ```
 

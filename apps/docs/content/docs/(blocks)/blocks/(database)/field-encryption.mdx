@@ -103,15 +103,16 @@ starts with `bsf1:` alone, as the generated one does, or the rotation's
 update fails and rolls back.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "field-encryption": {
+blocks: [
+  {
+    block: "field-encryption",
     options: {
       sealed: [
         { table: "public.client_notes", columns: ["diagnosis"], owner: "tenant" },
       ],
     },
   },
-},
+],
 ```
 
 `owner` is `tenant`, `user` or `app`; `column` names the row's tenant or

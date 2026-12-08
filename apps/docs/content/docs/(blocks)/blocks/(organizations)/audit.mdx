@@ -17,7 +17,7 @@ Turn on `readPolicy` so members read their tenant's entries with
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: { audit: { options: { readPolicy: true } } },
+  blocks: [{ block: "audit", options: { readPolicy: true } }],
 });
 ```
 
@@ -121,8 +121,9 @@ entry's `record_id`, so the column is filled on a `restricted` log too, whose
 entries keep no row data:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  audit: {
+blocks: [
+  {
+    block: "audit",
     options: {
       ipHeader: { name: "cf-connecting-ip" },
       staffClaim: "app_metadata.platform_role",
@@ -132,7 +133,7 @@ blocks: {
       },
     },
   },
-},
+],
 ```
 
 | Option           | Default                | What it does                                                                                                               |
@@ -711,7 +712,7 @@ installs:
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: { audit: { options: { retention: { keep: "1 year" } } } },
+  blocks: [{ block: "audit", options: { retention: { keep: "1 year" } } }],
 });
 ```
 
@@ -760,7 +761,7 @@ With the `data-lifecycle` module, `purge_audit_log` also follows the
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: { audit: { options: { partitioned: true } } },
+  blocks: [{ block: "audit", options: { partitioned: true } }],
 });
 ```
 

@@ -699,7 +699,7 @@ language tags. The first one is the default, and its text stays on the
 product and variant themselves:
 
 ```ts title="better-supabase.config.ts"
-blocks: { catalog: { options: { locales: ["en", "de", "pt-BR"] } } },
+blocks: [{ block: "catalog", options: { locales: ["en", "de", "pt-BR"] } }],
 ```
 
 ```ts
@@ -784,7 +784,7 @@ Set the `storefront` option to `public` to let anyone read the published
 catalog of an organization:
 
 ```ts title="better-supabase.config.ts"
-blocks: { catalog: { options: { storefront: "public" } } },
+blocks: [{ block: "catalog", options: { storefront: "public" } }],
 ```
 
 With it, `anon` can read the active products of organizations that called
@@ -806,9 +806,9 @@ Installing the block registers products (`product`) and variants
 work on them. A product links to `/products/{slug}` unless you set its page:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  catalog: { entities: { product: { url: "/admin/products/{id}" } } },
-},
+blocks: [
+  { block: "catalog", entities: { product: { url: "/admin/products/{id}" } } },
+],
 ```
 
 ## Events

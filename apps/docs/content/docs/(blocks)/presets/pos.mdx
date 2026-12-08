@@ -18,7 +18,7 @@ import { defineConfig } from "better-supabase/config";
 
 export default defineConfig({
   preset: "pos",
-  blocks: { orders: { options: { kitchen: true } } },
+  blocks: [{ block: "orders", options: { kitchen: true } }],
 });
 ```
 

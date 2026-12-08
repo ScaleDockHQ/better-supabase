@@ -102,11 +102,11 @@ With the [bookings](/docs/blocks/bookings) block installed, set `blocks.activiti
 
 ```ts
 export default defineConfig({
-  blocks: {
-    bookings: {},
-    contacts: {},
-    activities: { options: { bookings: true } },
-  },
+  blocks: [
+    "bookings",
+    "contacts",
+    { block: "activities", options: { bookings: true } },
+  ],
 });
 ```
 
@@ -171,15 +171,16 @@ Activities of a `options.lockTypes` type (default `note` and `report`) get `lock
 
 ```ts
 export default defineConfig({
-  blocks: {
-    activities: {
+  blocks: [
+    {
+      block: "activities",
       options: {
         types: ["note", "report", "task"],
         noteCategories: ["care", "medical", "family"],
         lockAfterHours: 48,
       },
     },
-  },
+  ],
 });
 ```
 

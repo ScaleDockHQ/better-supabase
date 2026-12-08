@@ -15,7 +15,7 @@ import { defineConfig } from "better-supabase/config";
 export default defineConfig({
   preset: "saas",
   database: { sql: { api: "api" } },
-  blocks: { messaging: { options: { maxBodyLength: 5000 } }, tags: {} },
+  blocks: [{ block: "messaging", options: { maxBodyLength: 5000 } }, "tags"],
 });
 ```
 

@@ -32,8 +32,9 @@ version when the record keeps one. Without it, the current version is the
 record's latest frozen version in the `versions` block.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  acknowledgements: {
+blocks: [
+  {
+    block: "acknowledgements",
     on: {
       policy: {
         table: "public.policies",
@@ -43,7 +44,7 @@ blocks: {
       },
     },
   },
-},
+],
 ```
 
 A block can contribute its own record type, so a block that keeps a current

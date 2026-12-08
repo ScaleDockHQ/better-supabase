@@ -10,7 +10,7 @@ better-supabase add procurement
 ```
 
 ```ts title="better-supabase.config.ts"
-export default defineConfig({ blocks: { procurement: {} } });
+export default defineConfig({ blocks: ["procurement"] });
 ```
 
 `add` lists `procurement` in `blocks`, writes the modules of every part and wires the client in `lib/blocks.ts`. Import the manifest from `better-supabase/blocks/procurement` when you build the set with [`createBlocks`](/docs/blocks/create-blocks).

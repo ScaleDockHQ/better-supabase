@@ -10,7 +10,7 @@ better-supabase add commerce
 ```
 
 ```ts title="better-supabase.config.ts"
-export default defineConfig({ blocks: { commerce: {} } });
+export default defineConfig({ blocks: ["commerce"] });
 ```
 
 `add` lists `commerce` in `blocks`, writes the modules of every part and wires the client in `lib/blocks.ts`. Import the manifest from `better-supabase/blocks/commerce` when you build the set with [`createBlocks`](/docs/blocks/create-blocks).

@@ -15,7 +15,12 @@ import {
   generateDatabaseTypes,
   oxfmtInstalled,
 } from "../introspect/typegen.ts";
-import { appColumnsFor, appSchemaTexts } from "../sql-layout.ts";
+import { configWithMappingTags } from "../mapping-tags.ts";
+import {
+  appColumnsFor,
+  appMappingTags,
+  appSchemaTexts,
+} from "../sql-layout.ts";
 import { apiTypeSchemas } from "./api-schemas.ts";
 import {
   emitBlockConfig,
@@ -133,7 +138,15 @@ export async function render(
   snapshot: Snapshot,
   options: RenderOptions = {},
 ): Promise<Rendered> {
-  const config = withTableTags(declared, snapshot.generator.tables);
+  const tableTagged = withTableTags(declared, snapshot.generator.tables);
+
+  // The `@bsb block-table` and `@bsb column` tags map block tables as config
+  // entries do, so the slices see the same tables as the SQL render.
+  const config =
+    tableTagged.blockNames.length === 0
+      ? tableTagged
+      : configWithMappingTags(tableTagged, await appMappingTags(tableTagged));
+
   const model = buildModel(snapshot, config);
 
   const runtime = options.runtimeImport

@@ -14,18 +14,18 @@ a scripted model answers, so it runs offline.
 ## The modules
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  streams: { api: "api" },
-  "ai-chat": { api: "api" },
-  "ai-files": { api: "api" },
-  knowledge: { api: "api" },
-  memory: { api: "api" },
-  agents: { api: "api" },
-  connectors: { api: "api" },
-  "ai-schedules": { api: "api" },
-  "ai-keys": { api: "api" },
-  "ai-cache": { api: "api" },
-},
+blocks: [
+  { block: "streams", api: "api" },
+  { block: "ai-chat", api: "api" },
+  { block: "ai-files", api: "api" },
+  { block: "knowledge", api: "api" },
+  { block: "memory", api: "api" },
+  { block: "agents", api: "api" },
+  { block: "connectors", api: "api" },
+  { block: "ai-schedules", api: "api" },
+  { block: "ai-keys", api: "api" },
+  { block: "ai-cache", api: "api" },
+],
 ```
 
 | Module         | Gives the clone                                                       | Page                                  |

@@ -194,9 +194,9 @@ grace period is still ahead. The grace defaults to the `jwksGrace` option
 `grace` to `jwks` or `purge` to change it for one call:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "signing-keys": { options: { jwksGrace: "15 minutes" } },
-},
+blocks: [
+  { block: "signing-keys", options: { jwksGrace: "15 minutes" } },
+],
 ```
 
 Receivers verify with any JOSE library, or with `verifyCompact` from this

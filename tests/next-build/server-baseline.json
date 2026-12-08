@@ -1,12 +1,12 @@
 {
   "(proxy)": {
-    "raw": 723076
+    "raw": 724016
   },
   "/.well-known/jwks/[organization]/route": {
     "raw": 1404019
   },
   "/.well-known/oauth-protected-resource/[...path]/route": {
-    "raw": 840224
+    "raw": 840923
   },
   "/.well-known/vercel/flags/route": {
     "raw": 1360841
@@ -57,28 +57,28 @@
     "raw": 3918107
   },
   "/[locale]/(app)/assistant/activity/page": {
-    "raw": 5490939
+    "raw": 5491564
   },
   "/[locale]/(app)/assistant/agents/[id]/page": {
-    "raw": 5518275
+    "raw": 5518900
   },
   "/[locale]/(app)/assistant/agents/approvals/page": {
-    "raw": 5502390
+    "raw": 5503015
   },
   "/[locale]/(app)/assistant/agents/memory/page": {
-    "raw": 5492892
+    "raw": 5493517
   },
   "/[locale]/(app)/assistant/agents/page": {
-    "raw": 5503571
+    "raw": 5504196
   },
   "/[locale]/(app)/assistant/agents/runs/[id]/page": {
-    "raw": 5505002
+    "raw": 5505627
   },
   "/[locale]/(app)/assistant/agents/runs/page": {
     "raw": 3936441
   },
   "/[locale]/(app)/assistant/agents/tools/page": {
-    "raw": 5494933
+    "raw": 5495558
   },
   "/[locale]/(app)/assistant/evals/[name]/page": {
     "raw": 3927006
@@ -159,7 +159,7 @@
     "raw": 3987305
   },
   "/[locale]/(app)/change-requests/page": {
-    "raw": 5452926
+    "raw": 5453551
   },
   "/[locale]/(app)/chat/page": {
     "raw": 3915784
@@ -663,7 +663,7 @@
     "raw": 3916171
   },
   "/[locale]/(app)/settings/privacy/page": {
-    "raw": 3935241
+    "raw": 3937090
   },
   "/[locale]/(app)/settings/profile/page": {
     "raw": 3922834
@@ -816,22 +816,22 @@
     "raw": 3932342
   },
   "/[locale]/(app)/workflows/[definition]/page": {
-    "raw": 5453220
+    "raw": 5453845
   },
   "/[locale]/(app)/workflows/builder/[definition]/page": {
-    "raw": 5450788
+    "raw": 5451413
   },
   "/[locale]/(app)/workflows/page": {
-    "raw": 5455141
+    "raw": 5455766
   },
   "/[locale]/(app)/workflows/runs/[run]/page": {
-    "raw": 5456197
+    "raw": 5456822
   },
   "/[locale]/(app)/workflows/runs/page": {
-    "raw": 5453663
+    "raw": 5454288
   },
   "/[locale]/(app)/workflows/templates/page": {
-    "raw": 5448646
+    "raw": 5449271
   },
   "/[locale]/(auth)/book/[token]/page": {
     "raw": 3138516
@@ -852,40 +852,40 @@
     "raw": 437245
   },
   "/[locale]/(auth)/pricing/[code]/page": {
-    "raw": 1641332
+    "raw": 1642175
   },
   "/[locale]/(auth)/reset-password/page": {
     "raw": 1559723
   },
   "/[locale]/(auth)/send/[token]/page": {
-    "raw": 3661858
+    "raw": 3662402
   },
   "/[locale]/(auth)/share/[token]/page": {
-    "raw": 3171888
+    "raw": 3172432
   },
   "/[locale]/(auth)/signup/page": {
-    "raw": 1634788
+    "raw": 1635306
   },
   "/[locale]/(auth)/waitlist/page": {
-    "raw": 3122532
+    "raw": 3123076
   },
   "/[locale]/(public)/portal/page": {
-    "raw": 3135649
+    "raw": 3136193
   },
   "/[locale]/(public)/status/[slug]/page": {
-    "raw": 3140181
+    "raw": 3140725
   },
   "/[locale]/(public)/status/probe/[kind]/page": {
     "raw": 625618
   },
   "/[locale]/(public)/store/[org]/[product]/page": {
-    "raw": 3143336
+    "raw": 3143880
   },
   "/[locale]/(public)/store/[org]/cart/page": {
-    "raw": 3144331
+    "raw": 3144875
   },
   "/[locale]/(public)/store/[org]/page": {
-    "raw": 3144569
+    "raw": 3145113
   },
   "/[locale]/[...rest]/page": {
     "raw": 434445
@@ -951,13 +951,13 @@
     "raw": 3481093
   },
   "/api/chat/durable/[id]/stop/route": {
-    "raw": 5106265
+    "raw": 5106891
   },
   "/api/chat/durable/[id]/stream/route": {
-    "raw": 5106411
+    "raw": 5107037
   },
   "/api/chat/durable/route": {
-    "raw": 5106372
+    "raw": 5106998
   },
   "/api/chat/route": {
     "raw": 3481496
@@ -1083,7 +1083,7 @@
     "raw": 2900469
   },
   "/api/jobs/drain/route": {
-    "raw": 5074920
+    "raw": 5075540
   },
   "/api/jobs/list/route": {
     "raw": 1567072
@@ -1116,7 +1116,7 @@
     "raw": 2897495
   },
   "/api/mcp/route": {
-    "raw": 2432531
+    "raw": 2433188
   },
   "/api/numbering/list/route": {
     "raw": 1424122
@@ -1131,7 +1131,7 @@
     "raw": 2899148
   },
   "/api/outbox/route": {
-    "raw": 4994604
+    "raw": 4995224
   },
   "/api/passes/list/route": {
     "raw": 2897041
@@ -1173,7 +1173,7 @@
     "raw": 661558
   },
   "/api/queues/block-ticks/route": {
-    "raw": 5073543
+    "raw": 5074163
   },
   "/api/queues/schedules/route": {
     "raw": 351589
@@ -1257,16 +1257,16 @@
     "raw": 2897499
   },
   "/api/workflows/definitions/list/route": {
-    "raw": 5017342
+    "raw": 5017962
   },
   "/api/workflows/hooks/[token]/route": {
-    "raw": 3574337
+    "raw": 3574957
   },
   "/api/workflows/runs/list/route": {
-    "raw": 5017324
+    "raw": 5017944
   },
   "/api/workflows/tick/route": {
-    "raw": 5011457
+    "raw": 5012077
   },
   "/manifest.webmanifest/route": {
     "raw": 184099

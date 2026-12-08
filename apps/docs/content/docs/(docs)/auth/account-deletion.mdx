@@ -120,11 +120,12 @@ one `bsb_session_active` policy per table in `schemas`, except the
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    sessions: {
+  blocks: [
+    {
+      block: "sessions",
       options: { policies: true, exclude: ["public.pricing_plans"] },
     },
-  },
+  ],
 });
 ```
 

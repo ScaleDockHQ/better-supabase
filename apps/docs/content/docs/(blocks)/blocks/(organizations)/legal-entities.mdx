@@ -73,11 +73,12 @@ to the tables of other blocks that are installed:
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    "legal-entities": {
+  blocks: [
+    {
+      block: "legal-entities",
       options: { on: ["invoices", "quotes", "numbering", "settings"] },
     },
-  },
+  ],
 });
 ```
 

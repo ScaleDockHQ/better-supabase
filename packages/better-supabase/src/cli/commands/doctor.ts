@@ -64,6 +64,7 @@ import { workflowOf } from "../doctor/shared.ts";
 import { getSigningKeysCheck } from "../doctor/signing-keys.ts";
 import { getLocalStackCheck } from "../doctor/stacks.ts";
 import { getSupabaseCliCheck } from "../doctor/supabase-cli.ts";
+import { recordMappingTags } from "../doctor/tagged-blocks.ts";
 import {
   VERCEL_CODES,
   VERCEL_ENVIRONMENTS,
@@ -79,6 +80,7 @@ import { MetadataRejectedError } from "../introspect/typegen.ts";
 import { betterSupabaseInstall } from "../lockfile.ts";
 import { listedDependencies, peerVersions } from "../peers.ts";
 import { compiledReadSets } from "../read-sets.ts";
+import { appMappingTags } from "../sql-layout.ts";
 import {
   findRepoRoot,
   readSupabaseConfig,
@@ -720,6 +722,14 @@ export async function runDoctor(
       symbolTier.tier.close();
     }
   };
+
+  // A schema file doctor can't read leaves the tags out; the rules that read
+  // the files report it.
+  const mappingTags = await appMappingTags(config).catch(() => undefined);
+
+  if (mappingTags) {
+    recordMappingTags(config, mappingTags);
+  }
 
   const context: DoctorContext = {
     config,

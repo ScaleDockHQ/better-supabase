@@ -33,9 +33,9 @@ a slug before you save it: it returns `invalid`, `reserved` or null.
 | `slugs`     | `[]`    | Your own reserved words, such as your route names |
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "reserved-slugs": { options: { minLength: 3, slugs: ["pricing", "teams"] } },
-},
+blocks: [
+  { block: "reserved-slugs", options: { minLength: 3, slugs: ["pricing", "teams"] } },
+],
 ```
 
 The reserved words live in the `reserved_slugs` table, which every role can

@@ -86,9 +86,9 @@ refuses any other. Without the option, `kind` takes any value. A key created
 without a kind has none, and `rotate` copies it.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "api-keys": { options: { kinds: ["client", "admin", "export", "feed"] } },
-},
+blocks: [
+  { block: "api-keys", options: { kinds: ["client", "admin", "export", "feed"] } },
+],
 ```
 
 ```ts

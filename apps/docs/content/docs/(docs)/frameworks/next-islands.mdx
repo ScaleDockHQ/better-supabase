@@ -140,14 +140,15 @@ Islands that each run their own query cost one round trip each. Generate a
 bootstrap wrapper for one app function instead, and let every island read it:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  sessions: {
+blocks: [
+  {
+    block: "sessions",
     options: {
       authzVersions: true,
       bootstrap: { islands: "public.island_counts" },
     },
   },
-},
+],
 ```
 
 ```ts title="src/features/islands/islands-queries.ts"

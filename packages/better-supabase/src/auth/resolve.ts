@@ -30,7 +30,7 @@ import { dbError } from "../core/errors.ts";
 import { clearJwksCache, purgeJwks, sharedJwks } from "../core/jwks-cache.ts";
 import { consoleLogger } from "../core/logger.ts";
 import { actorOf, invalidActorError } from "./actor.ts";
-import { endedSessionOf } from "./ended-sessions.ts";
+import { knownSessionEnd } from "./ended-sessions.ts";
 import { clearHs256Keys, isSharedSecretToken, verifyHs256 } from "./hs256.ts";
 import { isLoopbackAlias } from "./issuer.ts";
 import {
@@ -162,21 +162,22 @@ export interface ResolveAuthOptions {
    * How the session behind a cookie's access token ended, when something other
    * than Auth found out, such as `bsb.currentUser()` (`endedSessionOf`). An
    * ended session resolves like a `verifySession` rejection, without the Auth
-   * call.
+   * call. Bearer tokens are checked against it too.
    */
   readonly endedSession?: (token: string) => "ended" | "banned" | undefined;
   /**
    * Refuse a bearer token whose session ended (signed out, revoked) or whose
    * user is banned before the token expires. Defaults to false: a valid bearer
-   * token is accepted until its `exp` without a call to Auth. With `true`, the
-   * first request of a session asks Auth (`getUser`) and its `active` answer
-   * holds for 30 seconds (`ttlMs`), per session and per runtime; concurrent
-   * requests share the call. A session this process ended (`signOut` of
-   * `createNext`, or `bsb.currentUser()` finding it ended) is refused at once.
-   * An ended session resolves to `invalid` with the code `SESSION_REVOKED` (or
-   * `USER_BANNED`) and `sessionVerified: false`. OAuth client tokens
-   * (`client_id`) are not asked about, since auth-js has no method for them yet
-   * (supabase/supabase-js#3042).
+   * token is accepted until its `exp` without a call to Auth, unless this
+   * process already recorded its session as ended (a sign-out through
+   * `createNext`, `bsb.currentUser()` finding it ended, or `endedSession`),
+   * which is a map lookup and refuses it in either mode. With `true`, the first
+   * request of a session asks Auth (`getUser`) and its `active` answer holds
+   * for 30 seconds (`ttlMs`), per session and per runtime; concurrent requests
+   * share the call. An ended session resolves to `invalid` with the code
+   * `SESSION_REVOKED` (or `USER_BANNED`) and `sessionVerified: false`. OAuth
+   * client tokens (`client_id`) are not asked about, since auth-js has no
+   * method for them yet (supabase/supabase-js#3042).
    */
   readonly verifyBearerSession?: boolean | { readonly ttlMs?: number };
   /**
@@ -983,12 +984,12 @@ export async function resolveAuth(
 
     let ended: "ended" | "banned" | undefined;
 
-    if (state.kind === "user" && setting) {
+    if (state.kind === "user") {
       ended =
         options.endedSession?.(state.token) ??
-        endedSessionOf(state.token, options.now);
+        knownSessionEnd(state.token, state.claims, options.now);
 
-      if (!ended) {
+      if (!ended && setting) {
         const checks = sessionChecks ?? (await loadSessionChecks());
 
         ended = await checks?.bearerSessionEnded(

@@ -229,8 +229,9 @@ variable contract its templates may read.
 
 ```ts
 export default defineConfig({
-  blocks: {
-    "document-templates": {
+  blocks: [
+    {
+      block: "document-templates",
       options: {
         documentTypes: {
           notice: {
@@ -244,7 +245,7 @@ export default defineConfig({
         },
       },
     },
-  },
+  ],
 });
 ```
 

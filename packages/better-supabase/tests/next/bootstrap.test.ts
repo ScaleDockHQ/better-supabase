@@ -10,6 +10,7 @@ import {
 
 import type { RemoteCacheKey } from "../../src/next/index.ts";
 
+import { clearSessionChecks } from "../../src/auth/session-checks.ts";
 import { defineAuthorizer } from "../../src/core/authorizer.ts";
 import { createSupabase } from "../../src/core/define.ts";
 import { durableCacheVersionOf } from "../../src/core/durable-cache.ts";
@@ -88,7 +89,7 @@ const signer = await createTestSigner();
 
 const signIn = async (claims: Record<string, unknown> = {}): Promise<void> => {
   mocks.headers = new Headers({
-    authorization: `Bearer ${await signer.sign({ sub: USER, session_id: SESSION, ...claims })}`,
+    authorization: `Bearer ${await signer.sign({ sub: USER, session_id: SESSION, jti: crypto.randomUUID(), ...claims })}`,
   });
 };
 
@@ -97,6 +98,9 @@ const nextRequest = (): void => {
 };
 
 beforeEach(() => {
+  // A test that ends SESSION would refuse every later bearer token of it; each
+  // token also carries its own jti, so the ended-token record never matches.
+  clearSessionChecks();
   nextRequest();
   mocks.headers = new Headers();
   mocks.after.mockReset();

@@ -106,15 +106,16 @@ A problem's `codeSystem` must be one of `options.codeSystems` (default
 `icf`, `nanda`, `snomed` or `icd-10`, and keep their codes in your app.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "care-plans": {
+blocks: [
+  {
+    block: "care-plans",
     options: {
       codeSystems: ["omaha", "custom"],
       measureKinds: ["seclusion", "supervision", "bed_rail"],
       guestRead: true,
     },
   },
-},
+],
 ```
 
 Problems, goals and actions take a `rank` key for their order; without one they

@@ -32,8 +32,9 @@ The module requires `memberships`, `permissions` and `subjects`. `outbox` record
 A binding names a subject type, a field and the level range. The record gets an option column (`<column>_option_id` unless you set `option`) that points at the chosen item. A trigger writes the item's level to the level column (`column`, the field name by default), so the number your queries read always matches the chosen item.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "option-sets": {
+blocks: [
+  {
+    block: "option-sets",
     on: {
       ticket: {
         impact: {
@@ -42,13 +43,19 @@ blocks: {
           items: [
             { key: "minor", label: "Minor", level: 0 },
             { key: "major", label: "Major", level: 2, color: "orange" },
-            { key: "critical", label: "Critical", level: 3, color: "red", icon: "flame" },
+            {
+              key: "critical",
+              label: "Critical",
+              level: 3,
+              color: "red",
+              icon: "flame",
+            },
           ],
         },
       },
     },
   },
-}
+];
 ```
 
 Set `scope` to a record column when a set belongs to a team or a project instead of the whole organization. Set `follow: true` and a direct write to the level column picks the first item at that level.

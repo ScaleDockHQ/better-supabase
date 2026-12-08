@@ -591,6 +591,24 @@ export const bsb = createMcp(betterSupabase, {
 protected resource metadata, so a client that hits the 401 can link the user
 to the page that explains how to connect.
 
+An MCP server that neither `createMcp` nor `createMcpAuth` builds can serve the
+same document with `resourceMetadata`. It answers with `@supabase/server`'s
+`resourceMetadataResponse` and adds `scopes_supported` (each scope once,
+without `offline_access`) and `resource_documentation` when you pass them:
+
+```ts title="app/.well-known/oauth-protected-resource/mcp/route.ts"
+import { resourceMetadata } from "better-supabase/mcp";
+
+export function GET(request: Request): Response {
+  return resourceMetadata(request, {
+    resource: "https://crm.example.com/mcp",
+    authorizationServers: [`${process.env.SUPABASE_URL}/auth/v1`],
+    scopes: ["tasks:read", "tasks:write"],
+    resourceDocumentation: "https://crm.example.com/docs/mcp",
+  });
+}
+```
+
 On runtimes that stop the invocation after the response, pass `waitUntil` to
 `createMcp` (or `createMcpAuth`); it receives the
 [event sink sends](/docs/standards/events#sends-after-the-response) a tool

@@ -19,7 +19,7 @@ import { defineConfig } from "better-supabase/config";
 
 export default defineConfig({
   preset: "community",
-  blocks: { posts: { options: { moderation: "pre" } } },
+  blocks: [{ block: "posts", options: { moderation: "pre" } }],
 });
 ```
 

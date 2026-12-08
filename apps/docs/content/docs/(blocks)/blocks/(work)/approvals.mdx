@@ -50,8 +50,9 @@ const rows = useApprovals({ limit: 50 });
 `options.policies` maps a subject type, then an action, to its steps. The subject type comes from [`config.recordTypes`](/docs/blocks/sql#subject-registry), which decides who can read the subject.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  approvals: {
+blocks: [
+  {
+    block: "approvals",
     options: {
       policies: {
         invoice: {
@@ -67,7 +68,7 @@ blocks: {
       },
     },
   },
-},
+],
 ```
 
 | Option                                        | Default       | What it does                                                                                                                                         |
@@ -154,12 +155,13 @@ With `options.platformPolicies: true` (next to `tenantPolicies`), rows of `appro
 `permissions.platform` gives platform policies their own platform key: reading and editing them then needs that key at platform level, and an organization's managers and platform staff with only `approvals.manage` are refused (`APPROVAL_FORBIDDEN`). Without it, edits need `approvals.manage` and reads `approvals.read`, at platform level.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  approvals: {
+blocks: [
+  {
+    block: "approvals",
     permissions: { platform: "platform.approvalPolicy.manage" },
     options: { tenantPolicies: true, platformPolicies: true },
   },
-}
+];
 ```
 
 ```ts

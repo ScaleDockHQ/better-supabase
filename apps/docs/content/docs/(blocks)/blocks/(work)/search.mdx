@@ -43,9 +43,9 @@ recordTypes: {
   },
   customer: { table: "public.customers", title: "name", search: {} },
 },
-blocks: {
-  search: { options: { config: "english" } },
-},
+blocks: [
+  { block: "search", options: { config: "english" } },
+],
 ```
 
 | Option       | Default  | What it sets                                                                   |

@@ -565,14 +565,15 @@ to refuse the operation. Point a module at another schema or function with
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    organizations: {
+  blocks: [
+    {
+      block: "organizations",
       callbacks: {
         schema: "app",
         functions: { after_organization_create: "private.seed_organization" },
       },
     },
-  },
+  ],
 });
 ```
 
@@ -591,8 +592,9 @@ doesn't have to write a second event. Keys are the event type and then the
 payload key, values are column names:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  tasks: {
+blocks: [
+  {
+    block: "tasks",
     events: {
       payload: {
         "task.created": {
@@ -602,7 +604,7 @@ blocks: {
       },
     },
   },
-},
+],
 ```
 
 A value can also be `{ sql }`, an expression that reads the row as `{row}`,

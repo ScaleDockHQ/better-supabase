@@ -73,7 +73,7 @@ team and read log:
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
   preset: "care",
-  blocks: { contacts: { names: { person: "client" } } },
+  blocks: [{ block: "contacts", names: { person: "client" } }],
 });
 ```
 

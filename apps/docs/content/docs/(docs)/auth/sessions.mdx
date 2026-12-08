@@ -205,8 +205,12 @@ session was written at when it is not the default.
 ## Ended sessions on bearer calls
 
 A request with `Authorization: Bearer <token>` (an API client, a mobile app,
-MCP) is accepted until the token expires, even after its session was signed
-out or revoked. Set `auth.verifyBearerSession` to refuse those tokens sooner:
+MCP) is accepted until the token expires, even after another instance signed
+its session out or revoked it. A session this process already knows has ended
+(`signOut` of `createNext`, or `bsb.currentUser()` finding it ended) is
+refused in every mode, because checking costs
+a map lookup and no call to Auth. Set `auth.verifyBearerSession` to refuse the
+other ended sessions sooner:
 
 ```ts
 const bsb = createServer(betterSupabase, {
@@ -217,10 +221,8 @@ const bsb = createServer(betterSupabase, {
 The first request of a session asks Auth (`getUser`, one round trip), and an
 `active` answer holds for 30 seconds per session and per runtime, so later
 requests cost a map lookup. Concurrent requests of one session share the
-call. Pass `{ ttlMs }` to change the 30 seconds. A session this process ended
-(`signOut` of `createNext`, or `bsb.currentUser()` finding it ended) is
-refused at once; one another instance ended is refused when that instance's
-cached answer runs out, within `ttlMs`.
+call. Pass `{ ttlMs }` to change the 30 seconds. A session another instance
+ended is refused when this instance's cached answer runs out, within `ttlMs`.
 
 An ended session resolves to `{ kind: "invalid", reason: "token" }` with the
 error code `SESSION_REVOKED` (or `USER_BANNED`), `sessionVerified: false` and

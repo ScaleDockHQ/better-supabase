@@ -536,7 +536,9 @@ with a role in `options.seatRoles`:
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: { billing: { options: { seatRoles: ["owner", "admin", "member"] } } },
+  blocks: [
+    { block: "billing", options: { seatRoles: ["owner", "admin", "member"] } },
+  ],
 });
 ```
 

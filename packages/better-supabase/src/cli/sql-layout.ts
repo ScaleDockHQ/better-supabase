@@ -13,6 +13,7 @@ import type {
 } from "../sql/index.ts";
 import type { FilePlan } from "./core/files.ts";
 import type { CatalogPolicy } from "./introspect/types.ts";
+import type { MappingTags } from "./mapping-tags.ts";
 
 import {
   moduleLayout,
@@ -546,6 +547,20 @@ export async function appSchemaTexts(
 ): Promise<Awaited<ReturnType<typeof declarativeTexts>>> {
   return (await declarativeTexts(config)).filter(
     (source) => !writtenByBlocks(source),
+  );
+}
+
+/** The `tables` and `columns` entries the app's `@bsb` mapping tags give. */
+export async function appMappingTags(
+  config: ResolvedConfig,
+): Promise<MappingTags> {
+  const own = await appSchemaTexts(config);
+
+  await primeSchemaFacts(own, config.root);
+
+  return mappingTagsOf(
+    own.map((file) => file.text),
+    config.schemas,
   );
 }
 

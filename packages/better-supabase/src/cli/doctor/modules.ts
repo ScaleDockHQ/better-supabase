@@ -58,6 +58,7 @@ import {
   tableObject,
   permissionCatalogKeys,
 } from "./shared.ts";
+import { taggedBlocks } from "./tagged-blocks.ts";
 import { findLine } from "./tree.ts";
 
 /** The non-empty string at a dotted path, as membershipsExtension() reads it. */
@@ -223,7 +224,7 @@ async function missingAdoptedColumns(
     return [];
   }
 
-  const tables = adoptedTables(context.config.blocks, appTablesOf(context), {
+  const tables = adoptedTables(taggedBlocks(context), appTablesOf(context), {
     ...appViewsOf(context),
     ...adoptionContext(context),
   });

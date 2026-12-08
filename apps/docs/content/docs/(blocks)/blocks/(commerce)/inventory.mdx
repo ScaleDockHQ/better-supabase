@@ -506,9 +506,9 @@ one of its kinds. Each receipt then schedules an inspection of that kind with
 the receipt as its auditee, and stores its id on the receipt:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  inventory: { options: { receiptInspection: "inspection" } },
-},
+blocks: [
+  { block: "inventory", options: { receiptInspection: "inspection" } },
+],
 ```
 
 A kind missing from the inspections block's `kinds` option fails when the SQL

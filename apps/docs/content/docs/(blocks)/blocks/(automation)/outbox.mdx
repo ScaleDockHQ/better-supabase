@@ -307,8 +307,9 @@ that. Other columns you don't have map to `null`.
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    outbox: {
+  blocks: [
+    {
+      block: "outbox",
       tables: { events: "public.domain_events" },
       idType: "uuid",
       columns: {
@@ -316,7 +317,7 @@ export default defineConfig({
       },
       options: { settle: "2 seconds" },
     },
-  },
+  ],
 });
 ```
 

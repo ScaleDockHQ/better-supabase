@@ -47,8 +47,9 @@ recordTypes: {
   quote: { table: "public.quotes", idType: "uuid", permissions: { read: "quotes.read", write: "quotes.update" } },
   page: { table: "public.pages", idType: "uuid" },
 },
-blocks: {
-  versions: {
+blocks: [
+  {
+    block: "versions",
     on: {
       quote: {
         columns: ["title", "lines", "total"],
@@ -61,7 +62,7 @@ blocks: {
       debounce: 300,
     },
   },
-},
+],
 ```
 
 | Option                    | Default | What it does                                                                                          |

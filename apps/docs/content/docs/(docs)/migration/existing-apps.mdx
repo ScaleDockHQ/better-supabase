@@ -98,10 +98,11 @@ column to yours, and set a column to `null` when you don't have it:
 import { defineConfig } from "better-supabase/config";
 
 export default defineConfig({
-  blocks: {
-    permissions: {},
-    webhooks: {},
-    memberships: {
+  blocks: [
+    "permissions",
+    "webhooks",
+    {
+      block: "memberships",
       tables: { memberships: "public.organization_users" },
       columns: {
         memberships: {
@@ -111,7 +112,8 @@ export default defineConfig({
         },
       },
     },
-    organizations: {
+    {
+      block: "organizations",
       tables: { organizations: "public.organizations" },
       columns: { organizations: { createdBy: null, deletedAt: null } },
       permissions: { update: "organization.settings.manage" },
@@ -121,7 +123,8 @@ export default defineConfig({
       },
       options: { attributes: ["website", "logo_path", "default_currency"] },
     },
-    outbox: {
+    {
+      block: "outbox",
       tables: { events: "public.workflow_events" },
       columns: {
         events: {
@@ -133,7 +136,7 @@ export default defineConfig({
       },
       options: { defaultSource: "domain", blockSource: "domain" },
     },
-  },
+  ],
 });
 ```
 

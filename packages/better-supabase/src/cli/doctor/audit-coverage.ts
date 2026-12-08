@@ -3,6 +3,7 @@ import type { DoctorContext, FindingInput } from "./rules.ts";
 import { tenantNameOf } from "../../config/index.ts";
 import { auditExemptTag } from "../../sql/index.ts";
 import { catalogOf, qualified, tableObject } from "./shared.ts";
+import { taggedBlocks } from "./tagged-blocks.ts";
 
 const escapeRegExp = (value: string): string =>
   value.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -76,7 +77,7 @@ export function moduleOwned(context: DoctorContext): {
   const schemas = new Set<string>(["better_supabase"]);
   const tables = new Set<string>();
 
-  for (const module of Object.values(context.config.blocks)) {
+  for (const module of Object.values(taggedBlocks(context))) {
     if (module?.schema !== undefined) {
       schemas.add(module.schema);
     }

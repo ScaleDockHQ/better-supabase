@@ -228,9 +228,9 @@ const nps = await forms
 `options.handlers` maps a form key to a function that receives the submission id. It runs in the submission's transaction, and when it returns `{ subjectType, subjectId }` the submission is linked to that record.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  forms: { options: { handlers: { contact: "public.lead_from_submission" } } },
-},
+blocks: [
+  { block: "forms", options: { handlers: { contact: "public.lead_from_submission" } } },
+],
 ```
 
 ```sql

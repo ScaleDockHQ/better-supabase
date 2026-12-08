@@ -14,6 +14,7 @@ import type {
 import type { ErrorMapper } from "../../core/errors.ts";
 import type { JobRef, JobSource } from "../../core/jobs.ts";
 import type { Logger } from "../../core/logger.ts";
+import type { StorageBucketApi } from "../../storage/storage-api.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
 
 import { withBlockHooks } from "../../core/block-hooks.ts";
@@ -65,6 +66,11 @@ export interface LifecycleBucket {
     path?: string,
     options?: { limit?: number; offset?: number },
   ): PromiseLike<StorageReply<readonly StorageEntry[]>>;
+  /**
+   * Storage-js's list v2. When present, the purger walks folders with it, by
+   * cursor, instead of `list` with offsets.
+   */
+  listV2?: StorageBucketApi["listV2"];
   remove(paths: string[]): PromiseLike<StorageReply<unknown>>;
 }
 

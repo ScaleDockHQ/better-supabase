@@ -17,7 +17,10 @@ Installing deals and parties registers `deal`, `company` and `person` as subject
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: { contacts: {}, deals: { names: { deal: { url: "/deals/{id}" } } } },
+  blocks: [
+    "contacts",
+    { block: "deals", names: { deal: { url: "/deals/{id}" } } },
+  ],
 });
 ```
 

@@ -434,7 +434,7 @@ station prepares a product) and `order_line_preparations`.
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: { orders: { options: { kitchen: true } } },
+  blocks: [{ block: "orders", options: { kitchen: true } }],
 });
 ```
 

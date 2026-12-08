@@ -108,9 +108,9 @@ can assign a hot lead or enroll it in a [sequence](/docs/blocks/sequences).
 ## Options
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  "lead-scoring": { options: { companyModel: "account-fit" } },
-},
+blocks: [
+  { block: "lead-scoring", options: { companyModel: "account-fit" } },
+],
 ```
 
 | Option              | Default  | What it does                                            |

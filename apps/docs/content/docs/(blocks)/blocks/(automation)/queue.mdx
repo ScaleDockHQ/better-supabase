@@ -31,7 +31,9 @@ functions, so the TypeScript side doesn't change:
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: { queue: { options: { backend: "table", scheduler: "drain" } } },
+  blocks: [
+    { block: "queue", options: { backend: "table", scheduler: "drain" } },
+  ],
 });
 ```
 
@@ -1102,9 +1104,9 @@ calls `jobs.schedulesRoute` every minute. The route runs `runSchedules`, which
 sends each due run to its topic in batches when the client has `sendBatch`.
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  queue: { options: { scheduler: "drain", httpTick: true } },
-},
+blocks: [
+  { block: "queue", options: { scheduler: "drain", httpTick: true } },
+],
 ```
 
 ```ts title="lib/jobs.ts"
@@ -1290,7 +1292,10 @@ dedupe keys, schedules, `stats`, `listDead` and `retryDead` all work:
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: { queue: { api: "api" }, idempotency: { api: "api" } },
+  blocks: [
+    { block: "queue", api: "api" },
+    { block: "idempotency", api: "api" },
+  ],
 });
 ```
 

@@ -37,7 +37,7 @@ rest is revoked. `upgrade` rewrites the grants when the list changes.
 | `fromPolicies` | off     | Derives grants for the tables `expose` doesn't list from the permissive policies in your schema |
 
 ```ts title="better-supabase.config.ts"
-blocks: { grants: { options: { fromPolicies: true } } },
+blocks: [{ block: "grants", options: { fromPolicies: true } }],
 ```
 
 The [Data API grants guide](/docs/guides/data-api-grants) covers column

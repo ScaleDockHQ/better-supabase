@@ -50,10 +50,10 @@ The preset sets two options on top of `erp`:
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
   preset: "manufacturing",
-  blocks: {
-    manufacturing: { options: { purchaseSuggestions: "requisition" } },
-    inventory: { options: { receiptInspection: "inspection" } },
-  },
+  blocks: [
+    { block: "manufacturing", options: { purchaseSuggestions: "requisition" } },
+    { block: "inventory", options: { receiptInspection: "inspection" } },
+  ],
 });
 ```
 
