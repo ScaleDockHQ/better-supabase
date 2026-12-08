@@ -76,8 +76,9 @@ export interface ServerDbOptions {
    * job's `db`) has in flight at once; later ones wait for a free slot, in
    * order. It keeps one wide fan-out from taking the whole PostgREST pool from
    * the other requests. Each database has its own pool, so a read replica gets
-   * its own limit of this size. Off by default; see the server options page for
-   * the measured trade-off and the value to start from.
+   * its own limit of this size. Defaults to the definition's `concurrency`,
+   * else 8; `Infinity` turns the limit off. The server options page and
+   * decision 1312 have the measured trade-off.
    */
   readonly concurrency?: number;
   /**
