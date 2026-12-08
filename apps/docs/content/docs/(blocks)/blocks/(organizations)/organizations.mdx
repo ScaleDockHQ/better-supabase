@@ -68,8 +68,8 @@ own ceilings as the module's functions do.
 
 The guard also keeps a membership's identity: a client write can't change
 the user or organization column of a membership
-(`ORGANIZATION_MEMBER_IDENTITY`), and a client can't insert a membership at all
-(`ORGANIZATION_MEMBER_INSERT`). Members join through an invitation or the
+(`ORGANIZATION_MEMBER_IDENTITY`), and by default a client can't insert a
+membership at all (`ORGANIZATION_MEMBER_INSERT`). Members join through an invitation or the
 module's functions, which run as `security definer` and pass, as do the
 service role and your own `security definer` functions. It holds in both
 `assignmentGuard` modes, so it also covers an app policy that lets members
@@ -77,6 +77,17 @@ update the memberships table. In the default mode these checks run in the
 role guard's trigger; with `assignmentGuard: "external"` they run in a trigger
 of their own. The trigger carries a `better-supabase:guards(...)` comment, so
 doctor's BS213 counts the role, user and organization columns as guarded.
+
+An app that lets an admin seat an existing user directly, without an
+invitation, names an insert key: `permissions.insertMember` for a tenant key,
+`permissions.insertMemberPlatform` for a platform key, in the block's config or
+the provider's `actionKeys`. A client insert then passes the identity checks
+only when the caller holds that key for the inserted row's organization (or
+the platform key). The key holder may seat another user, but nobody seats
+themselves into an organization where they hold nothing. In the default mode
+the role ceiling still applies to the inserted row; with `assignmentGuard:
+"external"` your own trigger keeps deciding the role. Your insert policy still
+has to let the row through.
 
 When another trigger already guards an adopted memberships table, such as an
 authorization provider's assignment rules, set `assignmentGuard:
@@ -96,9 +107,10 @@ column changed, so an app policy that let members update the memberships
 table also let them set `user_id` to another user or the organization column to
 another organization. From 0.103 the identity checks refuse those writes and
 any client insert. If your app inserts memberships as `authenticated` (through
-the Data API or a `security invoker` function), move that write into a
-`security definer` function that checks its own rules, or seat members with an
-invitation. A trigger of your own that refused user or organization changes is
+the Data API or a `security invoker` function), name an insert key
+(`permissions.insertMember` or `insertMemberPlatform`) that the inserting
+admins hold, move that write into a `security definer` function that checks
+its own rules, or seat members with an invitation. A trigger of your own that refused user or organization changes is
 now redundant and can go.
 
 `transfer_ownership` promotes the new owner and demotes the calling owner in

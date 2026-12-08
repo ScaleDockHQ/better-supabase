@@ -260,6 +260,64 @@ describe.skipIf(!live)("organizations member guards", () => {
     }
   });
 
+  it("lets a client insert a membership only with the named insert key for that organization", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      // The admin role holds members.update_role, a plain member does not.
+      await s.install(["organizations"], {
+        modules: {
+          organizations: {
+            permissions: { insertMember: "members.update_role" },
+          },
+        },
+      });
+      const owner = await s.user("owner");
+      const admin = await s.user("admin");
+      const member = await s.user("member");
+      const elsewhere = await s.user("elsewhere");
+      const newcomer = await s.user("newcomer");
+      const climber = await s.user("climber");
+      const organization = await s.organization(owner, { admin, member });
+      const other = await s.organization(elsewhere, { member: admin });
+      await s.client.query(`
+        grant insert on better_supabase.memberships to authenticated;
+        create policy bsb_test_insert on better_supabase.memberships for insert to authenticated
+          with check (true);
+      `);
+
+      const insert = (tenant: string, user: { id: string }, role: string) =>
+        s.hint(
+          "insert into better_supabase.memberships (organization_id, user_id, role) values ($1, $2, $3)",
+          [tenant, user.id, role],
+        );
+
+      await s.asRole(admin);
+      expect(await insert(organization, newcomer, "viewer")).toBe("no error");
+      // The role ceiling still applies to an inserted row.
+      expect(await insert(organization, climber, "owner")).toBe(
+        "ORGANIZATION_ROLE_CEILING",
+      );
+      // The key counts only for the row's own organization.
+      expect(await insert(other, climber, "viewer")).toBe(
+        "ORGANIZATION_MEMBER_INSERT",
+      );
+
+      await s.asRole(member);
+      expect(await insert(organization, climber, "viewer")).toBe(
+        "ORGANIZATION_MEMBER_INSERT",
+      );
+
+      // Nobody seats themselves into an organization where they hold nothing.
+      await s.asRole(climber);
+      expect(await insert(organization, climber, "viewer")).toBe(
+        "ORGANIZATION_MEMBER_INSERT",
+      );
+    } finally {
+      await s.close();
+    }
+  });
+
   it("transfers ownership in one statement and refuses a disabled new owner", async () => {
     const s = await BlockSession.open(pool);
 
