@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { nameConstantLines } from "../../../src/cli/gen/block-names.ts";
+import {
+  nameConstantLines,
+  permissionLines,
+} from "../../../src/cli/gen/block-names.ts";
 import { blockConfigEntries } from "../../../src/cli/gen/blocks.ts";
 import { resolveConfig } from "../../../src/config/index.ts";
+import { withProvider } from "../../fixtures/authorization-provider.ts";
 
 type Config = Parameters<typeof nameConstantLines>[0];
 
@@ -65,5 +69,26 @@ describe("nameConstantLines", () => {
         /^export type BlockEvents = .*SupportTicketsEvents/u,
       ),
     );
+  });
+});
+
+describe("permissionLines", () => {
+  it("writes the key the provider's actionKeys give a block action", () => {
+    const config = resolveConfig(
+      {
+        auth: {
+          authorization: withProvider({
+            actionKeys: { blocks: { audit: { revert: "records.revert" } } },
+          }),
+        },
+        blocks: { permissions: { model: "provider" }, audit: {} },
+      },
+      "/project",
+    );
+
+    const lines = permissionLines(config);
+
+    expect(lines).toContain('    revert: "records.revert",');
+    expect(lines).not.toContain('    revert: "audit.revert",');
   });
 });

@@ -35,7 +35,13 @@ export interface ViewFanOut {
 
 type NamesConfig = Pick<
   ResolvedConfig,
-  "appTables" | "blocks" | "blockNames" | "buckets" | "casing" | "subjects"
+  | "appTables"
+  | "authorization"
+  | "blockNames"
+  | "blocks"
+  | "buckets"
+  | "casing"
+  | "subjects"
 >;
 
 const PLACEHOLDER = /\{(\.\.\.)?([A-Za-z_][\w]*)\}/g;
@@ -114,6 +120,7 @@ function permissionGroups(
       config.blocks,
       config.blockNames,
       config.subjects,
+      config.authorization?.actionKeys,
     );
   } catch (error) {
     if (error instanceof FormerPermissionKeyError) {
