@@ -1,4 +1,4 @@
-# 1322: Memberships keep their user and organization, and clients never insert one
+# 1323: Memberships keep their user and organization, and clients never insert one
 
 - Status: accepted
 - Date: 2026-12-08
