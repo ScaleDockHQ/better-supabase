@@ -1,144 +1,35 @@
-import { createHook, sleep } from "workflow";
 import { resumeHook } from "workflow/api";
 import { HookNotFoundError } from "workflow/errors";
 
-/** How `approvalWaiter.wait` ended. */
-export type ApprovalWaitResult<P> =
-  | { readonly status: "resumed"; readonly payload: P }
-  | { readonly status: "expired" };
+import type { ApprovalWaiter, ApprovalWaitOptions } from "./approval-wait.ts";
 
-export interface ApprovalWaitOptions {
-  /** When the wait expires: a `Temporal.Instant` or an RFC 3339 timestamp. */
-  readonly expiresAt: Temporal.Instant | string;
-}
+import {
+  approvalWaiter as workflowApprovalWaiter,
+  tokenOf,
+} from "./approval-wait.ts";
 
-/** A registered approval hook, from `approvalWaiter.create`. */
-export interface ApprovalHandle<P = unknown> {
-  readonly token: string;
-  /**
-   * Waits until `expiresAt` (see `approvalWaiter.wait`), then disposes the
-   * hook.
-   */
-  wait(options: ApprovalWaitOptions): Promise<ApprovalWaitResult<P>>;
-  /** Releases the hook without waiting. */
-  dispose(): void;
-  /** `dispose`, so `using handle = approvalWaiter.create(token)` releases it. */
-  [Symbol.dispose](): void;
-}
-
-/**
- * Pauses a workflow on an approval and resumes it by token. `wait` runs inside
- * a `"use workflow"` function; `wake` runs in server code, after the approver
- * was checked (`authorizeHook`, or the provider's `approverOf`). The token is
- * the approval request's id, so the code that records the decision can wake the
- * run without storing the hook.
- */
-export interface ApprovalWaiter {
-  /**
-   * Registers the hook for `token` now and returns a handle to wait on it
-   * later, so a `wake` that arrives while the workflow does other steps is not
-   * missed. Call `wait` on the handle once, which also disposes the hook.
-   */
-  create<P = unknown>(token: string): ApprovalHandle<P>;
-  /**
-   * Waits for `wake(token, payload)` until `expiresAt`: `{ status: "resumed",
-   * payload }`, or `{ status: "expired" }` when the time passes first (at once
-   * for a past `expiresAt`).
-   */
-  wait<P = unknown>(
-    token: string,
-    options: ApprovalWaitOptions,
-  ): Promise<ApprovalWaitResult<P>>;
-  /** Resumes the run waiting on `token`; `payload` defaults to `null`. */
-  wake(token: string, payload?: unknown): Promise<void>;
-}
-
-const RFC_3339 =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
-
-function tokenOf(token: string): string {
-  if (token === "") {
-    throw new TypeError("An approval token is non-empty");
-  }
-
-  return token;
-}
-
-function epochOf(expiresAt: Temporal.Instant | string): number {
-  if (typeof expiresAt !== "string") {
-    return expiresAt.epochMilliseconds;
-  }
-
-  const text = expiresAt.toUpperCase();
-  const epoch = RFC_3339.test(text) ? Date.parse(text) : Number.NaN;
-
-  if (Number.isNaN(epoch)) {
-    throw new TypeError(
-      `expiresAt "${expiresAt}" is not an RFC 3339 timestamp`,
-    );
-  }
-
-  return epoch;
-}
+export type {
+  ApprovalHandle,
+  ApprovalWaiter,
+  ApprovalWaitOptions,
+  ApprovalWaitResult,
+  WorkflowApprovalWaiter,
+} from "./approval-wait.ts";
 
 const WAKE_ATTEMPTS = 4;
 const WAKE_RETRY_MS = 150;
 
-/** `wait` and `wake` for approvals that pause a workflow run. */
+/**
+ * `wait` and `wake` for approvals that pause a workflow run. Inside a `"use
+ * workflow"` function, import `approvalWaiter` from
+ * `better-supabase/workflow-sdk/workflow` instead: this entry also loads the
+ * workflow runtime.
+ */
 export const approvalWaiter: ApprovalWaiter = Object.freeze({
-  create<P = unknown>(token: string): ApprovalHandle<P> {
-    const key = tokenOf(token);
-    const hook = createHook<P>({ token: key });
-
-    const dispose = (): void => {
-      hook.dispose();
-    };
-
-    return {
-      token: key,
-      dispose,
-      [Symbol.dispose]: dispose,
-      async wait(options: ApprovalWaitOptions) {
-        const until = epochOf(options.expiresAt);
-
-        // The workflow runtime replays Date.now() from the event log, so the
-        // comparison is deterministic and Temporal need not exist in its sandbox.
-        if (until <= Date.now()) {
-          hook.dispose();
-
-          return { status: "expired" };
-        }
-
-        try {
-          return await Promise.race([
-            hook.then((payload): ApprovalWaitResult<P> => ({
-              status: "resumed",
-              payload,
-            })),
-            sleep(new Date(until)).then((): ApprovalWaitResult<P> => ({
-              status: "expired",
-            })),
-          ]);
-        } finally {
-          hook.dispose();
-        }
-      },
-    };
-  },
-  async wait<P = unknown>(
-    token: string,
-    options: ApprovalWaitOptions,
-  ): Promise<ApprovalWaitResult<P>> {
-    const key = tokenOf(token);
-    const until = epochOf(options.expiresAt);
-
-    // A past `expiresAt` registers no hook.
-    if (until <= Date.now()) {
-      return { status: "expired" };
-    }
-
-    return approvalWaiter.create<P>(key).wait(options);
-  },
+  create: <P = unknown>(token: string) =>
+    workflowApprovalWaiter.create<P>(token),
+  wait: async <P = unknown>(token: string, options: ApprovalWaitOptions) =>
+    workflowApprovalWaiter.wait<P>(token, options),
   async wake(token: string, payload: unknown = null): Promise<void> {
     const key = tokenOf(token);
 

@@ -16,6 +16,7 @@ export {
   type ApprovalWaitOptions,
   type ApprovalWaitResult,
   type WakeOnApprovalOptions,
+  type WorkflowApprovalWaiter,
 } from "./approval-waiter.ts";
 
 export { WORKFLOW_ATTRIBUTES } from "./attributes.ts";

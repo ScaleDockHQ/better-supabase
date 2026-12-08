@@ -46,6 +46,11 @@ export function workflowsContract(
             returns: "jsonb",
           },
           {
+            name: "renew_workflow_run_dispatch",
+            args: ["uuid", "integer"],
+            returns: "boolean",
+          },
+          {
             name: "set_workflow_run_engine",
             args: ["uuid", "text", "text"],
             returns: "jsonb",

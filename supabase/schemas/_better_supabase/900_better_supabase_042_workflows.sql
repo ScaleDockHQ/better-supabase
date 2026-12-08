@@ -1,6 +1,6 @@
 -- better-supabase module: workflows
 -- @bsb-block workflows@4 managed
--- @bsb-hash sha256:b803aa26016c1fb02cbd1ff39db132a56263643272d691ca6ffd9d7b37e98ec9
+-- @bsb-hash sha256:5d0025637cab00389833d178e940812e07b5834b6f709744736055e80e812f83
 -- Engine-neutral workflow runs that members read through RLS, with a Realtime ping per status change and workflow_run.completed, .failed and .cancelled outbox events, an idempotency key per run and a dispatch claim for starting one once; cron schedules with idempotent fires, counting semaphores, admission control for starts (concurrency, debounce, singleton) and a retention purge.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -284,6 +284,28 @@ end;
 $$;
 revoke execute on function "better_supabase"."claim_workflow_run_dispatch"(uuid, integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."claim_workflow_run_dispatch"(uuid, integer) to service_role;
+
+-- Extends the lease a caller holds on a queued run by lease seconds while it
+-- starts the engine run, so a start slower than the lease is not started a
+-- second time. False when the lease already ran out or the run has an engine
+-- run.
+create or replace function "better_supabase"."renew_workflow_run_dispatch"(run uuid, lease integer default 60)
+returns boolean
+language plpgsql
+set search_path = ''
+as $$
+#variable_conflict use_variable
+begin
+  update "better_supabase"."workflow_runs" x set "dispatch_expires_at" = now() + make_interval(secs => greatest(coalesce(lease, 60), 1)), "updated_at" = now()
+  where x."id" = run
+    and x."status" = 'queued'
+    and starts_with(x."external_id", 'pending:')
+    and x."dispatch_expires_at" >= now();
+  return found;
+end;
+$$;
+revoke execute on function "better_supabase"."renew_workflow_run_dispatch"(uuid, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."renew_workflow_run_dispatch"(uuid, integer) to service_role;
 
 -- Records the engine run of a queued run and ends its lease. When the engine's
 -- own report already created a row for (engine, external_id), that row keeps
@@ -1055,6 +1077,15 @@ set search_path = ''
 as $$ select "better_supabase"."claim_workflow_run_dispatch"($1, $2) $$;
 revoke execute on function "api"."claim_workflow_run_dispatch"(uuid, integer) from public, anon, authenticated;
 grant execute on function "api"."claim_workflow_run_dispatch"(uuid, integer) to service_role;
+
+create or replace function "api"."renew_workflow_run_dispatch"(run uuid, lease integer default 60)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."renew_workflow_run_dispatch"($1, $2) $$;
+revoke execute on function "api"."renew_workflow_run_dispatch"(uuid, integer) from public, anon, authenticated;
+grant execute on function "api"."renew_workflow_run_dispatch"(uuid, integer) to service_role;
 
 create or replace function "api"."set_workflow_run_engine"(run uuid, engine text, external_id text)
 returns jsonb
