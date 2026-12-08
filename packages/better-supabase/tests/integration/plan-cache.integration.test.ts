@@ -1,0 +1,242 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Pool } from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import type { InStackDiffResult } from "../../src/cli/in-stack-diff.ts";
+
+import { createPlanStore } from "../../src/cli/cache/plan-store.ts";
+import { targetFingerprint } from "../../src/cli/cache/target-fingerprint.ts";
+import { inStackDiff } from "../../src/cli/in-stack-diff.ts";
+import { dbUrl, reachable } from "./block-session.ts";
+
+const live = await reachable();
+
+const DATABASE = `bsb_plan_cache_${process.pid}`;
+const ROLE = `bsb_plan_cache_role_${process.pid}`;
+
+const SCHEMA = `create schema app;
+create extension citext with schema app;
+create table app.items (id bigint primary key, name app.citext not null);
+create index items_name on app.items (name);
+alter table app.items enable row level security;
+create policy items_read on app.items for select to authenticated using (true);
+create function app.hello() returns text language sql as $$ select 'hi' $$;
+comment on table app.items is 'items';
+grant select on app.items to authenticated;
+`;
+
+const targetUrl = (): string => {
+  const url = new URL(dbUrl);
+
+  url.pathname = `/${DATABASE}`;
+
+  return url.toString();
+};
+
+/** The result as `db diff --json` prints it, without the cache verdict. */
+const printed = (result: InStackDiffResult): string =>
+  JSON.stringify({ ...result, cache: undefined });
+
+// Every row of the matrix changes the stack (or a file) and then runs the diff
+// twice: through the cache and without it. A cached run must either miss or
+// print exactly what the fresh run prints; a stale hit fails the equality. The
+// change has to move the fresh plan too, or a stale hit would go unnoticed.
+describe.skipIf(!live)("the in-stack plan cache on a live stack", () => {
+  let root = "";
+  let admin: Pool;
+  let target: Pool;
+  let previous = "";
+
+  const run = (cached: boolean, tools = "pg-delta@test:pg-topo@test") =>
+    inStackDiff({
+      url: targetUrl(),
+      root,
+      env: {},
+      files: ["supabase/schemas/app.sql"],
+      schemasDir: "supabase/schemas",
+      migrations: [],
+      // Every action reaches the SQL, so each change moves the printed plan.
+      allowDataLoss: true,
+      ...(cached
+        ? {
+            planCache: {
+              store: createPlanStore(join(root, "cache"), "test"),
+              tools,
+            },
+          }
+        : {}),
+    });
+
+  beforeAll(async () => {
+    root = await mkdtemp(join(tmpdir(), "bsb-plan-cache-"));
+    await mkdir(join(root, "supabase/schemas"), { recursive: true });
+    await writeFile(join(root, "supabase/schemas/app.sql"), SCHEMA);
+    admin = new Pool({ connectionString: dbUrl, max: 1 });
+    await admin.query(`drop database if exists ${DATABASE} with (force)`);
+    await admin.query(`create database ${DATABASE}`);
+    target = new Pool({ connectionString: targetUrl(), max: 2 });
+    await target.query(SCHEMA);
+  }, 120_000);
+
+  afterAll(async () => {
+    await target.end();
+    await admin.query(`drop database if exists ${DATABASE} with (force)`);
+    await admin.query(`drop role if exists ${ROLE}`);
+    await admin.end();
+    await rm(root, { recursive: true, force: true });
+  });
+
+  /** Runs cached, then fresh, and checks the cached run against the fresh one. */
+  async function check(
+    expected: "hit" | "miss",
+    moves: boolean,
+  ): Promise<void> {
+    const cached = await run(true);
+    const fresh = await run(false);
+
+    expect(cached.cache).toBe(expected);
+    expect(printed(cached)).toBe(printed(fresh));
+
+    expect(printed(fresh) !== previous).toBe(moves);
+
+    previous = printed(fresh);
+  }
+
+  it("stores the first plan and serves it on the next run", async () => {
+    const fresh = await run(true);
+    const again = await run(true);
+
+    expect(fresh.cache).toBe("miss");
+    expect(again.cache).toBe("hit");
+    expect(printed(again)).toBe(printed(fresh));
+    expect(printed(await run(false))).toBe(printed(fresh));
+    previous = printed(fresh);
+  }, 120_000);
+
+  it.each([
+    ["a table", "create table app.extra (id int)"],
+    ["a column", "alter table app.items add column note text"],
+    ["an index", "create index items_id_name on app.items (id, name)"],
+    [
+      "a policy",
+      "create policy items_add on app.items for insert to authenticated with check (true)",
+    ],
+    [
+      "a function body",
+      "create or replace function app.hello() returns text language sql as $$ select 'hello' $$",
+    ],
+    ["a grant", "grant insert on app.items to authenticated"],
+    // The stack installs an extension's default version whatever `version`
+    // says, so an update can't be staged here; adding one is the same row kind.
+    ["an extension", "create extension hstore with schema app"],
+    ["a comment", "comment on table app.items is 'changed'"],
+    // pg-delta leaves roles out at database scope, so the role gets a grant.
+    [
+      "a role with a grant",
+      `create role ${ROLE}; grant select on app.items to ${ROLE}`,
+    ],
+    [
+      "a column default",
+      "alter table app.items alter column name set default 'x'",
+    ],
+  ])(
+    "misses after %s made directly on the database",
+    async (_kind, sql) => {
+      await target.query(sql);
+      await check("miss", true);
+    },
+    120_000,
+  );
+
+  it("misses after a change that puts the catalog content back", async () => {
+    // Same content as before the grant row, new row versions: a miss is the
+    // safe answer, and the plan equals the fresh one.
+    await target.query("revoke insert on app.items from authenticated");
+    await target.query("grant insert on app.items to authenticated");
+    await check("miss", false);
+  }, 120_000);
+
+  it("misses for a replace by a transaction older than the last commit", async () => {
+    // An id taken before the last commit: the newest xmin and the row count
+    // stay the same, the row versions do not (ADR 1317, alternatives).
+    const early = await target.connect();
+
+    try {
+      await early.query("begin");
+      await early.query("select pg_current_xact_id()");
+      await target.query("comment on table app.extra is 'later'");
+      await run(true);
+      await early.query("drop policy items_add on app.items");
+      await early.query(
+        "create policy items_add on app.items for insert to anon with check (true)",
+      );
+      await early.query("commit");
+    } finally {
+      early.release();
+    }
+
+    await check("miss", true);
+  }, 120_000);
+
+  it("hits after a change to a file outside the schema files", async () => {
+    await run(true);
+    await writeFile(join(root, "supabase/seed.sql"), "select 1;");
+    await writeFile(join(root, "README.md"), "notes");
+    await check("hit", false);
+  }, 120_000);
+
+  it("misses after a change to a schema file", async () => {
+    await writeFile(
+      join(root, "supabase/schemas/app.sql"),
+      `${SCHEMA}create table app.more (id int);\n`,
+    );
+    await check("miss", true);
+  }, 120_000);
+
+  it("misses after a pg-delta or pg-topo upgrade", async () => {
+    await run(true);
+
+    const upgraded = await run(true, "pg-delta@next:pg-topo@test");
+
+    expect(upgraded.cache).toBe("miss");
+    expect(printed(upgraded)).toBe(printed(await run(false)));
+  }, 120_000);
+
+  it("fingerprints the pgmq queue list pg-delta reads", async () => {
+    const stack = new Pool({ connectionString: dbUrl, max: 1 });
+    const queue = `bsb_plan_cache_${process.pid}`;
+
+    try {
+      const installed = await stack.query(
+        "select 1 from pg_extension where extname = 'pgmq'",
+      );
+
+      if (installed.rows.length === 0) {
+        return;
+      }
+
+      await stack.query("select pgmq.create($1)", [queue]);
+
+      const client = await stack.connect();
+
+      try {
+        const before = await targetFingerprint(client);
+
+        // A data change in pgmq.meta, with no DDL at all.
+        await client.query(
+          "update pgmq.meta set created_at = created_at where queue_name = $1",
+          [queue],
+        );
+
+        expect(await targetFingerprint(client)).not.toBe(before);
+      } finally {
+        client.release();
+      }
+    } finally {
+      await stack.query("select pgmq.drop_queue($1)", [queue]).catch(() => {});
+      await stack.end();
+    }
+  }, 60_000);
+});

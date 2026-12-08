@@ -12,6 +12,7 @@ import type {
 } from "../in-stack-diff.ts";
 
 import { parseRenameHints } from "../../create/index.ts";
+import { openPlanCache } from "../cache/plan-store.ts";
 import { databaseUrl, stdinDatabaseUrl } from "../config.ts";
 import { databaseHost, isLocalDatabaseUrl } from "../core/agent.ts";
 import { defineCliCommand } from "../core/command.ts";
@@ -182,6 +183,11 @@ const DIFF_ARGS = {
     type: "boolean",
     description:
       "Apply the plan to a clone of the local stack and refuse it unless it converges and keeps the data (disconnects the stack's services for a moment)",
+  },
+  "no-cache": {
+    type: "boolean",
+    description:
+      "Plan with pg-delta again instead of reusing the plan cached for unchanged schema files and an unchanged stack",
   },
 } as const;
 
@@ -386,6 +392,9 @@ export async function runDbDiff(
 
   const migrations = await migrationFiles(config.root, dir);
 
+  // `run()` turns `--no-cache` off for the whole run, so no plan is stored.
+  const planCache = openPlanCache(config.root);
+
   const result = await deps.inStackDiff({
     url,
     root: config.root,
@@ -398,7 +407,14 @@ export async function runDbDiff(
     prove: args.prove === true,
     hints: await renameHints(config.root, migrations),
     log: deps.log,
+    ...(planCache === undefined ? {} : { planCache }),
   });
+
+  if (result.cache === "hit") {
+    deps.log(
+      "The schema files and the stack are unchanged since the last plan, so db diff used it again (--no-cache plans anew).",
+    );
+  }
 
   const { sql } = result;
 
@@ -411,6 +427,7 @@ export async function runDbDiff(
   const data = {
     engine: "in-stack",
     fellBack,
+    cache: result.cache,
     changes: sql !== "",
     issues: result.issues,
     blocking: result.blocking,

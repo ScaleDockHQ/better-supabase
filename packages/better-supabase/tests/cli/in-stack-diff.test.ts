@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PgQueryable } from "../../src/cli/db.ts";
 import type { PgDelta } from "../../src/cli/in-stack-diff.ts";
 
+import { createPlanStore } from "../../src/cli/cache/plan-store.ts";
 import {
   cloneStackDatabase,
   inStackDiff,
@@ -159,6 +160,8 @@ describe("inStackDiff", () => {
       },
       encodeId: (id: { schema: string; name: string }) =>
         `table:${id.schema}.${id.name}`,
+      serializePlan: (plan: unknown) => JSON.stringify(plan),
+      parsePlan: (text: string): unknown => JSON.parse(text),
       provisionCoLocatedShadow: (url: string) => {
         events.push(`shadow ${url}`);
 
@@ -585,6 +588,188 @@ describe("inStackDiff", () => {
     expect(queries.at(-1)).toMatch(
       /^drop database if exists "bsb_proof_\w+" with \(force\)$/u,
     );
+  });
+
+  describe("with the plan cache", () => {
+    let fingerprint = "a";
+
+    const cached = (
+      base: Parameters<typeof inStackDiff>[0],
+      tools = "pg-delta@1:pg-topo@1",
+    ): Parameters<typeof inStackDiff>[0] => ({
+      ...base,
+      // A new store per run, as in a new process.
+      planCache: {
+        store: createPlanStore(join(root, "cache"), "1.0.0"),
+        tools,
+      },
+      fingerprint: () => Promise.resolve(fingerprint),
+    });
+
+    /** The result without the cache verdict, as the CLI prints it. */
+    const printed = (result: Awaited<ReturnType<typeof inStackDiff>>): string =>
+      JSON.stringify({ ...result, cache: undefined });
+
+    beforeEach(() => {
+      fingerprint = "a";
+    });
+
+    it("stores the plan, then serves it without a shadow or a plan", async () => {
+      const first = harness();
+      const fresh = await inStackDiff(cached(first.base));
+
+      expect(fresh.cache).toBe("miss");
+      expect(first.events).toContain("plan supabase/schemas/a.sql");
+
+      const second = harness();
+      const reused = await inStackDiff(cached(second.base));
+
+      expect(reused.cache).toBe("hit");
+      expect(
+        second.events.filter((event) => /^(shadow|plan) /u.test(event)),
+      ).toEqual([]);
+      expect(second.events).not.toContain("cleanup");
+      expect(printed(reused)).toBe(printed(fresh));
+    });
+
+    it("plans again when the target fingerprint changes", async () => {
+      await inStackDiff(cached(harness().base));
+      fingerprint = "b";
+
+      const second = harness();
+      const result = await inStackDiff(cached(second.base));
+
+      expect(result.cache).toBe("miss");
+      expect(second.events).toContain("plan supabase/schemas/a.sql");
+    });
+
+    it("plans again when a schema file changes", async () => {
+      await inStackDiff(cached(harness().base));
+      await writeFile(
+        join(root, "supabase/schemas/a.sql"),
+        "create table a (id int);",
+      );
+
+      const result = await inStackDiff(cached(harness().base));
+
+      expect(result.cache).toBe("miss");
+    });
+
+    it("plans again after a pg-delta or pg-topo upgrade", async () => {
+      await inStackDiff(cached(harness().base));
+
+      const result = await inStackDiff(
+        cached(harness().base, "pg-delta@2:pg-topo@1"),
+      );
+
+      expect(result.cache).toBe("miss");
+    });
+
+    it("stores nothing when the database changed while pg-delta planned", async () => {
+      let reads = 0;
+
+      const racing = {
+        ...cached(harness().base),
+        fingerprint: () => {
+          reads += 1;
+
+          return Promise.resolve(reads === 1 ? "a" : "b");
+        },
+      };
+
+      await inStackDiff(racing);
+      fingerprint = "a";
+
+      const result = await inStackDiff(cached(harness().base));
+
+      expect(reads).toBe(2);
+      expect(result.cache).toBe("miss");
+    });
+
+    it("plans without the cache when the fingerprint cannot be read", async () => {
+      const { base, events } = harness();
+
+      const result = await inStackDiff({
+        ...cached(base),
+        fingerprint: () => Promise.reject(new Error("permission denied")),
+      });
+
+      expect(result.cache).toBe("off");
+      expect(events).toContain("plan supabase/schemas/a.sql");
+
+      const again = await inStackDiff(cached(harness().base));
+
+      expect(again.cache).toBe("miss");
+    });
+
+    it("keys the second plan on the renames a hint accepted", async () => {
+      const candidate: FakeCandidate = {
+        kind: "table",
+        from: table("old"),
+        to: table("fresh"),
+        status: "unambiguous",
+      };
+
+      const first = harness({ candidates: [candidate] });
+
+      const fresh = await inStackDiff({
+        ...cached(first.base),
+        hints: [{ from: "old", to: "fresh" }],
+      });
+
+      expect(first.accepted).toEqual([[], [candidate]]);
+
+      const second = harness({ candidates: [candidate] });
+
+      const reused = await inStackDiff({
+        ...cached(second.base),
+        hints: [{ from: "old", to: "fresh" }],
+      });
+
+      expect(second.accepted).toEqual([]);
+      expect(reused.cache).toBe("hit");
+      expect(printed(reused)).toBe(printed(fresh));
+    });
+
+    it("applies the gate to a stored plan, so --allow-data-loss needs no new plan", async () => {
+      await inStackDiff(cached(harness({ destructive: true }).base));
+
+      const second = harness({ destructive: true });
+
+      const allowed = await inStackDiff({
+        ...cached(second.base),
+        allowDataLoss: true,
+      });
+
+      expect(allowed.cache).toBe("hit");
+      expect(allowed.sql).toContain("drop table b;");
+      expect(second.events).not.toContain("plan supabase/schemas/a.sql");
+    });
+
+    it("plans fresh for --prove, which needs the extracts", async () => {
+      await inStackDiff(cached(harness().base));
+
+      const second = harness();
+
+      const result = await inStackDiff({
+        ...cached(second.base),
+        prove: true,
+        cloneStack: () =>
+          Promise.resolve({
+            url: "postgresql://clone",
+            cleanup: () => Promise.resolve(),
+          }),
+      });
+
+      expect(result.cache).toBe("off");
+      expect(second.events).toContain("prove");
+    });
+
+    it("reports the cache as off without a store", async () => {
+      const result = await inStackDiff(harness().base);
+
+      expect(result.cache).toBe("off");
+    });
   });
 
   it("reads _custom/ files with pg-delta's own frontends", async () => {
