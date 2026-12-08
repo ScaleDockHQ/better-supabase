@@ -57,28 +57,28 @@
     "raw": 3916184
   },
   "/[locale]/(app)/assistant/activity/page": {
-    "raw": 5489054
+    "raw": 5489692
   },
   "/[locale]/(app)/assistant/agents/[id]/page": {
-    "raw": 5516390
+    "raw": 5517028
   },
   "/[locale]/(app)/assistant/agents/approvals/page": {
-    "raw": 5500505
+    "raw": 5501143
   },
   "/[locale]/(app)/assistant/agents/memory/page": {
-    "raw": 5491007
+    "raw": 5491645
   },
   "/[locale]/(app)/assistant/agents/page": {
-    "raw": 5501686
+    "raw": 5502324
   },
   "/[locale]/(app)/assistant/agents/runs/[id]/page": {
-    "raw": 5503117
+    "raw": 5503755
   },
   "/[locale]/(app)/assistant/agents/runs/page": {
     "raw": 3934518
   },
   "/[locale]/(app)/assistant/agents/tools/page": {
-    "raw": 5493048
+    "raw": 5493686
   },
   "/[locale]/(app)/assistant/evals/[name]/page": {
     "raw": 3925083
