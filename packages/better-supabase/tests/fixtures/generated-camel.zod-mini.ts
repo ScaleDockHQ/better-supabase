@@ -565,6 +565,12 @@ export const importCustomerBatchArgs: z.ZodMiniType<{ items: Json; run: string }
   run: z.guid(),
 }).check(z.meta({ title: "import_customer_batch arguments" }));
 
+export const importCustomerNoteArgs: z.ZodMiniType<{ item: Json; run: string; subject_id: string }> = z.object({
+  item: z.json(),
+  run: z.guid(),
+  subject_id: z.string(),
+}).check(z.meta({ title: "import_customer_note arguments" }));
+
 export const importCustomerUpdatedAtArgs: z.ZodMiniType<{ subject_id: string }> = z.object({
   subject_id: z.string(),
 }).check(z.meta({ title: "import_customer_updated_at arguments" }));
@@ -636,6 +642,8 @@ export const customerNoteCountsResult: z.ZodMiniType<({ customerId: string | nul
 export const importCustomerResult: z.ZodMiniType<Json> = z.json();
 
 export const importCustomerBatchResult: z.ZodMiniType<Json> = z.json();
+
+export const importCustomerNoteResult: z.ZodMiniType<Json> = z.json();
 
 export const importCustomerUpdatedAtResult: z.ZodMiniType<string | null> = z.nullable(z.iso.datetime({ offset: true }));
 

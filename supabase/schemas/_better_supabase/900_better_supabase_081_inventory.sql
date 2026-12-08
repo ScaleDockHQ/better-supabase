@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:06e864cae2827e1fd486ea54cb055cda48552ae101efe9257c343eda42164228
+-- @bsb-hash sha256:0f23a3b45f75536f8415e2104081fe50dfd5409293cebd1f196a2e38b700cbdd
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2427,6 +2427,12 @@ begin
     select min(x."id"::text)::uuid into v_location from "better_supabase"."inventory_locations" x
     where x."tenant_id" = v_tenant and x."active"
     having count(*) = 1;
+    if v_location is null and not exists (select 1 from "better_supabase"."inventory_locations" x where x."tenant_id" = v_tenant and x."active") then
+      insert into "better_supabase"."inventory_locations" as x ("tenant_id", "code", "name")
+      values (v_tenant, 'MAIN', 'Main warehouse')
+      on conflict ("tenant_id", "code") do update set "active" = true, "updated_at" = now()
+      returning x."id" into v_location;
+    end if;
   elsif v_location is null then
     select x."id" into v_location from "better_supabase"."inventory_locations" x where x."tenant_id" = v_tenant and x."code" = v_data ->> 'location';
   elsif not exists (select 1 from "better_supabase"."inventory_locations" x where x."id" = v_location and x."tenant_id" = v_tenant) then

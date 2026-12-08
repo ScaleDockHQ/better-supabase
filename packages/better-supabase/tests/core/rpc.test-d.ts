@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { describe, expectTypeOf, it } from "vitest";
 
+import type { ValidationIssue } from "../../src/core/errors.ts";
 import type { Functions } from "../fixtures/generated-camel.ts";
 
 import { createSupabase } from "../../src/core/define.ts";
@@ -67,5 +68,18 @@ describe("$rpc options", () => {
     expectTypeOf(
       await db.$rpc("customer_note_counts", {}, { raw: true }).orThrow(),
     ).toEqualTypeOf<unknown>();
+  });
+
+  it("marks a result that failed returns on the validation error", async () => {
+    const returns = {} as StandardSchemaV1<unknown, { total: number }>;
+    const result = await db.$rpc("customer_note_counts", {}, { returns });
+
+    if (!result.ok && result.error.kind === "validation") {
+      expectTypeOf(result.error.issues).toEqualTypeOf<
+        readonly ValidationIssue[]
+      >();
+      expectTypeOf(result.error.source).toEqualTypeOf<"returns" | undefined>();
+      expectTypeOf(result.error.function).toEqualTypeOf<string | undefined>();
+    }
   });
 });

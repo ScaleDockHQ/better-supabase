@@ -655,9 +655,12 @@ function rpc(
       return ok(data);
     }
 
-    const checked = await validate(options.returns, data, `${name}() result`);
-
-    return checked.ok ? ok(checked.data) : checked;
+    // The schema checked what the server sent, so the failure is the
+    // server's, not the caller's input.
+    return validate(options.returns, data, `${name}() result`, {
+      source: "returns",
+      function: name,
+    });
   });
 }
 

@@ -2,6 +2,7 @@ import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { ImportTargetContribution } from "../contributions.ts";
 import type { InventoryNames } from "./inventory-stock.ts";
 
+import { sqlString } from "../../core/template.ts";
 import { fail, serviceGrant, userGrant } from "../shared.ts";
 import {
   BATCH_DECLARE,
@@ -411,9 +412,56 @@ ${userGrant(`${fn("cancel_stock_count")}(uuid)`)}
 ${importFunctions(ctx, names)}`;
 }
 
+/**
+ * `options.defaultCountLocation`: the location an imported count without one
+ * goes to when the organization has no active location, made or reactivated by
+ * its code. Only inventory's own locations table takes it.
+ */
+function defaultCountLocationOf(
+  ctx: BlockSqlContext,
+): { readonly code: string; readonly name: string } | undefined {
+  const raw: unknown = ctx.option("defaultCountLocation");
+
+  if (raw === undefined) {
+    return undefined;
+  }
+
+  const where = "blocks.inventory.options.defaultCountLocation";
+
+  if (typeof raw !== "object" || raw === null) {
+    throw new TypeError(`${where} must be { code, name }`);
+  }
+
+  const code: unknown = "code" in raw ? raw.code : undefined;
+  const name: unknown = "name" in raw ? raw.name : undefined;
+
+  if (typeof code !== "string" || code.trim() === "") {
+    throw new TypeError(`${where}.code must be a non-empty string`);
+  }
+
+  if (typeof name !== "string" || name.trim() === "" || name.length > 200) {
+    throw new TypeError(`${where}.name must be 1 to 200 characters`);
+  }
+
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/u.test(code)) {
+    throw new TypeError(
+      `${where}.code must be 1 to 40 letters, digits, dots, dashes or underscores, as upsert_location takes it`,
+    );
+  }
+
+  if (locationsOf(ctx).shared || !ctx.owns("locations")) {
+    throw new TypeError(
+      `${where} needs inventory's own locations table, whose (tenant, code) key it upserts on; with the assets block's locations or your own table, create the location there`,
+    );
+  }
+
+  return { code, name };
+}
+
 function importFunctions(ctx: BlockSqlContext, names: InventoryNames): string {
   const { fn } = names;
   const loc = locationsOf(ctx);
+  const fallback = defaultCountLocationOf(ctx);
   const counts = ctx.table("counts");
   const lines = ctx.table("countLines");
   const l = loc.col;
@@ -429,6 +477,20 @@ function importFunctions(ctx: BlockSqlContext, names: InventoryNames): string {
   const buckets = ctx.table("buckets");
   const lvc = columns(ctx, "levels");
   const k = columns(ctx, "buckets");
+
+  // With no active location at all, the default location is made, or the
+  // archived one with its code is reactivated, in one statement on the
+  // (tenant, code) key, so two batches of a run can't both insert it.
+  const defaultLocation =
+    fallback === undefined
+      ? ""
+      : `
+    if v_location is null and not exists (select 1 from ${loc.table} x where x.${l("tenant")} = v_tenant and ${loc.active("x")}) then
+      insert into ${loc.table} as x (${l("tenant")}, ${l("code")}, ${l("name")})
+      values (v_tenant, ${sqlString(fallback.code)}, ${sqlString(fallback.name)})
+      on conflict (${l("tenant")}, ${l("code")}) do update set ${loc.setActive("true")}, ${l("updatedAt")} = now()
+      returning x.${l("id")} into v_location;
+    end if;`;
 
   return `
 -- The import target of the stock_count entity: item.data is { locationId or
@@ -470,7 +532,7 @@ begin
     -- Without a location the count goes to the organization's only active one.
     select min(x.${l("id")}::text)::uuid into v_location from ${loc.table} x
     where x.${l("tenant")} = v_tenant and ${loc.active("x")}
-    having count(*) = 1;
+    having count(*) = 1;${defaultLocation}
   elsif v_location is null then
     select x.${l("id")} into v_location from ${loc.table} x where x.${l("tenant")} = v_tenant and x.${l("code")} = v_data ->> 'location';
   elsif not exists (select 1 from ${loc.table} x where x.${l("id")} = v_location and x.${l("tenant")} = v_tenant) then

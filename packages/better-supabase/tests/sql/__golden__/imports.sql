@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:403e45cda2bf0056cba7ad0b0bc2e09ae80f2f71d9a0a0bc15300eaa2ed04e6f
+-- @bsb-hash sha256:902ed4c6bd7ee1e1c4d5f39efca229e80df48eaec282c7c5c99f5755ad090bdf
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -626,6 +626,10 @@ end;
 $$;
 revoke execute on function "better_supabase"."import_note_issue"(uuid, text, text, text, text, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."import_note_warnings"(uuid, text, jsonb) from public, anon, authenticated;
+-- process_import_dry_run (security invoker, service role) re-records a dry
+-- run's issues after its rollback.
+grant execute on function "better_supabase"."import_note_issue"(uuid, text, text, text, text, text) to service_role;
+grant execute on function "better_supabase"."import_note_warnings"(uuid, text, jsonb) to service_role;
 
 create or replace function "better_supabase"."import_clear_issues"(run uuid, entity text, key text)
 returns void
@@ -1297,6 +1301,9 @@ declare
   v_previous jsonb := '{}'::jsonb;
   v_before jsonb;
   v_keys jsonb := '[]'::jsonb;
+  -- process_import_dry_run holds every batch of a dry run in one transaction
+  -- and records the keys, issues and counts itself after its rollback.
+  v_hold boolean := coalesce(current_setting('better_supabase.import_dry_run_hold', true), '') = import_upsert_batch.run::text;
 begin
   -- No row lock here: two batches of one run write at the same time, and the
   -- counts update at the end is the only statement that locks the run row.
@@ -1304,6 +1311,7 @@ begin
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
+  v_hold := v_hold and v_run."dry_run";
   if v_run."status" <> 'running' then
     raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
   end if;
@@ -1325,7 +1333,43 @@ begin
   end loop;
   perform "better_supabase"."begin_import_session"(v_run_id);
 
-  if v_run."dry_run" then
+  if v_hold then
+    v_before := coalesce((
+      select jsonb_object_agg(k."scope" || chr(31) || k."external_key", jsonb_build_object('hash', coalesce(k."content_hash", ''), 'subjectId', k."subject_id"))
+      from "better_supabase"."import_records" k
+      where k."tenant_id" = v_run."tenant_id" and k."source" = v_run."source"
+        and k."entity" = v_entity and k."role" = 'primary'
+        and (k."scope", k."external_key") in (
+          select coalesce(e.value ->> 'scope', ''), e.value ->> 'key' from jsonb_array_elements(import_upsert_batch.items) e
+        )
+    ), '{}'::jsonb);
+    v_result := "better_supabase"."import_apply_batch"(v_run_id, v_entity, import_upsert_batch.items);
+    v_keys := coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'key', i.key,
+          'scope', i.scope,
+          'action', case
+            when exists (select 1 from "better_supabase".import_run_issues s where s."run_id" = v_run_id and s."entity" = v_entity and s."key" = i.key and s."kind" = 'error') then 'error'
+            when exists (select 1 from "better_supabase".import_run_issues s where s."run_id" = v_run_id and s."entity" = v_entity and s."key" = i.key and s."kind" = 'conflict') then 'conflict'
+            when m."id" is null then 'error'
+            when not (v_before ? (i.scope || chr(31) || i.key)) then 'create'
+            when v_before -> (i.scope || chr(31) || i.key) ->> 'hash' is distinct from coalesce(m."content_hash", '') then 'update'
+            else 'unchanged'
+          end,
+          'subjectType', m."subject_type",
+          'subjectId', coalesce(v_before -> (i.scope || chr(31) || i.key) ->> 'subjectId', m."subject_id")
+        ) order by i.key, i.scope)
+        from (
+          select distinct coalesce(e.value ->> 'scope', '') as scope, e.value ->> 'key' as key
+          from jsonb_array_elements(import_upsert_batch.items) e
+          where coalesce(e.value ->> 'key', '') <> ''
+        ) i
+        left join "better_supabase"."import_records" m on m."tenant_id" = v_run."tenant_id" and m."source" = v_run."source"
+          and m."entity" = v_entity and m."role" = 'primary'
+          and m."scope" = i.scope and m."external_key" = i.key
+      ), '[]'::jsonb);
+    v_result := v_result || jsonb_build_object('keys', v_keys);
+  elsif v_run."dry_run" then
     v_before := coalesce((
       select jsonb_object_agg(k."scope" || chr(31) || k."external_key", jsonb_build_object('hash', coalesce(k."content_hash", ''), 'subjectId', k."subject_id"))
       from "better_supabase"."import_records" k
@@ -1374,6 +1418,7 @@ begin
   else
     v_result := "better_supabase"."import_apply_batch"(v_run_id, v_entity, import_upsert_batch.items);
   end if;
+  if not v_hold then
 
   if v_run."dry_run" then
     for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'conflictKeys', '[]'::jsonb)) e loop
@@ -1384,12 +1429,14 @@ begin
     end loop;
     perform "better_supabase"."import_note_warnings"(v_run_id, v_entity, v_result -> 'warnings');
   end if;
+  end if;
 
   foreach v_name in array array['better_supabase.import_run', 'better_supabase.correlation_id', 'better_supabase.import_events', 'better_supabase.import_audit', 'better_supabase.search_deferred'] loop
     perform set_config(v_name, v_previous ->> v_name, true);
   end loop;
 
-  update "better_supabase"."import_runs" r set
+  if not v_hold then
+    update "better_supabase"."import_runs" r set
     "counts" = jsonb_set(r."counts", array[v_entity], jsonb_build_object(
       'inserted', coalesce(r."counts" -> v_entity ->> 'inserted', '0')::integer + coalesce((v_result ->> 'inserted')::integer, 0),
       'updated', coalesce(r."counts" -> v_entity ->> 'updated', '0')::integer + coalesce((v_result ->> 'updated')::integer, 0),
@@ -1402,6 +1449,7 @@ begin
       select value from jsonb_array_elements(r."diff" || coalesce(v_result -> 'diff', '[]'::jsonb)) value limit 100
     ) d)
   where r."id" = v_run_id;
+  end if;
   return v_result || jsonb_build_object('dryRun', v_run."dry_run");
 end;
 $$;
@@ -1513,7 +1561,8 @@ begin
   end if;
 
   if v_run."plan" is not null and jsonb_typeof(v_run."plan") = 'object' then
-    for v_entity in select k.key from jsonb_object_keys(v_run."plan") k(key) loop
+    -- The plan's entity counts; waves and unordered are its other keys.
+    for v_entity in select k.key from jsonb_each(v_run."plan") k where jsonb_typeof(k.value) = 'number' loop
       v_expected := coalesce((v_run."plan" ->> v_entity)::integer, 0);
       v_applied := coalesce((v_counts -> v_entity ->> 'inserted')::integer, 0)
         + coalesce((v_counts -> v_entity ->> 'updated')::integer, 0)
@@ -1878,6 +1927,153 @@ $$;
 revoke execute on function "better_supabase"."import_chunk_progress"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."import_chunk_progress"(uuid) to service_role;
 
+-- Writes every pending chunk of a dry run in one transaction and rolls it back
+-- at the end, so a later entity resolves the rows an earlier one would create
+-- (ADR 1294). Store all chunks first; the call is as long as the whole import.
+-- It locks the run and its chunks for the whole call, so a second call waits
+-- and a queue worker's process_import_chunk skips them; don't also enqueue the
+-- chunks of a dry run.
+create or replace function "better_supabase"."process_import_dry_run"(run uuid)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run_id uuid := process_import_dry_run.run;
+  v_run "better_supabase"."import_runs";
+  v_entity text;
+  v_chunk record;
+  v_result jsonb;
+  v_keys jsonb;
+  v_row jsonb;
+  v_entry jsonb;
+  v_found jsonb := '[]'::jsonb;
+  v_message text;
+  v_hint text;
+  v_processed integer := 0;
+  v_failed integer := 0;
+  v_previous text := coalesce(current_setting('better_supabase.import_dry_run_hold', true), '');
+begin
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = v_run_id for update;
+  if not found then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if not v_run."dry_run" then
+    raise exception 'only a dry run writes its chunks in one rolled-back transaction' using errcode = '22023', hint = 'IMPORT_NOT_DRY_RUN';
+  end if;
+  if v_run."status" <> 'running' then
+    raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
+  end if;
+
+  -- A chunk a worker claimed within the default lease is still being written
+  -- in another transaction, so its rows would be missing here.
+  if exists (
+    select 1 from "better_supabase"."import_chunks" x
+    where x."run_id" = v_run_id and x."status" = 'claimed'
+      and x."claimed_at" >= now() - interval '300 seconds'
+  ) then
+    raise exception 'a worker holds a chunk of this dry run; process a dry run with process_import_dry_run only' using errcode = 'PT409', hint = 'IMPORT_DRY_RUN_BUSY';
+  end if;
+  -- Locked outside the rolled-back block, so the locks outlive its rollback.
+  perform 1 from "better_supabase"."import_chunks" x
+  where x."run_id" = v_run_id and x."status" in ('pending', 'claimed') and x."items" is not null
+  for update;
+
+  perform set_config('better_supabase.import_dry_run_hold', v_run_id::text, true);
+  begin
+    for v_chunk in
+      select x."entity" as entity, x."chunk" as chunk
+      from "better_supabase"."import_chunks" x
+      left join lateral (
+        select w.n from jsonb_array_elements(case when jsonb_typeof(v_run."plan" -> 'waves') = 'array' then v_run."plan" -> 'waves' else '[]'::jsonb end) with ordinality as w(wave, n)
+        where w.wave ? x."entity"
+        limit 1
+      ) wave on true
+      left join lateral (
+        select min(o."created_at") as first_at from "better_supabase"."import_chunks" o
+        where o."run_id" = v_run_id and o."entity" = x."entity"
+      ) staged on true
+      where x."run_id" = v_run_id and x."status" = 'pending' and x."items" is not null
+      order by wave.n nulls last, staged.first_at, x."entity", x."chunk"
+    loop
+      begin
+        v_result := "better_supabase"."process_import_chunk"(v_run_id, v_chunk.entity, v_chunk.chunk);
+        v_found := v_found || jsonb_build_array(jsonb_build_object('entity', v_chunk.entity, 'chunk', v_chunk.chunk, 'result', v_result));
+      exception when others then
+        get stacked diagnostics v_message = message_text, v_hint = pg_exception_hint;
+        -- A chunk whose earlier wave failed stays pending.
+        if v_hint is distinct from 'IMPORT_DEPENDENCY_OPEN' then
+          v_found := v_found || jsonb_build_array(jsonb_build_object('entity', v_chunk.entity, 'chunk', v_chunk.chunk, 'failed', true, 'message', v_message));
+        end if;
+      end;
+    end loop;
+    raise exception 'dry run' using errcode = 'BSDRY';
+  exception when sqlstate 'BSDRY' then
+    null;
+  end;
+  perform set_config('better_supabase.import_dry_run_hold', v_previous, true);
+
+  for v_entry in select e.value from jsonb_array_elements(v_found) e loop
+    v_entity := v_entry ->> 'entity';
+    if coalesce((v_entry ->> 'failed')::boolean, false) then
+      perform "better_supabase"."fail_import_chunk"(v_run_id, v_entity, (v_entry ->> 'chunk')::integer, v_entry ->> 'message');
+      v_failed := v_failed + 1;
+      continue;
+    end if;
+    v_result := v_entry -> 'result';
+    if coalesce((v_result ->> 'skipped')::boolean, false) then
+      continue;
+    end if;
+    v_keys := coalesce(v_result -> 'keys', '[]'::jsonb);
+    v_result := v_result - 'keys';
+    update "better_supabase"."import_chunks" x set "status" = 'done', "done_at" = now(), "result" = v_result, "items" = null, "claimed_at" = null
+    where x."run_id" = v_run_id and x."entity" = v_entity and x."chunk" = (v_entry ->> 'chunk')::integer
+      and x."status" in ('pending', 'claimed');
+    if not found then
+      continue;
+    end if;
+    
+    insert into "better_supabase"."import_dry_run_keys" ("run_id", "tenant_id", "entity", "scope", "external_key", "action", "subject_type", "subject_id")
+    select v_run_id, v_run."tenant_id", v_entity, m.scope, m.key, m.action, m."subjectType", m."subjectId"
+    from jsonb_to_recordset(v_keys) as m(key text, scope text, action text, "subjectType" text, "subjectId" text)
+    on conflict ("run_id", "entity", "scope", "external_key") do update
+      set "action" = excluded."action", "subject_type" = excluded."subject_type", "subject_id" = excluded."subject_id";
+    v_result := v_result || jsonb_build_object('keys', v_keys);
+
+  if v_run."dry_run" then
+    for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'conflictKeys', '[]'::jsonb)) e loop
+      perform "better_supabase"."import_note_issue"(v_run_id, v_entity, v_row #>> '{}', 'conflict', 'IMPORT_CONFLICT', 'the subject changed after the last import');
+    end loop;
+    for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'errors', '[]'::jsonb)) e loop
+      perform "better_supabase"."import_note_issue"(v_run_id, v_entity, v_row ->> 'key', 'error', coalesce(nullif(v_row ->> 'code', ''), 'IMPORT_ITEM_INVALID'), coalesce(v_row ->> 'message', ''));
+    end loop;
+    perform "better_supabase"."import_note_warnings"(v_run_id, v_entity, v_result -> 'warnings');
+  end if;
+    update "better_supabase"."import_runs" r set
+    "counts" = jsonb_set(r."counts", array[v_entity], jsonb_build_object(
+      'inserted', coalesce(r."counts" -> v_entity ->> 'inserted', '0')::integer + coalesce((v_result ->> 'inserted')::integer, 0),
+      'updated', coalesce(r."counts" -> v_entity ->> 'updated', '0')::integer + coalesce((v_result ->> 'updated')::integer, 0),
+      'unchanged', coalesce(r."counts" -> v_entity ->> 'unchanged', '0')::integer + coalesce((v_result ->> 'unchanged')::integer, 0),
+      'conflicted', coalesce(r."counts" -> v_entity ->> 'conflicted', '0')::integer + coalesce((v_result ->> 'conflicted')::integer, 0),
+      'missing', coalesce((r."counts" -> v_entity ->> 'missing')::integer, 0)
+    )),
+    "errors" = r."errors" || coalesce(v_result -> 'errors', '[]'::jsonb),
+    "diff" = (select coalesce(jsonb_agg(d.value), '[]'::jsonb) from (
+      select value from jsonb_array_elements(r."diff" || coalesce(v_result -> 'diff', '[]'::jsonb)) value limit 100
+    ) d)
+  where r."id" = v_run_id;
+    v_processed := v_processed + 1;
+  end loop;
+
+  return jsonb_build_object('processed', v_processed, 'failed', v_failed,
+    'counts', (select r."counts" from "better_supabase"."import_runs" r where r."id" = v_run_id));
+end;
+$$;
+revoke execute on function "better_supabase"."process_import_dry_run"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."process_import_dry_run"(uuid) to service_role;
+
 -- The imports job of maintenance(): drops the items of chunks whose run ended
 -- and of failed chunks older than keepFailedItems.
 create or replace function "better_supabase"."import_chunk_maintenance"()
@@ -1997,7 +2193,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:f9d7b5b1d4f5f77e0f022585d53e13a6e5bb7f59b60d46482f6ba858335896b3
+-- @bsb-hash sha256:24c9949e6e1f783b939e8cd69e2df1318f502924c435dc42a7d5b3e300fefe8e
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2623,6 +2819,10 @@ end;
 $$;
 revoke execute on function "better_supabase"."import_note_issue"(uuid, text, text, text, text, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."import_note_warnings"(uuid, text, jsonb) from public, anon, authenticated;
+-- process_import_dry_run (security invoker, service role) re-records a dry
+-- run's issues after its rollback.
+grant execute on function "better_supabase"."import_note_issue"(uuid, text, text, text, text, text) to service_role;
+grant execute on function "better_supabase"."import_note_warnings"(uuid, text, jsonb) to service_role;
 
 create or replace function "better_supabase"."import_clear_issues"(run uuid, entity text, key text)
 returns void
@@ -3953,6 +4153,9 @@ declare
   v_previous jsonb := '{}'::jsonb;
   v_before jsonb;
   v_keys jsonb := '[]'::jsonb;
+  -- process_import_dry_run holds every batch of a dry run in one transaction
+  -- and records the keys, issues and counts itself after its rollback.
+  v_hold boolean := coalesce(current_setting('better_supabase.import_dry_run_hold', true), '') = import_upsert_batch.run::text;
 begin
   -- No row lock here: two batches of one run write at the same time, and the
   -- counts update at the end is the only statement that locks the run row.
@@ -3960,6 +4163,7 @@ begin
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
+  v_hold := v_hold and v_run."dry_run";
   if v_run."status" <> 'running' then
     raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
   end if;
@@ -3982,7 +4186,43 @@ begin
   perform "better_supabase"."begin_import_session"(v_run_id);
   perform set_config('better_supabase.search_deferred', 'on', true);
 
-  if v_run."dry_run" then
+  if v_hold then
+    v_before := coalesce((
+      select jsonb_object_agg(k."scope" || chr(31) || k."external_key", jsonb_build_object('hash', coalesce(k."content_hash", ''), 'subjectId', k."subject_id"))
+      from "better_supabase"."import_records" k
+      where k."tenant_id" = v_run."tenant_id" and k."source" = v_run."source"
+        and k."entity" = v_entity and k."role" = 'primary'
+        and (k."scope", k."external_key") in (
+          select coalesce(e.value ->> 'scope', ''), e.value ->> 'key' from jsonb_array_elements(import_upsert_batch.items) e
+        )
+    ), '{}'::jsonb);
+    v_result := "better_supabase"."import_apply_batch"(v_run_id, v_entity, import_upsert_batch.items);
+    v_keys := coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'key', i.key,
+          'scope', i.scope,
+          'action', case
+            when exists (select 1 from "better_supabase".import_run_issues s where s."run_id" = v_run_id and s."entity" = v_entity and s."key" = i.key and s."kind" = 'error') then 'error'
+            when exists (select 1 from "better_supabase".import_run_issues s where s."run_id" = v_run_id and s."entity" = v_entity and s."key" = i.key and s."kind" = 'conflict') then 'conflict'
+            when m."id" is null then 'error'
+            when not (v_before ? (i.scope || chr(31) || i.key)) then 'create'
+            when v_before -> (i.scope || chr(31) || i.key) ->> 'hash' is distinct from coalesce(m."content_hash", '') then 'update'
+            else 'unchanged'
+          end,
+          'subjectType', m."subject_type",
+          'subjectId', coalesce(v_before -> (i.scope || chr(31) || i.key) ->> 'subjectId', m."subject_id")
+        ) order by i.key, i.scope)
+        from (
+          select distinct coalesce(e.value ->> 'scope', '') as scope, e.value ->> 'key' as key
+          from jsonb_array_elements(import_upsert_batch.items) e
+          where coalesce(e.value ->> 'key', '') <> ''
+        ) i
+        left join "better_supabase"."import_records" m on m."tenant_id" = v_run."tenant_id" and m."source" = v_run."source"
+          and m."entity" = v_entity and m."role" = 'primary'
+          and m."scope" = i.scope and m."external_key" = i.key
+      ), '[]'::jsonb);
+    v_result := v_result || jsonb_build_object('keys', v_keys);
+  elsif v_run."dry_run" then
     v_before := coalesce((
       select jsonb_object_agg(k."scope" || chr(31) || k."external_key", jsonb_build_object('hash', coalesce(k."content_hash", ''), 'subjectId', k."subject_id"))
       from "better_supabase"."import_records" k
@@ -4031,6 +4271,7 @@ begin
   else
     v_result := "better_supabase"."import_apply_batch"(v_run_id, v_entity, import_upsert_batch.items);
   end if;
+  if not v_hold then
 
   if v_run."dry_run" then
     for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'conflictKeys', '[]'::jsonb)) e loop
@@ -4041,12 +4282,14 @@ begin
     end loop;
     perform "better_supabase"."import_note_warnings"(v_run_id, v_entity, v_result -> 'warnings');
   end if;
+  end if;
 
   foreach v_name in array array['better_supabase.import_run', 'better_supabase.correlation_id', 'better_supabase.import_events', 'better_supabase.import_audit', 'better_supabase.search_deferred'] loop
     perform set_config(v_name, v_previous ->> v_name, true);
   end loop;
 
-  update "better_supabase"."import_runs" r set
+  if not v_hold then
+    update "better_supabase"."import_runs" r set
     "counts" = jsonb_set(r."counts", array[v_entity], jsonb_build_object(
       'inserted', coalesce(r."counts" -> v_entity ->> 'inserted', '0')::integer + coalesce((v_result ->> 'inserted')::integer, 0),
       'updated', coalesce(r."counts" -> v_entity ->> 'updated', '0')::integer + coalesce((v_result ->> 'updated')::integer, 0),
@@ -4059,6 +4302,7 @@ begin
       select value from jsonb_array_elements(r."diff" || coalesce(v_result -> 'diff', '[]'::jsonb)) value limit 100
     ) d)
   where r."id" = v_run_id;
+  end if;
   return v_result || jsonb_build_object('dryRun', v_run."dry_run");
 end;
 $$;
@@ -4170,7 +4414,8 @@ begin
   end if;
 
   if v_run."plan" is not null and jsonb_typeof(v_run."plan") = 'object' then
-    for v_entity in select k.key from jsonb_object_keys(v_run."plan") k(key) loop
+    -- The plan's entity counts; waves and unordered are its other keys.
+    for v_entity in select k.key from jsonb_each(v_run."plan") k where jsonb_typeof(k.value) = 'number' loop
       v_expected := coalesce((v_run."plan" ->> v_entity)::integer, 0);
       v_applied := coalesce((v_counts -> v_entity ->> 'inserted')::integer, 0)
         + coalesce((v_counts -> v_entity ->> 'updated')::integer, 0)
@@ -4536,6 +4781,153 @@ $$;
 revoke execute on function "better_supabase"."import_chunk_progress"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."import_chunk_progress"(uuid) to service_role;
 
+-- Writes every pending chunk of a dry run in one transaction and rolls it back
+-- at the end, so a later entity resolves the rows an earlier one would create
+-- (ADR 1294). Store all chunks first; the call is as long as the whole import.
+-- It locks the run and its chunks for the whole call, so a second call waits
+-- and a queue worker's process_import_chunk skips them; don't also enqueue the
+-- chunks of a dry run.
+create or replace function "better_supabase"."process_import_dry_run"(run uuid)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run_id uuid := process_import_dry_run.run;
+  v_run "better_supabase"."import_runs";
+  v_entity text;
+  v_chunk record;
+  v_result jsonb;
+  v_keys jsonb;
+  v_row jsonb;
+  v_entry jsonb;
+  v_found jsonb := '[]'::jsonb;
+  v_message text;
+  v_hint text;
+  v_processed integer := 0;
+  v_failed integer := 0;
+  v_previous text := coalesce(current_setting('better_supabase.import_dry_run_hold', true), '');
+begin
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = v_run_id for update;
+  if not found then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if not v_run."dry_run" then
+    raise exception 'only a dry run writes its chunks in one rolled-back transaction' using errcode = '22023', hint = 'IMPORT_NOT_DRY_RUN';
+  end if;
+  if v_run."status" <> 'running' then
+    raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
+  end if;
+
+  -- A chunk a worker claimed within the default lease is still being written
+  -- in another transaction, so its rows would be missing here.
+  if exists (
+    select 1 from "better_supabase"."import_chunks" x
+    where x."run_id" = v_run_id and x."status" = 'claimed'
+      and x."claimed_at" >= now() - interval '300 seconds'
+  ) then
+    raise exception 'a worker holds a chunk of this dry run; process a dry run with process_import_dry_run only' using errcode = 'PT409', hint = 'IMPORT_DRY_RUN_BUSY';
+  end if;
+  -- Locked outside the rolled-back block, so the locks outlive its rollback.
+  perform 1 from "better_supabase"."import_chunks" x
+  where x."run_id" = v_run_id and x."status" in ('pending', 'claimed') and x."items" is not null
+  for update;
+
+  perform set_config('better_supabase.import_dry_run_hold', v_run_id::text, true);
+  begin
+    for v_chunk in
+      select x."entity" as entity, x."chunk" as chunk
+      from "better_supabase"."import_chunks" x
+      left join lateral (
+        select w.n from jsonb_array_elements(case when jsonb_typeof(v_run."plan" -> 'waves') = 'array' then v_run."plan" -> 'waves' else '[]'::jsonb end) with ordinality as w(wave, n)
+        where w.wave ? x."entity"
+        limit 1
+      ) wave on true
+      left join lateral (
+        select min(o."created_at") as first_at from "better_supabase"."import_chunks" o
+        where o."run_id" = v_run_id and o."entity" = x."entity"
+      ) staged on true
+      where x."run_id" = v_run_id and x."status" = 'pending' and x."items" is not null
+      order by wave.n nulls last, staged.first_at, x."entity", x."chunk"
+    loop
+      begin
+        v_result := "better_supabase"."process_import_chunk"(v_run_id, v_chunk.entity, v_chunk.chunk);
+        v_found := v_found || jsonb_build_array(jsonb_build_object('entity', v_chunk.entity, 'chunk', v_chunk.chunk, 'result', v_result));
+      exception when others then
+        get stacked diagnostics v_message = message_text, v_hint = pg_exception_hint;
+        -- A chunk whose earlier wave failed stays pending.
+        if v_hint is distinct from 'IMPORT_DEPENDENCY_OPEN' then
+          v_found := v_found || jsonb_build_array(jsonb_build_object('entity', v_chunk.entity, 'chunk', v_chunk.chunk, 'failed', true, 'message', v_message));
+        end if;
+      end;
+    end loop;
+    raise exception 'dry run' using errcode = 'BSDRY';
+  exception when sqlstate 'BSDRY' then
+    null;
+  end;
+  perform set_config('better_supabase.import_dry_run_hold', v_previous, true);
+
+  for v_entry in select e.value from jsonb_array_elements(v_found) e loop
+    v_entity := v_entry ->> 'entity';
+    if coalesce((v_entry ->> 'failed')::boolean, false) then
+      perform "better_supabase"."fail_import_chunk"(v_run_id, v_entity, (v_entry ->> 'chunk')::integer, v_entry ->> 'message');
+      v_failed := v_failed + 1;
+      continue;
+    end if;
+    v_result := v_entry -> 'result';
+    if coalesce((v_result ->> 'skipped')::boolean, false) then
+      continue;
+    end if;
+    v_keys := coalesce(v_result -> 'keys', '[]'::jsonb);
+    v_result := v_result - 'keys';
+    update "better_supabase"."import_chunks" x set "status" = 'done', "done_at" = now(), "result" = v_result, "items" = null, "claimed_at" = null
+    where x."run_id" = v_run_id and x."entity" = v_entity and x."chunk" = (v_entry ->> 'chunk')::integer
+      and x."status" in ('pending', 'claimed');
+    if not found then
+      continue;
+    end if;
+    
+    insert into "better_supabase"."import_dry_run_keys" ("run_id", "tenant_id", "entity", "scope", "external_key", "action", "subject_type", "subject_id")
+    select v_run_id, v_run."tenant_id", v_entity, m.scope, m.key, m.action, m."subjectType", m."subjectId"
+    from jsonb_to_recordset(v_keys) as m(key text, scope text, action text, "subjectType" text, "subjectId" text)
+    on conflict ("run_id", "entity", "scope", "external_key") do update
+      set "action" = excluded."action", "subject_type" = excluded."subject_type", "subject_id" = excluded."subject_id";
+    v_result := v_result || jsonb_build_object('keys', v_keys);
+
+  if v_run."dry_run" then
+    for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'conflictKeys', '[]'::jsonb)) e loop
+      perform "better_supabase"."import_note_issue"(v_run_id, v_entity, v_row #>> '{}', 'conflict', 'IMPORT_CONFLICT', 'the subject changed after the last import');
+    end loop;
+    for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'errors', '[]'::jsonb)) e loop
+      perform "better_supabase"."import_note_issue"(v_run_id, v_entity, v_row ->> 'key', 'error', coalesce(nullif(v_row ->> 'code', ''), 'IMPORT_ITEM_INVALID'), coalesce(v_row ->> 'message', ''));
+    end loop;
+    perform "better_supabase"."import_note_warnings"(v_run_id, v_entity, v_result -> 'warnings');
+  end if;
+    update "better_supabase"."import_runs" r set
+    "counts" = jsonb_set(r."counts", array[v_entity], jsonb_build_object(
+      'inserted', coalesce(r."counts" -> v_entity ->> 'inserted', '0')::integer + coalesce((v_result ->> 'inserted')::integer, 0),
+      'updated', coalesce(r."counts" -> v_entity ->> 'updated', '0')::integer + coalesce((v_result ->> 'updated')::integer, 0),
+      'unchanged', coalesce(r."counts" -> v_entity ->> 'unchanged', '0')::integer + coalesce((v_result ->> 'unchanged')::integer, 0),
+      'conflicted', coalesce(r."counts" -> v_entity ->> 'conflicted', '0')::integer + coalesce((v_result ->> 'conflicted')::integer, 0),
+      'missing', coalesce((r."counts" -> v_entity ->> 'missing')::integer, 0)
+    )),
+    "errors" = r."errors" || coalesce(v_result -> 'errors', '[]'::jsonb),
+    "diff" = (select coalesce(jsonb_agg(d.value), '[]'::jsonb) from (
+      select value from jsonb_array_elements(r."diff" || coalesce(v_result -> 'diff', '[]'::jsonb)) value limit 100
+    ) d)
+  where r."id" = v_run_id;
+    v_processed := v_processed + 1;
+  end loop;
+
+  return jsonb_build_object('processed', v_processed, 'failed', v_failed,
+    'counts', (select r."counts" from "better_supabase"."import_runs" r where r."id" = v_run_id));
+end;
+$$;
+revoke execute on function "better_supabase"."process_import_dry_run"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."process_import_dry_run"(uuid) to service_role;
+
 -- The imports job of maintenance(): drops the items of chunks whose run ended
 -- and of failed chunks older than keepFailedItems.
 create or replace function "better_supabase"."import_chunk_maintenance"()
@@ -4655,7 +5047,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:9f204498a3bb32a081b6de09c03b3d52593ef03b57913317c76cdbc2e29ff672
+-- @bsb-hash sha256:23453248a35b2cbfa83a2369d04e8609b59dd604463bcc6fcd9f7930fb81bed9
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5285,6 +5677,10 @@ end;
 $$;
 revoke execute on function "app_private"."import_note_issue"(uuid, text, text, text, text, text) from public, anon, authenticated;
 revoke execute on function "app_private"."import_note_warnings"(uuid, text, jsonb) from public, anon, authenticated;
+-- process_import_dry_run (security invoker, service role) re-records a dry
+-- run's issues after its rollback.
+grant execute on function "app_private"."import_note_issue"(uuid, text, text, text, text, text) to service_role;
+grant execute on function "app_private"."import_note_warnings"(uuid, text, jsonb) to service_role;
 
 create or replace function "app_private"."import_clear_issues"(run uuid, entity text, key text)
 returns void
@@ -5956,6 +6352,9 @@ declare
   v_previous jsonb := '{}'::jsonb;
   v_before jsonb;
   v_keys jsonb := '[]'::jsonb;
+  -- process_import_dry_run holds every batch of a dry run in one transaction
+  -- and records the keys, issues and counts itself after its rollback.
+  v_hold boolean := coalesce(current_setting('better_supabase.import_dry_run_hold', true), '') = import_upsert_batch.run::text;
 begin
   -- No row lock here: two batches of one run write at the same time, and the
   -- counts update at the end is the only statement that locks the run row.
@@ -5963,6 +6362,7 @@ begin
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
+  v_hold := v_hold and v_run."dry_run";
   if v_run."status" <> 'running' then
     raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
   end if;
@@ -5984,7 +6384,43 @@ begin
   end loop;
   perform "app_private"."begin_import_session"(v_run_id);
 
-  if v_run."dry_run" then
+  if v_hold then
+    v_before := coalesce((
+      select jsonb_object_agg(k."scope" || chr(31) || k."external_key", jsonb_build_object('hash', coalesce(k."content_hash", ''), 'subjectId', k."subject_id"))
+      from "app_private"."import_records" k
+      where k."tenant_id" = v_run."tenant_id" and k."source" = v_run."source"
+        and k."entity" = v_entity and k."role" = 'primary'
+        and (k."scope", k."external_key") in (
+          select coalesce(e.value ->> 'scope', ''), e.value ->> 'key' from jsonb_array_elements(import_upsert_batch.items) e
+        )
+    ), '{}'::jsonb);
+    v_result := "app_private"."import_apply_batch"(v_run_id, v_entity, import_upsert_batch.items);
+    v_keys := coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'key', i.key,
+          'scope', i.scope,
+          'action', case
+            when exists (select 1 from "app_private".import_run_issues s where s."run_id" = v_run_id and s."entity" = v_entity and s."key" = i.key and s."kind" = 'error') then 'error'
+            when exists (select 1 from "app_private".import_run_issues s where s."run_id" = v_run_id and s."entity" = v_entity and s."key" = i.key and s."kind" = 'conflict') then 'conflict'
+            when m."id" is null then 'error'
+            when not (v_before ? (i.scope || chr(31) || i.key)) then 'create'
+            when v_before -> (i.scope || chr(31) || i.key) ->> 'hash' is distinct from coalesce(m."content_hash", '') then 'update'
+            else 'unchanged'
+          end,
+          'subjectType', m."subject_type",
+          'subjectId', coalesce(v_before -> (i.scope || chr(31) || i.key) ->> 'subjectId', m."subject_id")
+        ) order by i.key, i.scope)
+        from (
+          select distinct coalesce(e.value ->> 'scope', '') as scope, e.value ->> 'key' as key
+          from jsonb_array_elements(import_upsert_batch.items) e
+          where coalesce(e.value ->> 'key', '') <> ''
+        ) i
+        left join "app_private"."import_records" m on m."tenant_id" = v_run."tenant_id" and m."source" = v_run."source"
+          and m."entity" = v_entity and m."role" = 'primary'
+          and m."scope" = i.scope and m."external_key" = i.key
+      ), '[]'::jsonb);
+    v_result := v_result || jsonb_build_object('keys', v_keys);
+  elsif v_run."dry_run" then
     v_before := coalesce((
       select jsonb_object_agg(k."scope" || chr(31) || k."external_key", jsonb_build_object('hash', coalesce(k."content_hash", ''), 'subjectId', k."subject_id"))
       from "app_private"."import_records" k
@@ -6033,6 +6469,7 @@ begin
   else
     v_result := "app_private"."import_apply_batch"(v_run_id, v_entity, import_upsert_batch.items);
   end if;
+  if not v_hold then
 
   if v_run."dry_run" then
     for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'conflictKeys', '[]'::jsonb)) e loop
@@ -6043,12 +6480,14 @@ begin
     end loop;
     perform "app_private"."import_note_warnings"(v_run_id, v_entity, v_result -> 'warnings');
   end if;
+  end if;
 
   foreach v_name in array array['better_supabase.import_run', 'better_supabase.correlation_id', 'better_supabase.import_events', 'better_supabase.import_audit', 'better_supabase.search_deferred'] loop
     perform set_config(v_name, v_previous ->> v_name, true);
   end loop;
 
-  update "app_private"."import_runs" r set
+  if not v_hold then
+    update "app_private"."import_runs" r set
     "counts" = jsonb_set(r."counts", array[v_entity], jsonb_build_object(
       'inserted', coalesce(r."counts" -> v_entity ->> 'inserted', '0')::integer + coalesce((v_result ->> 'inserted')::integer, 0),
       'updated', coalesce(r."counts" -> v_entity ->> 'updated', '0')::integer + coalesce((v_result ->> 'updated')::integer, 0),
@@ -6061,6 +6500,7 @@ begin
       select value from jsonb_array_elements(r."diff" || coalesce(v_result -> 'diff', '[]'::jsonb)) value limit 100
     ) d)
   where r."id" = v_run_id;
+  end if;
   return v_result || jsonb_build_object('dryRun', v_run."dry_run");
 end;
 $$;
@@ -6172,7 +6612,8 @@ begin
   end if;
 
   if v_run."plan" is not null and jsonb_typeof(v_run."plan") = 'object' then
-    for v_entity in select k.key from jsonb_object_keys(v_run."plan") k(key) loop
+    -- The plan's entity counts; waves and unordered are its other keys.
+    for v_entity in select k.key from jsonb_each(v_run."plan") k where jsonb_typeof(k.value) = 'number' loop
       v_expected := coalesce((v_run."plan" ->> v_entity)::integer, 0);
       v_applied := coalesce((v_counts -> v_entity ->> 'inserted')::integer, 0)
         + coalesce((v_counts -> v_entity ->> 'updated')::integer, 0)
@@ -6537,6 +6978,153 @@ $$;
 revoke execute on function "app_private"."import_chunk_progress"(uuid) from public, anon, authenticated;
 grant execute on function "app_private"."import_chunk_progress"(uuid) to service_role;
 
+-- Writes every pending chunk of a dry run in one transaction and rolls it back
+-- at the end, so a later entity resolves the rows an earlier one would create
+-- (ADR 1294). Store all chunks first; the call is as long as the whole import.
+-- It locks the run and its chunks for the whole call, so a second call waits
+-- and a queue worker's process_import_chunk skips them; don't also enqueue the
+-- chunks of a dry run.
+create or replace function "app_private"."process_import_dry_run"(run uuid)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run_id uuid := process_import_dry_run.run;
+  v_run "app_private"."import_runs";
+  v_entity text;
+  v_chunk record;
+  v_result jsonb;
+  v_keys jsonb;
+  v_row jsonb;
+  v_entry jsonb;
+  v_found jsonb := '[]'::jsonb;
+  v_message text;
+  v_hint text;
+  v_processed integer := 0;
+  v_failed integer := 0;
+  v_previous text := coalesce(current_setting('better_supabase.import_dry_run_hold', true), '');
+begin
+  select * into v_run from "app_private"."import_runs" r where r."id" = v_run_id for update;
+  if not found then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if not v_run."dry_run" then
+    raise exception 'only a dry run writes its chunks in one rolled-back transaction' using errcode = '22023', hint = 'IMPORT_NOT_DRY_RUN';
+  end if;
+  if v_run."status" <> 'running' then
+    raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
+  end if;
+
+  -- A chunk a worker claimed within the default lease is still being written
+  -- in another transaction, so its rows would be missing here.
+  if exists (
+    select 1 from "app_private"."import_chunks" x
+    where x."run_id" = v_run_id and x."status" = 'claimed'
+      and x."claimed_at" >= now() - interval '300 seconds'
+  ) then
+    raise exception 'a worker holds a chunk of this dry run; process a dry run with process_import_dry_run only' using errcode = 'PT409', hint = 'IMPORT_DRY_RUN_BUSY';
+  end if;
+  -- Locked outside the rolled-back block, so the locks outlive its rollback.
+  perform 1 from "app_private"."import_chunks" x
+  where x."run_id" = v_run_id and x."status" in ('pending', 'claimed') and x."items" is not null
+  for update;
+
+  perform set_config('better_supabase.import_dry_run_hold', v_run_id::text, true);
+  begin
+    for v_chunk in
+      select x."entity" as entity, x."chunk" as chunk
+      from "app_private"."import_chunks" x
+      left join lateral (
+        select w.n from jsonb_array_elements(case when jsonb_typeof(v_run."plan" -> 'waves') = 'array' then v_run."plan" -> 'waves' else '[]'::jsonb end) with ordinality as w(wave, n)
+        where w.wave ? x."entity"
+        limit 1
+      ) wave on true
+      left join lateral (
+        select min(o."created_at") as first_at from "app_private"."import_chunks" o
+        where o."run_id" = v_run_id and o."entity" = x."entity"
+      ) staged on true
+      where x."run_id" = v_run_id and x."status" = 'pending' and x."items" is not null
+      order by wave.n nulls last, staged.first_at, x."entity", x."chunk"
+    loop
+      begin
+        v_result := "app_private"."process_import_chunk"(v_run_id, v_chunk.entity, v_chunk.chunk);
+        v_found := v_found || jsonb_build_array(jsonb_build_object('entity', v_chunk.entity, 'chunk', v_chunk.chunk, 'result', v_result));
+      exception when others then
+        get stacked diagnostics v_message = message_text, v_hint = pg_exception_hint;
+        -- A chunk whose earlier wave failed stays pending.
+        if v_hint is distinct from 'IMPORT_DEPENDENCY_OPEN' then
+          v_found := v_found || jsonb_build_array(jsonb_build_object('entity', v_chunk.entity, 'chunk', v_chunk.chunk, 'failed', true, 'message', v_message));
+        end if;
+      end;
+    end loop;
+    raise exception 'dry run' using errcode = 'BSDRY';
+  exception when sqlstate 'BSDRY' then
+    null;
+  end;
+  perform set_config('better_supabase.import_dry_run_hold', v_previous, true);
+
+  for v_entry in select e.value from jsonb_array_elements(v_found) e loop
+    v_entity := v_entry ->> 'entity';
+    if coalesce((v_entry ->> 'failed')::boolean, false) then
+      perform "app_private"."fail_import_chunk"(v_run_id, v_entity, (v_entry ->> 'chunk')::integer, v_entry ->> 'message');
+      v_failed := v_failed + 1;
+      continue;
+    end if;
+    v_result := v_entry -> 'result';
+    if coalesce((v_result ->> 'skipped')::boolean, false) then
+      continue;
+    end if;
+    v_keys := coalesce(v_result -> 'keys', '[]'::jsonb);
+    v_result := v_result - 'keys';
+    update "app_private"."import_chunks" x set "status" = 'done', "done_at" = now(), "result" = v_result, "items" = null, "claimed_at" = null
+    where x."run_id" = v_run_id and x."entity" = v_entity and x."chunk" = (v_entry ->> 'chunk')::integer
+      and x."status" in ('pending', 'claimed');
+    if not found then
+      continue;
+    end if;
+    
+    insert into "app_private"."import_dry_run_keys" ("run_id", "tenant_id", "entity", "scope", "external_key", "action", "subject_type", "subject_id")
+    select v_run_id, v_run."tenant_id", v_entity, m.scope, m.key, m.action, m."subjectType", m."subjectId"
+    from jsonb_to_recordset(v_keys) as m(key text, scope text, action text, "subjectType" text, "subjectId" text)
+    on conflict ("run_id", "entity", "scope", "external_key") do update
+      set "action" = excluded."action", "subject_type" = excluded."subject_type", "subject_id" = excluded."subject_id";
+    v_result := v_result || jsonb_build_object('keys', v_keys);
+
+  if v_run."dry_run" then
+    for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'conflictKeys', '[]'::jsonb)) e loop
+      perform "app_private"."import_note_issue"(v_run_id, v_entity, v_row #>> '{}', 'conflict', 'IMPORT_CONFLICT', 'the subject changed after the last import');
+    end loop;
+    for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'errors', '[]'::jsonb)) e loop
+      perform "app_private"."import_note_issue"(v_run_id, v_entity, v_row ->> 'key', 'error', coalesce(nullif(v_row ->> 'code', ''), 'IMPORT_ITEM_INVALID'), coalesce(v_row ->> 'message', ''));
+    end loop;
+    perform "app_private"."import_note_warnings"(v_run_id, v_entity, v_result -> 'warnings');
+  end if;
+    update "app_private"."import_runs" r set
+    "counts" = jsonb_set(r."counts", array[v_entity], jsonb_build_object(
+      'inserted', coalesce(r."counts" -> v_entity ->> 'inserted', '0')::integer + coalesce((v_result ->> 'inserted')::integer, 0),
+      'updated', coalesce(r."counts" -> v_entity ->> 'updated', '0')::integer + coalesce((v_result ->> 'updated')::integer, 0),
+      'unchanged', coalesce(r."counts" -> v_entity ->> 'unchanged', '0')::integer + coalesce((v_result ->> 'unchanged')::integer, 0),
+      'conflicted', coalesce(r."counts" -> v_entity ->> 'conflicted', '0')::integer + coalesce((v_result ->> 'conflicted')::integer, 0),
+      'missing', coalesce((r."counts" -> v_entity ->> 'missing')::integer, 0)
+    )),
+    "errors" = r."errors" || coalesce(v_result -> 'errors', '[]'::jsonb),
+    "diff" = (select coalesce(jsonb_agg(d.value), '[]'::jsonb) from (
+      select value from jsonb_array_elements(r."diff" || coalesce(v_result -> 'diff', '[]'::jsonb)) value limit 100
+    ) d)
+  where r."id" = v_run_id;
+    v_processed := v_processed + 1;
+  end loop;
+
+  return jsonb_build_object('processed', v_processed, 'failed', v_failed,
+    'counts', (select r."counts" from "app_private"."import_runs" r where r."id" = v_run_id));
+end;
+$$;
+revoke execute on function "app_private"."process_import_dry_run"(uuid) from public, anon, authenticated;
+grant execute on function "app_private"."process_import_dry_run"(uuid) to service_role;
+
 -- The imports job of maintenance(): drops the items of chunks whose run ended
 -- and of failed chunks older than keepFailedItems.
 create or replace function "app_private"."import_chunk_maintenance"()
@@ -6656,7 +7244,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:b43cbb3eb997db8c22adbabe615c1bebaa59a97c86a6ae4a5ca6de5c31a70255
+-- @bsb-hash sha256:70f0c8dfdbaaac5d9f20288f64b51a932f2cdb54f5e6de3f863ca317e46177a2
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7281,6 +7869,10 @@ end;
 $$;
 revoke execute on function "better_supabase"."import_note_issue"(uuid, text, text, text, text, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."import_note_warnings"(uuid, text, jsonb) from public, anon, authenticated;
+-- process_import_dry_run (security invoker, service role) re-records a dry
+-- run's issues after its rollback.
+grant execute on function "better_supabase"."import_note_issue"(uuid, text, text, text, text, text) to service_role;
+grant execute on function "better_supabase"."import_note_warnings"(uuid, text, jsonb) to service_role;
 
 create or replace function "better_supabase"."import_clear_issues"(run uuid, entity text, key text)
 returns void
@@ -7952,6 +8544,9 @@ declare
   v_previous jsonb := '{}'::jsonb;
   v_before jsonb;
   v_keys jsonb := '[]'::jsonb;
+  -- process_import_dry_run holds every batch of a dry run in one transaction
+  -- and records the keys, issues and counts itself after its rollback.
+  v_hold boolean := coalesce(current_setting('better_supabase.import_dry_run_hold', true), '') = import_upsert_batch.run::text;
 begin
   -- No row lock here: two batches of one run write at the same time, and the
   -- counts update at the end is the only statement that locks the run row.
@@ -7959,6 +8554,7 @@ begin
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
+  v_hold := v_hold and v_run."dry_run";
   if v_run."status" <> 'running' then
     raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
   end if;
@@ -7980,7 +8576,43 @@ begin
   end loop;
   perform "better_supabase"."begin_import_session"(v_run_id);
 
-  if v_run."dry_run" then
+  if v_hold then
+    v_before := coalesce((
+      select jsonb_object_agg(k."scope" || chr(31) || k."external_key", jsonb_build_object('hash', coalesce(k."content_hash", ''), 'subjectId', k."subject_id"))
+      from "better_supabase"."import_records" k
+      where k."tenant_id" = v_run."tenant_id" and k."source" = v_run."source"
+        and k."entity" = v_entity and k."role" = 'primary'
+        and (k."scope", k."external_key") in (
+          select coalesce(e.value ->> 'scope', ''), e.value ->> 'key' from jsonb_array_elements(import_upsert_batch.items) e
+        )
+    ), '{}'::jsonb);
+    v_result := "better_supabase"."import_apply_batch"(v_run_id, v_entity, import_upsert_batch.items);
+    v_keys := coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'key', i.key,
+          'scope', i.scope,
+          'action', case
+            when exists (select 1 from "better_supabase".import_run_issues s where s."run_id" = v_run_id and s."entity" = v_entity and s."key" = i.key and s."kind" = 'error') then 'error'
+            when exists (select 1 from "better_supabase".import_run_issues s where s."run_id" = v_run_id and s."entity" = v_entity and s."key" = i.key and s."kind" = 'conflict') then 'conflict'
+            when m."id" is null then 'error'
+            when not (v_before ? (i.scope || chr(31) || i.key)) then 'create'
+            when v_before -> (i.scope || chr(31) || i.key) ->> 'hash' is distinct from coalesce(m."content_hash", '') then 'update'
+            else 'unchanged'
+          end,
+          'subjectType', m."subject_type",
+          'subjectId', coalesce(v_before -> (i.scope || chr(31) || i.key) ->> 'subjectId', m."subject_id")
+        ) order by i.key, i.scope)
+        from (
+          select distinct coalesce(e.value ->> 'scope', '') as scope, e.value ->> 'key' as key
+          from jsonb_array_elements(import_upsert_batch.items) e
+          where coalesce(e.value ->> 'key', '') <> ''
+        ) i
+        left join "better_supabase"."import_records" m on m."tenant_id" = v_run."tenant_id" and m."source" = v_run."source"
+          and m."entity" = v_entity and m."role" = 'primary'
+          and m."scope" = i.scope and m."external_key" = i.key
+      ), '[]'::jsonb);
+    v_result := v_result || jsonb_build_object('keys', v_keys);
+  elsif v_run."dry_run" then
     v_before := coalesce((
       select jsonb_object_agg(k."scope" || chr(31) || k."external_key", jsonb_build_object('hash', coalesce(k."content_hash", ''), 'subjectId', k."subject_id"))
       from "better_supabase"."import_records" k
@@ -8029,6 +8661,7 @@ begin
   else
     v_result := "better_supabase"."import_apply_batch"(v_run_id, v_entity, import_upsert_batch.items);
   end if;
+  if not v_hold then
 
   if v_run."dry_run" then
     for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'conflictKeys', '[]'::jsonb)) e loop
@@ -8039,12 +8672,14 @@ begin
     end loop;
     perform "better_supabase"."import_note_warnings"(v_run_id, v_entity, v_result -> 'warnings');
   end if;
+  end if;
 
   foreach v_name in array array['better_supabase.import_run', 'better_supabase.correlation_id', 'better_supabase.import_events', 'better_supabase.import_audit', 'better_supabase.search_deferred'] loop
     perform set_config(v_name, v_previous ->> v_name, true);
   end loop;
 
-  update "better_supabase"."import_runs" r set
+  if not v_hold then
+    update "better_supabase"."import_runs" r set
     "counts" = jsonb_set(r."counts", array[v_entity], jsonb_build_object(
       'inserted', coalesce(r."counts" -> v_entity ->> 'inserted', '0')::integer + coalesce((v_result ->> 'inserted')::integer, 0),
       'updated', coalesce(r."counts" -> v_entity ->> 'updated', '0')::integer + coalesce((v_result ->> 'updated')::integer, 0),
@@ -8057,6 +8692,7 @@ begin
       select value from jsonb_array_elements(r."diff" || coalesce(v_result -> 'diff', '[]'::jsonb)) value limit 100
     ) d)
   where r."id" = v_run_id;
+  end if;
   return v_result || jsonb_build_object('dryRun', v_run."dry_run");
 end;
 $$;
@@ -8168,7 +8804,8 @@ begin
   end if;
 
   if v_run."plan" is not null and jsonb_typeof(v_run."plan") = 'object' then
-    for v_entity in select k.key from jsonb_object_keys(v_run."plan") k(key) loop
+    -- The plan's entity counts; waves and unordered are its other keys.
+    for v_entity in select k.key from jsonb_each(v_run."plan") k where jsonb_typeof(k.value) = 'number' loop
       v_expected := coalesce((v_run."plan" ->> v_entity)::integer, 0);
       v_applied := coalesce((v_counts -> v_entity ->> 'inserted')::integer, 0)
         + coalesce((v_counts -> v_entity ->> 'updated')::integer, 0)
@@ -8533,6 +9170,153 @@ $$;
 revoke execute on function "better_supabase"."import_chunk_progress"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."import_chunk_progress"(uuid) to service_role;
 
+-- Writes every pending chunk of a dry run in one transaction and rolls it back
+-- at the end, so a later entity resolves the rows an earlier one would create
+-- (ADR 1294). Store all chunks first; the call is as long as the whole import.
+-- It locks the run and its chunks for the whole call, so a second call waits
+-- and a queue worker's process_import_chunk skips them; don't also enqueue the
+-- chunks of a dry run.
+create or replace function "better_supabase"."process_import_dry_run"(run uuid)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run_id uuid := process_import_dry_run.run;
+  v_run "better_supabase"."import_runs";
+  v_entity text;
+  v_chunk record;
+  v_result jsonb;
+  v_keys jsonb;
+  v_row jsonb;
+  v_entry jsonb;
+  v_found jsonb := '[]'::jsonb;
+  v_message text;
+  v_hint text;
+  v_processed integer := 0;
+  v_failed integer := 0;
+  v_previous text := coalesce(current_setting('better_supabase.import_dry_run_hold', true), '');
+begin
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = v_run_id for update;
+  if not found then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if not v_run."dry_run" then
+    raise exception 'only a dry run writes its chunks in one rolled-back transaction' using errcode = '22023', hint = 'IMPORT_NOT_DRY_RUN';
+  end if;
+  if v_run."status" <> 'running' then
+    raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
+  end if;
+
+  -- A chunk a worker claimed within the default lease is still being written
+  -- in another transaction, so its rows would be missing here.
+  if exists (
+    select 1 from "better_supabase"."import_chunks" x
+    where x."run_id" = v_run_id and x."status" = 'claimed'
+      and x."claimed_at" >= now() - interval '300 seconds'
+  ) then
+    raise exception 'a worker holds a chunk of this dry run; process a dry run with process_import_dry_run only' using errcode = 'PT409', hint = 'IMPORT_DRY_RUN_BUSY';
+  end if;
+  -- Locked outside the rolled-back block, so the locks outlive its rollback.
+  perform 1 from "better_supabase"."import_chunks" x
+  where x."run_id" = v_run_id and x."status" in ('pending', 'claimed') and x."items" is not null
+  for update;
+
+  perform set_config('better_supabase.import_dry_run_hold', v_run_id::text, true);
+  begin
+    for v_chunk in
+      select x."entity" as entity, x."chunk" as chunk
+      from "better_supabase"."import_chunks" x
+      left join lateral (
+        select w.n from jsonb_array_elements(case when jsonb_typeof(v_run."plan" -> 'waves') = 'array' then v_run."plan" -> 'waves' else '[]'::jsonb end) with ordinality as w(wave, n)
+        where w.wave ? x."entity"
+        limit 1
+      ) wave on true
+      left join lateral (
+        select min(o."created_at") as first_at from "better_supabase"."import_chunks" o
+        where o."run_id" = v_run_id and o."entity" = x."entity"
+      ) staged on true
+      where x."run_id" = v_run_id and x."status" = 'pending' and x."items" is not null
+      order by wave.n nulls last, staged.first_at, x."entity", x."chunk"
+    loop
+      begin
+        v_result := "better_supabase"."process_import_chunk"(v_run_id, v_chunk.entity, v_chunk.chunk);
+        v_found := v_found || jsonb_build_array(jsonb_build_object('entity', v_chunk.entity, 'chunk', v_chunk.chunk, 'result', v_result));
+      exception when others then
+        get stacked diagnostics v_message = message_text, v_hint = pg_exception_hint;
+        -- A chunk whose earlier wave failed stays pending.
+        if v_hint is distinct from 'IMPORT_DEPENDENCY_OPEN' then
+          v_found := v_found || jsonb_build_array(jsonb_build_object('entity', v_chunk.entity, 'chunk', v_chunk.chunk, 'failed', true, 'message', v_message));
+        end if;
+      end;
+    end loop;
+    raise exception 'dry run' using errcode = 'BSDRY';
+  exception when sqlstate 'BSDRY' then
+    null;
+  end;
+  perform set_config('better_supabase.import_dry_run_hold', v_previous, true);
+
+  for v_entry in select e.value from jsonb_array_elements(v_found) e loop
+    v_entity := v_entry ->> 'entity';
+    if coalesce((v_entry ->> 'failed')::boolean, false) then
+      perform "better_supabase"."fail_import_chunk"(v_run_id, v_entity, (v_entry ->> 'chunk')::integer, v_entry ->> 'message');
+      v_failed := v_failed + 1;
+      continue;
+    end if;
+    v_result := v_entry -> 'result';
+    if coalesce((v_result ->> 'skipped')::boolean, false) then
+      continue;
+    end if;
+    v_keys := coalesce(v_result -> 'keys', '[]'::jsonb);
+    v_result := v_result - 'keys';
+    update "better_supabase"."import_chunks" x set "status" = 'done', "done_at" = now(), "result" = v_result, "items" = null, "claimed_at" = null
+    where x."run_id" = v_run_id and x."entity" = v_entity and x."chunk" = (v_entry ->> 'chunk')::integer
+      and x."status" in ('pending', 'claimed');
+    if not found then
+      continue;
+    end if;
+    
+    insert into "better_supabase"."import_dry_run_keys" ("run_id", "tenant_id", "entity", "scope", "external_key", "action", "subject_type", "subject_id")
+    select v_run_id, v_run."tenant_id", v_entity, m.scope, m.key, m.action, m."subjectType", m."subjectId"
+    from jsonb_to_recordset(v_keys) as m(key text, scope text, action text, "subjectType" text, "subjectId" text)
+    on conflict ("run_id", "entity", "scope", "external_key") do update
+      set "action" = excluded."action", "subject_type" = excluded."subject_type", "subject_id" = excluded."subject_id";
+    v_result := v_result || jsonb_build_object('keys', v_keys);
+
+  if v_run."dry_run" then
+    for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'conflictKeys', '[]'::jsonb)) e loop
+      perform "better_supabase"."import_note_issue"(v_run_id, v_entity, v_row #>> '{}', 'conflict', 'IMPORT_CONFLICT', 'the subject changed after the last import');
+    end loop;
+    for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'errors', '[]'::jsonb)) e loop
+      perform "better_supabase"."import_note_issue"(v_run_id, v_entity, v_row ->> 'key', 'error', coalesce(nullif(v_row ->> 'code', ''), 'IMPORT_ITEM_INVALID'), coalesce(v_row ->> 'message', ''));
+    end loop;
+    perform "better_supabase"."import_note_warnings"(v_run_id, v_entity, v_result -> 'warnings');
+  end if;
+    update "better_supabase"."import_runs" r set
+    "counts" = jsonb_set(r."counts", array[v_entity], jsonb_build_object(
+      'inserted', coalesce(r."counts" -> v_entity ->> 'inserted', '0')::integer + coalesce((v_result ->> 'inserted')::integer, 0),
+      'updated', coalesce(r."counts" -> v_entity ->> 'updated', '0')::integer + coalesce((v_result ->> 'updated')::integer, 0),
+      'unchanged', coalesce(r."counts" -> v_entity ->> 'unchanged', '0')::integer + coalesce((v_result ->> 'unchanged')::integer, 0),
+      'conflicted', coalesce(r."counts" -> v_entity ->> 'conflicted', '0')::integer + coalesce((v_result ->> 'conflicted')::integer, 0),
+      'missing', coalesce((r."counts" -> v_entity ->> 'missing')::integer, 0)
+    )),
+    "errors" = r."errors" || coalesce(v_result -> 'errors', '[]'::jsonb),
+    "diff" = (select coalesce(jsonb_agg(d.value), '[]'::jsonb) from (
+      select value from jsonb_array_elements(r."diff" || coalesce(v_result -> 'diff', '[]'::jsonb)) value limit 100
+    ) d)
+  where r."id" = v_run_id;
+    v_processed := v_processed + 1;
+  end loop;
+
+  return jsonb_build_object('processed', v_processed, 'failed', v_failed,
+    'counts', (select r."counts" from "better_supabase"."import_runs" r where r."id" = v_run_id));
+end;
+$$;
+revoke execute on function "better_supabase"."process_import_dry_run"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."process_import_dry_run"(uuid) to service_role;
+
 -- The imports job of maintenance(): drops the items of chunks whose run ended
 -- and of failed chunks older than keepFailedItems.
 create or replace function "better_supabase"."import_chunk_maintenance"()
@@ -8703,6 +9487,24 @@ set search_path = ''
 as $$ select "better_supabase"."finish_import"($1, $2, $3, $4) $$;
 revoke execute on function "api"."finish_import"(uuid, text, integer, text) from public, anon, authenticated;
 grant execute on function "api"."finish_import"(uuid, text, integer, text) to service_role;
+
+create or replace function "api"."import_note_issue"(run uuid, entity text, key text, kind text, code text, message text)
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."import_note_issue"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."import_note_issue"(uuid, text, text, text, text, text) from public, anon, authenticated;
+grant execute on function "api"."import_note_issue"(uuid, text, text, text, text, text) to service_role;
+
+create or replace function "api"."import_note_warnings"(run uuid, entity text, warnings jsonb)
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."import_note_warnings"($1, $2, $3) $$;
+revoke execute on function "api"."import_note_warnings"(uuid, text, jsonb) from public, anon, authenticated;
+grant execute on function "api"."import_note_warnings"(uuid, text, jsonb) to service_role;
 
 create or replace function "api"."list_import_issues"(run uuid, entity text default null, row_limit integer default 50, row_offset integer default 0, after text default null)
 returns jsonb
@@ -8929,6 +9731,15 @@ as $$ select "better_supabase"."import_chunk_progress"($1) $$;
 revoke execute on function "api"."import_chunk_progress"(uuid) from public, anon, authenticated;
 grant execute on function "api"."import_chunk_progress"(uuid) to service_role;
 
+create or replace function "api"."process_import_dry_run"(run uuid)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."process_import_dry_run"($1) $$;
+revoke execute on function "api"."process_import_dry_run"(uuid) from public, anon, authenticated;
+grant execute on function "api"."process_import_dry_run"(uuid) to service_role;
+
 create or replace function "api"."import_chunk_maintenance"()
 returns jsonb
 language sql
@@ -8974,7 +9785,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:d94b94fd8c2cf7dcc0e4bfa5489c1fe1548454aa6aeee9ca6441b650b6332460
+-- @bsb-hash sha256:eece2c2d2dc09d6cf93998cee2ea3b04254abd9c2b457511bcee02b7792b7141
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9578,6 +10389,10 @@ end;
 $$;
 revoke execute on function "better_supabase"."import_note_issue"(uuid, text, text, text, text, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."import_note_warnings"(uuid, text, jsonb) from public, anon, authenticated;
+-- process_import_dry_run (security invoker, service role) re-records a dry
+-- run's issues after its rollback.
+grant execute on function "better_supabase"."import_note_issue"(uuid, text, text, text, text, text) to service_role;
+grant execute on function "better_supabase"."import_note_warnings"(uuid, text, jsonb) to service_role;
 
 create or replace function "better_supabase"."import_clear_issues"(run uuid, entity text, key text)
 returns void
@@ -10247,6 +11062,9 @@ declare
   v_previous jsonb := '{}'::jsonb;
   v_before jsonb;
   v_keys jsonb := '[]'::jsonb;
+  -- process_import_dry_run holds every batch of a dry run in one transaction
+  -- and records the keys, issues and counts itself after its rollback.
+  v_hold boolean := coalesce(current_setting('better_supabase.import_dry_run_hold', true), '') = import_upsert_batch.run::text;
 begin
   -- No row lock here: two batches of one run write at the same time, and the
   -- counts update at the end is the only statement that locks the run row.
@@ -10254,6 +11072,7 @@ begin
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
+  v_hold := v_hold and v_run."dry_run";
   if v_run."status" <> 'running' then
     raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
   end if;
@@ -10275,7 +11094,43 @@ begin
   end loop;
   perform "better_supabase"."begin_import_session"(v_run_id);
 
-  if v_run."dry_run" then
+  if v_hold then
+    v_before := coalesce((
+      select jsonb_object_agg(k."scope" || chr(31) || k."external_key", jsonb_build_object('hash', coalesce(k."content_hash", ''), 'subjectId', k."subject_id"))
+      from "better_supabase"."import_records" k
+      where k."tenant_id" = v_run."tenant_id" and k."source" = v_run."source"
+        and k."entity" = v_entity and k."role" = 'primary'
+        and (k."scope", k."external_key") in (
+          select coalesce(e.value ->> 'scope', ''), e.value ->> 'key' from jsonb_array_elements(import_upsert_batch.items) e
+        )
+    ), '{}'::jsonb);
+    v_result := "better_supabase"."import_apply_batch"(v_run_id, v_entity, import_upsert_batch.items);
+    v_keys := coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'key', i.key,
+          'scope', i.scope,
+          'action', case
+            when exists (select 1 from "better_supabase".import_run_issues s where s."run_id" = v_run_id and s."entity" = v_entity and s."key" = i.key and s."kind" = 'error') then 'error'
+            when exists (select 1 from "better_supabase".import_run_issues s where s."run_id" = v_run_id and s."entity" = v_entity and s."key" = i.key and s."kind" = 'conflict') then 'conflict'
+            when m."id" is null then 'error'
+            when not (v_before ? (i.scope || chr(31) || i.key)) then 'create'
+            when v_before -> (i.scope || chr(31) || i.key) ->> 'hash' is distinct from coalesce(m."content_hash", '') then 'update'
+            else 'unchanged'
+          end,
+          'subjectType', m."subject_type",
+          'subjectId', coalesce(v_before -> (i.scope || chr(31) || i.key) ->> 'subjectId', m."subject_id")
+        ) order by i.key, i.scope)
+        from (
+          select distinct coalesce(e.value ->> 'scope', '') as scope, e.value ->> 'key' as key
+          from jsonb_array_elements(import_upsert_batch.items) e
+          where coalesce(e.value ->> 'key', '') <> ''
+        ) i
+        left join "better_supabase"."import_records" m on m."tenant_id" = v_run."tenant_id" and m."source" = v_run."source"
+          and m."entity" = v_entity and m."role" = 'primary'
+          and m."scope" = i.scope and m."external_key" = i.key
+      ), '[]'::jsonb);
+    v_result := v_result || jsonb_build_object('keys', v_keys);
+  elsif v_run."dry_run" then
     v_before := coalesce((
       select jsonb_object_agg(k."scope" || chr(31) || k."external_key", jsonb_build_object('hash', coalesce(k."content_hash", ''), 'subjectId', k."subject_id"))
       from "better_supabase"."import_records" k
@@ -10324,6 +11179,7 @@ begin
   else
     v_result := "better_supabase"."import_apply_batch"(v_run_id, v_entity, import_upsert_batch.items);
   end if;
+  if not v_hold then
 
   if v_run."dry_run" then
     for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'conflictKeys', '[]'::jsonb)) e loop
@@ -10334,12 +11190,14 @@ begin
     end loop;
     perform "better_supabase"."import_note_warnings"(v_run_id, v_entity, v_result -> 'warnings');
   end if;
+  end if;
 
   foreach v_name in array array['better_supabase.import_run', 'better_supabase.correlation_id', 'better_supabase.import_events', 'better_supabase.import_audit', 'better_supabase.search_deferred'] loop
     perform set_config(v_name, v_previous ->> v_name, true);
   end loop;
 
-  update "better_supabase"."import_runs" r set
+  if not v_hold then
+    update "better_supabase"."import_runs" r set
     "counts" = jsonb_set(r."counts", array[v_entity], jsonb_build_object(
       'inserted', coalesce(r."counts" -> v_entity ->> 'inserted', '0')::integer + coalesce((v_result ->> 'inserted')::integer, 0),
       'updated', coalesce(r."counts" -> v_entity ->> 'updated', '0')::integer + coalesce((v_result ->> 'updated')::integer, 0),
@@ -10352,6 +11210,7 @@ begin
       select value from jsonb_array_elements(r."diff" || coalesce(v_result -> 'diff', '[]'::jsonb)) value limit 100
     ) d)
   where r."id" = v_run_id;
+  end if;
   return v_result || jsonb_build_object('dryRun', v_run."dry_run");
 end;
 $$;
@@ -10463,7 +11322,8 @@ begin
   end if;
 
   if v_run."plan" is not null and jsonb_typeof(v_run."plan") = 'object' then
-    for v_entity in select k.key from jsonb_object_keys(v_run."plan") k(key) loop
+    -- The plan's entity counts; waves and unordered are its other keys.
+    for v_entity in select k.key from jsonb_each(v_run."plan") k where jsonb_typeof(k.value) = 'number' loop
       v_expected := coalesce((v_run."plan" ->> v_entity)::integer, 0);
       v_applied := coalesce((v_counts -> v_entity ->> 'inserted')::integer, 0)
         + coalesce((v_counts -> v_entity ->> 'updated')::integer, 0)
@@ -10828,6 +11688,153 @@ $$;
 revoke execute on function "better_supabase"."import_chunk_progress"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."import_chunk_progress"(uuid) to service_role;
 
+-- Writes every pending chunk of a dry run in one transaction and rolls it back
+-- at the end, so a later entity resolves the rows an earlier one would create
+-- (ADR 1294). Store all chunks first; the call is as long as the whole import.
+-- It locks the run and its chunks for the whole call, so a second call waits
+-- and a queue worker's process_import_chunk skips them; don't also enqueue the
+-- chunks of a dry run.
+create or replace function "better_supabase"."process_import_dry_run"(run uuid)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run_id uuid := process_import_dry_run.run;
+  v_run "better_supabase"."import_runs";
+  v_entity text;
+  v_chunk record;
+  v_result jsonb;
+  v_keys jsonb;
+  v_row jsonb;
+  v_entry jsonb;
+  v_found jsonb := '[]'::jsonb;
+  v_message text;
+  v_hint text;
+  v_processed integer := 0;
+  v_failed integer := 0;
+  v_previous text := coalesce(current_setting('better_supabase.import_dry_run_hold', true), '');
+begin
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = v_run_id for update;
+  if not found then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if not v_run."dry_run" then
+    raise exception 'only a dry run writes its chunks in one rolled-back transaction' using errcode = '22023', hint = 'IMPORT_NOT_DRY_RUN';
+  end if;
+  if v_run."status" <> 'running' then
+    raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
+  end if;
+
+  -- A chunk a worker claimed within the default lease is still being written
+  -- in another transaction, so its rows would be missing here.
+  if exists (
+    select 1 from "better_supabase"."import_chunks" x
+    where x."run_id" = v_run_id and x."status" = 'claimed'
+      and x."claimed_at" >= now() - interval '300 seconds'
+  ) then
+    raise exception 'a worker holds a chunk of this dry run; process a dry run with process_import_dry_run only' using errcode = 'PT409', hint = 'IMPORT_DRY_RUN_BUSY';
+  end if;
+  -- Locked outside the rolled-back block, so the locks outlive its rollback.
+  perform 1 from "better_supabase"."import_chunks" x
+  where x."run_id" = v_run_id and x."status" in ('pending', 'claimed') and x."items" is not null
+  for update;
+
+  perform set_config('better_supabase.import_dry_run_hold', v_run_id::text, true);
+  begin
+    for v_chunk in
+      select x."entity" as entity, x."chunk" as chunk
+      from "better_supabase"."import_chunks" x
+      left join lateral (
+        select w.n from jsonb_array_elements(case when jsonb_typeof(v_run."plan" -> 'waves') = 'array' then v_run."plan" -> 'waves' else '[]'::jsonb end) with ordinality as w(wave, n)
+        where w.wave ? x."entity"
+        limit 1
+      ) wave on true
+      left join lateral (
+        select min(o."created_at") as first_at from "better_supabase"."import_chunks" o
+        where o."run_id" = v_run_id and o."entity" = x."entity"
+      ) staged on true
+      where x."run_id" = v_run_id and x."status" = 'pending' and x."items" is not null
+      order by wave.n nulls last, staged.first_at, x."entity", x."chunk"
+    loop
+      begin
+        v_result := "better_supabase"."process_import_chunk"(v_run_id, v_chunk.entity, v_chunk.chunk);
+        v_found := v_found || jsonb_build_array(jsonb_build_object('entity', v_chunk.entity, 'chunk', v_chunk.chunk, 'result', v_result));
+      exception when others then
+        get stacked diagnostics v_message = message_text, v_hint = pg_exception_hint;
+        -- A chunk whose earlier wave failed stays pending.
+        if v_hint is distinct from 'IMPORT_DEPENDENCY_OPEN' then
+          v_found := v_found || jsonb_build_array(jsonb_build_object('entity', v_chunk.entity, 'chunk', v_chunk.chunk, 'failed', true, 'message', v_message));
+        end if;
+      end;
+    end loop;
+    raise exception 'dry run' using errcode = 'BSDRY';
+  exception when sqlstate 'BSDRY' then
+    null;
+  end;
+  perform set_config('better_supabase.import_dry_run_hold', v_previous, true);
+
+  for v_entry in select e.value from jsonb_array_elements(v_found) e loop
+    v_entity := v_entry ->> 'entity';
+    if coalesce((v_entry ->> 'failed')::boolean, false) then
+      perform "better_supabase"."fail_import_chunk"(v_run_id, v_entity, (v_entry ->> 'chunk')::integer, v_entry ->> 'message');
+      v_failed := v_failed + 1;
+      continue;
+    end if;
+    v_result := v_entry -> 'result';
+    if coalesce((v_result ->> 'skipped')::boolean, false) then
+      continue;
+    end if;
+    v_keys := coalesce(v_result -> 'keys', '[]'::jsonb);
+    v_result := v_result - 'keys';
+    update "better_supabase"."import_chunks" x set "status" = 'done', "done_at" = now(), "result" = v_result, "items" = null, "claimed_at" = null
+    where x."run_id" = v_run_id and x."entity" = v_entity and x."chunk" = (v_entry ->> 'chunk')::integer
+      and x."status" in ('pending', 'claimed');
+    if not found then
+      continue;
+    end if;
+    
+    insert into "better_supabase"."import_dry_run_keys" ("run_id", "tenant_id", "entity", "scope", "external_key", "action", "subject_type", "subject_id")
+    select v_run_id, v_run."tenant_id", v_entity, m.scope, m.key, m.action, m."subjectType", m."subjectId"
+    from jsonb_to_recordset(v_keys) as m(key text, scope text, action text, "subjectType" text, "subjectId" text)
+    on conflict ("run_id", "entity", "scope", "external_key") do update
+      set "action" = excluded."action", "subject_type" = excluded."subject_type", "subject_id" = excluded."subject_id";
+    v_result := v_result || jsonb_build_object('keys', v_keys);
+
+  if v_run."dry_run" then
+    for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'conflictKeys', '[]'::jsonb)) e loop
+      perform "better_supabase"."import_note_issue"(v_run_id, v_entity, v_row #>> '{}', 'conflict', 'IMPORT_CONFLICT', 'the subject changed after the last import');
+    end loop;
+    for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'errors', '[]'::jsonb)) e loop
+      perform "better_supabase"."import_note_issue"(v_run_id, v_entity, v_row ->> 'key', 'error', coalesce(nullif(v_row ->> 'code', ''), 'IMPORT_ITEM_INVALID'), coalesce(v_row ->> 'message', ''));
+    end loop;
+    perform "better_supabase"."import_note_warnings"(v_run_id, v_entity, v_result -> 'warnings');
+  end if;
+    update "better_supabase"."import_runs" r set
+    "counts" = jsonb_set(r."counts", array[v_entity], jsonb_build_object(
+      'inserted', coalesce(r."counts" -> v_entity ->> 'inserted', '0')::integer + coalesce((v_result ->> 'inserted')::integer, 0),
+      'updated', coalesce(r."counts" -> v_entity ->> 'updated', '0')::integer + coalesce((v_result ->> 'updated')::integer, 0),
+      'unchanged', coalesce(r."counts" -> v_entity ->> 'unchanged', '0')::integer + coalesce((v_result ->> 'unchanged')::integer, 0),
+      'conflicted', coalesce(r."counts" -> v_entity ->> 'conflicted', '0')::integer + coalesce((v_result ->> 'conflicted')::integer, 0),
+      'missing', coalesce((r."counts" -> v_entity ->> 'missing')::integer, 0)
+    )),
+    "errors" = r."errors" || coalesce(v_result -> 'errors', '[]'::jsonb),
+    "diff" = (select coalesce(jsonb_agg(d.value), '[]'::jsonb) from (
+      select value from jsonb_array_elements(r."diff" || coalesce(v_result -> 'diff', '[]'::jsonb)) value limit 100
+    ) d)
+  where r."id" = v_run_id;
+    v_processed := v_processed + 1;
+  end loop;
+
+  return jsonb_build_object('processed', v_processed, 'failed', v_failed,
+    'counts', (select r."counts" from "better_supabase"."import_runs" r where r."id" = v_run_id));
+end;
+$$;
+revoke execute on function "better_supabase"."process_import_dry_run"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."process_import_dry_run"(uuid) to service_role;
+
 -- The imports job of maintenance(): drops the items of chunks whose run ended
 -- and of failed chunks older than keepFailedItems.
 create or replace function "better_supabase"."import_chunk_maintenance"()
@@ -10947,7 +11954,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_064_imports.sql
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:9ef84ad8cce48423c819f27619bea1b770df1428c963942fac492e9ddda45719
+-- @bsb-hash sha256:d848ee0489b1b8db6fe06cfccfa209e554f45151423d6f69c68525bb2af4fca0
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11572,6 +12579,10 @@ end;
 $$;
 revoke execute on function "better_supabase"."import_note_issue"(uuid, text, text, text, text, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."import_note_warnings"(uuid, text, jsonb) from public, anon, authenticated;
+-- process_import_dry_run (security invoker, service role) re-records a dry
+-- run's issues after its rollback.
+grant execute on function "better_supabase"."import_note_issue"(uuid, text, text, text, text, text) to service_role;
+grant execute on function "better_supabase"."import_note_warnings"(uuid, text, jsonb) to service_role;
 
 create or replace function "better_supabase"."import_clear_issues"(run uuid, entity text, key text)
 returns void
@@ -12243,6 +13254,9 @@ declare
   v_previous jsonb := '{}'::jsonb;
   v_before jsonb;
   v_keys jsonb := '[]'::jsonb;
+  -- process_import_dry_run holds every batch of a dry run in one transaction
+  -- and records the keys, issues and counts itself after its rollback.
+  v_hold boolean := coalesce(current_setting('better_supabase.import_dry_run_hold', true), '') = import_upsert_batch.run::text;
 begin
   -- No row lock here: two batches of one run write at the same time, and the
   -- counts update at the end is the only statement that locks the run row.
@@ -12250,6 +13264,7 @@ begin
   if not found then
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
+  v_hold := v_hold and v_run."dry_run";
   if v_run."status" <> 'running' then
     raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
   end if;
@@ -12271,7 +13286,43 @@ begin
   end loop;
   perform "better_supabase"."begin_import_session"(v_run_id);
 
-  if v_run."dry_run" then
+  if v_hold then
+    v_before := coalesce((
+      select jsonb_object_agg(k."scope" || chr(31) || k."external_key", jsonb_build_object('hash', coalesce(k."content_hash", ''), 'subjectId', k."subject_id"))
+      from "better_supabase"."import_records" k
+      where k."org_id" = v_run."org_id" and k."source" = v_run."source"
+        and k."entity" = v_entity and k."role" = 'primary'
+        and (k."scope", k."external_key") in (
+          select coalesce(e.value ->> 'scope', ''), e.value ->> 'key' from jsonb_array_elements(import_upsert_batch.items) e
+        )
+    ), '{}'::jsonb);
+    v_result := "better_supabase"."import_apply_batch"(v_run_id, v_entity, import_upsert_batch.items);
+    v_keys := coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'key', i.key,
+          'scope', i.scope,
+          'action', case
+            when exists (select 1 from "better_supabase".import_run_issues s where s."run_id" = v_run_id and s."entity" = v_entity and s."key" = i.key and s."kind" = 'error') then 'error'
+            when exists (select 1 from "better_supabase".import_run_issues s where s."run_id" = v_run_id and s."entity" = v_entity and s."key" = i.key and s."kind" = 'conflict') then 'conflict'
+            when m."id" is null then 'error'
+            when not (v_before ? (i.scope || chr(31) || i.key)) then 'create'
+            when v_before -> (i.scope || chr(31) || i.key) ->> 'hash' is distinct from coalesce(m."content_hash", '') then 'update'
+            else 'unchanged'
+          end,
+          'subjectType', m."subject_type",
+          'subjectId', coalesce(v_before -> (i.scope || chr(31) || i.key) ->> 'subjectId', m."subject_id")
+        ) order by i.key, i.scope)
+        from (
+          select distinct coalesce(e.value ->> 'scope', '') as scope, e.value ->> 'key' as key
+          from jsonb_array_elements(import_upsert_batch.items) e
+          where coalesce(e.value ->> 'key', '') <> ''
+        ) i
+        left join "better_supabase"."import_records" m on m."org_id" = v_run."org_id" and m."source" = v_run."source"
+          and m."entity" = v_entity and m."role" = 'primary'
+          and m."scope" = i.scope and m."external_key" = i.key
+      ), '[]'::jsonb);
+    v_result := v_result || jsonb_build_object('keys', v_keys);
+  elsif v_run."dry_run" then
     v_before := coalesce((
       select jsonb_object_agg(k."scope" || chr(31) || k."external_key", jsonb_build_object('hash', coalesce(k."content_hash", ''), 'subjectId', k."subject_id"))
       from "better_supabase"."import_records" k
@@ -12320,6 +13371,7 @@ begin
   else
     v_result := "better_supabase"."import_apply_batch"(v_run_id, v_entity, import_upsert_batch.items);
   end if;
+  if not v_hold then
 
   if v_run."dry_run" then
     for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'conflictKeys', '[]'::jsonb)) e loop
@@ -12330,12 +13382,14 @@ begin
     end loop;
     perform "better_supabase"."import_note_warnings"(v_run_id, v_entity, v_result -> 'warnings');
   end if;
+  end if;
 
   foreach v_name in array array['better_supabase.import_run', 'better_supabase.correlation_id', 'better_supabase.import_events', 'better_supabase.import_audit', 'better_supabase.search_deferred'] loop
     perform set_config(v_name, v_previous ->> v_name, true);
   end loop;
 
-  update "better_supabase"."import_runs" r set
+  if not v_hold then
+    update "better_supabase"."import_runs" r set
     "counts" = jsonb_set(r."counts", array[v_entity], jsonb_build_object(
       'inserted', coalesce(r."counts" -> v_entity ->> 'inserted', '0')::integer + coalesce((v_result ->> 'inserted')::integer, 0),
       'updated', coalesce(r."counts" -> v_entity ->> 'updated', '0')::integer + coalesce((v_result ->> 'updated')::integer, 0),
@@ -12348,6 +13402,7 @@ begin
       select value from jsonb_array_elements(r."diff" || coalesce(v_result -> 'diff', '[]'::jsonb)) value limit 100
     ) d)
   where r."id" = v_run_id;
+  end if;
   return v_result || jsonb_build_object('dryRun', v_run."dry_run");
 end;
 $$;
@@ -12459,7 +13514,8 @@ begin
   end if;
 
   if v_run."plan" is not null and jsonb_typeof(v_run."plan") = 'object' then
-    for v_entity in select k.key from jsonb_object_keys(v_run."plan") k(key) loop
+    -- The plan's entity counts; waves and unordered are its other keys.
+    for v_entity in select k.key from jsonb_each(v_run."plan") k where jsonb_typeof(k.value) = 'number' loop
       v_expected := coalesce((v_run."plan" ->> v_entity)::integer, 0);
       v_applied := coalesce((v_counts -> v_entity ->> 'inserted')::integer, 0)
         + coalesce((v_counts -> v_entity ->> 'updated')::integer, 0)
@@ -12823,6 +13879,153 @@ as $$
 $$;
 revoke execute on function "better_supabase"."import_chunk_progress"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."import_chunk_progress"(uuid) to service_role;
+
+-- Writes every pending chunk of a dry run in one transaction and rolls it back
+-- at the end, so a later entity resolves the rows an earlier one would create
+-- (ADR 1294). Store all chunks first; the call is as long as the whole import.
+-- It locks the run and its chunks for the whole call, so a second call waits
+-- and a queue worker's process_import_chunk skips them; don't also enqueue the
+-- chunks of a dry run.
+create or replace function "better_supabase"."process_import_dry_run"(run uuid)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run_id uuid := process_import_dry_run.run;
+  v_run "better_supabase"."import_runs";
+  v_entity text;
+  v_chunk record;
+  v_result jsonb;
+  v_keys jsonb;
+  v_row jsonb;
+  v_entry jsonb;
+  v_found jsonb := '[]'::jsonb;
+  v_message text;
+  v_hint text;
+  v_processed integer := 0;
+  v_failed integer := 0;
+  v_previous text := coalesce(current_setting('better_supabase.import_dry_run_hold', true), '');
+begin
+  select * into v_run from "better_supabase"."import_runs" r where r."id" = v_run_id for update;
+  if not found then
+    raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
+  end if;
+  if not v_run."dry_run" then
+    raise exception 'only a dry run writes its chunks in one rolled-back transaction' using errcode = '22023', hint = 'IMPORT_NOT_DRY_RUN';
+  end if;
+  if v_run."status" <> 'running' then
+    raise exception 'the import is not running' using errcode = 'PT409', hint = 'IMPORT_RUN_NOT_RUNNING';
+  end if;
+
+  -- A chunk a worker claimed within the default lease is still being written
+  -- in another transaction, so its rows would be missing here.
+  if exists (
+    select 1 from "better_supabase"."import_chunks" x
+    where x."run_id" = v_run_id and x."status" = 'claimed'
+      and x."claimed_at" >= now() - interval '300 seconds'
+  ) then
+    raise exception 'a worker holds a chunk of this dry run; process a dry run with process_import_dry_run only' using errcode = 'PT409', hint = 'IMPORT_DRY_RUN_BUSY';
+  end if;
+  -- Locked outside the rolled-back block, so the locks outlive its rollback.
+  perform 1 from "better_supabase"."import_chunks" x
+  where x."run_id" = v_run_id and x."status" in ('pending', 'claimed') and x."items" is not null
+  for update;
+
+  perform set_config('better_supabase.import_dry_run_hold', v_run_id::text, true);
+  begin
+    for v_chunk in
+      select x."entity" as entity, x."chunk" as chunk
+      from "better_supabase"."import_chunks" x
+      left join lateral (
+        select w.n from jsonb_array_elements(case when jsonb_typeof(v_run."plan" -> 'waves') = 'array' then v_run."plan" -> 'waves' else '[]'::jsonb end) with ordinality as w(wave, n)
+        where w.wave ? x."entity"
+        limit 1
+      ) wave on true
+      left join lateral (
+        select min(o."created_at") as first_at from "better_supabase"."import_chunks" o
+        where o."run_id" = v_run_id and o."entity" = x."entity"
+      ) staged on true
+      where x."run_id" = v_run_id and x."status" = 'pending' and x."items" is not null
+      order by wave.n nulls last, staged.first_at, x."entity", x."chunk"
+    loop
+      begin
+        v_result := "better_supabase"."process_import_chunk"(v_run_id, v_chunk.entity, v_chunk.chunk);
+        v_found := v_found || jsonb_build_array(jsonb_build_object('entity', v_chunk.entity, 'chunk', v_chunk.chunk, 'result', v_result));
+      exception when others then
+        get stacked diagnostics v_message = message_text, v_hint = pg_exception_hint;
+        -- A chunk whose earlier wave failed stays pending.
+        if v_hint is distinct from 'IMPORT_DEPENDENCY_OPEN' then
+          v_found := v_found || jsonb_build_array(jsonb_build_object('entity', v_chunk.entity, 'chunk', v_chunk.chunk, 'failed', true, 'message', v_message));
+        end if;
+      end;
+    end loop;
+    raise exception 'dry run' using errcode = 'BSDRY';
+  exception when sqlstate 'BSDRY' then
+    null;
+  end;
+  perform set_config('better_supabase.import_dry_run_hold', v_previous, true);
+
+  for v_entry in select e.value from jsonb_array_elements(v_found) e loop
+    v_entity := v_entry ->> 'entity';
+    if coalesce((v_entry ->> 'failed')::boolean, false) then
+      perform "better_supabase"."fail_import_chunk"(v_run_id, v_entity, (v_entry ->> 'chunk')::integer, v_entry ->> 'message');
+      v_failed := v_failed + 1;
+      continue;
+    end if;
+    v_result := v_entry -> 'result';
+    if coalesce((v_result ->> 'skipped')::boolean, false) then
+      continue;
+    end if;
+    v_keys := coalesce(v_result -> 'keys', '[]'::jsonb);
+    v_result := v_result - 'keys';
+    update "better_supabase"."import_chunks" x set "status" = 'done', "done_at" = now(), "result" = v_result, "items" = null, "claimed_at" = null
+    where x."run_id" = v_run_id and x."entity" = v_entity and x."chunk" = (v_entry ->> 'chunk')::integer
+      and x."status" in ('pending', 'claimed');
+    if not found then
+      continue;
+    end if;
+    
+    insert into "better_supabase"."import_dry_run_keys" ("run_id", "org_id", "entity", "scope", "external_key", "action", "subject_type", "subject_id")
+    select v_run_id, v_run."org_id", v_entity, m.scope, m.key, m.action, m."subjectType", m."subjectId"
+    from jsonb_to_recordset(v_keys) as m(key text, scope text, action text, "subjectType" text, "subjectId" text)
+    on conflict ("run_id", "entity", "scope", "external_key") do update
+      set "action" = excluded."action", "subject_type" = excluded."subject_type", "subject_id" = excluded."subject_id";
+    v_result := v_result || jsonb_build_object('keys', v_keys);
+
+  if v_run."dry_run" then
+    for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'conflictKeys', '[]'::jsonb)) e loop
+      perform "better_supabase"."import_note_issue"(v_run_id, v_entity, v_row #>> '{}', 'conflict', 'IMPORT_CONFLICT', 'the subject changed after the last import');
+    end loop;
+    for v_row in select e.value from jsonb_array_elements(coalesce(v_result -> 'errors', '[]'::jsonb)) e loop
+      perform "better_supabase"."import_note_issue"(v_run_id, v_entity, v_row ->> 'key', 'error', coalesce(nullif(v_row ->> 'code', ''), 'IMPORT_ITEM_INVALID'), coalesce(v_row ->> 'message', ''));
+    end loop;
+    perform "better_supabase"."import_note_warnings"(v_run_id, v_entity, v_result -> 'warnings');
+  end if;
+    update "better_supabase"."import_runs" r set
+    "counts" = jsonb_set(r."counts", array[v_entity], jsonb_build_object(
+      'inserted', coalesce(r."counts" -> v_entity ->> 'inserted', '0')::integer + coalesce((v_result ->> 'inserted')::integer, 0),
+      'updated', coalesce(r."counts" -> v_entity ->> 'updated', '0')::integer + coalesce((v_result ->> 'updated')::integer, 0),
+      'unchanged', coalesce(r."counts" -> v_entity ->> 'unchanged', '0')::integer + coalesce((v_result ->> 'unchanged')::integer, 0),
+      'conflicted', coalesce(r."counts" -> v_entity ->> 'conflicted', '0')::integer + coalesce((v_result ->> 'conflicted')::integer, 0),
+      'missing', coalesce((r."counts" -> v_entity ->> 'missing')::integer, 0)
+    )),
+    "errors" = r."errors" || coalesce(v_result -> 'errors', '[]'::jsonb),
+    "diff" = (select coalesce(jsonb_agg(d.value), '[]'::jsonb) from (
+      select value from jsonb_array_elements(r."diff" || coalesce(v_result -> 'diff', '[]'::jsonb)) value limit 100
+    ) d)
+  where r."id" = v_run_id;
+    v_processed := v_processed + 1;
+  end loop;
+
+  return jsonb_build_object('processed', v_processed, 'failed', v_failed,
+    'counts', (select r."counts" from "better_supabase"."import_runs" r where r."id" = v_run_id));
+end;
+$$;
+revoke execute on function "better_supabase"."process_import_dry_run"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."process_import_dry_run"(uuid) to service_role;
 
 -- The imports job of maintenance(): drops the items of chunks whose run ended
 -- and of failed chunks older than keepFailedItems.

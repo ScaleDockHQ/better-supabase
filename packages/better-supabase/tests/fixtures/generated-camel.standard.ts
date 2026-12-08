@@ -786,6 +786,15 @@ export const importCustomerBatchArgs: TableSchema<{ items: Json; run: string }> 
   },
 });
 
+export const importCustomerNoteArgs: TableSchema<{ item: Json; run: string; subject_id: string }> = tableSchema({
+  title: "import_customer_note arguments",
+  fields: {
+    item: {"kind":"json"},
+    run: {"kind":"uuid"},
+    subject_id: {"kind":"string"},
+  },
+});
+
 export const importCustomerUpdatedAtArgs: TableSchema<{ subject_id: string }> = tableSchema({
   title: "import_customer_updated_at arguments",
   fields: {

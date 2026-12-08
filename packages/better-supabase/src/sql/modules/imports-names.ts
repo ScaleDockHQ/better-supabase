@@ -2,6 +2,7 @@ import type { ImportsEvents } from "../../blocks/imports/events.ts";
 import type { BlockSqlEvents, BlockSqlNames } from "../context.ts";
 
 import { CHUNK_TABLE } from "./imports-chunks.ts";
+import { PULL_TABLE } from "./imports-pulls.ts";
 
 const EVENTS: BlockSqlEvents<ImportsEvents> = {
   "import.completed": {
@@ -21,7 +22,15 @@ const EVENTS: BlockSqlEvents<ImportsEvents> = {
 /** Tables, events and the source-column migration of the imports module. */
 export const IMPORT_NAMES: BlockSqlNames = {
   events: EVENTS,
-  options: ["targets", "targetConvention", "events", "audit", "chunks"],
+  options: [
+    "targets",
+    "targetConvention",
+    "events",
+    "audit",
+    "chunks",
+    "clientHash",
+    "pulls",
+  ],
   tables: {
     runs: {
       name: "import_runs",
@@ -77,6 +86,7 @@ export const IMPORT_NAMES: BlockSqlNames = {
       },
     },
     chunks: CHUNK_TABLE,
+    pulls: PULL_TABLE,
     refs: {
       name: "import_refs",
       app: {},

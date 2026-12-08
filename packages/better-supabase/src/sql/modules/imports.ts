@@ -32,6 +32,7 @@ import {
   dryRunKeep,
   dryRunKeysTable,
   dryRunMap,
+  dryRunProcess,
   dryRunResolve,
   recordPrefetch,
 } from "./imports-dry-run.ts";
@@ -44,6 +45,7 @@ import {
 } from "./imports-issues.ts";
 import { importLifecycleSql, rebaseImportSql } from "./imports-lifecycle.ts";
 import { IMPORT_NAMES } from "./imports-names.ts";
+import { pullSql } from "./imports-pulls.ts";
 import { importSourcesSql } from "./imports-sources.ts";
 import {
   assignCase,
@@ -68,6 +70,18 @@ function auditModeOf(ctx: BlockSqlContext): "rows" | "summary" {
   return raw;
 }
 
+function clientHashOf(ctx: BlockSqlContext): boolean {
+  const raw: unknown = ctx.option("clientHash") ?? false;
+
+  if (typeof raw !== "boolean") {
+    throw new TypeError(
+      "blocks['imports'].options.clientHash must be a boolean",
+    );
+  }
+
+  return raw;
+}
+
 function build(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom") {
     return "";
@@ -85,6 +99,12 @@ function build(ctx: BlockSqlContext): string {
   const eventsPolicy = sqlString(eventsPolicyOf(ctx));
   const auditMode = auditModeOf(ctx);
   const searchDeferral = ctx.installed("search");
+
+  // With clientHash, an item's own `hash` (a string up to 256 characters) is
+  // its content hash, so a source that hashes its rows skips unchanged ones.
+  const contentHash = clientHashOf(ctx)
+    ? `case when jsonb_typeof(v_item -> 'hash') = 'string' and length(v_item ->> 'hash') between 1 and 256 then v_item ->> 'hash' else ${sha256HexSql("v_data::text")} end`
+    : sha256HexSql("v_data::text");
 
   // The run's records are indexed once, when it closes (ADR 0844).
   const refreshRun = (run: string): string =>
@@ -580,7 +600,7 @@ ${prefetch.declare}${batched.length === 0 ? "" : "  v_pending jsonb[] := '{}';\n
         v_unchanged := v_unchanged + 1;
         v_done := true;
       else
-        v_hash := ${sha256HexSql("v_data::text")};
+        v_hash := ${contentHash};
       end if;
 
       if v_done then
@@ -743,6 +763,9 @@ declare
   v_previous jsonb := '{}'::jsonb;
   v_before jsonb;
   v_keys jsonb := '[]'::jsonb;
+  -- process_import_dry_run holds every batch of a dry run in one transaction
+  -- and records the keys, issues and counts itself after its rollback.
+  v_hold boolean := coalesce(current_setting('better_supabase.import_dry_run_hold', true), '') = import_upsert_batch.run::text;
 begin
   -- No row lock here: two batches of one run write at the same time, and the
   -- counts update at the end is the only statement that locks the run row.
@@ -750,6 +773,7 @@ begin
   if not found then
     ${fail("IMPORT_NOT_FOUND", "import not found", "P0002")}
   end if;
+  v_hold := v_hold and v_run.${r("dryRun")};
   if v_run.${r("status")} <> 'running' then
     ${conflict("IMPORT_RUN_NOT_RUNNING", "the import is not running")}
   end if;
@@ -771,7 +795,12 @@ begin
   end loop;
   perform ${ctx.fn("begin_import_session")}(v_run_id);
 ${searchDeferral ? "  perform set_config('better_supabase.search_deferred', 'on', true);\n" : ""}
-  if v_run.${r("dryRun")} then
+  if v_hold then
+    ${dryRunBefore(ctx)}
+    v_result := ${ctx.fn("import_apply_batch")}(v_run_id, v_entity, import_upsert_batch.items);
+    ${dryRunMap(ctx)}
+    v_result := v_result || jsonb_build_object('keys', v_keys);
+  elsif v_run.${r("dryRun")} then
     ${dryRunBefore(ctx)}
     begin
       v_result := ${ctx.fn("import_apply_batch")}(v_run_id, v_entity, import_upsert_batch.items);
@@ -783,13 +812,17 @@ ${searchDeferral ? "  perform set_config('better_supabase.search_deferred', 'on'
   else
     v_result := ${ctx.fn("import_apply_batch")}(v_run_id, v_entity, import_upsert_batch.items);
   end if;
+  if not v_hold then
 ${dryRunIssues(ctx)}
+  end if;
 
   foreach v_name in array array['better_supabase.import_run', 'better_supabase.correlation_id', 'better_supabase.import_events', 'better_supabase.import_audit', 'better_supabase.search_deferred'] loop
     perform set_config(v_name, v_previous ->> v_name, true);
   end loop;
 
-  ${mergeCounts}
+  if not v_hold then
+    ${mergeCounts}
+  end if;
   return v_result || jsonb_build_object('dryRun', v_run.${r("dryRun")});
 end;
 $$;
@@ -895,7 +928,8 @@ begin
   end if;
 
   if v_run.${r("plan")} is not null and jsonb_typeof(v_run.${r("plan")}) = 'object' then
-    for v_entity in select k.key from jsonb_object_keys(v_run.${r("plan")}) k(key) loop
+    -- The plan's entity counts; waves and unordered are its other keys.
+    for v_entity in select k.key from jsonb_each(v_run.${r("plan")}) k where jsonb_typeof(k.value) = 'number' loop
       v_expected := coalesce((v_run.${r("plan")} ->> v_entity)::integer, 0);
       v_applied := coalesce((v_counts -> v_entity ->> 'inserted')::integer, 0)
         + coalesce((v_counts -> v_entity ->> 'updated')::integer, 0)
@@ -990,7 +1024,7 @@ ${rebaseImportSql(
   ),
 )}
 
-${chunkEnqueue(ctx, runs)}${chunkFunctions(ctx, runs)}${chunkMaintenance(ctx, runs)}${hashFunctions(ctx, runs)}`;
+${chunkEnqueue(ctx, runs)}${chunkFunctions(ctx, runs)}${dryRunProcess(ctx, runs, mergeCounts)}${pullSql(ctx, runs, manage)}${chunkMaintenance(ctx, runs)}${hashFunctions(ctx, runs)}`;
 }
 
 export const IMPORTS: BlockSqlDefinition = {
