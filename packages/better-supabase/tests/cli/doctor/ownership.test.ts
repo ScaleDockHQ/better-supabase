@@ -317,6 +317,33 @@ describe("BS376 and BS377", () => {
     ).toEqual([]);
   });
 
+  it("lets objects in a schema sql.assumed names through", async () => {
+    const files = [
+      migration('create table "stripe"."events" (id text);'),
+      {
+        path: "supabase/schemas/stripe.sql",
+        text: "create table stripe.customers (id text);",
+      },
+    ];
+
+    const assumed = {
+      database: {
+        sql: {
+          workflow: "pg-delta" as const,
+          assumed: { schemas: ["stripe"] },
+        },
+      },
+    };
+
+    const codes = async (config: Parameters<typeof run>[1]) =>
+      (await run(files, config))
+        .filter((entry) => entry.code === "BS376" || entry.code === "BS377")
+        .map((entry) => entry.code);
+
+    expect(await codes(pgDelta)).toEqual(["BS376", "BS377"]);
+    expect(await codes(assumed)).toEqual([]);
+  });
+
   it("flags a schema object that no migration creates", async () => {
     const found = await only(
       [

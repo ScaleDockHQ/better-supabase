@@ -322,6 +322,9 @@ describe.skipIf(!live)("the plan cache with an assumed scope", () => {
     );
     await admin.query(`create database ${SCOPED_DATABASE}`);
     target = new Pool({ connectionString: url(), max: 2 });
+    // The proof clones the database, which ends every session on it, idle
+    // pooled ones included; the pool opens a new one on the next query.
+    target.on("error", () => {});
     await target.query(SCOPED_SCHEMA);
     await target.query(RUNTIME);
     await target.query(
@@ -383,6 +386,29 @@ describe.skipIf(!live)("the plan cache with an assumed scope", () => {
     expect(touchesAssumed(fresh.sql)).toBe(false);
   }, 120_000);
 
+  it("proves a scoped plan on a clone of the stack", async () => {
+    await target.query("create table app.proved (id int)");
+    // Rows the proof's no-row-loss check has to keep in the assumed objects.
+    await target.query("insert into stripe.customers (id) values ('cus_1')");
+    await target.query("select pgmq.send('stripe_events', '{}'::jsonb)");
+
+    const result = await inStackDiff({
+      url: url(),
+      root,
+      env: {},
+      files: ["supabase/schemas/app.sql"],
+      schemasDir: "supabase/schemas",
+      migrations: [],
+      allowDataLoss: true,
+      assumed: ASSUMED,
+      prove: true,
+    });
+
+    expect(result.sql).toContain('DROP TABLE "app"."proved"');
+    expect(touchesAssumed(result.sql)).toBe(false);
+    expect(result.proof).toStrictEqual({ status: "proved" });
+  }, 180_000);
+
   it("misses when the scope changes between two runs", async () => {
     await run(true);
 
@@ -400,5 +426,38 @@ describe.skipIf(!live)("the plan cache with an assumed scope", () => {
 
     expect(back.cache).toBe("hit");
     expect(touchesAssumed(back.sql)).toBe(false);
+  }, 120_000);
+
+  it("does not stop on objects pg-delta can't model in an assumed schema", async () => {
+    await target.query(
+      "create text search configuration stripe.search (copy = english)",
+    );
+    await target.query(
+      "create operator stripe.=== (leftarg = int, rightarg = int, function = int4eq)",
+    );
+
+    const assumedOnly = await run(false);
+
+    // Strict coverage is on by default; the warnings stay visible.
+    expect(assumedOnly.blocking).toEqual([]);
+    expect(
+      assumedOnly.diagnostics.filter((item) => item.code === "unmodeled_kind"),
+    ).toHaveLength(2);
+
+    await target.query(
+      "create operator public.=== (leftarg = int, rightarg = int, function = int4eq)",
+    );
+
+    try {
+      const mixed = await run(false);
+
+      // One operator outside the scope keeps the kind blocking.
+      expect(mixed.blocking.map((item) => item.context?.["kind"])).toEqual([
+        "operator",
+      ]);
+      expect(mixed.sql).toBe("");
+    } finally {
+      await target.query("drop operator public.=== (int, int)");
+    }
   }, 120_000);
 });

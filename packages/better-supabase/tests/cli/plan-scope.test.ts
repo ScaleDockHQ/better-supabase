@@ -6,6 +6,8 @@ import {
 import { describe, expect, it } from "vitest";
 
 import {
+  assumedSchemas,
+  assumedUnmodeledKinds,
   EMPTY_SCOPE,
   normalizeScope,
   scopedProfile,
@@ -73,5 +75,25 @@ describe("the plan scope", () => {
     expect(scopeKeyPart(a)).not.toStrictEqual(
       scopeKeyPart(normalizeScope({ schemas: ["a"], queues: ["q"] })),
     );
+  });
+
+  it("names the unmodeled kinds that lie wholly in assumed schemas", () => {
+    const schemas = assumedSchemas({ schemas: ["stripe", "Sync Engine"] });
+
+    const kinds = assumedUnmodeledKinds(
+      new Map([
+        ["operator", ["stripe.===(pg_catalog.int4, pg_catalog.int4)"]],
+        ["text search configuration", ['"Sync Engine".search', "stripe.cfg"]],
+        ["statistics object", ["stripe.st", "public.st"]],
+        ["cast", ["stripe.amount AS pg_catalog.text"]],
+        ["language", []],
+      ]),
+      schemas,
+    );
+
+    expect([...kinds].toSorted()).toEqual([
+      "operator",
+      "text search configuration",
+    ]);
   });
 });

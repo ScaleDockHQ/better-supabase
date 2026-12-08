@@ -2,6 +2,7 @@ import type { FindingInput, Rule } from "./rules.ts";
 
 import { errorText } from "../core/errors.ts";
 import { PLATFORM_SCHEMAS } from "../in-stack-diff.ts";
+import { assumedSchemas } from "../plan-scope.ts";
 import { scopeCheckName, scopedAppTables } from "./app-table-scope.ts";
 import { ident as sqlIdent, literal as sqlString } from "./live.ts";
 
@@ -41,6 +42,13 @@ export const NOT_VALID_RULES: readonly Rule[] = [
 
       let checks: NotValidCheck[];
 
+      // An assumed schema belongs to something else, so doctor --yes must
+      // not validate its constraints either.
+      const skipped = [
+        ...PLATFORM_SCHEMAS,
+        ...assumedSchemas(context.config.sql.assumed),
+      ];
+
       try {
         checks = await db.query<NotValidCheck>(
           `select n.nspname as schema, t.relname as table, c.conname as name, pg_get_expr(c.conbin, c.conrelid) as expression
@@ -49,7 +57,7 @@ join pg_catalog.pg_class t on t.oid = c.conrelid
 join pg_catalog.pg_namespace n on n.oid = t.relnamespace
 where c.contype = 'c' and not c.convalidated and t.relkind in ('r', 'p')
   and n.nspname not like 'pg\\_%'
-  and n.nspname not in (${[...PLATFORM_SCHEMAS].map(sqlString).join(", ")})
+  and n.nspname not in (${skipped.map(sqlString).join(", ")})
 order by 1, 2, 3`,
         );
       } catch (cause) {

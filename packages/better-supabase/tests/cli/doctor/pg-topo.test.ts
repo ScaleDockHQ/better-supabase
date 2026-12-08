@@ -7,11 +7,14 @@ import { resolveConfig } from "../../../src/config/index.ts";
 
 type Files = Record<string, string>;
 
-function run(code: string, files: Files) {
+function run(code: string, files: Files, assumed?: { schemas: string[] }) {
   const rule = RULES.find((candidate) => candidate.code === code)!;
 
   const context = {
-    config: resolveConfig({}, "/p"),
+    config: resolveConfig(
+      assumed === undefined ? {} : { database: { sql: { assumed } } },
+      "/p",
+    ),
     configToml: undefined,
     sqlFiles: Object.entries(files).map(([path, text]) => ({
       path: `supabase/schemas/${path}`,
@@ -89,6 +92,21 @@ create function public.g() returns bigint language sql as 'select count(*) from 
     expect(found.map((finding) => finding.message).join("\n")).not.toContain(
       "auth.users",
     );
+  });
+
+  it("accepts a table in a schema sql.assumed names", async () => {
+    const files = {
+      "a.sql": `create schema app;
+create view app.customer_ids as select id from stripe.customers;`,
+    };
+
+    const without = await run("BS721", files);
+    const found = await run("BS721", files, { schemas: ["stripe"] });
+
+    expect(without.map((finding) => finding.message).join("\n")).toContain(
+      "stripe.customers",
+    );
+    expect(found).toEqual([]);
   });
 
   it("accepts an object a provides annotation declares", async () => {

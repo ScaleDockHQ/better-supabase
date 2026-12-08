@@ -49,6 +49,8 @@ describe("in-stack diff helpers", () => {
     const pool = await openPgPool(STACK_URL);
 
     expect(typeof delta.planSchemaFiles).toBe("function");
+    // The --prove clone ends idle sessions; an unheard pool error exits.
+    expect(pool.listenerCount("error")).toBe(1);
     await pool.end();
   });
 
@@ -107,7 +109,10 @@ describe("inStackDiff", () => {
         code: string;
         severity: "error" | "warning";
         message: string;
+        context?: Record<string, unknown>;
       }[];
+      /** What pg-delta's unmodeled identity probe finds on the target. */
+      identities?: Record<string, string[]>;
       verdict?: Record<string, unknown>;
     } = {},
   ): {
@@ -139,6 +144,7 @@ describe("inStackDiff", () => {
 
         return Promise.resolve();
       },
+      query: () => Promise.resolve({ rows: [{ major: 17 }] }),
     });
 
     const delta = {
@@ -162,6 +168,13 @@ describe("inStackDiff", () => {
       },
       encodeId: (id: { schema: string; name: string }) =>
         `table:${id.schema}.${id.name}`,
+      probeUnmodeledIdentitiesPinned: () => {
+        events.push("probe unmodeled");
+
+        return Promise.resolve(
+          new Map(Object.entries(options.identities ?? {})),
+        );
+      },
       serializePlan: (plan: unknown) => JSON.stringify(plan),
       parsePlan: (text: string): unknown => JSON.parse(text),
       provisionCoLocatedShadow: (url: string) => {
@@ -334,6 +347,47 @@ describe("inStackDiff", () => {
     severity: "warning" as const,
     message: "a user object of a kind pg-delta does not model",
   };
+
+  it("does not stop on unmodeled objects that all lie in an assumed schema", async () => {
+    const operators = { ...unmodeled, context: { kind: "operator" } };
+
+    const inStripe = harness({
+      loadDiagnostics: [operators],
+      identities: {
+        operator: ["stripe.===(pg_catalog.int4, pg_catalog.int4)"],
+      },
+    });
+
+    const passed = await inStackDiff({
+      ...inStripe.base,
+      assumed: { schemas: ["stripe"] },
+    });
+
+    expect(passed.blocking).toEqual([]);
+    expect(passed.diagnostics).toEqual([operators]);
+    expect(inStripe.events).toContain("probe unmodeled");
+
+    const outside = await inStackDiff({
+      ...harness({
+        loadDiagnostics: [operators],
+        identities: {
+          operator: [
+            "stripe.===(pg_catalog.int4, pg_catalog.int4)",
+            "public.===(pg_catalog.int4, pg_catalog.int4)",
+          ],
+        },
+      }).base,
+      assumed: { schemas: ["stripe"] },
+    });
+
+    expect(outside.blocking).toEqual([operators]);
+
+    const unscoped = harness({ loadDiagnostics: [operators] });
+
+    await inStackDiff(unscoped.base);
+
+    expect(unscoped.events).not.toContain("probe unmodeled");
+  });
 
   it("stops on an object pg-delta cannot manage unless coverage is relaxed", async () => {
     const stopped = await inStackDiff(
