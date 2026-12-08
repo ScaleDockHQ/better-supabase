@@ -1589,6 +1589,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "integrates": [
         "attachments",
+        "audit",
         "contacts",
         "invoices",
         "ledger",

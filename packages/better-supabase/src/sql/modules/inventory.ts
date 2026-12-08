@@ -209,7 +209,7 @@ const NAMES: BlockSqlNames = {
     ...PROCUREMENT_ENTITIES,
   },
   events: EVENTS,
-  options: ["receiptInspection", "templates"],
+  options: ["receiptInspection", "templates", "defaultCountLocation"],
   hooks: [
     "before_stock_adjust",
     "after_stock_adjust",

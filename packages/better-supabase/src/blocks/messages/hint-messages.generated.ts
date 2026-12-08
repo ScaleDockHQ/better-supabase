@@ -817,6 +817,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "IMPORT_FORBIDDEN": "Not allowed to import.",
   "IMPORT_INVALID": "After and offset are two ways to page; pass one.",
   "IMPORT_ITEM_INVALID": "An account item needs data.",
+  "IMPORT_NOT_DRY_RUN": "Only a dry run writes its chunks in one rolled-back transaction.",
   "IMPORT_NOT_FOUND": "Import not found.",
   "IMPORT_RUN_ACTIVE": "An import of this source is already pending or running.",
   "IMPORT_RUN_FAILED": "Import run failed.",

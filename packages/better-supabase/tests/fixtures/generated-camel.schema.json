@@ -2522,6 +2522,26 @@
       ],
       "additionalProperties": false
     },
+    "importCustomerNoteArgs": {
+      "title": "import_customer_note arguments",
+      "type": "object",
+      "properties": {
+        "item": {},
+        "run": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "subject_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "item",
+        "run",
+        "subject_id"
+      ],
+      "additionalProperties": false
+    },
     "importCustomerUpdatedAtArgs": {
       "title": "import_customer_updated_at arguments",
       "type": "object",
@@ -2796,6 +2816,9 @@
     },
     "importCustomerBatchResult": {
       "title": "import_customer_batch result"
+    },
+    "importCustomerNoteResult": {
+      "title": "import_customer_note result"
     },
     "importCustomerUpdatedAtResult": {
       "title": "import_customer_updated_at result",
