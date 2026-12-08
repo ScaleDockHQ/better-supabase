@@ -79,3 +79,50 @@ export function endedSessionOf(
 
   return entry.status;
 }
+
+/**
+ * The key of a token's session in the bearer session checks: its `session_id`,
+ * else the token itself.
+ */
+export function sessionKeyOf(
+  token: string,
+  claims: Readonly<Record<string, unknown>> | undefined,
+): string {
+  const id = claims?.["session_id"];
+
+  return typeof id === "string" && id !== "" ? id : token;
+}
+
+/**
+ * The slot `./session-checks.ts` keeps its sessions in, read here without
+ * loading it.
+ */
+const CHECKS = Symbol.for("better-supabase.session-checks");
+
+/**
+ * How the session behind a verified token ended, if this process recorded it
+ * (`markSessionEnded` for the token, or a sign-out or bearer check for its
+ * session). A map lookup: it asks Auth nothing and loads no module.
+ */
+export function knownSessionEnd(
+  token: string,
+  claims: Readonly<Record<string, unknown>> | undefined,
+  now: () => number = Date.now,
+): "ended" | "banned" | undefined {
+  const byToken = endedSessionOf(token, now);
+
+  if (byToken) {
+    return byToken;
+  }
+
+  // SAFETY: CHECKS is the module symbol `./session-checks.ts` writes this shape to.
+  const scope = globalThis as {
+    [CHECKS]?: {
+      readonly ended: Map<string, { status: "ended" | "banned"; exp: number }>;
+    };
+  };
+
+  const entry = scope[CHECKS]?.ended.get(sessionKeyOf(token, claims));
+
+  return entry && entry.exp * 1000 > now() ? entry.status : undefined;
+}
