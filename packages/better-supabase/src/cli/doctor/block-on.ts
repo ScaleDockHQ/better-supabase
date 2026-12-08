@@ -1,5 +1,6 @@
 import type { DoctorContext, FindingInput } from "./rules.ts";
 
+import { moduleContext, moduleLayout, SQL_MODULES } from "../../sql/index.ts";
 import { isRecord } from "../guards.ts";
 
 /**
@@ -34,14 +35,51 @@ function suggestion(type: string, registered: ReadonlySet<string>): string {
  * `gen`.
  */
 export function onUnknownRecordTypes(context: DoctorContext): FindingInput[] {
-  const registered = new Set(Object.keys(context.config.subjects));
+  const { config } = context;
+  const registered = new Set(Object.keys(config.subjects));
 
-  return Object.entries(context.config.blocks).flatMap(([instance, entry]) =>
-    namedTypes(entry?.on)
-      .filter((type) => !registered.has(type))
+  return Object.entries(config.blocks).flatMap(([instance, entry]) => {
+    const own = ownTypes(context, instance, entry?.block ?? instance);
+
+    return namedTypes(entry?.on)
+      .filter((type) => !registered.has(type) && !own.has(type))
       .map((type): FindingInput => ({
         message: `blocks.${instance}.on names "${type}", which is not a record type. ${suggestion(type, registered)}`,
         target: `blocks.${instance}.on.${type}`,
-      })),
-  );
+      }));
+  });
+}
+
+/**
+ * The types the block accepts in `on` on its own, as its render reads them
+ * (`ownTypes`): the share-links subjects of the installed blocks, say.
+ */
+function ownTypes(
+  context: DoctorContext,
+  instance: string,
+  block: string,
+): ReadonlySet<string> {
+  const read = SQL_MODULES[block]?.ownTypes;
+
+  if (read === undefined) {
+    return new Set();
+  }
+
+  try {
+    const { config } = context;
+
+    return new Set(
+      read(
+        moduleContext(
+          block,
+          moduleLayout(config),
+          config.blockNames,
+          instance === block ? undefined : instance,
+        ),
+      ),
+    );
+  } catch {
+    // A config the block can't render is reported by the rules that render.
+    return new Set();
+  }
 }
