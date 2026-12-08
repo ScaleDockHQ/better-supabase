@@ -4,6 +4,7 @@ import type { Result } from "./result.ts";
 
 import { cloneValue, deepFreeze, isPlainObject } from "./clone.ts";
 import { dbError } from "./errors.ts";
+import { FAN_OUT_LIMIT, mapLimit } from "./map-limit.ts";
 import { err, ok } from "./result.ts";
 
 type JsonObject = Readonly<Record<string, unknown>>;
@@ -680,8 +681,8 @@ export async function outcomesOfMany<Ref>(
       ? await (runtime
           ? authorizer.evaluations(requests, runtime)
           : authorizer.evaluations(requests))
-      : await Promise.all(
-          requests.map((request) => evaluateWith(authorizer, request, runtime)),
+      : await mapLimit(requests, FAN_OUT_LIMIT, (request) =>
+          evaluateWith(authorizer, request, runtime),
         );
 
     return requests.map((_, index) => {
@@ -727,8 +728,8 @@ export async function outcomesOf<Ref>(
       ? await (runtime
           ? authorizer.evaluations(requests, runtime)
           : authorizer.evaluations(requests))
-      : await Promise.all(
-          requests.map((request) => evaluateWith(authorizer, request, runtime)),
+      : await mapLimit(requests, FAN_OUT_LIMIT, (request) =>
+          evaluateWith(authorizer, request, runtime),
         );
 
     return requests.map((_, index) => {

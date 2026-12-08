@@ -55,6 +55,21 @@ describe("createClients", () => {
     expect(clients.tunedExecutor).toBe(true);
   });
 
+  it("passes db concurrency and readRetryDelayMs to the executor", () => {
+    const { clients } = build({
+      options: {
+        fetch: async () => Response.json([]),
+        db: { concurrency: 6, readRetryDelayMs: 40 },
+      },
+    });
+
+    expect(clients.executorOptions).toMatchObject({
+      concurrency: 6,
+      readRetryDelayMs: 40,
+    });
+    expect(clients.tunedExecutor).toBe(true);
+  });
+
   it("shares one lazy admin client for the primary URL", async () => {
     const { clients, fetch, sent } = build();
     const admin = clients.contextClient({ kind: "secret", keyName: "default" });

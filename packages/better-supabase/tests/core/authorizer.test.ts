@@ -16,6 +16,7 @@ import {
   requestOf,
   runtimeOfContext,
 } from "../../src/core/authorizer.ts";
+import { FAN_OUT_LIMIT } from "../../src/core/map-limit.ts";
 
 const USER = "11111111-1111-4111-8111-111111111111";
 
@@ -303,6 +304,76 @@ describe("bindAuthorizer", () => {
 
     expect("evaluations" in bound).toBe(false);
     expect("forOperation" in bound).toBe(false);
+  });
+});
+
+describe("outcomesOf and outcomesOfMany without evaluations", () => {
+  const counting = () => {
+    const state = { inFlight: 0, peak: 0 };
+
+    const authorizer: Authorizer = {
+      apiVersion: 1,
+      name: "slow",
+      key: (ref) => ref,
+      evaluate: async (request) => {
+        state.inFlight += 1;
+        state.peak = Math.max(state.peak, state.inFlight);
+        await new Promise((resolve) => {
+          setTimeout(resolve, 2);
+        });
+        state.inFlight -= 1;
+
+        if (request.resource.id === "boom") {
+          throw new Error("down");
+        }
+
+        return {
+          outcome: Number(request.resource.id) % 2 === 0 ? "granted" : "denied",
+        };
+      },
+    };
+
+    return { authorizer, state };
+  };
+
+  const resources = Array.from({ length: 30 }, (_, index) => ({
+    type: "customer",
+    id: String(index),
+  }));
+
+  const expected = resources.map(({ id }) =>
+    Number(id) % 2 === 0 ? "granted" : "denied",
+  );
+
+  it("evaluates at most FAN_OUT_LIMIT requests at once, in order", async () => {
+    const one = counting();
+    expect(await outcomesOf(one.authorizer, "p", resources, undefined)).toEqual(
+      expected,
+    );
+    expect(one.state.peak).toBe(FAN_OUT_LIMIT);
+
+    const many = counting();
+    expect(
+      await outcomesOfMany(
+        many.authorizer,
+        resources.map((resource) => ({ permission: "p", resource })),
+        undefined,
+      ),
+    ).toEqual(expected);
+    expect(many.state.peak).toBe(FAN_OUT_LIMIT);
+  });
+
+  it("still answers undefined for every request when one evaluation throws", async () => {
+    const { authorizer } = counting();
+
+    const failing = [
+      ...resources.slice(0, 5),
+      { type: "customer", id: "boom" },
+    ];
+
+    expect(await outcomesOf(authorizer, "p", failing, undefined)).toEqual(
+      failing.map(() => undefined),
+    );
   });
 });
 

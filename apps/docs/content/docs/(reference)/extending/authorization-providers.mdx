@@ -312,9 +312,14 @@ manages in every tenant.
 
 `canIn` is the one capability the `@bsb access` table tag may use beyond what every
 provider answers ([Tags that render SQL](/docs/repository/rendered-tags)). Write it for a
-policy: `{tenant}` is usually a column, so answer from a set (`{tenant} in (select ...)`)
-instead of calling a function per row. A provider without `canIn` keeps working: the tag
-renders `{tenant} in (select better_supabase.tenant_ids_with({permission}))`, which your
+policy: `{tenant}` is usually a column, so answer from a set,
+`{tenant} = any(array(select authz.org_ids_with({permission})))`, instead of calling a function
+per row. When your helper returns an array instead of a set, cast it:
+`{tenant} = any((select authz.org_id_array({permission}))::uuid[])`. Without the cast,
+`create policy` fails with `operator does not exist: uuid = uuid[]`. Either form needs an
+index that leads with the tenant column, or it is slower than a hashed set test
+([BS247](/docs/cli/doctor#bs247)). A provider without `canIn` keeps working: the tag renders
+`{tenant} = any(array(select better_supabase.tenant_ids_with({permission})))`, which your
 `idsWith` template already answers, and `actorMayWrite` (or the built-in check) guards the
 write policies.
 

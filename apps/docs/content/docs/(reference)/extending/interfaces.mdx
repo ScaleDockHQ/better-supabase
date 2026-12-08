@@ -119,7 +119,9 @@ call with `retry: false` is not retried.
 
 `concurrency` caps how many requests one executor has in flight. The server
 builds one executor per request, so the cap keeps one render or job from taking
-more than its share of the pool. It is off by default.
+more than its share of the pool. A bare `postgrestExecutor` has no cap; the
+executors `connect()` and the server build take `betterSupabase.executorOptions()`,
+which caps them at 8 ([Requests in flight](/docs/repository#requests-in-flight)).
 
 ```ts
 const db = betterSupabase.connect(

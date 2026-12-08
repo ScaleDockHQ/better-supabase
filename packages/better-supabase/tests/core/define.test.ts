@@ -77,6 +77,25 @@ const numberSchema: StandardSchemaV1<unknown, number> = {
   },
 };
 
+describe("executorOptions", () => {
+  it("limits each executor to 8 requests in flight by default", () => {
+    expect(createSupabase(schema).executorOptions()).toMatchObject({
+      concurrency: 8,
+    });
+  });
+
+  it("takes the definition's concurrency, Infinity included", () => {
+    expect(
+      createSupabase(schema, { concurrency: 3 }).executorOptions(),
+    ).toMatchObject({ concurrency: 3 });
+    expect(
+      createSupabase(schema, {
+        concurrency: Number.POSITIVE_INFINITY,
+      }).executorOptions(),
+    ).toMatchObject({ concurrency: Number.POSITIVE_INFINITY });
+  });
+});
+
 describe("use", () => {
   it("rejects a plugin for another API version", () => {
     const plugin = { apiVersion: 2, name: "future" } as unknown as AnyPlugin;

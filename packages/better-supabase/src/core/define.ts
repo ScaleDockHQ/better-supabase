@@ -408,14 +408,15 @@ export class BetterSupabase<
 
   /**
    * The `postgrestExecutor` options this definition implies (`urlLengthLimit`,
-   * `postgrestVersion`), for adapters that build their own executor and should
-   * chunk reads the same way.
+   * `postgrestVersion`, `concurrency`), for adapters that build their own
+   * executor and should chunk and limit reads the same way.
    */
   executorOptions(): PostgrestExecutorOptions {
     const { urlLengthLimit, postgrestVersion } = this.options;
 
     return {
       maxRows: this.options.maxRows ?? 1000,
+      concurrency: this.options.concurrency ?? DEFAULT_CONCURRENCY,
       ...(urlLengthLimit === undefined ? {} : { urlLengthLimit }),
       ...(postgrestVersion === undefined ? {} : { postgrestVersion }),
     };
@@ -464,6 +465,14 @@ export interface ConnectionRuntime {
 
 // Kept on globalThis because the CLI and the app it loads can hold separate
 // copies of this module: a definition built by one is connected by the other.
+/**
+ * Requests one connection has in flight by default. On a local stack with
+ * PostgREST pools of 2 and 10, 8 was faster than no limit at every measured
+ * fan-out, and cut the p95 of a request outside the fan-out by half or more
+ * (ADR 1312).
+ */
+const DEFAULT_CONCURRENCY = 8;
+
 const RUNTIME_SLOT = Symbol.for("better-supabase.connection-runtime");
 
 type RuntimeHost = { [RUNTIME_SLOT]?: ConnectionRuntime };

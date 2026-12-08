@@ -329,9 +329,12 @@ unstated whether a row may move to another owner or tenant. Write both:
 
 ```sql
 create policy notes_update on public.notes for update to authenticated
-  using (organization_id in (select better_supabase.member_organization_ids()))
-  with check (organization_id in (select better_supabase.member_organization_ids()));
+  using (organization_id = any(array(select better_supabase.member_organization_ids())))
+  with check (organization_id = any(array(select better_supabase.member_organization_ids())));
 ```
+
+The array form needs an index that leads with `organization_id`
+([BS247](#bs247)).
 
 ### BS111
 
@@ -524,11 +527,14 @@ Postgres can't inline: `plpgsql` or another non-SQL language, `volatile`,
 included). The call runs once for every row the query reads. Doctor finds the
 functions a policy calls in `pg_depend`, so helpers in private schemas count
 too. Have the helper return the allowed values once and compare, which works
-for security definer helpers as well:
+for security definer helpers as well. Keep an index that leads with the
+column, so the array becomes an index condition ([BS247](#bs247)):
 
 ```sql
+create index notes_organization_id_idx on public.notes (organization_id);
+
 create policy notes_member on public.notes for select to authenticated
-  using (organization_id in (select private.user_organization_ids()));
+  using (organization_id = any(array(select private.user_organization_ids())));
 ```
 
 An insert policy's `with check` runs once per written row, never over a scan,
@@ -543,14 +549,15 @@ one written in `language sql stable`, so a call that takes a column of the row
 runs once per row. Call it as `(select helper(...))` when its arguments don't
 come from the row, so Postgres evaluates it once per statement as an
 InitPlan, or have it return the allowed ids as a set and compare with
-`organization_id in (select helper())`. When the helper itself is slow, compute
+`organization_id = any(array(select helper()))` on a column an index leads
+with. When the helper itself is slow, compute
 its answer once per transaction with
 [`better_supabase.memo_get` and `memo_set`](/docs/blocks/sql#memoize-a-value-for-one-transaction).
 A policy whose every call to the
 helper takes constant arguments in a sub-query, such as
-`(select tenant_ids_with('crm.read'))`, `col in (select helper('k'))`, a
-`union all select helper('k')` branch or `from helper('k') t(id)`, doesn't
-count.
+`(select tenant_ids_with('crm.read'))`, `col = any(array(select helper('k')))`
+(or the older `col in (select helper('k'))`), a `union all select helper('k')`
+branch or `from helper('k') t(id)`, doesn't count.
 
 ### BS207
 
@@ -691,8 +698,9 @@ Six kinds of column don't count. A single-column primary key doesn't, because
 its uniqueness stops a write from taking over another row. A tenant column
 doesn't when every policy for the write pins it to
 `better_supabase.current_tenant_id()`, to `better_supabase.can('tenant', column, ...)`,
-to `column in (select better_supabase.tenant_ids_with(...))` or
-`column in (select better_supabase.member_organization_ids())`, or to the
+to `column = any(array(select better_supabase.tenant_ids_with(...)))` or
+`column = any(array(select better_supabase.member_organization_ids()))` (the
+`in (select ...)` spelling counts too), or to the
 authorization provider's `idsWith` or `memberIds` helper, so a write can only
 name a tenant the caller is a member of or holds the permission in. An `or`
 counts only when each branch pins the column, or writes `column is null` next
@@ -1193,9 +1201,9 @@ create index on public.notes (organization_id);
 ```
 
 The tables better-supabase generates come with that index. Write
-`col = any(array(select fn()))`, not `col = any((select fn_returning_array()))`:
-without a cast the second form compares the column with the whole array and
-fails to plan.
+`col = any(array(select fn()))` for a set-returning helper. A helper that
+returns an array needs a cast, `col = any((select fn_returning_array())::uuid[])`:
+without it, `create policy` fails with `operator does not exist: uuid = uuid[]`.
 
 ### BS248
 
@@ -1227,6 +1235,35 @@ as info.
 create extension if not exists hypopg with schema extensions;
 create extension if not exists index_advisor with schema extensions;
 ```
+
+### BS249
+
+**Warning: PostgREST pool smaller than the fan-out.** `[api] db_pool` in the
+Supabase config is smaller than the number of PostgREST requests one request
+context may have in flight. That number is `db.concurrency` of `createServer`
+or `createNext`, else `concurrency` of `createSupabase`, else the default of 8.
+One wide fan-out then holds every pool connection while the other requests
+wait, and a wait longer than `db_pool_acquisition_timeout` fails with
+`PGRST003`.
+
+```ts
+export const bsb = createServer(betterSupabase, {
+  db: { concurrency: 4 }, // below db_pool
+});
+```
+
+Or raise the pool in `supabase/config.toml`:
+
+```toml
+[api]
+db_pool = 10
+```
+
+Doctor reads only a pool size written in the config and a limit written as a
+number literal, and stays silent otherwise. A hosted project sizes its pool by
+compute size, which doctor does not read. [Requests in
+flight](/docs/repository#requests-in-flight) has the measurements behind the
+default.
 
 ## Drift
 
@@ -2049,7 +2086,8 @@ that calls a volatile function, or one written in PL/pgSQL, outside
 `(select ...)` runs it once for every row the statement reads, and Postgres
 can't hoist a volatile call. Wrap the call in `(select fn(...))` so it runs once
 per statement, or replace a per-row check with a set helper such as
-`tenant_id in (select tenant_ids_with('key'))`. A helper called inside
+`tenant_id = any(array(select tenant_ids_with('key')))`, with an index that
+leads with `tenant_id`. A helper called inside
 `(select ...)` is accepted even when it is volatile, and so is a set helper in
 the `from` of a subquery whose arguments read no column of the row, such as
 `id in (select t.id from thread_ids('key') as t(id))`: Postgres calls it once

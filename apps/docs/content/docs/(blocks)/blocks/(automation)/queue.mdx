@@ -290,8 +290,11 @@ policy that asks them needs nothing else.
 ```sql
 create policy "posts: writers" on public.posts
   for update to authenticated
-  using (organization_id in (select better_supabase.tenant_ids_with('posts.write')));
+  using (organization_id = any(array(select better_supabase.tenant_ids_with('posts.write'))));
 ```
+
+Keep an index that leads with `organization_id`, or the array form scans
+every row ([BS247](/docs/cli/doctor#bs247)).
 
 For a policy that checks the literal OAuth scope instead of a permission,
 `better_supabase.token_scope_allows(scope)` from the `created-by` module is true

@@ -27,9 +27,10 @@ is no separate CLI package to add.
 2. For a new table in an exposed schema, in the same file: `enable row level
    security`, a policy per role and command the app uses, and an index on
    every column a policy filters by. Write tenant checks as
-   `organization_id in (select better_supabase.member_organization_ids())`, which
-   Postgres runs once per statement, not `has_organization_role(organization_id)`,
-   which runs once per row. List the table in `expose` in
+   `organization_id = any(array(select better_supabase.member_organization_ids()))`,
+   which runs the helper once and needs an index that leads with
+   `organization_id`, not `has_organization_role(organization_id)`, which runs
+   once per row. List the table in `expose` in
    `better-supabase.config.ts` and run `pnpm better-supabase add grants`:
    new tables get no Data API grants on their own.
 3. Apply it with `supabase db reset` (or `supabase migration up`).

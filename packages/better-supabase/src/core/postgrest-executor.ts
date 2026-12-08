@@ -475,8 +475,8 @@ export interface PostgrestExecutorOptions extends PostgrestCompileOptions {
   /**
    * The most requests this executor has in flight at once; later requests wait
    * for a free slot. Use it to keep one request context (a server render, a
-   * job) from taking more than its share of the PostgREST pool. Off by
-   * default.
+   * job) from taking more than its share of the PostgREST pool. A bare executor
+   * has no limit; `executorOptions()` sets 8 (decision 1312).
    */
   readonly concurrency?: number;
   /**

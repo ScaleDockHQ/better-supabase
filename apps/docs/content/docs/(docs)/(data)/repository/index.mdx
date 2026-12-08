@@ -99,6 +99,47 @@ per-request options yet
 The Postgres executor ignores `fetch`, and query specs (`bsb.query`) leave it
 out because they are cache keys.
 
+### Requests in flight
+
+Each connection has at most 8 PostgREST requests in flight; a ninth waits for
+a free slot, in call order. The server builds one connection per request
+context, so a page that fans out 200 reads can't take the whole PostgREST pool
+from the other requests. Set the limit for every connection with `concurrency`
+on `createSupabase`, or on the server with `db.concurrency`, which replaces it
+there. `Infinity` turns it off.
+
+```ts
+export const bsb = createServer(betterSupabase, {
+  db: { concurrency: 4, readRetryDelayMs: 100 },
+});
+```
+
+A read replica has its own pool, so it gets its own limit of the same size.
+`readRetryDelayMs` is the base wait before a read that failed with `PGRST003`
+is sent once more (default 100 ms).
+
+Keep the limit below the PostgREST pool size (`[api] db_pool`, 10 when unset
+in PostgREST itself, 2 on the local native stack, set by compute size on a
+hosted project); doctor [BS249](/docs/cli/doctor#bs249) warns when the config
+says it is not. The default comes from a fan-out of 50 and 200 indexed reads
+(100 rows each) from 1 and 4 concurrent request contexts on a local stack,
+with a probe context reading one page at a time beside them:
+
+| Pool | Contexts × reads | No limit: reads/s, probe p95 | Limit 4                     | Limit 8                     | Limit 16                  |
+| ---- | ---------------- | ---------------------------- | --------------------------- | --------------------------- | ------------------------- |
+| 2    | 1 × 200          | 295, 346 ms                  | 590, 10 ms                  | 614, 23 ms                  | 657, 54 ms                |
+| 2    | 4 × 200          | 197, 2,701 ms                | 367, 161 ms                 | 264, 395 ms                 | 224, 690 ms               |
+| 10   | 1 × 200          | 423 to 569, 204 to 252 ms    | 389 to 798, 7 to 22 ms      | 784 to 1,429, 9 to 20 ms    | 917 to 2,187, 11 to 27 ms |
+| 10   | 4 × 200          | 499 to 526, 772 to 1,033 ms  | 1,160 to 1,809, 13 to 23 ms | 1,008 to 1,052, 67 to 72 ms | 483 to 543, 226 to 315 ms |
+
+No run answered with `PGRST003`, because no wait reached the 10 second
+acquisition timeout. With no limit every cell was the slowest or close to it:
+the requests queue for a pool connection anyway, and a request outside the
+fan-out waits behind all of them. 8 was faster than no limit in every cell,
+and 16 lost its lead once several contexts fanned out together. Raise the limit
+for a single job on a large pool, and lower it when many requests fan out at
+once on a small one.
+
 ## Escape hatches
 
 - `db.$client` is the client you passed in.
