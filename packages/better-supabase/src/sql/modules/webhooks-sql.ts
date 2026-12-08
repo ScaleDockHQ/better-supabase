@@ -15,12 +15,43 @@ import {
 } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
+/** The actions an endpoint function checks. */
+export type EndpointAction = "manage" | "read" | "create" | "update" | "delete";
+
+/** The extra endpoint fields `options.endpointFields` turns on. */
+export type EndpointField = "recordTables" | "createdBy";
+
+const ENDPOINT_FIELDS: readonly EndpointField[] = ["recordTables", "createdBy"];
+
+/** `blocks.webhooks.options.endpointFields`, checked. */
+export function endpointFieldsOf(
+  ctx: BlockSqlContext,
+): readonly EndpointField[] {
+  const raw: unknown = ctx.option("endpointFields") ?? [];
+
+  if (
+    !Array.isArray(raw) ||
+    raw.some((field) => !ENDPOINT_FIELDS.some((known) => known === field))
+  ) {
+    throw new TypeError(
+      `blocks.webhooks.options.endpointFields must list ${ENDPOINT_FIELDS.join(" and ")}`,
+    );
+  }
+
+  return ENDPOINT_FIELDS.filter((field) => raw.includes(field));
+}
+
 export interface HookNames {
   readonly table: (table: string) => string;
   readonly col: (table: string, logical: string) => string;
   readonly has: (table: string, logical: string) => boolean;
   /** A member check on `tenant` (a SQL expression) for a module action. */
-  readonly can: (tenant: string, action: "manage" | "read") => string;
+  readonly can: (tenant: string, action: EndpointAction) => string;
+  /**
+   * `create_webhook_endpoint` takes `createdBy` from the service role, which
+   * has no `auth.uid()` to default it to.
+   */
+  readonly createdByField: boolean;
   /**
    * `tenant in (select tenant_ids_with(...))` for policies: the set is computed
    * once per query instead of a `can()` call per row.
@@ -169,10 +200,16 @@ export function hookNames(
   ctx: BlockSqlContext,
   layout: BlockSqlLayout = {},
 ): HookNames {
+  const fields = endpointFieldsOf(ctx);
+
   const has = (table: string, logical: string) =>
     ctx.has(table, logical) &&
+    (table !== "endpoints" ||
+      logical !== "recordTables" ||
+      fields.includes("recordTables")) &&
     (ctx.owns(table) ||
-      !ADDED_COLUMNS[table]?.includes(logical) ||
+      (!ADDED_COLUMNS[table]?.includes(logical) &&
+        logical !== "recordTables") ||
       typeof ctx.config.columns[table]?.[logical] === "string");
 
   const storage = ctx.text("secretStorage", "vault");
@@ -193,6 +230,17 @@ export function hookNames(
 
   const access = ctx.installed("permissions");
   const permissions = moduleOperations("webhooks");
+
+  // create, update and delete check the key the app or the provider names for
+  // them, and the manage key otherwise, so an unnamed action renders as before.
+  const keyOf = (action: EndpointAction): string =>
+    action === "manage" || action === "read"
+      ? ctx.permission(action, permissions[action])
+      : sqlString(
+          ctx.namedKey(action) ??
+            ctx.permissionKey("manage", permissions.manage),
+        );
+
   const values = statusValues(ctx);
 
   return {
@@ -200,9 +248,7 @@ export function hookNames(
     col: (table, logical) => ctx.col(table, logical),
     has,
     can: (tenant, action) =>
-      access
-        ? ctx.can("tenant", tenant, ctx.permission(action, permissions[action]))
-        : "false",
+      access ? ctx.can("tenant", tenant, keyOf(action)) : "false",
     member: (tenant, action) =>
       access
         ? `${tenant} in (select ${ctx.scope.ids(ctx.permission(action, permissions[action]))})`
@@ -220,6 +266,8 @@ export function hookNames(
         ? expression
         : `case ${expression} ${WEBHOOK_STATUSES.map((status) => `when '${status}' then ${sqlString(values[status])}`).join(" ")} end`,
     userMay: userMay(ctx, layout),
+    createdByField:
+      fields.includes("createdBy") && has("endpoints", "createdBy"),
     viewPermission: ctx.permission("read", permissions.read),
     ...(ctx.installed("service-accounts")
       ? {
@@ -247,7 +295,7 @@ grant execute on function ${signature} to authenticated, service_role;`
 export function guard(
   n: HookNames,
   tenant: string,
-  action: "manage" | "read",
+  action: EndpointAction,
 ): string {
   const member = n.has("endpoints", "tenant") ? n.can(tenant, action) : "false";
 
