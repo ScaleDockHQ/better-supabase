@@ -305243,7 +305243,7 @@
         "name": "import_customer_note",
         "language": "plpgsql",
         "definition": "\ndeclare\n  v_id bigint;\nbegin\n  if subject_id is null then\n    insert into public.notes (organization_id, customer_id, body)\n    values (\n      (item ->> 'tenant')::uuid,\n      (item -> 'resolved' ->> 'customer')::uuid,\n      item -> 'data' ->> 'body'\n    )\n    returning id into v_id;\n  else\n    update public.notes n\n    set body = item -> 'data' ->> 'body'\n    where n.id = subject_id::bigint\n    returning n.id into v_id;\n  end if;\n\n  return jsonb_build_object('subjectId', v_id::text);\nend;\n",
-        "complete_statement": "CREATE OR REPLACE FUNCTION public.import_customer_note(run uuid, item jsonb, subject_id text)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare\n  v_id bigint;\nbegin\n  if subject_id is null then\n    insert into public.notes (organization_id, customer_id, body)\n    values (\n      (item ->> 'tenant')::uuid,\n      (item -> 'resolved' ->> 'customer')::uuid,\n      item -> 'data' ->> 'body'\n    )\n    returning id into v_id;\n  else\n    update public.notes n\n    set body = item -> 'data' ->> 'body'\n    where n.id = subject_id::bigint\n    returning n.id into v_id;\n  end if;\n\n  return jsonb_build_object('subjectId', v_id::text);\nend;\n$function$\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION public.import_customer_note(run uuid, item jsonb, subject_id text)\n RETURNS jsonb\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\ndeclare\n  v_id bigint;\nbegin\n  if subject_id is null then\n    insert into public.notes (organization_id, customer_id, body)\n    values (\n      (item ->> 'tenant')::uuid,\n      (item -> 'resolved' ->> 'customer')::uuid,\n      item -> 'data' ->> 'body'\n    )\n    returning id into v_id;\n  else\n    update public.notes n\n    set body = item -> 'data' ->> 'body'\n    where n.id = subject_id::bigint\n    returning n.id into v_id;\n  end if;\n\n  return jsonb_build_object('subjectId', v_id::text);\nend;\n$function$\n",
         "args": [
           {
             "mode": "in",
@@ -305272,7 +305272,7 @@
         "is_set_returning_function": false,
         "prorows": null,
         "behavior": "VOLATILE",
-        "security_definer": true,
+        "security_definer": false,
         "config_params": {
           "search_path": "\"\""
         }
@@ -523765,35 +523765,7 @@
             ]
           }
         ],
-        "triggers": [
-          {
-            "name": "bsb_audit",
-            "timing": "after",
-            "events": [
-              "insert",
-              "delete"
-            ],
-            "level": "row",
-            "function": "better_supabase.audit_row_change",
-            "args": [
-              "{\"ignore\": [\"claim\", \"lease_expires_at\", \"updated_at\"], \"redact\": [], \"category\": \"integration\", \"key_columns\": [\"tenant_id\", \"source\"], \"tenant_column\": \"tenant_id\"}"
-            ],
-            "conditional": true
-          },
-          {
-            "name": "bsb_audit_update",
-            "timing": "after",
-            "events": [
-              "update"
-            ],
-            "level": "row",
-            "function": "better_supabase.audit_row_change",
-            "args": [
-              "{\"ignore\": [\"claim\", \"lease_expires_at\", \"updated_at\"], \"redact\": [], \"category\": \"integration\", \"key_columns\": [\"tenant_id\", \"source\"], \"tenant_column\": \"tenant_id\"}"
-            ],
-            "conditional": true
-          }
-        ],
+        "triggers": [],
         "grants": [
           {
             "role": "authenticated",
@@ -632631,18 +632603,6 @@
         "schema": "public",
         "name": "import_customer_batch",
         "signature": "run uuid, items jsonb",
-        "language": "plpgsql",
-        "volatility": "volatile",
-        "securityDefiner": true,
-        "settings": {
-          "search_path": "\"\""
-        },
-        "execute": []
-      },
-      {
-        "schema": "public",
-        "name": "import_customer_note",
-        "signature": "run uuid, item jsonb, subject_id text",
         "language": "plpgsql",
         "volatility": "volatile",
         "securityDefiner": true,

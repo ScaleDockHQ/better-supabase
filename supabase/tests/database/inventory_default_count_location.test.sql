@@ -40,8 +40,8 @@ select is(
   'only the default location is active'
 );
 
-update better_supabase.inventory_locations set active = true
-where tenant_id = '00000000-0000-4000-8000-000000000001' and code = 'OLD-STORE';
+insert into better_supabase.inventory_locations (tenant_id, code, name)
+values ('00000000-0000-4000-8000-000000000001', 'SECOND', 'Second warehouse');
 select throws_ok(
   $$select better_supabase.import_stock_count(gen_random_uuid(),
     '{"tenant":"00000000-0000-4000-8000-000000000001","data":{"lines":[]}}'::jsonb, null)$$,

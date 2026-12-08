@@ -2461,7 +2461,7 @@ CREATE OR REPLACE FUNCTION public.import_customer_note (
 )
   RETURNS jsonb
   LANGUAGE plpgsql
-  SECURITY DEFINER
+  SECURITY INVOKER
   SET search_path TO ''
   AS $function$
 declare
@@ -2496,22 +2496,6 @@ CREATE INDEX import_pulls_due_idx ON better_supabase.import_pulls USING btree (n
 
 CREATE INDEX import_pulls_run_idx ON better_supabase.import_pulls USING btree (run_id)
   WHERE (run_id IS NOT NULL);
-
-CREATE TRIGGER bsb_audit_update
-  AFTER UPDATE ON better_supabase.import_pulls
-  FOR EACH ROW
-  WHEN
-    ((((to_jsonb(old.*) - '{claim,lease_expires_at,updated_at}'::text[]) IS DISTINCT FROM (to_jsonb(new.*) - '{claim,lease_expires_at,updated_at}'::text[])) AND
-    ((better_supabase.import_run() IS NULL) OR (current_setting('better_supabase.import_audit'::text, true) IS DISTINCT FROM 'summary'::text))))
-  EXECUTE FUNCTION
-    better_supabase.audit_row_change('{"ignore": ["claim", "lease_expires_at", "updated_at"], "redact": [], "category": "integration", "key_columns": ["tenant_id", "source"], "tenant_column": "tenant_id"}');
-
-CREATE TRIGGER bsb_audit
-  AFTER INSERT OR DELETE ON better_supabase.import_pulls
-  FOR EACH ROW
-  WHEN (((better_supabase.import_run() IS NULL) OR (current_setting('better_supabase.import_audit'::text, true) IS DISTINCT FROM 'summary'::text)))
-  EXECUTE FUNCTION
-    better_supabase.audit_row_change('{"ignore": ["claim", "lease_expires_at", "updated_at"], "redact": [], "category": "integration", "key_columns": ["tenant_id", "source"], "tenant_column": "tenant_id"}');
 
 CREATE POLICY "bsb_import_pulls_read" ON "better_supabase"."import_pulls"
   FOR SELECT

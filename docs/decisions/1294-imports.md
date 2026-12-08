@@ -147,8 +147,8 @@ docs cite them. The ledger below says what each number decided.
 - `options.pulls: "cursor"` adds `import_pulls`, one row per tenant and
   source with the cursor, a claim with a lease, the last success and error, a
   failure count and the next due time. Members with the manage permission
-  read it through RLS, the audit module audits it without the claim and lease
-  columns, and it is exported and erased with its tenant. The service-role
+  read it through RLS, the audit module's row trigger covers it when
+  `blockTables` is `all`, as it does the other import tables, and it is exported and erased with its tenant. The service-role
   functions `claim_import_pull`, `advance_import_pull` (stores a chunk and
   moves the cursor in one transaction), `complete_import_pull`,
   `fail_import_pull`, `due_import_pulls` and `import_hashes` (the stored hash

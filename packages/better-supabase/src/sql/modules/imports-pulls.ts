@@ -1,6 +1,6 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 
-import { sqlIdent, sqlString } from "../../core/template.ts";
+import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { conflict, ensureCheck, fail, serviceGrant } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
@@ -118,16 +118,6 @@ export function pullSql(
     "the pull is not claimed with this claim, or its lease ran out",
   );
 
-  const audit = ctx.installed("audit")
-    ? `
-do $$
-begin
-  execute format('select better_supabase.audit(%s::regclass, ignore => %L, category => %L, tenant_column => %L)',
-    quote_literal(${sqlString(pulls)}), '{${["claim", "leaseUntil", "updatedAt"].map((column) => p(column).replaceAll('"', "")).join(",")}}', 'integration', ${sqlString(p("tenant").replaceAll('"', ""))});
-end;
-$$;`
-    : "";
-
   return `
 create table if not exists ${pulls} (
   ${p("tenant")} ${id} not null,
@@ -160,7 +150,7 @@ ${renderPolicy(
     using: ctx.scope.check(p("tenant"), manage),
   }),
   { target: pulls },
-)}${audit}
+)}
 
 -- Claims the pull of a tenant's source for lease seconds and answers { claim,
 -- cursor, runId, lastSuccessAt, failures }, or null while another worker holds

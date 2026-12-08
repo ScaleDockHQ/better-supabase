@@ -1035,7 +1035,6 @@ export const IMPORTS: BlockSqlDefinition = {
   requires: ["memberships", "permissions", "queue"],
   integrates: [
     "attachments",
-    "audit",
     "contacts",
     "invoices",
     "ledger",

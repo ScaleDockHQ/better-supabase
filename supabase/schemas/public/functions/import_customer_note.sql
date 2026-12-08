@@ -1,11 +1,11 @@
 -- Fixture import target for `imports.options.targets.customer_note`: a note
 -- whose foreign key points at a customer the same run imports first, so the
--- pgTAP tests can show a dry run resolving an earlier entity's rows. The
--- imports module calls it as its owner after it checked the run's tenant.
+-- pgTAP tests can show a dry run resolving an earlier entity's rows. It runs
+-- as its caller, the imports module, after that checked the run's tenant.
 create or replace function public.import_customer_note(run uuid, item jsonb, subject_id text)
 returns jsonb
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare

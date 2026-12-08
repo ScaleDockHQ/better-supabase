@@ -1,6 +1,6 @@
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:276d7480c4607eb662b9504a9a99e789f89db7157dad23863053fe62c602c068
+-- @bsb-hash sha256:d69f9094345cce4ace26a226f6aa3f3063a1a3ac7df993b537dc791ce1587c6d
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2794,12 +2794,6 @@ grant all on "better_supabase"."import_pulls" to service_role;
 create policy bsb_import_pulls_read on "better_supabase"."import_pulls"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('imports.manage'))));
-do $$
-begin
-  execute format('select better_supabase.audit(%s::regclass, ignore => %L, category => %L, tenant_column => %L)',
-    quote_literal('"better_supabase"."import_pulls"'), '{claim,lease_expires_at,updated_at}', 'integration', 'tenant_id');
-end;
-$$;
 
 -- Claims the pull of a tenant's source for lease seconds and answers { claim,
 -- cursor, runId, lastSuccessAt, failures }, or null while another worker holds
