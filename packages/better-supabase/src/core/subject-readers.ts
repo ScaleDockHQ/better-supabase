@@ -6,6 +6,7 @@ import type {
 } from "./contracts/authorization-hooks.ts";
 
 import { DEFAULT_BLOCK_SCHEMA } from "./block-helpers.ts";
+import { FAN_OUT_LIMIT, mapLimit } from "./map-limit.ts";
 
 export interface SubjectReadersOptions {
   /** The schema of the `subjects` module. Default `better_supabase`. */
@@ -86,8 +87,11 @@ export function subjectReaders(
       return subscribers;
     }
 
-    const allowed = await Promise.all(
-      subscribers.map(async (subscriber) =>
+    // One RPC per subscriber: capped, so a large audience can't take the pool.
+    const allowed = await mapLimit(
+      subscribers,
+      FAN_OUT_LIMIT,
+      async (subscriber) =>
         UUID.test(subscriber.principal)
           ? (await transport.call(schema, "can_subject_for", {
               member: subscriber.principal,
@@ -96,7 +100,6 @@ export function subjectReaders(
               action,
             })) === true
           : false,
-      ),
     );
 
     return subscribers.filter((_, index) => allowed[index]);
