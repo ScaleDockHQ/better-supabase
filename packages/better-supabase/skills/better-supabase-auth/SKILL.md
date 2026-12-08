@@ -127,6 +127,10 @@ on `claims_changed` (the claims fingerprint, support target included, moved)
 and tells the other tabs over a `BroadcastChannel`. The route reads the
 verified claims only; pass `sessionStatusRoute(bsb, { verifySession: true })`
 so it asks Auth and can report `ended` or `banned`.
+For bearer callers (APIs, mobile, MCP), `createServer(betterSupabase, { auth: { verifyBearerSession: true } })`
+refuses a token whose session ended (`invalid`, code `SESSION_REVOKED`): one
+Auth call per session, cached for 30 seconds, and immediate for a sign-out in
+the same process. It is off by default and skips OAuth client tokens.
 
 Done when the irreversible action returns `SESSION_REVOKED` for a signed-out
 session in a test.

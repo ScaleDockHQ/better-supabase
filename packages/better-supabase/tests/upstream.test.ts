@@ -91,7 +91,7 @@ describe("upstream behaviours behind our workarounds", () => {
     expect(upload?.init?.signal ?? undefined).toBeUndefined();
   });
 
-  it("auth-js maps a 403 session_not_found to AuthSessionMissingError with status 400 (supabase-js#2892, auth/ended.ts)", async () => {
+  it("auth-js maps a 403 session_not_found to AuthSessionMissingError with status 400 (supabase-js#2892, auth/session-checks.ts)", async () => {
     const { fetch } = recordingFetch(() =>
       json(
         {

@@ -80,4 +80,8 @@ Imports stay at the top of the module. The exceptions are optional
     block clients, the subjects and trash manifests and `copyBindings`) on
     the first `bsb.record()` or `bsb.recordAt()` call, so a page without a
     record doesn't evaluate them (a failed load rejects that call and the
-    next one retries; ADR 1228).
+    next one retries; ADR 1228). `src/auth/resolve.ts` imports
+    `./ended.ts` (the Auth session check, which builds a supabase-js client)
+    on the first `verifySession` or `verifyBearerSession` check, so the
+    proxy's own code carries no supabase-js import (a failed load answers
+    `unknown`, which keeps the session, and the next check retries).
