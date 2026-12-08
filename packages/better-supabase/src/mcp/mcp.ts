@@ -3,10 +3,7 @@ import type {
   StandardSchemaV1,
 } from "@standard-schema/spec";
 
-import {
-  resourceMetadataResponse,
-  unauthorizedResponse,
-} from "@supabase/server/oauth-protected-resource";
+import { unauthorizedResponse } from "@supabase/server/oauth-protected-resource";
 
 import type {
   AnyAuthorizer,
@@ -94,6 +91,7 @@ import {
   SUPPORTED_VERSIONS,
   textResult,
 } from "./protocol.ts";
+import { resourceMetadata } from "./resource-metadata.ts";
 import {
   budgetedResult,
   budgetFor,
@@ -1275,35 +1273,15 @@ export function createMcp<
     }
   };
 
-  const metadata = (request: Request): Response => {
-    const resource = urls.resource(request);
-    const authorizationServers = [...urls.authorizationServers(request)];
-
-    if (scopes.length === 0 && options.resourceDocumentation === undefined) {
-      return resourceMetadataResponse(request, {
-        resource,
-        authorizationServers,
-      });
-    }
-
-    // The upstream document has no `scopes_supported` or
-    // `resource_documentation`, and merging into its body would make this
-    // synchronous method async.
-    // Workaround for supabase/server#214: use
-    // `resourceMetadataResponse` for every case once it takes those fields.
-    return Response.json(
-      {
-        resource,
-        authorization_servers: authorizationServers,
-        bearer_methods_supported: ["header"],
-        ...(scopes.length > 0 ? { scopes_supported: scopes } : {}),
-        ...(options.resourceDocumentation === undefined
-          ? {}
-          : { resource_documentation: options.resourceDocumentation }),
-      },
-      { headers: { "access-control-allow-origin": "*" } },
-    );
-  };
+  const metadata = (request: Request): Response =>
+    resourceMetadata(request, {
+      resource: urls.resource(request),
+      authorizationServers: urls.authorizationServers(request),
+      scopes,
+      ...(options.resourceDocumentation === undefined
+        ? {}
+        : { resourceDocumentation: options.resourceDocumentation }),
+    });
 
   type Mcp = BetterMcp<M, F, E, C, P, PermissionRef<A>, B, V>;
 

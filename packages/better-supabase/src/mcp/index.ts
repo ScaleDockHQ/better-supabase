@@ -9,6 +9,11 @@ export {
 export { answerLine, answerMessage } from "./protocol.ts";
 
 export {
+  resourceMetadata,
+  type ResourceMetadataInput,
+} from "./resource-metadata.ts";
+
+export {
   budgetedResult,
   DEFAULT_LIST_BUDGET,
   DEFAULT_RESULT_BUDGET,
