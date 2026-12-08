@@ -40,6 +40,12 @@ export interface BucketConfig {
  */
 export type SqlWorkflow = "pg-delta" | "migra" | "migrations";
 
+/** `sql.assumed`: what the schema files leave to something else. */
+export interface AssumedConfig {
+  readonly schemas?: readonly string[];
+  readonly queues?: readonly string[];
+}
+
 export interface SqlConfig {
   /**
    * The workflow. Unset, better-supabase reads `supabase/config.toml`: pg-delta
@@ -49,6 +55,14 @@ export interface SqlConfig {
   readonly workflow?: SqlWorkflow;
   /** Directory declarative schema files are written to. */
   readonly dir?: string;
+  /**
+   * Schemas and pgmq queues in the database that the schema files do not own,
+   * such as a schema a sync engine creates at runtime or queues made with
+   * `pgmq.create`. `db diff` never plans them, so it never drops them, and the
+   * declared files may still reference their objects. Schema names are exact; a
+   * queue name may use `*`.
+   */
+  readonly assumed?: AssumedConfig;
   /** File name prefix, so generated files sort after yours. */
   readonly prefix?: string;
   /** Directory pgTAP files (the `pgtap` module) are written to. */
@@ -106,6 +120,8 @@ export interface ResolvedSqlConfig {
   readonly dir: string;
   readonly prefix: string;
   readonly testsDir: string;
+  /** Unset when the config assumes nothing. */
+  readonly assumed?: AssumedConfig;
   /** Unset means `tenant`. */
   readonly scope?: BlockScope;
   readonly tenantColumn?: string;

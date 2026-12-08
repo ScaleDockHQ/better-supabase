@@ -404,6 +404,9 @@ export async function runDbDiff(
     schemasDir: declarativeSchemasDir(toml, workflow),
     migrations,
     allowDataLoss: args["allow-data-loss"] === true,
+    ...(config.sql.assumed === undefined
+      ? {}
+      : { assumed: config.sql.assumed }),
     strictCoverage,
     prove: args.prove === true,
     hints: await renameHints(config.root, migrations),

@@ -1021,6 +1021,22 @@ const FLAT = {
       dir: v.optional(v.string()),
       prefix: v.optional(v.string()),
       testsDir: v.optional(v.string()),
+      assumed: v.optional(
+        v.strictObject({
+          schemas: v.optional(
+            v.array(
+              v.pipe(
+                v.string(),
+                v.regex(
+                  /^[^*]+$/,
+                  "an assumed schema is an exact name, without *",
+                ),
+              ),
+            ),
+          ),
+          queues: v.optional(v.array(v.pipe(v.string(), v.nonEmpty()))),
+        }),
+      ),
       schema: v.optional(v.string()),
       api: v.optional(v.string()),
       audit: v.optional(v.boolean()),
