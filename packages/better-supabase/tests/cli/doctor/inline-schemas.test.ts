@@ -110,6 +110,12 @@ describe("BS704", () => {
     expect(findings.map((finding) => finding.target)).toEqual([
       'gen.json["note"].schema',
     ]);
+
+    const inexpressible = { ...NOTE, minContains: 1 };
+
+    expect(
+      await check(context({ note: { schema: inexpressible } }, undefined)),
+    ).toEqual([]);
   });
 
   it("reads settings schemas per scope and skips wrapped or standard entries", async () => {

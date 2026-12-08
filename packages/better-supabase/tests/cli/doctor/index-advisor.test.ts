@@ -124,6 +124,22 @@ describe("BS248", () => {
     );
   });
 
+  it("stays silent when the catalog or the statistics cannot be read", async () => {
+    const failing = (match: string) =>
+      database((sql) =>
+        sql.includes(match) ? new Error("down") : answers(ADVICE)(sql),
+      );
+
+    expect(await run(context(failing("from pg_extension e")))).toEqual([]);
+    expect(await run(context(failing("pg_stat_statements s")))).toEqual([]);
+
+    const noRow = database((sql) =>
+      sql.includes(".index_advisor(") ? [] : answers(ADVICE)(sql),
+    );
+
+    expect(await run(context(noRow))).toEqual([]);
+  });
+
   it("asks as authenticated with real OIDs, rolled back, and names the index", async () => {
     const db = database(answers(ADVICE));
     const findings = await run(context(db));
@@ -212,6 +228,7 @@ describe("BS248", () => {
       { ...ADVICE, errors: ["could not plan"] },
       { ...ADVICE, total_cost_after: 1520.5 },
       { ...ADVICE, index_statements: [] },
+      { ...ADVICE, index_statements: null, errors: null },
     ]) {
       expect(await run(context(database(answers(advice))))).toEqual([]);
     }
