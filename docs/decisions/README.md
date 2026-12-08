@@ -683,6 +683,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1302](1302-housekeeping-prunes-cron-and-auth-tables.md)                             | Housekeeping prunes `cron.job_run_details`, revoked refresh tokens and expired sessions every hour                                                                                         |
 | [1303](1303-template-databases-for-reset-and-pgtap.md)                               | Local resets swap in a template database, and pgTAP files run on template copies in parallel                                                                                               |
 | [1308](1308-disk-store-for-sql-facts.md)                                             | Keep the SQL reader's facts on disk by content hash, and read migrations as excerpts                                                                                                       |
+| [1309](1309-one-pg-net-helper.md)                                                    | Generated SQL sends HTTP only through `better_supabase.http_post`, which checks headers, the URL, the timeout and the backlog                                                              |
 
 ## Archive
 
