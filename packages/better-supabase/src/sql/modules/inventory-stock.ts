@@ -510,7 +510,83 @@ begin
 end;
 $$;
 ${userGrant(`${fn("set_reorder_quantity")}(uuid, uuid, numeric)`)}
+${reorderSetters(ctx, names)}`;
+}
+
+/**
+ * `set_reorder_maximum` and `set_reorder_supplier`, for the levels whose
+ * columns the app keeps.
+ */
+function reorderSetters(ctx: BlockSqlContext, names: InventoryNames): string {
+  const { fn } = names;
+  const levels = ctx.table("levels");
+  const lv = columns(ctx, "levels");
+
+  const setter = (
+    name: string,
+    params: string,
+    types: string,
+    check: string,
+    set: readonly (readonly [string, string])[],
+  ): string => `
+create or replace function ${fn(name)}(variant uuid, location uuid, ${params})
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant ${ctx.idType};
+  v_active boolean;
+begin
+  ${getLocation(ctx, `${name}.location`)}
+  ${guard(names.scope, names.manage, "v_tenant")}
+  ${variantCheck(ctx, `${name}.variant`, "v_tenant")}
+  ${check}
+  insert into ${levels} as x (${lv("tenant")}, ${lv("variant")}, ${lv("location")}, ${set.map(([column]) => lv(column)).join(", ")})
+  values (v_tenant, ${name}.variant, ${name}.location, ${set.map(([, value]) => value).join(", ")})
+  on conflict (${lv("variant")}, ${lv("location")}) do update
+    set ${set.map(([column]) => `${lv(column)} = excluded.${lv(column)}`).join(", ")}, ${lv("updatedAt")} = now();
+  return true;
+end;
+$$;
+${userGrant(`${fn(name)}(uuid, uuid, ${types})`)}
 `;
+
+  const maximum = ctx.has("levels", "maxLevel")
+    ? `
+-- Sets the level stock is ordered up to: the suggested quantity of a low level
+-- is the maximum less what is available and incoming. Null clears it.${setter(
+        "set_reorder_maximum",
+        "max_level numeric",
+        "numeric",
+        `if set_reorder_maximum.max_level is not null and set_reorder_maximum.max_level <= 0 then
+    ${fail("INVENTORY_QUANTITY_INVALID", "the maximum must be greater than zero", "22023")}
+  end if;`,
+        [["maxLevel", "set_reorder_maximum.max_level"]],
+      )}`
+    : "";
+
+  const supplier =
+    ctx.has("levels", "reorderSupplierType") &&
+    ctx.has("levels", "reorderSupplierId")
+      ? `
+-- Sets the supplier a level is reordered from, as a type and id of the app's.
+-- Both null clear it.${setter(
+          "set_reorder_supplier",
+          "supplier_type text, supplier_id text",
+          "text, text",
+          `if (set_reorder_supplier.supplier_type is null) <> (set_reorder_supplier.supplier_id is null) then
+    ${fail("INVENTORY_SUPPLIER_INVALID", "supplier_type and supplier_id go together", "22023")}
+  end if;`,
+          [
+            ["reorderSupplierType", "set_reorder_supplier.supplier_type"],
+            ["reorderSupplierId", "set_reorder_supplier.supplier_id"],
+          ],
+        )}`
+      : "";
+
+  return `${maximum}${supplier}`;
 }
 
 export function reservationFunctions(

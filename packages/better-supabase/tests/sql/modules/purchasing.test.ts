@@ -95,6 +95,37 @@ describe("purchase bills in invoices", () => {
     );
   });
 
+  it("runs the three-way match over the app's purchase order lines", () => {
+    const layout: BlockSqlLayout = {
+      modules: {
+        inventory: {
+          tables: {
+            purchaseOrders: "public.purchase_orders",
+            purchaseOrderLines: "public.purchase_order_lines",
+          },
+          columns: {
+            purchaseOrderLines: {
+              order: "order_id",
+              quantity: "quantity",
+              received: "received",
+            },
+          },
+        },
+      },
+      ownTables: {
+        "public.purchase_orders": "app.sql",
+        "public.purchase_order_lines": "app.sql",
+      },
+    };
+
+    const sql = sqlOf(names, "invoices", layout);
+    const match = sql.slice(sql.indexOf('"invoice_match_result"('));
+
+    expect(match).toContain('from "public"."purchase_order_lines" y');
+    expect(match).toContain('y."order_id" = v_row."purchase_order_id"');
+    expect(match).toContain('sum(y."received")');
+  });
+
   it("validates options.matchTolerance", () => {
     const layout = (matchTolerance: unknown): BlockSqlLayout => ({
       modules: { invoices: { options: { matchTolerance } } },

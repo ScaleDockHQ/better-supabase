@@ -433,6 +433,29 @@ default: a difference of 1 percent or 500 minor units, whichever is larger.
 Recording a payment on a bill with a purchase order that doesn't match fails
 with `INVOICE_MATCH_FAILED`, unless the caller holds `invoices.override_match`.
 
+The match reads the inventory block's `purchaseOrders` and
+`purchaseOrderLines`. When your purchase orders live in tables of your own,
+map those two tables and their columns in the inventory block, and the match
+reads your lines:
+
+```ts title="better-supabase.config.ts"
+export default defineConfig({
+  blocks: [
+    {
+      block: "inventory",
+      tables: {
+        purchaseOrders: "public.purchase_orders",
+        purchaseOrderLines: "public.purchase_order_lines",
+      },
+      columns: {
+        purchaseOrderLines: { order: "order_id", received: "received" },
+      },
+    },
+    "invoices",
+  ],
+});
+```
+
 ### Credit limits
 
 With the [contacts](/docs/blocks/contacts) block installed, issuing a sales

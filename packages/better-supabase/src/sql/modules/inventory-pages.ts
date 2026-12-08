@@ -9,6 +9,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
+import { reorderJson } from "./inventory-reads.ts";
 import { columns, locationsOf } from "./inventory-stock.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
@@ -53,6 +54,7 @@ export function inventoryPages(ctx: BlockSqlContext): string {
       'available', x.${lv("available")}::text,
       'incoming', x.${lv("incoming")}::text,
       'reorderPoint', x.${lv("reorderPoint")}::text,
+      ${reorderJson(ctx, "x")},
       'status', ${levelStatus})`;
 
   const levelPage = {
@@ -312,7 +314,10 @@ export function inventoryPages(ctx: BlockSqlContext): string {
     keys: variantSort("sku"),
     sorts: { sku: variantSort("sku"), title: variantSort("title") },
     facets: {},
-    rowJson: `jsonb_build_object('id', x.${vr("id")}, 'productId', x.${vr("product")}, 'sku', x.${vr("sku")}, 'title', x.${vr("title")})`,
+    rowJson: `jsonb_build_object('id', x.${vr("id")}, 'productId', x.${vr("product")}, 'sku', x.${vr("sku")}, 'title', x.${vr("title")}) || (
+      select jsonb_build_object('onHand', coalesce(sum(s.${lv("onHand")}), 0)::text, 'allocated', coalesce(sum(s.${lv("reserved")}), 0)::text,
+        'available', coalesce(sum(s.${lv("available")}), 0)::text, 'incoming', coalesce(sum(s.${lv("incoming")}), 0)::text)
+      from ${ctx.table("levels")} s where s.${lv("tenant")} = x.${vr("tenant")} and s.${lv("variant")} = x.${vr("id")})`,
     defaultLimit: 50,
     maxLimit: 200,
     invalid: (message: string) => fail("INVENTORY_INVALID", message, "22023"),
@@ -365,7 +370,7 @@ ${userGrant(`${fn(name)}(${ctx.idType}, jsonb)`)}
         : ""
     }${page(
       "page_stock_variants",
-      "A keyset page of the catalog variants stock is kept for, by SKU",
+      "A keyset page of the catalog variants stock is kept for, by SKU, with its stock summed over the locations",
       "productId (a value or a list); search (the SKU or title); sort (sku, title)",
       variantPage,
     )}`;

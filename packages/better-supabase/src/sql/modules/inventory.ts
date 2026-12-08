@@ -250,8 +250,12 @@ const NAMES: BlockSqlNames = {
         available: "available",
         reorderPoint: "reorder_point",
         reorderQuantity: "reorder_quantity",
+        maxLevel: "max_level",
+        reorderSupplierType: "reorder_supplier_type",
+        reorderSupplierId: "reorder_supplier_id",
         updatedAt: "updated_at",
       },
+      optional: ["maxLevel", "reorderSupplierType", "reorderSupplierId"],
     },
     reservations: {
       name: "stock_reservations",
@@ -469,7 +473,7 @@ create table if not exists ${t("levels")} (
   ${lv("incoming")} ${QUANTITY} not null default 0 check (${lv("incoming")} >= 0),
   ${lv("available")} ${QUANTITY} generated always as (${lv("onHand")} - ${lv("reserved")} - ${lv("held")}) stored,
   ${lv("reorderPoint")} ${QUANTITY} check (${lv("reorderPoint")} >= 0),
-  ${lv("reorderQuantity")} ${QUANTITY} constraint bsb_stock_levels_reorder_quantity check (${lv("reorderQuantity")} > 0),
+  ${lv("reorderQuantity")} ${QUANTITY} constraint bsb_stock_levels_reorder_quantity check (${lv("reorderQuantity")} > 0),${reorderColumns(ctx)}
   ${lv("updatedAt")} timestamptz not null default now(),
   primary key (${lv("variant")}, ${lv("location")})
 );
@@ -725,6 +729,25 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       args: ["uuid", "uuid", "numeric"],
       returns: "boolean",
     },
+    ...(ctx.has("levels", "maxLevel")
+      ? [
+          {
+            name: "set_reorder_maximum",
+            args: ["uuid", "uuid", "numeric"],
+            returns: "boolean",
+          },
+        ]
+      : []),
+    ...(ctx.has("levels", "reorderSupplierType") &&
+    ctx.has("levels", "reorderSupplierId")
+      ? [
+          {
+            name: "set_reorder_supplier",
+            args: ["uuid", "uuid", "text", "text"],
+            returns: "boolean",
+          },
+        ]
+      : []),
     {
       name: "reserve_stock",
       args: ["uuid", "uuid", "numeric", "text", "text", "timestamptz"],
@@ -869,3 +892,20 @@ export const INVENTORY: BlockSqlDefinition = {
   contract,
   build,
 };
+
+/** The optional reorder maximum and supplier columns of a stock level. */
+function reorderColumns(ctx: BlockSqlContext): string {
+  const lv = columns(ctx, "levels");
+
+  const max = ctx.has("levels", "maxLevel")
+    ? `\n  ${lv("maxLevel")} ${QUANTITY} constraint bsb_stock_levels_max_level check (${lv("maxLevel")} > 0),`
+    : "";
+
+  return ctx.has("levels", "reorderSupplierType") &&
+    ctx.has("levels", "reorderSupplierId")
+    ? `${max}
+  ${lv("reorderSupplierType")} text,
+  ${lv("reorderSupplierId")} text,
+  constraint bsb_stock_levels_reorder_supplier check ((${lv("reorderSupplierType")} is null) = (${lv("reorderSupplierId")} is null)),`
+    : max;
+}

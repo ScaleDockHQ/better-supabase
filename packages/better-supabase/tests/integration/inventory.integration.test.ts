@@ -304,6 +304,69 @@ describe.skipIf(!live)("inventory module in Postgres", () => {
     ]);
   });
 
+  it("suggests a reorder up to the maximum and sums stock per variant", async () => {
+    await session.as(owner);
+
+    const box = await variant("BOX");
+
+    await call("better_supabase.adjust_stock($1, $2, 10, 'receipt', null)", [
+      box,
+      warehouse,
+    ]);
+    await call("better_supabase.adjust_stock($1, $2, 3, 'receipt', null)", [
+      box,
+      store,
+    ]);
+    await call("better_supabase.set_reorder_point($1, $2, 6)", [
+      box,
+      warehouse,
+    ]);
+    await call("better_supabase.set_reorder_maximum($1, $2, 20)", [
+      box,
+      warehouse,
+    ]);
+    await call(
+      "better_supabase.set_reorder_supplier($1, $2, 'company', 'supplier-1')",
+      [box, warehouse],
+    );
+    expect(
+      await session.hint(
+        "select better_supabase.set_reorder_supplier($1, $2, 'company', null)",
+        [box, warehouse],
+      ),
+    ).toBe("INVENTORY_SUPPLIER_INVALID");
+    await call("better_supabase.adjust_stock($1, $2, -5, 'loss', null)", [
+      box,
+      warehouse,
+    ]);
+
+    const [low] = await call<Record<string, unknown>[]>(
+      "better_supabase.inventory_levels($1, array[$2]::uuid[], $3)",
+      [tenant, box, warehouse],
+    );
+
+    expect(low).toMatchObject({
+      available: "5.000000",
+      maxLevel: "20.000000",
+      supplierType: "company",
+      supplierId: "supplier-1",
+      suggestedQuantity: "15.000000",
+    });
+
+    const page = await call<{ items: Record<string, unknown>[] }>(
+      "better_supabase.page_stock_variants($1, $2::jsonb)",
+      [tenant, JSON.stringify({ search: "BOX", offset: 0 })],
+    );
+
+    expect(page.items).toEqual([
+      expect.objectContaining({
+        id: box,
+        onHand: "8.000000",
+        available: "8.000000",
+      }),
+    ]);
+  });
+
   it("moves stock between locations with a transfer", async () => {
     await session.as(owner);
 

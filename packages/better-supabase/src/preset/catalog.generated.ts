@@ -3092,7 +3092,12 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "locationId": "text",
                 "onHand": "text",
                 "available": "text",
-                "reorderPoint": "text"
+                "reorderPoint": "text",
+                "reorderQuantity": "text?",
+                "maxLevel": "text?",
+                "supplierType": "text?",
+                "supplierId": "text?",
+                "suggestedQuantity": "text?"
               }
             ],
             "expiring": [
