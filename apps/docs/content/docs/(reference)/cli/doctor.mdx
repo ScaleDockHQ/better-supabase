@@ -703,7 +703,7 @@ to `column = any(array(select better_supabase.tenant_ids_with(...)))` or
 `in (select ...)` spelling counts too), or to the
 authorization provider's `idsWith` or `memberIds` helper or one of its
 `permissionFilters` (such as
-`column = any(array(select <schema>.permitted_organization_ids('<key>')))`,
+`column = any(array(select <schema>.<filter>('<key>')))`,
 named as the provider declares it), so a write can only
 name a tenant the caller is a member of or holds the permission in. An `or`
 counts only when each branch pins the column, or writes `column is null` next
