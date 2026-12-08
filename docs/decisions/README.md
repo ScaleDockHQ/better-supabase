@@ -683,6 +683,7 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1302](1302-housekeeping-prunes-cron-and-auth-tables.md)                             | Housekeeping prunes `cron.job_run_details`, revoked refresh tokens and expired sessions every hour                                                                                         |
 | [1303](1303-template-databases-for-reset-and-pgtap.md)                               | Local resets swap in a template database, and pgTAP files run on template copies in parallel                                                                                               |
 | [1308](1308-disk-store-for-sql-facts.md)                                             | Keep the SQL reader's facts on disk by content hash, and read migrations as excerpts                                                                                                       |
+| [1315](1315-keep-payload-inference-for-repository-results.md)                        | Repositories keep `Payload` inference; generated result types save too little to build                                                                                                     |
 
 ## Archive
 
