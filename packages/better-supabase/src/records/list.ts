@@ -11,6 +11,7 @@ import type { BindingName, BindingOf } from "./bindings.ts";
 import type { RecordTypeBlocks, RecordCan, RecordType } from "./record-type.ts";
 
 import { dbError } from "../core/errors.ts";
+import { FAN_OUT_LIMIT, mapLimit } from "../core/map-limit.ts";
 import { AsyncResult, ok } from "../core/result.ts";
 import { findBinding } from "./bindings.ts";
 import { recordCan, recordSubject } from "./record-type.ts";
@@ -164,14 +165,12 @@ function getEach(
   subjects: readonly RecordRef[],
 ): Column {
   return AsyncResult.from(async () => {
-    const results = await Promise.all(
-      subjects.map(
-        async (subject) =>
-          [
-            subjectKey(subject),
-            await load(client, subject, undefined),
-          ] as const,
-      ),
+    // One load per row of the page: capped, so a long page can't take the pool.
+    const results = await mapLimit(
+      subjects,
+      FAN_OUT_LIMIT,
+      async (subject) =>
+        [subjectKey(subject), await load(client, subject, undefined)] as const,
     );
 
     const values: Record<string, unknown> = {};

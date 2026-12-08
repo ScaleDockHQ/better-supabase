@@ -166,11 +166,15 @@ create policy exports_need_plan on public.exports as restrictive
 ```
 
 On a read policy over many rows, compare against the set instead, so Postgres
-evaluates the entitlements once per query rather than once per row:
+evaluates the entitlements once per query rather than once per row. The array
+form reads only the entitled tenants through an index that leads with
+`organization_id`, and is slower without one ([BS247](/docs/cli/doctor#bs247)):
 
 ```sql
+create index exports_organization_id_idx on public.exports (organization_id);
+
 create policy exports_read on public.exports for select to authenticated
-  using (organization_id in (select better_supabase.tenant_ids_with_entitlement('exports')));
+  using (organization_id = any(array(select better_supabase.tenant_ids_with_entitlement('exports'))));
 ```
 
 ## In the access token

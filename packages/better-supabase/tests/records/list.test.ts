@@ -2,11 +2,12 @@ import { Temporal } from "temporal-polyfill";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import type { DbError } from "../../src/core/errors.ts";
-import type { AsyncResult } from "../../src/core/result.ts";
 import type { RecordRef } from "../../src/schema/types.ts";
 
 import { defineBlock } from "../../src/blocks/define-block.ts";
 import { createSupabase } from "../../src/core/define.ts";
+import { FAN_OUT_LIMIT } from "../../src/core/map-limit.ts";
+import { AsyncResult, ok } from "../../src/core/result.ts";
 import { defineListQuery } from "../../src/list/index.ts";
 import {
   defineRecordType,
@@ -159,6 +160,42 @@ describe("defineRecordList", () => {
       | { readonly kind: "error"; readonly error: DbError }
       | { readonly kind: "hidden" }
     >();
+  });
+
+  it("loads a column row by row with at most FAN_OUT_LIMIT loads at once", async () => {
+    let inFlight = 0;
+    let peak = 0;
+
+    const slowLabels: Labels = {
+      of: (subject) =>
+        AsyncResult.from(async () => {
+          inFlight += 1;
+          peak = Math.max(peak, inFlight);
+          await new Promise((resolve) => {
+            setTimeout(resolve, 2);
+          });
+          inFlight -= 1;
+
+          return ok([`l-${subject.id}`]);
+        }),
+    };
+
+    const ids = Array.from({ length: 30 }, (_, index) => ({
+      id: `c${String(index)}`,
+    }));
+
+    const { db } = database(ids);
+
+    const page = await defineRecordList(feature, customers, {
+      columns: { labels: "data" },
+    })
+      .get({ db, clients: { notes, labels: slowLabels, stars: labels } }, {})
+      .orThrow();
+
+    expect(peak).toBe(FAN_OUT_LIMIT);
+    expect(page.rows.map((row) => row.cells.labels)).toEqual(
+      ids.map(({ id }) => ({ kind: "ok", data: [`l-${id}`] })),
+    );
   });
 
   it("hides a column the caller can't read and settles a failed one", async () => {

@@ -1263,7 +1263,7 @@ describe("doctor rules", () => {
       ).toMatchObject([
         {
           message: expect.stringMatching(
-            /a security definer function, .*in \(select <helper>\(\)\)`\.$/,
+            /a security definer function, .*= any\(array\(select <helper>\(\)\)\)`, with an index that leads with organization_id\.$/,
           ),
         },
       ]);

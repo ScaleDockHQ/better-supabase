@@ -173,6 +173,55 @@ describe("createServer db options", () => {
     const result = await ctx.db.customers.list({ select: ["id"] });
     expect(result).toMatchObject({ ok: false, error: { kind: "timeout" } });
   });
+
+  it.each([
+    [undefined, 8],
+    [3, 3],
+  ])(
+    "keeps at most db.concurrency %s requests of one context in flight",
+    async (concurrency, expected) => {
+      let inFlight = 0;
+      let peak = 0;
+
+      const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        await new Promise((resolve) => {
+          setTimeout(resolve, 5);
+        });
+        inFlight -= 1;
+
+        return Response.json([]);
+      });
+
+      const server = createServer(createSupabase(schema), {
+        env,
+        auth: { jwks: signer.jwks },
+        fetch,
+        ...(concurrency === undefined ? {} : { db: { concurrency } }),
+      });
+
+      const token = await signer.sign({
+        sub: "11111111-1111-4111-8111-111111111111",
+      });
+
+      const ctx = await server.context(
+        new Request("https://api.test/", {
+          headers: { authorization: `Bearer ${token}` },
+        }),
+      );
+
+      const results = await Promise.all(
+        Array.from({ length: 20 }, () =>
+          ctx.db.customers.list({ select: ["id"] }),
+        ),
+      );
+
+      expect(results.every((result) => result.ok)).toBe(true);
+      expect(fetch).toHaveBeenCalledTimes(20);
+      expect(peak).toBe(expected);
+    },
+  );
 });
 
 describe("createServer claims", () => {

@@ -543,6 +543,12 @@ create policy approval_requests_select on public.approval_requests
   );
 ```
 
+This policy keeps `in (select ...)` on purpose. Its `or` branches can't all
+use an index, so Postgres filters every row either way, and the hashed set
+test is faster than `= any(array(select ...))` there
+([BS246](/docs/cli/doctor#bs246)). A tenant test that stands alone belongs in
+the array form, with an index that leads with the column.
+
 A page that reads one of the caller's organizations never reaches the second part, so the per-request checks outside the caller's tenants don't run. Don't call `approval_eligible_ids(tenant)` once per member organization: the first part answers all of them in one call. `approval_eligible_ids(tenant)` stays for one organization, and without a tenant it returns both parts. `list_approvals` uses it.
 
 On the local stack with 60 tenants, 2,400 pending requests and a caller who owns 14 of them, one statement that scans the requests three times took, with the policy that calls `approval_eligible_ids` once per member tenant and once without a tenant, 38 ms filtered to one owned tenant and 122 ms over every tenant. The two-part policy takes 6.3 ms and 18 ms. `tests/bench/approval-eligible-payload.ts` measures both shapes. The pgTAP file `900_better_supabase_approvals_eligible_ids.test.sql` checks both parts against `approval_eligible` for each user in the test database, in one transaction.

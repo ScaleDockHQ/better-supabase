@@ -37,8 +37,10 @@ for the `authenticated` role. At least one is required.
 The check comes from your authorization provider. With a `canIn` template
 ([provider contract](/docs/extending/authorization-providers)) it is that template, with
 `{permission}` and `{tenant}` filled. Without one it is
-`tenant_id in (select better_supabase.tenant_ids_with('<permission>'))`, which every provider answers
-through `idsWith`, so a provider written before `canIn` existed needs no change. The write guard uses
+`tenant_id = any(array(select better_supabase.tenant_ids_with('<permission>')))`, which every provider
+answers through `idsWith`, so a provider written before `canIn` existed needs no change. The array
+becomes an index condition only when an index leads with the tenant column: the `list` tag writes
+one, and doctor [BS247](/docs/cli/doctor#bs247) reports a table without one. The write guard uses
 `actorMayWrite` when the provider sets it, and `better_supabase.actor_may_write()` otherwise.
 
 ## list

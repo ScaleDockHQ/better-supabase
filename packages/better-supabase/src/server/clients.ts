@@ -117,6 +117,12 @@ export function createClients(input: ClientsInput): Clients {
     ...(db.timeout === undefined ? {} : { timeout: db.timeout }),
     ...(db.retry === undefined ? {} : { retry: db.retry }),
     ...(rpcUnavailable === undefined ? {} : { rpcUnavailable }),
+    ...(options.db?.concurrency === undefined
+      ? {}
+      : { concurrency: options.db.concurrency }),
+    ...(options.db?.readRetryDelayMs === undefined
+      ? {}
+      : { readRetryDelayMs: options.db.readRetryDelayMs }),
   };
 
   /** Set when `db` options or the backend need an executor built with them. */
