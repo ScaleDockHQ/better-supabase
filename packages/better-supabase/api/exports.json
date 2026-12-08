@@ -328,6 +328,7 @@
       "AppTablesInput",
       "AppTableSubject",
       "AppTableVersions",
+      "AssumedConfig",
       "AuthConfig",
       "AuthorizationActionKeys",
       "AuthorizationApproval",
