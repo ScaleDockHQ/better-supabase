@@ -7,6 +7,12 @@ export type WebhooksSqlOptions = {
   readonly allowHttp?: boolean;
   readonly defaultFormat?: string;
   readonly disableAfter?: string;
+  /**
+   * Opt-in endpoint columns: `recordTables` (the record tables an endpoint
+   * listens to, for the app's own record triggers) and `createdBy` (the service
+   * role may name an endpoint's creator).
+   */
+  readonly endpointFields?: readonly string[];
   readonly eventIdType?: unknown;
   readonly partitioned?: boolean;
   readonly runIdType?: unknown;
@@ -19,6 +25,7 @@ export const webhooksSqlOptions: BlockOptionsSchema<WebhooksSqlOptions> =
     allowHttp: option.boolean({ default: false, client: true }),
     defaultFormat: option.string({ default: "cloudevents", client: true }),
     disableAfter: option.string({ default: "5 days" }),
+    endpointFields: option.strings({ default: [] }),
     eventIdType: option.unknown(),
     partitioned: option.boolean({ default: false }),
     runIdType: option.unknown(),

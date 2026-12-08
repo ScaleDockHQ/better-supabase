@@ -27,6 +27,28 @@ export interface SealedColumns {
    * `false`: the app's own trigger seals them.
    */
   readonly trigger?: boolean;
+  /**
+   * Writes `public.<table>_reveal(owner, keys)` (`(keys)` for `owner: "app"`),
+   * which decrypts `columns` of the owner's rows whose `by` column is in
+   * `keys`. Only the service role calls it, unless `guard` names a function
+   * `(owner, key) returns boolean` (`(key)` for the app) that allows a
+   * signed-in caller row by row. The module writes no policy. `true` reveals by
+   * `id` of type `uuid`. Default: no reveal function.
+   */
+  readonly reveal?: true | SealedRevealOptions;
+}
+
+/** `reveal` of a `sealed` entry. */
+export interface SealedRevealOptions {
+  /** The column the function looks rows up by. Default `id`. */
+  readonly by?: string;
+  /** That column's type. Default `uuid`. */
+  readonly type?: "uuid" | "text" | "bigint" | "integer";
+  /**
+   * `schema.function`, called as `(owner, key)` for each row, that lets a
+   * signed-in caller reveal it. Without it only the service role reveals.
+   */
+  readonly guard?: string;
 }
 
 /** `blocks.field-encryption.options`. */

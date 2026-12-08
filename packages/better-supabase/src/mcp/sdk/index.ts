@@ -5,6 +5,14 @@ export {
 } from "./sdk.ts";
 
 export {
+  explainPermissionHandler,
+  explainPermissionInputSchema,
+  registerExplainPermission,
+  type ExplainPermissionInput,
+  type ExplainPermissionRegistration,
+} from "./explain-permission.ts";
+
+export {
   supabaseMcpHandler,
   type SupabaseMcpHandlerOptions,
   type SupabaseMcpLoaders,

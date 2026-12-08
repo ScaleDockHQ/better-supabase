@@ -1,4 +1,4 @@
-import { approvalWaiter } from "../../../src/workflow-sdk/approval-waiter.ts";
+import { approvalWaiter } from "../../../src/workflow-sdk/workflow/index.ts";
 
 export async function waitForApproval(
   token: string,

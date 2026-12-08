@@ -327,6 +327,11 @@ export interface WebhookEndpoint {
   readonly signing: "v1" | "v1a";
   readonly format: string;
   readonly credentialRef: CredentialRef | null;
+  /**
+   * The record tables the endpoint listens to, with `options.endpointFields:
+   * ["recordTables"]`; `null` without the column.
+   */
+  readonly recordTables: readonly string[] | null;
   /** When the current failure streak started. */
   readonly failingSince: Temporal.Instant | null;
   readonly disabledAt: Temporal.Instant | null;
@@ -352,10 +357,17 @@ export interface WebhookEndpointFields {
   readonly signing?: "v1" | "v1a";
   readonly format?: string;
   readonly credentialRef?: CredentialRef | null;
+  /** With `options.endpointFields: ["recordTables"]`. */
+  readonly recordTables?: readonly string[];
 }
 
 export interface CreateWebhookEndpointInput extends WebhookEndpointFields {
   readonly tenant: string;
+  /**
+   * The creator's user id, with `options.endpointFields: ["createdBy"]`. Only
+   * the service role may pass it; a user is always recorded as themselves.
+   */
+  readonly createdBy?: string;
   readonly url: string;
   readonly eventTypes: readonly string[];
   /**
