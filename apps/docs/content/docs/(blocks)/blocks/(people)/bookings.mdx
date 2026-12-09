@@ -1,6 +1,6 @@
 ---
 title: Bookings
-description: Bookable resources with weekly hours, services with buffers, open slots computed in SQL, holds that expire, double bookings refused by an exclusion constraint, and public booking through a share link.
+description: Bookable resources with weekly hours, services with buffers, open slots computed in SQL, parties that combine linked resources, policies with deposits and fees, a waitlist, holds that expire, double bookings refused by an exclusion constraint, and public booking through a share link.
 ---
 
 `bookings` lets customers book time on a resource: a person, a room or a
@@ -28,13 +28,18 @@ booker's contact.
 
 ## Tables
 
-| Table                  | Holds                                                                                                                                               |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `booking_resources`    | A bookable resource in an organization: `name`, `kind`, `capacity` (overlapping seats), an IANA `tz`, a `calendar_id`, a `host_id` and `check_busy` |
-| `booking_availability` | Weekly hours: a `weekday` (1 is Monday) with a `starts_at` and `ends_at` time in the resource's zone                                                |
-| `booking_exceptions`   | A `during` range that closes the resource, or opens it outside its hours with `available`                                                           |
-| `booking_services`     | What is booked: `duration`, `buffer_before`, `buffer_after`, the `resource_kinds` that serve it, `step` and `min_notice`                            |
-| `bookings`             | `resource_id`, `service_id`, `seat`, `during`, `status` (`hold`, `confirmed`, `cancelled`), `hold_expires_at`, customer                             |
+| Table                      | Holds                                                                                                                                               |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `booking_resources`        | A bookable resource in an organization: `name`, `kind`, `capacity` (overlapping seats), an IANA `tz`, a `calendar_id`, a `host_id` and `check_busy` |
+| `booking_availability`     | Weekly hours: a `weekday` (1 is Monday) with a `starts_at` and `ends_at` time in the resource's zone                                                |
+| `booking_exceptions`       | A `during` range that closes the resource, or opens it outside its hours with `available`                                                           |
+| `booking_services`         | What is booked: `duration`, `buffer_before`, `buffer_after`, the `resource_kinds` that serve it, `step` and `min_notice`                            |
+| `bookings`                 | `resource_id`, `service_id`, `seat`, `party_size`, `during`, `status` (`hold`, `confirmed`, `cancelled`), `awaiting`, `hold_expires_at`, customer   |
+| `booking_seats`            | Every seat a live booking takes: its first seat, and the others of a party, on its resource or the linked ones                                      |
+| `booking_resource_links`   | Resources that combine for a larger party, stored both ways                                                                                         |
+| `booking_policies`         | One per service: confirmation, deposit, cancel window, late-cancel and no-show fees, the waitlist                                                   |
+| `booking_charges`          | A deposit, late-cancel fee or no-show fee a booking owes, in minor units, with its `status`                                                         |
+| `booking_waitlist_entries` | A customer waiting for a full slot, and the offer the slot was given to                                                                             |
 
 Each booking also stores `blocked`, its `during` widened by the service's
 buffers. The constraint is on that range:
@@ -46,7 +51,10 @@ constraint bookings_no_overlap_excl exclude using gist
 ```
 
 A resource with a `capacity` of 3 has seats 1 to 3, and each seat takes one
-booking at a time. Members read through the tables' policies, and a customer
+booking at a time. A party takes several seats: every seat a live booking
+holds has a row in `booking_seats`, under a second exclusion constraint on
+`(resource_id, seat, blocked)`, so two bookings never share a seat whether
+they are one seat or a party. Members read through the tables' policies, and a customer
 always sees their own bookings. Every write goes through a function: resources,
 hours and services need `bookings.manage`; members book with `bookings.create`
 and read with `bookings.read`.
@@ -127,7 +135,137 @@ const slots = await bookings
 ```
 
 `localStart` is the start in the zone you pass, else the resource's zone.
-`slotsByDay(slots)` groups them by local date for a day-by-day picker.
+`slotsByDay(slots)` groups them by local date for a day-by-day picker. A
+service's `horizon` stops slots that far ahead of now (default no limit).
+
+## Parties and combined resources
+
+A booking seats a party of `partySize` (default 1, at most the service's
+`maxParty`). A slot is open for the party while its resource has that many
+free seats. When it has some but not enough, the free seats of the resources
+linked to it join in, in name order, as long as they are open at that time:
+two halves of an arena, or tables pushed together.
+
+```ts
+await bookings
+  .linkResources({ resourceId: arenaA, linkedResourceIds: [arenaB] })
+  .orThrow();
+
+const [slot] = await bookings
+  .availableSlots({ serviceId, range, resourceId: arenaA, partySize: 4 })
+  .orThrow();
+// slot.combinedResourceIds: [arenaB]
+
+await bookings
+  .hold({
+    serviceId,
+    resourceId: arenaA,
+    startsAt: slot.startsAt,
+    partySize: 4,
+    confirm: true,
+  })
+  .orThrow();
+```
+
+With two halves of three seats, a party of 4 takes the three seats of one
+half and one of the other, so a second party of 4 is refused and a party of 2
+fills the arena. Without the link the party of 4 has no slot. A booking of
+more than one seat can't be rescheduled (`BOOKING_PARTY_UNMOVABLE`): cancel it
+and book again.
+
+## Policies
+
+`savePolicy` sets how a service's bookings are confirmed, paid for and
+cancelled; `policy` reads it, with the defaults for a service that has none.
+The defaults keep the behavior of a service without a policy: bookings
+confirm, cost nothing and cancel any time.
+
+```ts
+await bookings
+  .savePolicy({
+    serviceId,
+    policy: {
+      depositAmount: 1500,
+      currency: "EUR",
+      unpaidHoldFor: "PT2H",
+      cancelWindow: "PT24H",
+      lateCancel: "fee",
+      lateCancelFee: 1000,
+      noShowFee: 1500,
+      waitlist: true,
+    },
+  })
+  .orThrow();
+```
+
+| Key                  | Default | Does                                                                                        |
+| -------------------- | ------- | ------------------------------------------------------------------------------------------- |
+| `confirmation`       | `auto`  | `manual` makes every booking wait for a manager's approval                                  |
+| `autoConfirmPercent` | `100`   | Under `auto`, a booking that fills the slot past this share of its seats waits for approval |
+| `depositAmount`      | `0`     | A booking waits for this deposit (minor units of `currency`)                                |
+| `unpaidHoldFor`      | `24h`   | How long a hold waits for its deposit, 1 to 72 hours, and never past the start              |
+| `cancelWindow`       | `0`     | A customer's cancel this close to the start is late                                         |
+| `lateCancel`         | `fee`   | `refuse` refuses a late cancel; `fee` lets it through and adds `lateCancelFee` as a charge  |
+| `noShowFee`          | `0`     | Added as a charge when a manager marks a no-show                                            |
+| `waitlist`           | `false` | Customers can wait for a full slot                                                          |
+| `offerFor`           | `2h`    | How long an offer of a freed slot holds it                                                  |
+| `waitlistLock`       | `1h`    | No offers this close to the start                                                           |
+
+A booking that waits keeps its seats as a hold, with `awaiting` set:
+`deposit` until the deposit is paid (then it is confirmed, or waits for
+approval under `manual`), `approval` until a manager confirms it or the slot
+starts. Only a manager confirms a hold that waits, and a manager's
+`hold({ confirm: true })` skips the policy.
+
+## Deposits and fees
+
+The block records what a booking owes; your payments code charges it. Each
+charge is a row in `booking_charges` and a `booking.charge_added` event with
+the `kind` (`deposit`, `late_cancel`, `no_show`), the `amount` in minor units
+and the `currency`. Charge it from that event, then settle it:
+
+```ts
+const [deposit] = await bookings.charges(bookingId).orThrow();
+
+// In the payment webhook, as the service role:
+await admin.bookings
+  .settleCharge({ chargeId: deposit.id, status: "paid", reference: paymentId })
+  .orThrow();
+```
+
+`settleCharge` takes `paid` or `waived` and records `booking.charge_paid` or
+`booking.charge_waived`. A paid deposit moves its hold on. A deposit whose
+hold expires or is cancelled turns `void`. `markNoShow(bookingId)` marks a
+confirmed booking that has started, adds the `noShowFee` and records
+`booking.no_show_recorded`.
+
+## Waitlist
+
+With the policy's `waitlist` on, a customer joins the waitlist of a slot that
+is full for their party (`BOOKING_SLOT_OPEN` when it isn't). When seats free
+up, because a hold expires or a booking is cancelled, the first waiting entry
+whose party fits gets an offer: a hold on the slot that lasts `offerFor`,
+never past `waitlistLock` before the start, recorded as
+`booking_waitlist_entry.offered`. An offer that runs out goes to the next
+entry.
+
+```ts
+const entry = await bookings.waitlist
+  .join({ serviceId, startsAt, partySize: 2 })
+  .orThrow();
+
+// On booking_waitlist_entry.offered, as the service role:
+const token = await admin.bookings.waitlist.issueToken(entry.id).orThrow();
+// Email the customer a link with the token; the page claims it:
+const booking = await bookings.waitlist.claim(token).orThrow();
+```
+
+The token claims the offer once, without signing in, and `issueToken` keeps
+it out of the outbox. A claimed offer follows the policy: it waits for the
+deposit or approval, or is confirmed. `waitlist.leave(entryId)` withdraws an
+entry and passes its open offer on, and `public.joinWaitlist` adds a guest
+through a share link. Run the `bookings.expire-holds` jobs (see Holds) so
+expired holds and offers are passed on in time.
 
 ## Holds and confirmation
 
@@ -162,8 +300,8 @@ export const GET = jobs.drainRoute({
 });
 ```
 
-`expireHolds()` (service only) cancels every hold whose time is up and records
-`booking.expired`. A new hold on the same time also clears an expired hold
+`expireHolds()` (service only) cancels every hold whose time is up, records
+`booking.expired` and offers the freed seats to the waitlist. A new hold on the same time also clears an expired hold
 first, so a missed job never blocks a slot.
 
 When a booking is confirmed and the `calendar` block is installed, it is copied
@@ -183,6 +321,12 @@ removes both.
 | `confirm(id)`, `cancel(id, reason)`      | Confirms a live hold, or cancels a hold or booking                      |
 | `list(organizationId, range, opts)`      | The bookings that overlap the range, as the caller's policies allow     |
 | `expireHolds()`, `job`                   | Cancels expired holds; `job` is the handler for `bookings.expire-holds` |
+| `linkResources(input)`                   | Replaces the resources a resource combines with for a larger party      |
+| `policy(serviceId)`, `savePolicy(input)` | Reads or changes a service's policy                                     |
+| `charges(bookingId)`, `settleCharge`     | A booking's deposits and fees; settles one as paid or waived            |
+| `markNoShow(bookingId)`                  | Marks a no-show and adds the policy's fee                               |
+| `waitlist.join`, `leave`, `list`         | The waitlist of full slots                                              |
+| `waitlist.issueToken`, `waitlist.claim`  | A single-use token for an offer, and its claim                          |
 
 ## Archive and restore
 
@@ -489,27 +633,41 @@ the change. Every occurrence of a series runs the same hooks. See [block hooks](
 
 ## Errors
 
-| Hint                         | When                                                                                                             |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `BOOKING_FORBIDDEN`          | The caller lacks the permission, or the access token does not match                                              |
-| `BOOKING_SLOT_UNAVAILABLE`   | The slot is outside the hours, too soon, not served by the resource's kind, or every seat is taken (`exclusion`) |
-| `BOOKING_HOLD_EXPIRED`       | Confirming a hold whose time is up, or a cancelled booking                                                       |
-| `BOOKING_STATUS_INVALID`     | A status other than `confirmed` or `cancelled`                                                                   |
-| `BOOKING_ACTIVE`             | `archive` on a booking that is upcoming and not cancelled                                                        |
-| `BOOKING_NOT_FOUND`          | The booking does not exist                                                                                       |
-| `BOOKING_RESOURCE_NOT_FOUND` | The resource does not exist, is inactive, or is in another organization                                          |
-| `BOOKING_SERVICE_NOT_FOUND`  | The service does not exist or is inactive                                                                        |
-| `BOOKING_TZ_INVALID`         | `tz` is not an IANA time zone                                                                                    |
-| `BOOKING_RANGE_INVALID`      | The range is empty or longer than 62 days                                                                        |
-| `BOOKING_LINK_INVALID`       | The share link is unknown, revoked, expired, or for another subject                                              |
-| `BOOKING_CUSTOMER_INVALID`   | A guest booking without a name or a valid email                                                                  |
-| `BOOKING_RATE_LIMITED`       | Too many public calls (`rate_limited`)                                                                           |
-| `BOOKING_RULE_INVALID`       | A recurrence rule with an unknown `freq`, an `interval`, `weekdays` or `count` out of range, or no end           |
-| `BOOKING_SERIES_CONFLICT`    | An occurrence of a series is not an open slot, or none is with `skipConflicts`                                   |
-| `BOOKING_SCOPE_INVALID`      | A scope other than `one` or `following`                                                                          |
+| Hint                               | When                                                                                                             |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `BOOKING_FORBIDDEN`                | The caller lacks the permission, or the access token does not match                                              |
+| `BOOKING_SLOT_UNAVAILABLE`         | The slot is outside the hours, too soon, not served by the resource's kind, or every seat is taken (`exclusion`) |
+| `BOOKING_HOLD_EXPIRED`             | Confirming a hold whose time is up, or a cancelled booking                                                       |
+| `BOOKING_STATUS_INVALID`           | A status other than `confirmed` or `cancelled`                                                                   |
+| `BOOKING_ACTIVE`                   | `archive` on a booking that is upcoming and not cancelled                                                        |
+| `BOOKING_NOT_FOUND`                | The booking does not exist                                                                                       |
+| `BOOKING_RESOURCE_NOT_FOUND`       | The resource does not exist, is inactive, or is in another organization                                          |
+| `BOOKING_SERVICE_NOT_FOUND`        | The service does not exist or is inactive                                                                        |
+| `BOOKING_TZ_INVALID`               | `tz` is not an IANA time zone                                                                                    |
+| `BOOKING_RANGE_INVALID`            | The range is empty or longer than 62 days                                                                        |
+| `BOOKING_LINK_INVALID`             | The share link is unknown, revoked, expired, or for another subject                                              |
+| `BOOKING_CUSTOMER_INVALID`         | A guest booking without a name or a valid email                                                                  |
+| `BOOKING_RATE_LIMITED`             | Too many public calls (`rate_limited`)                                                                           |
+| `BOOKING_RULE_INVALID`             | A recurrence rule with an unknown `freq`, an `interval`, `weekdays` or `count` out of range, or no end           |
+| `BOOKING_SERIES_CONFLICT`          | An occurrence of a series is not an open slot, or none is with `skipConflicts`                                   |
+| `BOOKING_SCOPE_INVALID`            | A scope other than `one` or `following`                                                                          |
+| `BOOKING_PARTY_INVALID`            | A party below 1 or above the service's `maxParty`                                                                |
+| `BOOKING_PARTY_UNMOVABLE`          | Rescheduling a booking of more than one seat                                                                     |
+| `BOOKING_DEPOSIT_DUE`              | A customer confirms a hold that waits for its deposit (`conflict`)                                               |
+| `BOOKING_APPROVAL_REQUIRED`        | A customer confirms a hold that waits for approval (`conflict`)                                                  |
+| `BOOKING_OFFER_UNCLAIMED`          | Confirming a waitlist offer without its claim token (`conflict`)                                                 |
+| `BOOKING_CANCEL_TOO_LATE`          | A customer cancels inside the cancel window of a `refuse` policy (`conflict`)                                    |
+| `BOOKING_NOT_STARTED`              | `markNoShow` on a booking that is not confirmed or has not started (`conflict`)                                  |
+| `BOOKING_CHARGE_NOT_FOUND`         | The charge does not exist                                                                                        |
+| `BOOKING_CHARGE_SETTLED`           | Settling a charge that is no longer due (`conflict`)                                                             |
+| `BOOKING_WAITLIST_CLOSED`          | The service has no waitlist, or the slot is inside the lock window (`conflict`)                                  |
+| `BOOKING_SLOT_OPEN`                | Joining the waitlist of a slot that is open for the party (`conflict`)                                           |
+| `BOOKING_WAITLIST_ENTRY_NOT_FOUND` | The entry does not exist or is not the caller's                                                                  |
+| `BOOKING_OFFER_INVALID`            | An unknown or used claim token                                                                                   |
+| `BOOKING_OFFER_EXPIRED`            | The offer ran out (`conflict`)                                                                                   |
 
-Availability is weekly hours plus exceptions; there is no RRULE for hours, and
-no deposit through the billing block yet.
+Availability is weekly hours plus exceptions; there is no RRULE for hours.
+Deposits and fees are recorded as charges; the block never charges a card.
 
 ## With ReUI
 

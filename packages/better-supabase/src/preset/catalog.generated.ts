@@ -2565,7 +2565,10 @@ export const PRESET_CATALOG: PresetCatalog = {
               "cancelledAt": "cancelled_at",
               "cancelReason": "cancel_reason",
               "archivedAt": "archived_at",
-              "series": "series_id"
+              "series": "series_id",
+              "partySize": "party_size",
+              "awaiting": "awaiting",
+              "noShowAt": "no_show_at"
             }
           }
         },
@@ -15133,6 +15136,24 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "Booking"
         },
         {
+          "name": "BookingAwaiting"
+        },
+        {
+          "name": "BookingCharge"
+        },
+        {
+          "name": "BookingChargeEventData"
+        },
+        {
+          "name": "BookingChargeKind"
+        },
+        {
+          "name": "BookingChargeStatus"
+        },
+        {
+          "name": "BookingConfirmation"
+        },
+        {
           "name": "BookingCustomer"
         },
         {
@@ -15148,10 +15169,22 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "BookingExpirePayload"
         },
         {
+          "name": "BookingLateCancel"
+        },
+        {
+          "name": "BookingPolicy"
+        },
+        {
+          "name": "BookingPolicyInput"
+        },
+        {
           "name": "BookingRange"
         },
         {
           "name": "BookingRecurrence"
+        },
+        {
+          "name": "BookingResource"
         },
         {
           "name": "BookingResourceInput"
@@ -15170,6 +15203,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "BookingSeriesStatus"
         },
         {
+          "name": "BookingService"
+        },
+        {
           "name": "BookingServiceInput"
         },
         {
@@ -15183,6 +15219,15 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "BookingStatus"
+        },
+        {
+          "name": "BookingWaitlistEntry"
+        },
+        {
+          "name": "BookingWaitlistEventData"
+        },
+        {
+          "name": "BookingWaitlistStatus"
         },
         {
           "name": "BookingWeekday"
@@ -15204,7 +15249,16 @@ export const PRESET_CATALOG: PresetCatalog = {
           "booking.expired",
           "booking.rescheduled",
           "booking.archived",
-          "booking.restored"
+          "booking.restored",
+          "booking.no_show_recorded",
+          "booking.charge_added",
+          "booking.charge_paid",
+          "booking.charge_waived",
+          "booking_waitlist_entry.created",
+          "booking_waitlist_entry.offered",
+          "booking_waitlist_entry.claimed",
+          "booking_waitlist_entry.expired",
+          "booking_waitlist_entry.withdrawn"
         ]
       },
       "entityLists": {

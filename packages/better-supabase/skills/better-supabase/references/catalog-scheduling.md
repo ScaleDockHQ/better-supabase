@@ -37,7 +37,7 @@ Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence ove
 
 ## bookings
 
-Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
+Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 
 - Title: Bookings
 - Docs: https://bettersupabase.com/docs/blocks/bookings
@@ -48,7 +48,7 @@ Bookable resources with weekly hours and exceptions, services with durations and
 - Entities: `booking`
 - Tables: `bookings`
 - Permission keys: `bookings.manage`, `bookings.create`, `bookings.read`
-- Events (`BookingsEvents`): `booking.archived`, `booking.cancelled`, `booking.confirmed`, `booking.expired`, `booking.reserved`, `booking.restored`
+- Events (`BookingsEvents`): `booking.archived`, `booking.cancelled`, `booking.charge_added`, `booking.charge_paid`, `booking.charge_waived`, `booking.confirmed`, `booking.expired`, `booking.no_show_recorded`, `booking.reserved`, `booking.restored`, `booking_waitlist_entry.claimed`, `booking_waitlist_entry.created`, `booking_waitlist_entry.expired`, `booking_waitlist_entry.offered`, `booking_waitlist_entry.withdrawn`
 
 ## passes
 

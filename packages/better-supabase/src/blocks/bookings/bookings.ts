@@ -18,6 +18,13 @@ import type { WeeklyHours } from "../calendar/availability.ts";
 import type { JobHandler } from "../queue/types.ts";
 import type { RecordRef } from "../sales-shared.ts";
 import type {
+  BookingAwaiting,
+  BookingCharge,
+  BookingPolicy,
+  BookingPolicyInput,
+  BookingWaitlistEntry,
+} from "./capacity.ts";
+import type {
   BookedSeries,
   BookingRecurrence,
   BookingSeries,
@@ -51,6 +58,12 @@ import {
   requiredInstant,
   textOf,
 } from "../shared.ts";
+import {
+  bookingChargeOf,
+  bookingPolicyOf,
+  policyItem,
+  waitlistEntryOf,
+} from "./capacity.ts";
 import { bookingListSurface } from "./lists.ts";
 import { bookingOf } from "./rows.ts";
 import { bookingSeriesOf, recurrenceItem } from "./series.ts";
@@ -72,7 +85,10 @@ export interface BookingsOptions<
   readonly logger?: Logger;
 }
 
-/** The queue each hold enqueues a job on, to expire it when its time is up. */
+/**
+ * The queue each hold enqueues a job on, to expire it when its time is up. An
+ * expired hold also offers its slot to the waitlist.
+ */
 export const BOOKING_EXPIRE_QUEUE = "bookings.expire-holds";
 
 /**
@@ -94,7 +110,10 @@ export interface BookingResourceInput {
    * `staff`.
    */
   readonly kind?: string;
-  /** How many bookings can overlap: seats in a class, desks in a room. Default 1. */
+  /**
+   * The seats it has: how many bookings can overlap, or how large a party it
+   * seats (seats in a class, places at a table). Default 1.
+   */
   readonly capacity?: number;
   /** The IANA zone its weekly hours are in. Default `UTC`. */
   readonly tz?: string;
@@ -141,6 +160,10 @@ export interface BookingServiceInput {
   readonly minNotice?: BookingDuration;
   /** How long a hold keeps the slot. Default 10 minutes. */
   readonly holdFor?: BookingDuration;
+  /** How far ahead a slot may start. Default no limit. */
+  readonly horizon?: BookingDuration | null;
+  /** The largest party one booking can seat. Default 1. */
+  readonly maxParty?: number;
   /** Minutes before the start that reminders go out. Default one day. */
   readonly reminderOffsets?: readonly number[];
   readonly active?: boolean;
@@ -152,8 +175,13 @@ export interface BookingSlot {
   readonly endsAt: Temporal.Instant;
   /** The start as wall-clock time in the zone asked for, else the resource's. */
   readonly localStart: Temporal.PlainDateTime;
-  /** Free seats at this time. */
+  /** Free seats at this time, on the resource and the ones it combines with. */
   readonly seats: number;
+  /**
+   * The linked resources whose seats this slot combines, for a party the
+   * resource can't seat alone. Empty otherwise.
+   */
+  readonly combinedResourceIds: readonly string[];
 }
 
 export interface BookingCustomer {
@@ -170,7 +198,17 @@ export interface Booking {
   readonly id: string;
   readonly resourceId: string;
   readonly serviceId: string;
+  /** Its first seat on `resourceId`. */
   readonly seat: number;
+  /** The seats it takes. Default 1. */
+  readonly partySize: number;
+  /**
+   * What a hold waits for: a manager's approval, the deposit, or the claim of a
+   * waitlist offer.
+   */
+  readonly awaiting?: BookingAwaiting;
+  /** Set once a manager marks the customer a no-show. */
+  readonly noShowAt?: Temporal.Instant;
   readonly startsAt: Temporal.Instant;
   readonly endsAt: Temporal.Instant;
   readonly status: BookingStatus;
@@ -218,6 +256,8 @@ export interface BookingResource {
   readonly active: boolean;
   readonly calendarId?: string;
   readonly hostUserId?: string;
+  /** The resources it combines with for a larger party. */
+  readonly linkedResourceIds: readonly string[];
 }
 
 /** A service as `Bookings.services` lists it. */
@@ -228,6 +268,8 @@ export interface BookingService {
   readonly bufferBefore: Temporal.Duration;
   readonly bufferAfter: Temporal.Duration;
   readonly resourceKinds: readonly string[];
+  readonly horizon?: Temporal.Duration;
+  readonly maxParty: number;
   readonly active: boolean;
 }
 
@@ -279,13 +321,84 @@ export interface Bookings<F extends object = Record<never, never>> {
     organizationId: string;
     input: BookingServiceInput;
   }): AsyncResult<{ readonly id: string }>;
-  /** The open slots of a service, at most 62 days at a time. */
+  /**
+   * The open slots of a service, at most 62 days at a time, for a party of
+   * `partySize` (default 1).
+   */
   availableSlots(
     input: { serviceId: string; range: BookingRange } & {
       readonly tz?: string;
       readonly resourceId?: string;
+      readonly partySize?: number;
     },
   ): AsyncResult<BookingSlot[]>;
+  /**
+   * Needs `bookings.manage`. Replaces the resources a resource combines with,
+   * both ways: a party too big for it also takes seats on them. Resolves to the
+   * number of links.
+   */
+  linkResources(input: {
+    resourceId: string;
+    linkedResourceIds: readonly string[];
+  }): AsyncResult<number>;
+  /** A service's policy, or the defaults when it has none. */
+  policy(serviceId: string): AsyncResult<BookingPolicy>;
+  /** Needs `bookings.manage`. Changes the keys `policy` carries. */
+  savePolicy(input: {
+    serviceId: string;
+    policy: BookingPolicyInput;
+  }): AsyncResult<BookingPolicy>;
+  /**
+   * Needs `bookings.manage`. Marks a confirmed booking that has started as a
+   * no-show, adds the policy's `noShowFee` as a due charge and records
+   * `booking.no_show_recorded`.
+   */
+  markNoShow(bookingId: string): AsyncResult<Booking & F>;
+  /** A booking's deposits and fees, as the caller's policies allow. */
+  charges(bookingId: string): AsyncResult<BookingCharge[]>;
+  /**
+   * Needs `bookings.manage` (or the service role, from a payment webhook).
+   * Settles a due charge as `paid` or `waived`. A paid deposit confirms its
+   * hold, or sends it to approval under a `manual` policy.
+   */
+  settleCharge(input: {
+    chargeId: string;
+    status: "paid" | "waived";
+    reference?: string | undefined;
+  }): AsyncResult<BookingCharge>;
+  /** The waitlist of full slots (the policy's `waitlist`). */
+  readonly waitlist: {
+    /**
+     * Joins the waitlist of a slot that is full for the party. A member joins
+     * for themself; a manager for anyone (`customer.userId`).
+     */
+    join(input: {
+      serviceId: string;
+      startsAt: Temporal.Instant;
+      customer?: BookingCustomer | undefined;
+      partySize?: number | undefined;
+      resourceId?: string | undefined;
+    }): AsyncResult<BookingWaitlistEntry>;
+    /** The customer or a manager leaves; an open offer is passed on. */
+    leave(entryId: string): AsyncResult<BookingWaitlistEntry>;
+    /** A service's entries as the caller's policies allow, first come first. */
+    list(input: {
+      serviceId: string;
+      startsAt?: Temporal.Instant | undefined;
+    }): AsyncResult<BookingWaitlistEntry[]>;
+    /**
+     * Needs `bookings.manage` or the service role. A single-use token that
+     * claims the entry's open offer, for the email the app sends on
+     * `booking_waitlist_entry.offered`. A new token replaces the last.
+     */
+    issueToken(entryId: string): AsyncResult<string>;
+    /**
+     * Claims an offer with its token, without signing in. The hold then follows
+     * the policy: it waits for the deposit or approval, or is confirmed.
+     * Resolves to the booking with a new access token.
+     */
+    claim(token: string): AsyncResult<PlacedBooking & F>;
+  };
   /**
    * What a booking page shows, read together: the active services and resources
    * and, with `serviceId` and `range`, that service's open slots. Without them
@@ -298,14 +411,18 @@ export interface Bookings<F extends object = Record<never, never>> {
     tz?: string | undefined;
     resourceId?: string | undefined;
   }): AsyncResult<BookingPage>;
-  /** Holds a slot for the service's `holdFor`, or books it with `confirm`. */
+  /**
+   * Holds a slot for the service's `holdFor`, or books it with `confirm`, for a
+   * party of `partySize` seats (default 1). Unless a manager confirms, the
+   * service's policy can make it wait for a deposit or approval (`awaiting`).
+   */
   hold(
     input: {
       serviceId: string;
       resourceId: string;
       startsAt: Temporal.Instant;
       customer?: (BookingCustomer & Partial<F>) | undefined;
-    } & { readonly confirm?: boolean },
+    } & { readonly confirm?: boolean; readonly partySize?: number },
   ): AsyncResult<PlacedBooking & F>;
   /**
    * Books a slot (confirmed) and sets the caller's reminder `reminder` minutes
@@ -427,7 +544,10 @@ export interface Bookings<F extends object = Record<never, never>> {
   readonly public: {
     service(token: string): AsyncResult<PublicBookingService>;
     slots(
-      input: { token: string; range: BookingRange } & { readonly tz?: string },
+      input: { token: string; range: BookingRange } & {
+        readonly tz?: string;
+        readonly partySize?: number;
+      },
     ): AsyncResult<BookingSlot[]>;
     /** Holds a slot for a guest, who must give a name and an email. */
     hold(input: {
@@ -436,7 +556,19 @@ export interface Bookings<F extends object = Record<never, never>> {
       startsAt: Temporal.Instant;
       customer: BookingCustomer &
         Partial<F> & { readonly name: string; readonly email: string };
+      partySize?: number | undefined;
     }): AsyncResult<PlacedBooking & F>;
+    /** A guest joins the waitlist of a full slot. */
+    joinWaitlist(input: {
+      token: string;
+      startsAt: Temporal.Instant;
+      customer: BookingCustomer & {
+        readonly name: string;
+        readonly email: string;
+      };
+      partySize?: number | undefined;
+      resourceId?: string | undefined;
+    }): AsyncResult<BookingWaitlistEntry>;
     confirm(input: {
       bookingId: string;
       accessToken: string;
@@ -452,6 +584,7 @@ export interface Bookings<F extends object = Record<never, never>> {
       startsAt: Temporal.Instant;
       customer: BookingCustomer &
         Partial<F> & { readonly name: string; readonly email: string };
+      partySize?: number | undefined;
     }): AsyncResult<Booking & F>;
   };
   /**
@@ -464,6 +597,7 @@ export interface Bookings<F extends object = Record<never, never>> {
     startsAt: Temporal.Instant;
     resourceId?: string | undefined;
     customer?: (BookingCustomer & Partial<F>) | undefined;
+    partySize?: number | undefined;
   }): AsyncResult<PlacedBooking & F>;
 }
 
@@ -480,6 +614,9 @@ function slotOf(value: Record<string, unknown>): BookingSlot {
     endsAt: requiredInstant(value["endsAt"], "endsAt"),
     localStart: temporal().PlainDateTime.from(textOf(value["localStart"])),
     seats: Number(value["seats"] ?? 0),
+    combinedResourceIds: Array.isArray(value["combinedResourceIds"])
+      ? value["combinedResourceIds"].map(String)
+      : [],
   };
 }
 
@@ -647,9 +784,69 @@ export function createBookings<
           range_end: String(range.until),
           tz: slotOptions.tz ?? null,
           resource: slotOptions.resourceId ?? null,
+          party: slotOptions.partySize ?? 1,
         },
         slotsOf,
       ),
+    linkResources: ({ resourceId, linkedResourceIds }) =>
+      call(
+        "set_booking_resource_links",
+        { resource: resourceId, linked: [...linkedResourceIds] },
+        Number,
+      ),
+    policy: (serviceId) =>
+      call("get_booking_policy", { service: serviceId }, bookingPolicyOf),
+    savePolicy: ({ serviceId, policy }) =>
+      call(
+        "save_booking_policy",
+        { service: serviceId, policy: policyItem(policy) },
+        bookingPolicyOf,
+      ),
+    markNoShow: (bookingId) =>
+      one("mark_booking_no_show", { booking: bookingId }),
+    charges: (bookingId) =>
+      call("list_booking_charges", { booking: bookingId }, (value) =>
+        recordsOf(value, "charges").map(bookingChargeOf),
+      ),
+    settleCharge: ({ chargeId, status, reference }) =>
+      call(
+        "settle_booking_charge",
+        { charge: chargeId, to_status: status, reference: reference ?? null },
+        bookingChargeOf,
+      ),
+    waitlist: {
+      join: ({ serviceId, startsAt, customer, partySize, resourceId }) =>
+        call(
+          "join_booking_waitlist",
+          {
+            service: serviceId,
+            starts_at: String(startsAt),
+            customer: itemOf(customer ?? {}),
+            party: partySize ?? 1,
+            resource: resourceId ?? null,
+          },
+          waitlistEntryOf,
+        ),
+      leave: (entryId) =>
+        call("leave_booking_waitlist", { entry: entryId }, waitlistEntryOf),
+      list: ({ serviceId, startsAt }) =>
+        call(
+          "list_booking_waitlist",
+          {
+            service: serviceId,
+            starts_at: startsAt === undefined ? null : String(startsAt),
+          },
+          (value) => recordsOf(value, "waitlist").map(waitlistEntryOf),
+        ),
+      issueToken: (entryId) =>
+        service("issue_booking_waitlist_token", { entry: entryId }, textOf),
+      claim: (token) =>
+        call(
+          "claim_booking_waitlist_offer",
+          { token },
+          (value) => value,
+        ).andThen((value) => withFields(fields, value, placedOf(value))),
+    },
     page: ({ organizationId, serviceId, range, tz, resourceId }) =>
       AsyncResult.from<BookingPage>(async () => {
         const [services, resources, slots] = await Promise.all([
@@ -691,6 +888,7 @@ export function createBookings<
           resource: resourceId,
           starts_at: String(startsAt),
           confirm: holdOptions.confirm ?? false,
+          party: holdOptions.partySize ?? 1,
         },
         customer,
       ),
@@ -785,6 +983,9 @@ export function createBookings<
               active: row["active"] === true,
               calendarId: optionalText(row["calendarId"]),
               hostUserId: optionalText(row["hostUserId"]),
+              linkedResourceIds: Array.isArray(row["linkedResourceIds"])
+                ? row["linkedResourceIds"].map(String)
+                : [],
             }),
           ),
       ),
@@ -802,6 +1003,10 @@ export function createBookings<
             resourceKinds: Array.isArray(row["resourceKinds"])
               ? row["resourceKinds"].map(String)
               : [],
+            ...(typeof row["horizon"] === "string"
+              ? { horizon: intervalOf(row["horizon"]) }
+              : {}),
+            maxParty: Number(row["maxParty"] ?? 1),
             active: row["active"] === true,
           })),
       ),
@@ -894,14 +1099,32 @@ export function createBookings<
             range_start: String(range.from),
             range_end: String(range.until),
             tz: slotOptions.tz ?? null,
+            party: slotOptions.partySize ?? 1,
           },
           slotsOf,
         ),
-      hold: ({ token, resourceId, startsAt, customer }) =>
+      hold: ({ token, resourceId, startsAt, customer, partySize }) =>
         placed(
           "public_hold_booking",
-          { token, resource: resourceId, starts_at: String(startsAt) },
+          {
+            token,
+            resource: resourceId,
+            starts_at: String(startsAt),
+            party: partySize ?? 1,
+          },
           customer,
+        ),
+      joinWaitlist: ({ token, startsAt, customer, partySize, resourceId }) =>
+        call(
+          "public_join_booking_waitlist",
+          {
+            token,
+            starts_at: String(startsAt),
+            customer: itemOf(customer),
+            party: partySize ?? 1,
+            resource: resourceId ?? null,
+          },
+          waitlistEntryOf,
         ),
       confirm: ({ bookingId, accessToken }) =>
         change(bookingId, accessToken, "confirmed"),
@@ -917,7 +1140,7 @@ export function createBookings<
             }),
           ),
     },
-    book: ({ serviceId, startsAt, resourceId, customer }) =>
+    book: ({ serviceId, startsAt, resourceId, customer, partySize }) =>
       AsyncResult.from(async () => {
         let chosen = resourceId;
 
@@ -925,6 +1148,7 @@ export function createBookings<
           const slots = await hooked.availableSlots({
             serviceId,
             range: { from: startsAt, until: startsAt.add({ seconds: 1 }) },
+            ...(partySize === undefined ? {} : { partySize }),
           });
 
           if (!slots.ok) {
@@ -948,6 +1172,7 @@ export function createBookings<
           startsAt,
           confirm: true,
           customer,
+          ...(partySize === undefined ? {} : { partySize }),
         });
       }),
   };

@@ -207,9 +207,14 @@ may be your own enum or domain.
   - `better_supabase.booking_resources`: `id`, `tenant_id`, `name`, `kind`, `capacity`, `tz`, `active`, `created_at`
   - `better_supabase.booking_availability`: `id`, `tenant_id`, `resource_id`, `weekday`, `starts_at`, `ends_at`
   - `better_supabase.booking_exceptions`: `id`, `tenant_id`, `resource_id`, `during`, `available`, `reason`
-  - `better_supabase.booking_services`: `id`, `tenant_id`, `name`, `duration`, `buffer_before`, `buffer_after`, `resource_kinds`, `step`, `min_notice`, `hold_for`, `active`, `created_at`
-  - `better_supabase.bookings`: `id`, `tenant_id`, `resource_id`, `service_id`, `seat`, `during`, `blocked`, `status`, `hold_expires_at`, `customer_name`, `customer_email`, `customer_id`, `access_hash`, `created_at`, `updated_at`, `cancelled_at`, `cancel_reason`; typed: `status`
+  - `better_supabase.booking_services`: `id`, `tenant_id`, `name`, `duration`, `buffer_before`, `buffer_after`, `resource_kinds`, `step`, `min_notice`, `hold_for`, `horizon`, `max_party`, `active`, `created_at`
+  - `better_supabase.bookings`: `id`, `tenant_id`, `resource_id`, `service_id`, `seat`, `during`, `blocked`, `status`, `hold_expires_at`, `customer_name`, `customer_email`, `customer_id`, `access_hash`, `created_at`, `updated_at`, `cancelled_at`, `cancel_reason`, `party_size`, `awaiting`, `no_show_at`; typed: `status`
   - `better_supabase.booking_series`: `id`, `tenant_id`, `service_id`, `resource_id`, `rule`, `starts_at`, `tz`, `customer_name`, `customer_email`, `customer_id`, `status`, `ends_at`, `created_by`, `created_at`, `updated_at`
+  - `better_supabase.booking_seats`: `booking_id`, `tenant_id`, `resource_id`, `seat`, `blocked`, `live`
+  - `better_supabase.booking_resource_links`: `tenant_id`, `resource_id`, `linked_id`, `created_at`
+  - `better_supabase.booking_policies`: `service_id`, `tenant_id`, `confirmation`, `auto_confirm_percent`, `deposit_amount`, `currency`, `unpaid_hold_for`, `cancel_window`, `late_cancel`, `late_cancel_fee`, `no_show_fee`, `waitlist`, `offer_for`, `waitlist_lock`, `updated_at`
+  - `better_supabase.booking_charges`: `id`, `tenant_id`, `booking_id`, `kind`, `amount`, `currency`, `status`, `reference`, `created_at`, `settled_at`
+  - `better_supabase.booking_waitlist_entries`: `id`, `tenant_id`, `service_id`, `resource_id`, `starts_at`, `party_size`, `customer_name`, `customer_email`, `customer_id`, `status`, `offer_hash`, `offer_expires_at`, `booking_id`, `created_at`, `updated_at`
 - `bulk-actions`
   - `better_supabase.bulk_runs`: `id`, `tenant_id`, `subject_type`, `action`, `args`, `ids`, `position`, `succeeded`, `failed`, `results`, `status`, `created_by`, `created_at`, `finished_at`; typed: `status`
 - `calendar`

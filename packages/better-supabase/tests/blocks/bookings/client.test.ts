@@ -14,6 +14,7 @@ const slot = (at: string): BookingSlot => ({
   endsAt: Temporal.Instant.from(`${at}Z`).add({ minutes: 30 }),
   localStart: Temporal.PlainDateTime.from(at),
   seats: 1,
+  combinedResourceIds: [],
 });
 
 // SAFETY: the controller passes the booking through.
