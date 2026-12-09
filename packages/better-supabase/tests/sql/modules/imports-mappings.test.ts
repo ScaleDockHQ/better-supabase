@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import type { PgliteConnection } from "../../../src/lite/runtime.ts";
+
+import { getLite, migrateLite } from "../../../src/lite/runtime.ts";
 import { moduleBody, renderBlocks } from "../../../src/sql/render.ts";
-import { liteStack } from "../../../src/testing/lite.ts";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
@@ -27,29 +29,62 @@ const OPTIONS = {
   },
 };
 
-async function run(check: string): Promise<void> {
-  const files = renderBlocks(["imports"], OPTIONS);
+describe("stored import mappings", { timeout: 120_000 }, () => {
+  let connection: PgliteConnection | undefined;
 
-  await using stack = await liteStack({
-    driver: "pglite",
-    migrations: [
+  /** Runs `block` in a transaction that is always rolled back. */
+  const run = async (block: string): Promise<void> => {
+    const driver = connection?.driver;
+
+    if (!driver) {
+      throw new Error("the database did not boot");
+    }
+
+    await driver.exec("begin");
+
+    try {
+      await driver.exec(block);
+    } finally {
+      await driver.exec("rollback");
+    }
+  };
+
+  beforeAll(async () => {
+    const lite = await getLite();
+
+    if (!lite) {
+      throw new Error("@supabase/lite is a devDependency of these tests");
+    }
+
+    connection = await lite.createPgliteConnection();
+    await new lite.App({
+      connection,
+      auth: {
+        enabled: true,
+        jwt_secret: "x".repeat(32),
+        publishable_key: "sb_publishable_test",
+        secret_key: "sb_secret_test",
+      },
+    }).init();
+
+    const files = renderBlocks(["imports"], OPTIONS);
+
+    await migrateLite(connection, [
       ROLES,
       ...files
         .filter((file) => file.kind === "schema")
         .map((file) => file.contents),
-    ],
-    seed: [
-      ...files
-        .filter((file) => file.kind === "data")
-        .map((file) => file.contents),
-      check,
-    ],
+    ]);
+
+    for (const file of files.filter((each) => each.kind === "data")) {
+      await connection.driver.exec(file.contents);
+    }
+  }, 120_000);
+
+  afterAll(async () => {
+    await connection?.close();
   });
 
-  expect(stack.url).not.toBe("");
-}
-
-describe("stored import mappings", { timeout: 90_000 }, () => {
   it("adds nothing unless mappingProfiles is on", () => {
     expect(
       moduleBody("imports", {

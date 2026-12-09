@@ -28,7 +28,7 @@ export const MAPPING_TABLE = {
 } as const;
 
 /** Whether `imports.options.mappingProfiles` turns the stored mappings on. */
-export function mappingsOn(ctx: BlockSqlContext): boolean {
+function mappingsOn(ctx: BlockSqlContext): boolean {
   const raw: unknown = ctx.option("mappingProfiles");
 
   if (raw === undefined || raw === false) {
