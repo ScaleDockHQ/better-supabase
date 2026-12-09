@@ -18,6 +18,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { recordGuard } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -423,9 +424,7 @@ begin
   if v_row.${s("id")} is null then
     return false;
   end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can(`v_row.${s("tenant")}`, n.edit)}) then
-    ${fail("SEGMENT_FORBIDDEN", "You need segments.edit to remove a segment")}
-  end if;
+  ${recordGuard({ scope: ctx.scope, tenant: `v_row.${s("tenant")}`, read: n.read, write: n.edit, missing: "return false;", forbidden: fail("SEGMENT_FORBIDDEN", "You need segments.edit to remove a segment"), service: SERVICE_CALLER })}
   delete from ${t("segments")} x where x.${s("id")} = v_row.${s("id")};
   ${segmentRecord("segment.deleted", "v_row")}
   return true;
@@ -609,9 +608,7 @@ begin
   if v_tenant is null then
     ${fail("SEGMENT_NOT_FOUND", "No segment has this id", "P0002")}
   end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can("v_tenant", n.edit)}) then
-    ${fail("SEGMENT_FORBIDDEN", "You need segments.edit to refresh a segment")}
-  end if;
+  ${recordGuard({ scope: ctx.scope, tenant: "v_tenant", read: n.read, write: n.edit, missing: fail("SEGMENT_NOT_FOUND", "No segment has this id", "P0002"), forbidden: fail("SEGMENT_FORBIDDEN", "You need segments.edit to refresh a segment"), service: SERVICE_CALLER })}
   return ${fn("evaluate_segment")}(refresh_segment.segment);
 end;
 $$;

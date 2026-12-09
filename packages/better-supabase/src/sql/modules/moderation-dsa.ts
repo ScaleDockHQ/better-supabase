@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { recordGuard } from "../record-guard.ts";
 import { fail, lockTable, pageSize, SERVICE_CALLER } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -24,6 +25,35 @@ const DSA_RESTRICTIONS = [
 const restrictionList = DSA_RESTRICTIONS.map((value) => sqlString(value)).join(
   ", ",
 );
+
+/**
+ * Answers `missing` to a caller who can't read a moderation record of
+ * organization `tenant`: one without the read key, unless `own` (a SQL boolean,
+ * such as being the record's notifier) lets them see it as the select policy
+ * does.
+ */
+export function moderationHide(
+  ctx: BlockSqlContext,
+  tenant: string,
+  missing: string,
+  own?: string,
+): string {
+  const read = ctx.permission("read", moduleOperations("moderation").read);
+
+  return recordGuard({
+    scope: ctx.scope,
+    tenant,
+    read: {
+      test: (t) =>
+        own === undefined
+          ? ctx.can("tenant", t, read)
+          : `(coalesce(${own}, false) or ${ctx.can("tenant", t, read)})`,
+    },
+    missing,
+    forbidden: missing,
+    service: SERVICE_CALLER,
+  });
+}
 
 /** The tables of the DSA workflow: statements, notices, flaggers, appeals. */
 export function moderationDsaTables(ctx: BlockSqlContext): string {
@@ -308,6 +338,7 @@ begin
   if v_row.${n("id")} is null then
     ${missing("MODERATION_NOTICE_NOT_FOUND", "notice not found")}
   end if;
+  ${moderationHide(ctx, `v_row.${n("tenant")}`, missing("MODERATION_NOTICE_NOT_FOUND", "notice not found"), `v_row.${n("notifier")} = auth.uid()`)}
   if not ${allowed(`v_row.${n("tenant")}`, manage)} then
     ${forbidden("not allowed to decide on notices")}
   end if;
@@ -365,6 +396,7 @@ begin
   if v_item.${i("id")} is null then
     ${missing("MODERATION_ITEM_NOT_FOUND", "moderation item not found")}
   end if;
+  ${moderationHide(ctx, `v_item.${i("tenant")}`, missing("MODERATION_ITEM_NOT_FOUND", "moderation item not found"))}
   if not ${allowed(`v_item.${i("tenant")}`, manage)} then
     ${forbidden("not allowed to issue statements of reasons")}
   end if;
@@ -416,9 +448,7 @@ begin
   if v_item.${i("id")} is null then
     ${missing("MODERATION_ITEM_NOT_FOUND", "moderation item not found")}
   end if;
-  if not ((auth.uid() is not null and v_item.${i("author")} is not distinct from auth.uid()) or ${allowed(`v_item.${i("tenant")}`, read)}) then
-    ${forbidden("not allowed to read statements of reasons")}
-  end if;
+  ${moderationHide(ctx, `v_item.${i("tenant")}`, missing("MODERATION_ITEM_NOT_FOUND", "moderation item not found"), `(auth.uid() is not null and v_item.${i("author")} is not distinct from auth.uid())`)}
   return coalesce((select jsonb_agg(${statementJson("y")} order by y.${s("createdAt")} desc) from ${statements} y where y.${s("item")} = v_item.${i("id")}), '[]'::jsonb);
 end;
 $$;
@@ -538,6 +568,7 @@ begin
   if v_row.${p("id")} is null then
     ${missing("MODERATION_APPEAL_NOT_FOUND", "appeal not found")}
   end if;
+  ${moderationHide(ctx, `v_row.${p("tenant")}`, missing("MODERATION_APPEAL_NOT_FOUND", "appeal not found"), `v_row.${p("appellant")} = auth.uid()`)}
   if not ${allowed(`v_row.${p("tenant")}`, manage)} then
     ${forbidden("not allowed to decide on appeals")}
   end if;

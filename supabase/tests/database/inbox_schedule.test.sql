@@ -119,9 +119,9 @@ select throws_ok(
 );
 select throws_ok(
   format($$select api.schedule_inbox_message(%L, '{"body":"x"}', now() + interval '1 hour')$$, (select id from ids where name = 'conversation')),
-  '42501',
+  'P0002',
   null,
-  'an outsider cannot schedule a reply'
+  'an outsider cannot schedule a reply, which answers as missing'
 );
 
 reset role;

@@ -1,6 +1,6 @@
 -- better-supabase module: sequences
 -- @bsb-block sequences@2 managed
--- @bsb-hash sha256:63963f7ef953247d7657acfc329ffcae4531dfaf14e994d45e57b2983ea9c18e
+-- @bsb-hash sha256:4bfb3c3079fc99f927b56714808d48075168e00e8fe04408b11e968e987203b3
 -- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -708,7 +708,8 @@ $$;
 revoke execute on function "better_supabase"."get_sequence"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_sequence"(uuid) to authenticated, service_role;
 
--- Deletes a sequence with its enrollments; false when there was none.
+-- Deletes a sequence with its enrollments; false when there was none or the
+-- caller can't read it.
 create or replace function "better_supabase"."delete_sequence"(sequence_id uuid)
 returns boolean
 language plpgsql
@@ -723,7 +724,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."sequences" x where x."id" = delete_sequence.sequence_id for update;
-  if v_row."id" is null then
+  if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'sequences.read'), false))) then
     return false;
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'sequences.manage'), false))) then
@@ -1170,8 +1171,10 @@ begin
   if not found then
     raise exception 'sequence enrollment not found' using errcode = 'P0002', hint = 'SEQUENCE_ENROLLMENT_NOT_FOUND';
   end if;
+  -- A recipient is seen by sequences.read or sequences.enroll, as by
+  -- page_sequence_enrollments; anyone else gets the not-found answer.
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'sequences.read'), false))) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_row."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'sequences.enroll'), false)))) then
-    raise exception 'not allowed to read sequences' using errcode = '42501', hint = 'SEQUENCE_FORBIDDEN';
+    raise exception 'sequence enrollment not found' using errcode = 'P0002', hint = 'SEQUENCE_ENROLLMENT_NOT_FOUND';
   end if;
   return "better_supabase"."sequence_member_json"(v_row."id");
 end;

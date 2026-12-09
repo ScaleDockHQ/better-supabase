@@ -3,7 +3,13 @@ import type { InboxCommand, InboxSql } from "./inbox-names.ts";
 import { sqlString } from "../../core/template.ts";
 import { serviceGrant, fail } from "../shared.ts";
 import { inboxColumns, inboxWrites } from "./inbox-columns.ts";
-import { forbidden, missing } from "./inbox-names.ts";
+import {
+  conversationHidden,
+  forbidden,
+  hidden,
+  messageSeen,
+  missing,
+} from "./inbox-names.ts";
 import {
   inboxContactReadAt,
   inboxReactFunction,
@@ -122,7 +128,8 @@ grant execute on function ${signature} to authenticated, service_role;`;
   ): string => `select * into v_conv from ${T("conversations")} where ${cv("id")} = ${param} for update;
   if not found then
     ${missing("conversation", "CONVERSATION_NOT_FOUND")}
-  end if;`;
+  end if;
+  ${conversationHidden(q)}`;
 
   // A new conversation is a core conversation of kind inbox and the inbox row
   // with the same id. v_id holds the new id.
@@ -265,6 +272,7 @@ begin
   if not found then
     ${missing("inbox", "INBOX_NOT_FOUND")}
   end if;
+  ${hidden(q, `v_row.${ib("tenant")}`, missing("inbox", "INBOX_NOT_FOUND"))}
   if not (${service} or ${q.can(`v_row.${ib("tenant")}`, "manage")}) then
     ${forbidden("not allowed to manage inboxes")}
   end if;
@@ -291,6 +299,7 @@ begin
   if not found then
     ${missing("inbox", "INBOX_NOT_FOUND")}
   end if;
+  ${hidden(q, "v_tenant", missing("inbox", "INBOX_NOT_FOUND"))}
   if not (${service} or ${q.can("v_tenant", "manage")}) then
     ${forbidden("not allowed to manage inboxes")}
   end if;
@@ -980,13 +989,18 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_msg ${core.t("messages")}%rowtype;
+  -- A record, not the core table's row type: messaging renders after this
+  -- block.
+  v_msg record;
 begin
   select m.* into v_msg from ${core.t("messages")} m
   join ${T("details")} d on d.${dt("message")} = m.${cm("id")}
   where m.${cm("id")} = edit_inbox_message.message
   for update of m;
   if not found then
+    ${missing("message", "MESSAGE_NOT_FOUND")}
+  end if;
+  if not ${messageSeen(q)} then
     ${missing("message", "MESSAGE_NOT_FOUND")}
   end if;
   if not (${service} or (v_msg.${cm("author")} is not null and coalesce(v_msg.${cm("author")} = (select auth.uid()), false))) then

@@ -2,7 +2,7 @@ import type { InboxSql } from "./inbox-names.ts";
 
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { fail, lockTable, serviceGrant, updatedAt } from "../shared.ts";
-import { forbidden, missing } from "./inbox-names.ts";
+import { conversationHidden, forbidden, missing } from "./inbox-names.ts";
 
 const STRIPPED =
   "- 'files' - 'external_id' - 'author_type' - 'delivered_by_caller'";
@@ -88,7 +88,8 @@ grant execute on function ${signature} to authenticated, service_role;`;
   ): string => `select * into v_conv from ${T("conversations")} where ${cv("id")} = ${param};
   if not found then
     ${missing("conversation", "CONVERSATION_NOT_FOUND")}
-  end if;`;
+  end if;
+  ${conversationHidden(q)}`;
 
   const checkBody = `if length(coalesce(v_input ->> 'body', '')) > ${String(q.maxBody)} then
     ${fail("INBOX_MESSAGE_TOO_LONG", `a message is at most ${String(q.maxBody)} characters`, "22023")}
