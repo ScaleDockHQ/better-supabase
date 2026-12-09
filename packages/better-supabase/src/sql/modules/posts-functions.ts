@@ -191,7 +191,8 @@ function postWrites(ctx: BlockSqlContext): string {
   ): string => `select * into v_row from ${posts} x where x.${p("id")} = ${func}.${arg} for update;
   if not found then
     ${postMissing}
-  end if;`;
+  end if;
+  ${q.hidePost("v_row")}`;
 
   return `-- A post the caller writes on a board: post is { title, body, fields }. It is
 -- published at once, or held for a moderator when options.moderation is
@@ -214,6 +215,7 @@ begin
   if not found then
     ${q.boardMissing}
   end if;
+  ${q.hideBoard("v_board")}
   if not ${q.allowed(`v_board.${b("tenant")}`, q.write)} or (v_me is null and not (${SERVICE_CALLER})) then
     ${forbidden("not allowed to post on this board")}
   end if;
@@ -359,6 +361,7 @@ begin
   if not found or v_target.${p("board")} is distinct from v_row.${p("board")} then
     ${postMissing}
   end if;
+  ${q.hidePost("v_target")}
   if not ${moderator("v_row")} then
     ${forbidden("not allowed to moderate posts")}
   end if;

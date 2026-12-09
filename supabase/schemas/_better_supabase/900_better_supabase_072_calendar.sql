@@ -1,6 +1,6 @@
 -- better-supabase module: calendar
 -- @bsb-block calendar@1 managed
--- @bsb-hash sha256:3365aca2a8460767f827f8e15156f09ee740aa4370ef69e1f72015484849283a
+-- @bsb-hash sha256:3fc8afdc0a5cb7481b36516f9e80aaff34976d5c62325f1f3d66860b85bee210
 -- Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence overrides) and attendees, working hours, out-of-office and focus-time blocks, and a free/busy query that counts approved leave. Series expand in TypeScript with the reminders block's expandRule and in SQL for free/busy; a share link serves an iCal feed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -182,7 +182,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select "tenant_id" into v_tenant from "better_supabase"."calendars" where "id" = delete_calendar.calendar_id;
-  if not found then
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'calendar.read'), false)) then
     raise exception 'calendar not found' using errcode = 'P0002', hint = 'CALENDAR_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'calendar.manage'), false)) then
@@ -223,7 +223,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select "tenant_id", "tz" into v_tenant, v_tz from "better_supabase"."calendars" where "id" = upsert_calendar_event.calendar_id;
-  if not found then
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'calendar.read'), false)) then
     raise exception 'calendar not found' using errcode = 'P0002', hint = 'CALENDAR_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'calendar.write'), false)) then
@@ -361,7 +361,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select "tenant_id", "calendar_id" into v_tenant, v_calendar from "better_supabase"."calendar_events" where "id" = v_id;
-  if not found then
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'calendar.read'), false)) then
     raise exception 'event not found' using errcode = 'P0002', hint = 'CALENDAR_EVENT_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'calendar.write'), false)) then
@@ -394,7 +394,7 @@ begin
   end if;
   select "tenant_id", "calendar_id" into v_tenant, v_calendar from "better_supabase"."calendar_events"
     where "id" = v_id and "rrule" is not null for update;
-  if not found then
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'calendar.read'), false)) then
     raise exception 'recurring event not found' using errcode = 'P0002', hint = 'CALENDAR_EVENT_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'calendar.write'), false)) then
@@ -439,7 +439,7 @@ begin
   select "tenant_id", "calendar_id", "uid", "starts_at", "exdates"
     into v_tenant, v_calendar, v_uid, v_starts, v_exdates
   from "better_supabase"."calendar_events" where "id" = v_id and "rrule" is not null for update;
-  if not found then
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'calendar.read'), false)) then
     raise exception 'recurring event not found' using errcode = 'P0002', hint = 'CALENDAR_EVENT_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'calendar.write'), false)) then
@@ -1108,7 +1108,7 @@ begin
     raise exception 'role must be chair, required, optional or non-participant' using errcode = '22023', hint = 'CALENDAR_ROLE_INVALID';
   end if;
   select "tenant_id" into v_tenant from "better_supabase"."calendar_events" where "id" = set_calendar_attendee.event_id;
-  if not found then
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'calendar.read'), false)) then
     raise exception 'event not found' using errcode = 'P0002', hint = 'CALENDAR_EVENT_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'calendar.write'), false)) then
@@ -1138,7 +1138,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select "tenant_id" into v_tenant from "better_supabase"."calendar_events" where "id" = delete_calendar_attendee.event_id;
-  if not found then
+  if not found or not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'calendar.read'), false)) then
     raise exception 'event not found' using errcode = 'P0002', hint = 'CALENDAR_EVENT_NOT_FOUND';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'calendar.write'), false)) then

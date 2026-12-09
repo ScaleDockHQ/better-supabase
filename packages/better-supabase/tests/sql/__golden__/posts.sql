@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
--- @bsb-hash sha256:d27517204ce905a9353d68c096d9a428dd84818bdab6bf0258cd70d528376735
+-- @bsb-hash sha256:cc123ef0198b587c98a149b966350626bc6dfdc6f16bcbe1e20c5a29b85f06a4
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -179,6 +179,9 @@ begin
   if not found then
     raise exception 'no such board' using errcode = 'P0002', hint = 'POST_BOARD_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_board."tenant_id", 'posts.read'), false)) then
+    raise exception 'no such board' using errcode = 'P0002', hint = 'POST_BOARD_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_board."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_board."tenant_id", 'posts.write'), false))) or (v_me is null and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))) then
     raise exception 'not allowed to post on this board' using errcode = '42501', hint = 'POST_FORBIDDEN';
   end if;
@@ -225,6 +228,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."posts" x where x."id" = update_post.post_id for update;
   if not found then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   v_moderator := (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false));
@@ -276,6 +282,9 @@ begin
   if not found then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) then
     raise exception 'not allowed to moderate posts' using errcode = '42501', hint = 'POST_FORBIDDEN';
   end if;
@@ -324,8 +333,14 @@ begin
   if not found then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
   select * into v_target from "better_supabase"."posts" x where x."id" = merge_posts.target_id for update;
   if not found or v_target."board_id" is distinct from v_row."board_id" then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_target."tenant_id", 'posts.read'), false) and (v_target."moderation_status" = 'visible' or coalesce(v_target."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_target."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) then
@@ -378,6 +393,9 @@ begin
   if not found then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) or coalesce(v_row."author_id" = auth.uid(), false)) then
     raise exception 'not allowed to change this post' using errcode = '42501', hint = 'POST_FORBIDDEN';
   end if;
@@ -412,6 +430,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."posts" x where x."id" = restore_post.post_id for update;
   if not found then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) or coalesce(v_row."author_id" = auth.uid(), false)) then
@@ -449,6 +470,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."posts" x where x."id" = purge_post.post_id for update;
   if not found then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) or coalesce(v_row."author_id" = auth.uid(), false)) then
@@ -1306,7 +1330,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
--- @bsb-hash sha256:ecfaa8a57bf5cf2767aba803e2df1775031c75f9a2143a60e9839bf3ae5faf8d
+-- @bsb-hash sha256:dc85d7bb10b632ee9b09be0eeaca0c99be98cc38cef06deeeb003811fbd79971
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1504,6 +1528,9 @@ begin
   if not found then
     raise exception 'no such board' using errcode = 'P0002', hint = 'POST_BOARD_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_board."tenant_id", 'posts.read'), false)) then
+    raise exception 'no such board' using errcode = 'P0002', hint = 'POST_BOARD_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_board."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_board."tenant_id", 'posts.write'), false))) or (v_me is null and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))) then
     raise exception 'not allowed to post on this board' using errcode = '42501', hint = 'POST_FORBIDDEN';
   end if;
@@ -1550,6 +1577,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."posts" x where x."id" = update_post.post_id for update;
   if not found then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   v_moderator := (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false));
@@ -1599,6 +1629,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."posts" x where x."id" = set_post_state.post_id for update;
   if not found then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) then
@@ -1669,8 +1702,14 @@ begin
   if not found then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
   select * into v_target from "better_supabase"."posts" x where x."id" = merge_posts.target_id for update;
   if not found or v_target."board_id" is distinct from v_row."board_id" then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_target."tenant_id", 'posts.read'), false) and (v_target."moderation_status" = 'visible' or coalesce(v_target."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_target."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) then
@@ -1733,6 +1772,9 @@ begin
   if not found then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) or coalesce(v_row."author_id" = auth.uid(), false)) then
     raise exception 'not allowed to change this post' using errcode = '42501', hint = 'POST_FORBIDDEN';
   end if;
@@ -1777,6 +1819,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."posts" x where x."id" = restore_post.post_id for update;
   if not found then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) or coalesce(v_row."author_id" = auth.uid(), false)) then
@@ -1824,6 +1869,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."posts" x where x."id" = purge_post.post_id for update;
   if not found then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) or coalesce(v_row."author_id" = auth.uid(), false)) then
@@ -2695,7 +2743,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
--- @bsb-hash sha256:e094802e4721cbf5d4a998bb1d8376f8ed275675b1b96aacfe3bfa286c9a6a03
+-- @bsb-hash sha256:f73871bb6ddf9026a873d621301feb17f5d727b644e867f72d058d1a42617745
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2878,6 +2926,9 @@ begin
   if not found then
     raise exception 'no such board' using errcode = 'P0002', hint = 'POST_BOARD_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_board."tenant_id", 'posts.read'), false)) then
+    raise exception 'no such board' using errcode = 'P0002', hint = 'POST_BOARD_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_board."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_board."tenant_id", 'posts.write'), false))) or (v_me is null and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))) then
     raise exception 'not allowed to post on this board' using errcode = '42501', hint = 'POST_FORBIDDEN';
   end if;
@@ -2924,6 +2975,9 @@ begin
   end if;
   select * into v_row from "app_private"."posts" x where x."id" = update_post.post_id for update;
   if not found then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   v_moderator := (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false));
@@ -2975,6 +3029,9 @@ begin
   if not found then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) then
     raise exception 'not allowed to moderate posts' using errcode = '42501', hint = 'POST_FORBIDDEN';
   end if;
@@ -3023,8 +3080,14 @@ begin
   if not found then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
   select * into v_target from "app_private"."posts" x where x."id" = merge_posts.target_id for update;
   if not found or v_target."board_id" is distinct from v_row."board_id" then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_target."tenant_id", 'posts.read'), false) and (v_target."moderation_status" = 'visible' or coalesce(v_target."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_target."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) then
@@ -3077,6 +3140,9 @@ begin
   if not found then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) or coalesce(v_row."author_id" = auth.uid(), false)) then
     raise exception 'not allowed to change this post' using errcode = '42501', hint = 'POST_FORBIDDEN';
   end if;
@@ -3111,6 +3177,9 @@ begin
   end if;
   select * into v_row from "app_private"."posts" x where x."id" = restore_post.post_id for update;
   if not found then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) or coalesce(v_row."author_id" = auth.uid(), false)) then
@@ -3148,6 +3217,9 @@ begin
   end if;
   select * into v_row from "app_private"."posts" x where x."id" = purge_post.post_id for update;
   if not found then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) or coalesce(v_row."author_id" = auth.uid(), false)) then
@@ -4005,7 +4077,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
--- @bsb-hash sha256:e0b77935575695cda0b51ba5610e60f67aec7674146ff3142a42b4c7fc84e8db
+-- @bsb-hash sha256:2ba67195ea672d01a019dee88ec037eda3a983dde2c76f0ffb756e7661200161
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4183,6 +4255,9 @@ begin
   if not found then
     raise exception 'no such board' using errcode = 'P0002', hint = 'POST_BOARD_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_board."tenant_id", 'posts.read'), false)) then
+    raise exception 'no such board' using errcode = 'P0002', hint = 'POST_BOARD_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_board."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_board."tenant_id", 'posts.write'), false))) or (v_me is null and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))) then
     raise exception 'not allowed to post on this board' using errcode = '42501', hint = 'POST_FORBIDDEN';
   end if;
@@ -4229,6 +4304,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."posts" x where x."id" = update_post.post_id for update;
   if not found then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   v_moderator := (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false));
@@ -4280,6 +4358,9 @@ begin
   if not found then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) then
     raise exception 'not allowed to moderate posts' using errcode = '42501', hint = 'POST_FORBIDDEN';
   end if;
@@ -4328,8 +4409,14 @@ begin
   if not found then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
   select * into v_target from "better_supabase"."posts" x where x."id" = merge_posts.target_id for update;
   if not found or v_target."board_id" is distinct from v_row."board_id" then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_target."tenant_id", 'posts.read'), false) and (v_target."moderation_status" = 'visible' or coalesce(v_target."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_target."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) then
@@ -4382,6 +4469,9 @@ begin
   if not found then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) or coalesce(v_row."author_id" = auth.uid(), false)) then
     raise exception 'not allowed to change this post' using errcode = '42501', hint = 'POST_FORBIDDEN';
   end if;
@@ -4416,6 +4506,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."posts" x where x."id" = restore_post.post_id for update;
   if not found then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) or coalesce(v_row."author_id" = auth.uid(), false)) then
@@ -4453,6 +4546,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."posts" x where x."id" = purge_post.post_id for update;
   if not found then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) or coalesce(v_row."author_id" = auth.uid(), false)) then
@@ -5445,7 +5541,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
--- @bsb-hash sha256:39b195a8706e3ac747f770e2aa120283b1411cf8ab1bdbac88597170ea738ee8
+-- @bsb-hash sha256:174f037c1670e7c598c22d31e97ad69540ea82515edfb24d35bdbee95766f8fe
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5616,6 +5712,9 @@ begin
   if not found then
     raise exception 'no such board' using errcode = 'P0002', hint = 'POST_BOARD_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_board."tenant_id", 'posts.read'), false)) then
+    raise exception 'no such board' using errcode = 'P0002', hint = 'POST_BOARD_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_board."tenant_id" is not null and coalesce(better_supabase.can('tenant', v_board."tenant_id", 'posts.write'), false))) or (v_me is null and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))) then
     raise exception 'not allowed to post on this board' using errcode = '42501', hint = 'POST_FORBIDDEN';
   end if;
@@ -5662,6 +5761,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."posts" x where x."id" = update_post.post_id for update;
   if not found then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   v_moderator := (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false));
@@ -5713,6 +5815,9 @@ begin
   if not found then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) then
     raise exception 'not allowed to moderate posts' using errcode = '42501', hint = 'POST_FORBIDDEN';
   end if;
@@ -5761,8 +5866,14 @@ begin
   if not found then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
   select * into v_target from "better_supabase"."posts" x where x."id" = merge_posts.target_id for update;
   if not found or v_target."board_id" is distinct from v_row."board_id" then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_target."tenant_id", 'posts.read'), false) and (v_target."moderation_status" = 'visible' or coalesce(v_target."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_target."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) then
@@ -5815,6 +5926,9 @@ begin
   if not found then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) or coalesce(v_row."author_id" = auth.uid(), false)) then
     raise exception 'not allowed to change this post' using errcode = '42501', hint = 'POST_FORBIDDEN';
   end if;
@@ -5849,6 +5963,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."posts" x where x."id" = restore_post.post_id for update;
   if not found then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) or coalesce(v_row."author_id" = auth.uid(), false)) then
@@ -5886,6 +6003,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."posts" x where x."id" = purge_post.post_id for update;
   if not found then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'posts.moderate'), false)) or coalesce(v_row."author_id" = auth.uid(), false)) then
@@ -6743,7 +6863,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
--- @bsb-hash sha256:87de73b235493d7709ffe6875a56e9cf4175291fe14eabc5fe05f430fb4c0aea
+-- @bsb-hash sha256:be16f2789600e37264b045e0d78bb21c3de69bd77a1f8689d9ca3956dd64451e
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6921,6 +7041,9 @@ begin
   if not found then
     raise exception 'no such board' using errcode = 'P0002', hint = 'POST_BOARD_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_board."org_id", 'posts.read'), false)) then
+    raise exception 'no such board' using errcode = 'P0002', hint = 'POST_BOARD_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (v_board."org_id" is not null and coalesce(better_supabase.can('tenant', v_board."org_id", 'posts.write'), false))) or (v_me is null and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))) then
     raise exception 'not allowed to post on this board' using errcode = '42501', hint = 'POST_FORBIDDEN';
   end if;
@@ -6967,6 +7090,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."posts" x where x."id" = update_post.post_id for update;
   if not found then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."org_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."org_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   v_moderator := (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'posts.moderate'), false));
@@ -7018,6 +7144,9 @@ begin
   if not found then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."org_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."org_id", 'posts.moderate'), false)))) then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'posts.moderate'), false)) then
     raise exception 'not allowed to moderate posts' using errcode = '42501', hint = 'POST_FORBIDDEN';
   end if;
@@ -7066,8 +7195,14 @@ begin
   if not found then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."org_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."org_id", 'posts.moderate'), false)))) then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
   select * into v_target from "better_supabase"."posts" x where x."id" = merge_posts.target_id for update;
   if not found or v_target."board_id" is distinct from v_row."board_id" then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_target."org_id", 'posts.read'), false) and (v_target."moderation_status" = 'visible' or coalesce(v_target."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_target."org_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'posts.moderate'), false)) then
@@ -7120,6 +7255,9 @@ begin
   if not found then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."org_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."org_id", 'posts.moderate'), false)))) then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'posts.moderate'), false)) or coalesce(v_row."author_id" = auth.uid(), false)) then
     raise exception 'not allowed to change this post' using errcode = '42501', hint = 'POST_FORBIDDEN';
   end if;
@@ -7154,6 +7292,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."posts" x where x."id" = restore_post.post_id for update;
   if not found then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."org_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."org_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'posts.moderate'), false)) or coalesce(v_row."author_id" = auth.uid(), false)) then
@@ -7191,6 +7332,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."posts" x where x."id" = purge_post.post_id for update;
   if not found then
+    raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(better_supabase.can('tenant', v_row."org_id", 'posts.read'), false) and (v_row."moderation_status" = 'visible' or coalesce(v_row."author_id" = (select auth.uid()), false) or coalesce(better_supabase.can('tenant', v_row."org_id", 'posts.moderate'), false)))) then
     raise exception 'no such post' using errcode = 'P0002', hint = 'POST_NOT_FOUND';
   end if;
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'posts.moderate'), false)) or coalesce(v_row."author_id" = auth.uid(), false)) then

@@ -165,8 +165,12 @@ describe.skipIf(!live)("calendar adoption options", () => {
             },
           }),
         ),
-      ).toBe("CALENDAR_FORBIDDEN");
-      expect(hint(await calendar.purge(series.id))).toBe("CALENDAR_FORBIDDEN");
+      ).toBe("CALENDAR_NOT_FOUND");
+      // Bob can't read Alice's private calendar, so its records answer as
+      // missing.
+      expect(hint(await calendar.purge(series.id))).toBe(
+        "CALENDAR_EVENT_NOT_FOUND",
+      );
 
       const busy = await calendar
         .freeBusy({
@@ -189,7 +193,7 @@ describe.skipIf(!live)("calendar adoption options", () => {
             attributes: { name: "Taken" },
           }),
         ),
-      ).toBe("CALENDAR_FORBIDDEN");
+      ).toBe("CALENDAR_NOT_FOUND");
 
       await s.as(alice);
       await calendar

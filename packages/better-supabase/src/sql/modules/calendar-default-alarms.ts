@@ -180,6 +180,11 @@ export function defaultAlarmFunctions(ctx: BlockSqlContext): string {
     ? accessCall(ctx, "set_calendar_default_alarms.calendar_id", "manage")
     : `(auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", manage)})`;
 
+  // What the calendars select policy lets the caller read.
+  const sees = features.access
+    ? accessCall(ctx, "set_calendar_default_alarms.calendar_id", "read")
+    : `(auth.role() = 'service_role' or ${ctx.scope.can("v_tenant", ctx.permission("read", moduleOperations("calendar").read))})`;
+
   const invalid = fail(
     "CALENDAR_ALARM_INVALID",
     `alarms must be an array of at most ${ALARM_LIMIT} objects with a whole offsetMinutes, a method of display, email or audio, and an HH:MM anchor on all-day alarms`,
@@ -249,7 +254,7 @@ declare
   v_alarms jsonb := coalesce(set_calendar_default_alarms.alarms, '[]'::jsonb);
 begin
   select ${k("tenant")} into v_tenant from ${ctx.table("calendars")} where ${k("id")} = set_calendar_default_alarms.calendar_id;
-  if not found then
+  if not found or not ${sees} then
     ${fail("CALENDAR_NOT_FOUND", "calendar not found", "P0002")}
   end if;
   if not ${allowed} then

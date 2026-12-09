@@ -11,7 +11,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { fail, pageSize } from "../shared.ts";
-import { forbidden, missing } from "./inbox-names.ts";
+import { forbidden, messageSeen, missing } from "./inbox-names.ts";
 import { inboxCatalogPages } from "./inbox-pages.ts";
 
 const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
@@ -399,14 +399,16 @@ ${authed}`;
 
   return `${head}
 declare
-  v_msg ${core.t("messages")}%rowtype;
+  -- A record, not the core table's row type: messaging renders after this
+  -- block.
+  v_msg record;
   v_conversation uuid;
   v_who text;
 begin
   select m.* into v_msg from ${core.t("messages")} m
   join ${q.t("details")} d on d.${dt("message")} = m.${cm("id")}
   where m.${cm("id")} = react_to_inbox_message.message and m.${cm("deletedAt")} is null;
-  if not found then
+  if not found or not ${messageSeen(q)} then
     ${missing("message", "MESSAGE_NOT_FOUND")}
   end if;
   v_conversation := v_msg.${cm("conversation")};
