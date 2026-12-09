@@ -135,6 +135,10 @@ export function createNextConfig(
       requestInsights: true,
       authInterrupts: true,
       typedEnv: true,
+      // Type-checks page and layout props and return values.
+      strictRouteTypes: true,
+      // Barrel packages outside Next's default list (`lucide-react` is in it).
+      optimizePackageImports: ["@base-ui/react"],
       optimisticRouting: true,
       // Already the default; set so a default flip in a Next release shows up
       // in this file's diff instead of in navigation request counts.
