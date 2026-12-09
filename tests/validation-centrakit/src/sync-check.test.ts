@@ -14,6 +14,10 @@ const fixture = fileURLToPath(new URL("..", import.meta.url));
 describe("the committed module files", () => {
   // Loading the CLI from source and rendering CentraKit's modules took 22 to
   // 30 s on CI runners in November 2026, so 30 s failed the 0.68.0 release run.
+  // The time is one upgrade pass with a cold render cache (2.4 s on a laptop,
+  // 0.7 s warm). In 78 `verify / test` runs from 27 November to 9 December
+  // 2026 it took 9.4 s at p95 and 10.5 s at most, against the 10 s limit, so
+  // scripts/unit-time-budget.json lists it with the 10.5 s baseline.
   it(
     "are what upgrade writes for the config and the provider snapshot",
     { timeout: 120_000 },

@@ -1,19 +1,31 @@
 import { Pool } from "pg";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { dbUrl, reachable, USERS, withCentraKit } from "./stack.ts";
+import type { FixtureInstall } from "./stack.ts";
+
+import { dbUrl, installFixture, reachable, USERS } from "./stack.ts";
 
 const live = await reachable();
 
 describe.skipIf(!live)(
   "support sessions and audit on CentraKit's tables",
   () => {
-    const pool = new Pool({ connectionString: dbUrl, max: 2 });
+    const pool = new Pool({ connectionString: dbUrl, max: 1 });
+    // One install for both tests: it took most of each test's time, and the
+    // first test ran 3.5 s against its 2.5 s limit on a CI runner.
+    let fixture: FixtureInstall | undefined;
 
-    afterAll(() => pool.end());
+    beforeAll(async () => {
+      fixture = await installFixture(pool);
+    });
+
+    afterAll(async () => {
+      await fixture?.end();
+      await pool.end();
+    });
 
     it("lets system support view as a user and audits it in audit_logs", async () => {
-      await withCentraKit(pool, async (s) => {
+      await fixture!.run(async (s) => {
         await s.as("owner");
 
         const organization = await s.value<string>(
@@ -63,7 +75,7 @@ describe.skipIf(!live)(
     });
 
     it("records semantic events once, with restricted details apart, readable per organization", async () => {
-      await withCentraKit(pool, async (s) => {
+      await fixture!.run(async (s) => {
         await s.as("owner");
 
         const organization = await s.value<string>(
